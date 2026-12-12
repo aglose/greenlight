@@ -145,6 +145,13 @@ pub enum HostClass {
     KaType,
     /// `org.jetbrains.kotlin.name.ClassId`.
     ClassId,
+    /// `KaSymbol`: what `KtReference.resolveToSymbol()` gives (nullable).
+    KaSymbol,
+    /// `KaVariableSymbol` (a `KaSymbol` and a `KaNamedSymbol`): what `KtParameter.symbol` gives.
+    KaVariableSymbol,
+    /// `org.jetbrains.kotlin.idea.references.KtReference` (and its `KtSimpleNameReference`): what
+    /// `mainReference` gives.
+    KtReference,
 }
 
 /// Which generations a row exists in.
@@ -477,6 +484,16 @@ pub trait Host {
     }
     /// The package of a class the resolver knows (`types::Types::package_of`).
     fn package_of(&mut self, _fq: &str) -> Option<String> {
+        None
+    }
+    /// `symbol` of the parameter `node` of the file (`types::Types::parameter_symbol`); `None`
+    /// when the evaluator has no resolver.
+    fn parameter_symbol(&mut self, _node: PsiId) -> Option<super::types::KaSym> {
+        None
+    }
+    /// `mainReference.resolveToSymbol()` of the name expression `node` of the file
+    /// (`types::Types::reference_symbol`); `None` when the evaluator has no resolver.
+    fn reference_symbol(&mut self, _node: PsiId) -> Option<super::types::KaSym> {
         None
     }
     /// An analysis session starts (`analyze`): its id.

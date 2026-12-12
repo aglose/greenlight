@@ -13,6 +13,7 @@
 #                                               # only the type resolution probe (2.x): rules that
 #                                               # `RequiresAnalysisApi`, in `--analysis-mode full`
 #   PROBES=transform ...                        # only the `by config(default) { transform }` probe (2.x)
+#   PROBES=symbol ...                           # only the symbol probe (2.x; also part of PROBES=typed)
 #
 # The typed probe needs the classpath list of tools/ci/classpath.sh (kotlin-stdlib, coroutines,
 # java.base.jmod: the jars of the type fixtures) and a JDK 21 as --jdk-home; the first run fetches
@@ -28,6 +29,15 @@
 #                                      over probe/typed-state-src, full mode
 #   expected-platform.xml              the parity rules over probe/typed-platform-src (inferred
 #                                      types through Java members: platform types), full mode
+#   symbol-explore*.xml                detekt only (probe/typed2-symbol-explore): KtParameter.symbol
+#                                      and mainReference.resolveToSymbol(), every read through
+#                                      runCatching, over probe/typed-symbol-src (also with no
+#                                      --classpath), probe/typed-symbol-broken-src and
+#                                      probe/typed-symbol-fntype-src
+#   expected-symbol*.xml               the symbol parity rules (probe/typed2-symbol) over
+#                                      probe/typed-symbol-src (also with no --classpath) and
+#                                      probe/typed-symbol-broken-src, full mode
+#   PROBES=symbol runs only the last two groups (PROBES=typed runs them too).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -188,6 +198,49 @@ run_typed_probe_version() {
   sh "$here/oracle.sh" --version "$ver" --analysis-mode full --rules "$parity" \
     --src "$probe_root/typed-platform-src" --config "$probe_root/typed2.yml" \
     --out-xml "$out_dir/expected-platform.xml" --no-baseline "$probe_root"
+  run_symbol_probe_version "$ver"
+}
+
+# Symbols (issue 172): `KtParameter.symbol` and `mainReference.resolveToSymbol()`, 2.x, full mode.
+run_symbol_probe_version() {
+  ver=$1
+  if rulesrc_is_detekt1 "$ver"; then
+    echo "=== Skipping the symbol probe for detekt $ver (2.x only) ===" >&2
+    return 0
+  fi
+  out_dir="$out_root/$ver/typed"
+  mkdir -p "$out_dir"
+  echo "=== Running the symbol probe for detekt $ver ===" >&2
+
+  explore="$probe_root/typed2-symbol-explore"
+  explore_cfg="$probe_root/typed2-symbol-explore.yml"
+  parity="$probe_root/typed2-symbol"
+  parity_cfg="$probe_root/typed2-symbol.yml"
+  # The explorer (never run by greenlight).
+  sh "$here/oracle.sh" --version "$ver" --analysis-mode full --rules "$explore" \
+    --src "$probe_root/typed-symbol-src" --config "$explore_cfg" \
+    --out-xml "$out_dir/symbol-explore.xml" --no-baseline "$probe_root"
+  sh "$here/oracle.sh" --version "$ver" --analysis-mode full --no-classpath --allow-compiler-errors \
+    --rules "$explore" --src "$probe_root/typed-symbol-src" --config "$explore_cfg" \
+    --out-xml "$out_dir/symbol-explore-no-classpath.xml" --no-baseline "$probe_root"
+  sh "$here/oracle.sh" --version "$ver" --analysis-mode full --allow-compiler-errors \
+    --rules "$explore" --src "$probe_root/typed-symbol-broken-src" --config "$explore_cfg" \
+    --out-xml "$out_dir/symbol-explore-broken.xml" --no-baseline "$probe_root"
+  # Parameters of a function type, whose `symbol` throws (no parity rule runs over them).
+  sh "$here/oracle.sh" --version "$ver" --analysis-mode full --rules "$explore" \
+    --src "$probe_root/typed-symbol-fntype-src" --config "$explore_cfg" \
+    --out-xml "$out_dir/symbol-explore-function-type.xml" --no-baseline "$probe_root"
+
+  # The parity rules: with the classpath, with none, and over unresolved names.
+  sh "$here/oracle.sh" --version "$ver" --analysis-mode full --rules "$parity" \
+    --src "$probe_root/typed-symbol-src" --config "$parity_cfg" \
+    --out-xml "$out_dir/expected-symbol.xml" --no-baseline "$probe_root"
+  sh "$here/oracle.sh" --version "$ver" --analysis-mode full --no-classpath --allow-compiler-errors \
+    --rules "$parity" --src "$probe_root/typed-symbol-src" --config "$parity_cfg" \
+    --out-xml "$out_dir/expected-symbol-no-classpath.xml" --no-baseline "$probe_root"
+  sh "$here/oracle.sh" --version "$ver" --analysis-mode full --allow-compiler-errors \
+    --rules "$parity" --src "$probe_root/typed-symbol-broken-src" --config "$parity_cfg" \
+    --out-xml "$out_dir/expected-symbol-broken.xml" --no-baseline "$probe_root"
 }
 
 # `by config(default) { transform }` (light mode): once with the project's values, once with none.
@@ -213,6 +266,7 @@ run_version() {
     main) run_probe_version "$1" ;;
     config) run_config_probe_version "$1" ;;
     typed) run_typed_probe_version "$1" ;;
+    symbol) run_symbol_probe_version "$1" ;;
     transform) run_transform_probe_version "$1" ;;
     *) run_probe_version "$1"; run_config_probe_version "$1"; run_typed_probe_version "$1"; run_transform_probe_version "$1" ;;
   esac

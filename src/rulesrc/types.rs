@@ -51,6 +51,26 @@ impl KaTy {
     }
 }
 
+/// What a symbol (`KtParameter.symbol`, `mainReference.resolveToSymbol()`) stands for, as far as
+/// greenlight can tell (`PROBE-FINDINGS.md` section 11.9).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KaSym {
+    /// The declaration node `node` of the file (a parameter, a local variable, a destructuring
+    /// entry): two symbols are `==` exactly when they stand for the same node. `name`: the
+    /// symbol's `name` where the probe shows what it is (`<unused var>` for a lambda's `_`).
+    Decl { node: u32, name: Option<String> },
+    /// detekt throws: the exception's class and what it is about.
+    Throws(&'static str, String),
+    /// Not known for certain (a `null` detekt may give included): why.
+    Unknown(String),
+}
+
+impl KaSym {
+    fn unknown(why: &str) -> KaSym {
+        KaSym::Unknown(why.to_string())
+    }
+}
+
 /// The resolver typed source rules ask. `Sem` in a run; a table in tests.
 pub trait Types {
     /// `returnType` of the declaration node `k` of the file (greenlight's tree).
@@ -58,6 +78,11 @@ pub trait Types {
     /// The package of the class `fq` (dotted), where the resolver knows the class: `kotlin` for
     /// `kotlin.Boolean`, `kotlin.collections` for `kotlin.collections.Map.Entry`.
     fn package_of(&mut self, fq: &str) -> Option<String>;
+    /// `KtParameter.symbol` of the parameter node `k` of the file.
+    fn parameter_symbol(&mut self, k: u32) -> KaSym;
+    /// `mainReference.resolveToSymbol()` of the name expression node `k` of the file. Never a
+    /// `null`: a name greenlight cannot resolve for certain is `Unknown`.
+    fn reference_symbol(&mut self, k: u32) -> KaSym;
 }
 
 /// The packages of the classes whose package is certain without the libraries.
@@ -101,6 +126,141 @@ impl Types for Sem<'_> {
             break;
         }
         pkg.filter(|_| self.class(fq).is_some())
+    }
+
+    fn parameter_symbol(&mut self, k: u32) -> KaSym {
+        parameter_symbol(self.f, k)
+    }
+
+    fn reference_symbol(&mut self, k: u32) -> KaSym {
+        reference_symbol(self, k)
+    }
+}
+
+/// The kinds of parameter whose `symbol` the probe proves (`typed2-symbol-explore`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ParamOwner {
+    /// A named or anonymous function's.
+    Fun,
+    /// A primary constructor's, without `val` / `var`.
+    Constructor,
+    /// A primary constructor's `val` / `var`: also a property, which a name in the class resolves to.
+    ConstructorProperty,
+    Secondary,
+    Lambda,
+    Setter,
+    For,
+    Catch,
+    Context,
+    /// A function type's `(x: Int) -> Unit`: detekt throws.
+    FunctionType,
+}
+
+fn param_owner(f: &crate::kotlin::KtFile, p: u32) -> Option<ParamOwner> {
+    if f.tree.k(p) != K::ValueParameter {
+        return None;
+    }
+    let parent = f.tree.parent_of(p)?;
+    Some(match f.tree.k(parent) {
+        K::For => ParamOwner::For,
+        K::ContextReceiverList => ParamOwner::Context,
+        K::ValueParameterList => match f.tree.k(f.tree.parent_of(parent)?) {
+            K::Fun => ParamOwner::Fun,
+            K::PrimaryConstructor if f.own_token(p, crate::kotlin::T::Val).is_some() || f.own_token(p, crate::kotlin::T::Var).is_some() => ParamOwner::ConstructorProperty,
+            K::PrimaryConstructor => ParamOwner::Constructor,
+            K::SecondaryConstructor => ParamOwner::Secondary,
+            K::FunctionLiteral => ParamOwner::Lambda,
+            K::PropertyAccessor => ParamOwner::Setter,
+            K::Catch => ParamOwner::Catch,
+            K::FunctionType => ParamOwner::FunctionType,
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
+/// `KtParameter.symbol`, as the probe shows it for each kind of parameter: a symbol of the
+/// parameter itself (a value parameter's, a local variable's for `for` and `catch`, a context
+/// parameter's), named as written without backticks; a lambda's `_` is `<unused var>`, a
+/// destructuring lambda or loop parameter `<destruct>`. A function type's parameter throws.
+fn parameter_symbol(f: &crate::kotlin::KtFile, p: u32) -> KaSym {
+    if f.tree.ancestor(p, &[K::Script]).is_some() {
+        return KaSym::unknown("a parameter in a script");
+    }
+    let Some(owner) = param_owner(f, p) else { return KaSym::unknown("a parameter of this kind of declaration") };
+    if owner == ParamOwner::FunctionType {
+        return KaSym::Throws("KotlinIllegalArgumentExceptionWithAttachments", "symbol of a function type's parameter".into());
+    }
+    let name = match f.name(p) {
+        Some(b"_") if owner == ParamOwner::Lambda => Some("<unused var>".to_string()),
+        Some(b"_") => None,
+        Some(n) => Some(String::from_utf8_lossy(n).into_owned()),
+        None if f.tree.child(p, K::DestructuringDeclaration).is_some() && matches!(owner, ParamOwner::Lambda | ParamOwner::For) => Some("<destruct>".to_string()),
+        None => None,
+    };
+    KaSym::Decl { node: p, name }
+}
+
+/// Whether the name expression `e` stands where the probe shows `mainReference.resolveToSymbol()`
+/// resolving it as a value: a call argument, an operand, a qualified expression's receiver, an
+/// initializer, a condition, a returned value, a default value, a statement. Not a callee, a
+/// selector, a named argument's label, a type, a callable reference, a label or `this`.
+fn value_position(f: &crate::kotlin::KtFile, e: u32) -> bool {
+    let Some(parent) = f.tree.parent_of(e) else { return false };
+    match f.tree.k(parent) {
+        K::ValueArgument | K::Binary | K::Property | K::DestructuringDeclaration | K::IsExpr | K::Return | K::ValueParameter | K::Block | K::Condition | K::Then | K::Else | K::Fun | K::Parenthesized => true,
+        K::DotQualified | K::SafeQualified => f.tree.first_child(parent) == Some(e),
+        _ => false,
+    }
+}
+
+/// `mainReference.resolveToSymbol()` of the name expression `e`, from the declaration the
+/// resolver finds for it (`Sem::resolve_value`, which follows Kotlin's scopes: the innermost
+/// declaration of the name wins, whatever else is called the same). Answered only for a
+/// declaration of the file the probe proves: a parameter (`symbol` as `parameter_symbol`), a
+/// local `val` / `var`, a `when` subject, a destructuring entry, and a primary constructor's
+/// plain parameter seen from an initializer. A property (a constructor's `val` / `var` included),
+/// a function, a class, `it`, `this`, a name the resolver does not resolve, or one of another
+/// file or a library, is unknown, and so is every name outside a value position.
+fn reference_symbol(cx: &mut Sem, e: u32) -> KaSym {
+    use crate::sem::infer::Val;
+    use crate::sem::Local;
+    let f = cx.f;
+    if f.tree.k(e) != K::NameRef {
+        return KaSym::unknown("a reference other than a name");
+    }
+    if f.tree.ancestor(e, &[K::Script]).is_some() {
+        return KaSym::unknown("a name in a script");
+    }
+    if !value_position(f, e) {
+        return KaSym::unknown("a name where the probe does not show what it resolves to");
+    }
+    let local_name = |n: u32| f.name(n).filter(|n| *n != b"_").map(|n| String::from_utf8_lossy(n).into_owned());
+    match cx.resolve_value(e, f.text(e)) {
+        Val::Local(Local::Var(n)) => match f.tree.k(n) {
+            K::ValueParameter => match param_owner(f, n) {
+                // A primary constructor's parameter seen from a default value after it.
+                Some(ParamOwner::Constructor | ParamOwner::ConstructorProperty | ParamOwner::FunctionType) | None => KaSym::unknown("a parameter of this kind of declaration"),
+                Some(_) => parameter_symbol(f, n),
+            },
+            K::Property if f.tree.parent_of(n).is_some_and(|p| matches!(f.tree.k(p), K::Block | K::When)) => KaSym::Decl { node: n, name: local_name(n) },
+            K::DestructuringEntry => KaSym::Decl { node: n, name: local_name(n) },
+            _ => KaSym::unknown("a local declaration of this kind"),
+        },
+        Val::Local(Local::CtorParam(n)) => {
+            // From an initializer (a property's value, an `init` block) of the class body: the
+            // plain parameter; a `val` / `var` one resolves to its property there.
+            let class = f.tree.ancestor(n, &[K::Class, K::ObjectDeclaration, K::EnumEntry]);
+            let in_body = class.and_then(|c| f.tree.child(c, K::ClassBody)).is_some_and(|b| f.tree.ancestor(e, &[K::ClassBody]) == Some(b));
+            match param_owner(f, n) {
+                Some(ParamOwner::Constructor) if in_body => parameter_symbol(f, n),
+                Some(ParamOwner::ConstructorProperty) => KaSym::unknown("a constructor parameter that is also a property"),
+                _ => KaSym::unknown("a constructor parameter seen from outside the class body"),
+            }
+        }
+        Val::Local(_) => KaSym::unknown("an implicit parameter, a local function or class, or `field`"),
+        Val::Unknown(_) => KaSym::unknown("a name greenlight's resolver does not resolve"),
+        _ => KaSym::unknown("a member, a top-level or library declaration, or a class"),
     }
 }
 
@@ -626,6 +786,82 @@ mod tests {
         assert_eq!(get(&t, "u"), &KaTy::Param { nullable: true });
         assert!(matches!(get(&t, "f"), KaTy::Class { fun: true, nullable: false, .. }), "{:?}", get(&t, "f"));
         assert!(matches!(get(&t, "n"), KaTy::Class { fun: true, nullable: true, .. }), "{:?}", get(&t, "n"));
+    }
+
+    /// `KtParameter.symbol` and `resolveToSymbol()` over `src`: each parameter's answer as
+    /// `line:col`, and each name argument's (`use(x)`) as `line:col name`, a declaration given as
+    /// the `line:col` of its node.
+    fn symbols(src: &str) -> (Vec<(String, KaSym)>, Vec<(String, String)>) {
+        let mut ws = KtWorkspace::default();
+        ws.parse(src.as_bytes());
+        let f = KtFile::new("Test.kt", src.as_bytes(), &ws.lexed, &ws.tree);
+        let world = World::build(vec![extract(&f, 0)], Classpath::open(&[]), false);
+        let mut cache = Cache::default();
+        let mut sem = Sem::new(&f, &world, &world.files[0], &mut cache);
+        let at = |n: u32| {
+            let (l, c) = ws.lexed.line_col(src.as_bytes(), f.span(n).0);
+            format!("{l}:{c}")
+        };
+        let mut params = Vec::new();
+        let mut refs = Vec::new();
+        for n in 0..f.tree.len() as u32 {
+            match f.tree.k(n) {
+                K::ValueParameter => params.push((at(n), sem.parameter_symbol(n))),
+                K::NameRef if f.tree.parent_of(n).is_some_and(|p| f.tree.k(p) == K::ValueArgument) => {
+                    let shown = match sem.reference_symbol(n) {
+                        KaSym::Decl { node, name } => format!("{} {}", at(node), name.unwrap_or_default()),
+                        KaSym::Throws(c, _) => format!("throws {c}"),
+                        KaSym::Unknown(_) => "unknown".to_string(),
+                    };
+                    refs.push((format!("{} {}", at(n), f.text_str(n)), shown));
+                }
+                _ => {}
+            }
+        }
+        (params, refs)
+    }
+
+    #[test]
+    fn a_name_resolves_to_its_innermost_declaration_never_to_another_of_the_same_name() {
+        let src = "package p\nfun use(v: Any?) = v\nfun shadow(name: String) {\n    use(name)\n    val name = 1\n    use(name)\n    listOf(1).forEach { name -> use(name) }\n    for (name in listOf(1)) use(name)\n    fun inner(name: Int) { use(name) }\n    use(missing)\n    listOf(1).forEach { use(it) }\n    val (a, _) = 1 to 2\n    use(a)\n}\nclass C(val prop: Int, plain: Int) {\n    val x = use(plain)\n    val y = use(prop)\n    fun f() = use(prop)\n}\n";
+        let (_, refs) = symbols(src);
+        let want = [
+            ("4:9 name", "3:12 name"),
+            ("6:9 name", "5:5 name"),
+            ("7:37 name", "7:25 name"),
+            ("8:33 name", "8:10 name"),
+            ("9:32 name", "9:15 name"),
+            ("10:9 missing", "unknown"),
+            ("11:29 it", "unknown"),
+            ("13:9 a", "12:10 a"),
+            ("16:17 plain", "15:24 plain"),
+            ("17:17 prop", "unknown"),
+            ("18:19 prop", "unknown"),
+        ];
+        for (k, v) in want {
+            let got = refs.iter().find(|(r, _)| r == k).map(|(_, s)| s.as_str());
+            assert_eq!(got, Some(v), "{k}: {refs:?}");
+        }
+    }
+
+    #[test]
+    fn a_parameter_symbol_is_named_as_the_probe_shows() {
+        let src = "package p\nfun f(`in put`: Int, plain: String) {\n    listOf(1 to 2).forEach { (k, v) -> }\n    listOf(1).forEach { _ -> }\n    for ((a, b) in listOf(1 to 2)) {}\n    try {} catch (e: Exception) {}\n}\nval fn: (x: Int) -> Unit = {}\nfun g(_: Int) {}\n";
+        let (params, _) = symbols(src);
+        let name = |at: &str| match params.iter().find(|(p, _)| p == at).map(|(_, s)| s.clone()) {
+            Some(KaSym::Decl { name, .. }) => name.unwrap_or_else(|| "<no name>".into()),
+            Some(KaSym::Throws(c, _)) => format!("throws {c}"),
+            Some(KaSym::Unknown(_)) => "unknown".into(),
+            None => panic!("no parameter at {at}: {params:?}"),
+        };
+        assert_eq!(name("2:7"), "in put");
+        assert_eq!(name("2:22"), "plain");
+        assert_eq!(name("3:30"), "<destruct>");
+        assert_eq!(name("4:25"), "<unused var>");
+        assert_eq!(name("6:19"), "e");
+        assert_eq!(name("8:10"), "throws KotlinIllegalArgumentExceptionWithAttachments");
+        // `_` of a function: not shown by the probe.
+        assert_eq!(name("9:7"), "<no name>");
     }
 
     #[test]

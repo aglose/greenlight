@@ -191,6 +191,7 @@ Regenerate (maintainers; `PROBES=typed` is part of the default `all` too):
 export JAVA_HOME=<a JDK 21>
 PROBES=typed     tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7
 PROBES=transform tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7
+PROBES=symbol    tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # section 11.9 only
 ```
 
 | Output (`_probe/<version>/typed/`) | Run |
@@ -204,6 +205,8 @@ PROBES=transform tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7
 | `expected-broken.xml` | the parity rules over `probe/typed-broken-src` |
 | `expected-state.xml` | `probe/typed2-state` over `probe/typed-state-src` (section 11.6) |
 | `expected-platform.xml` | the parity rules over `probe/typed-platform-src`, full mode, classpath (section 11.7) |
+| `symbol-explore.xml`, `symbol-explore-no-classpath.xml`, `symbol-explore-broken.xml`, `symbol-explore-function-type.xml` | detekt only (`probe/typed2-symbol-explore`): `KtParameter.symbol` and `mainReference.resolveToSymbol()` through `runCatching`, over `probe/typed-symbol-src` (with and without `--classpath`), `probe/typed-symbol-broken-src` and `probe/typed-symbol-fntype-src` (section 11.9) |
+| `expected-symbol.xml`, `expected-symbol-no-classpath.xml`, `expected-symbol-broken.xml` | the symbol parity rules (`probe/typed2-symbol`) over `probe/typed-symbol-src` (with and without `--classpath`) and `probe/typed-symbol-broken-src` (section 11.9) |
 
 `_probe/<version>/transform/{expected.xml, baseline.xml, expected-defaults.xml}` is the
 `by config(default) { transform }` probe (`probe/transform2`, light mode, section 11.4).
@@ -359,3 +362,87 @@ the second.
   `ClassCastException` where the element is not a `KtDeclarationWithReturnType` (nothing
   reported for the rule); otherwise it answers as the `KtDeclarationWithReturnType` row, so an
   enum entry, an accessor or any declaration the resolver does not type is withheld.
+
+### 11.9 `KtParameter.symbol` and `mainReference.resolveToSymbol()` (issue 172)
+
+Declarations (javap, alpha.5 and alpha.7 alike): `symbol` is a member extension property of
+`KaSymbolProvider`, a component of `KaSession`, overloaded per declaration class (`KtDeclaration`
+-> `KaDeclarationSymbol`, `KtParameter` -> `KaVariableSymbol`, `KtNamedFunction`, `KtProperty`,
+`KtConstructor`, `KtClassOrObject` (`classSymbol`), `KtObjectDeclaration`, `KtFunctionLiteral`,
+`KtDestructuringDeclarationEntry`, `KtPropertyAccessor`, `KtTypeParameter`, `KtTypeAlias`,
+`KtEnumEntry`, `KtFile`, `KtScript`, ...): a receiver statically a `KtParameter` binds the
+`KtParameter` one. `resolveToSymbol(KtReference): KaSymbol?` is a member of `KaResolver`.
+`mainReference` is a top-level extension of `org.jetbrains.kotlin.idea.references`
+(`ReferenceUtilsKt`) with four overloads, `KtSimpleNameExpression` -> `KtSimpleNameReference`,
+`KtReferenceExpression` -> `KtReference`, `KDocName`, `KtElement` -> `KtReference?`; the
+`KtElement` and `KtReferenceExpression` bodies check `instanceof KtSimpleNameExpression` and call
+the first, so a name expression gets its `KtSimpleNameReference` whatever the static receiver.
+`name` is `KaNamedSymbol`'s (`org.jetbrains.kotlin.analysis.api.symbols.markers`).
+
+Probe sources: `typed-symbol-src/` (`Issue.kt`, the issue's input; `Kinds.kt`, every kind of
+parameter; `References.kt`, names in every position, same-named declarations in nested scopes),
+`typed-symbol-broken-src/` (an unresolved type and names), `typed-symbol-fntype-src/` (parameters
+of function types). alpha.5 and alpha.7 report the same findings in every run.
+
+Explorer (`ProbeExploreParameterSymbol`, `ProbeExploreReference`, `ProbeExploreSymbolLifetime`):
+
+| Parameter (`Kinds.kt`, `References.kt`) | `symbol` | `name.asString()` |
+| --- | --- | --- |
+| named function, anonymous function, primary constructor (plain, `val`, `var`; enum, data), secondary constructor, explicit lambda parameter, setter, `vararg` | `KaFirValueParameterSymbol` | as written; a backticked name without its backticks (`in put`) |
+| lambda `_` | `KaFirValueParameterSymbol` | `<unused var>` |
+| destructuring lambda parameter `{ (key, value) -> }` | `KaFirValueParameterSymbol` | `<destruct>` |
+| `for (loop in ..)`, `catch (error: ..)` | `KaFirLocalVariableSymbol` | as written |
+| `for ((first, second) in ..)` | `KaFirLocalVariableSymbol` | `<destruct>` |
+| context parameter `context(ctx: String)` | `KaFirContextParameterSymbol` | `ctx` |
+| a function type's, named or not: `(fnParam: Int) -> Unit`, `(Int) -> Int` | **throws `KotlinIllegalArgumentExceptionWithAttachments`** (uncaught, it fails detekt's run) | - |
+
+For every parameter that does not throw, two `symbol`s of it are `==` (also from two sessions),
+and `symbol.psi` is the parameter. A symbol kept past its session still answers `name`, `==`
+(to one of a new session), `toString` and `hashCode` without throwing.
+
+`mainReference.resolveToSymbol()` of a name expression (`References.kt`, `Kinds.kt`), and which
+parameter `symbol`s of the file are `==` to it:
+
+| The name resolves to | Symbol | `==` to |
+| --- | --- | --- |
+| a parameter of the function, lambda, anonymous function, setter, secondary constructor (as an argument, an operand, a receiver, an initializer, a condition, `is`, a returned value, a default value) | `KaFirValueParameterSymbol` | exactly that parameter's `symbol` |
+| a `for` variable, a `catch` parameter | `KaFirLocalVariableSymbol` | exactly that parameter's `symbol` |
+| a context parameter | `KaFirContextParameterSymbol` | exactly its `symbol` |
+| a primary constructor's plain parameter, from a property initializer or `init` | `KaFirValueParameterSymbol` | exactly its `symbol` |
+| a primary constructor's **`val` / `var` parameter**, from an initializer, `init` or a member | `KaFirKotlinPropertyKtParameterBasedSymbol` (the property) | none |
+| a local `val` / `var`, a `when` subject `val`, a destructuring entry (also of a lambda or `for`) | `KaFirLocalVariableSymbol` | none |
+| `it` | `KaFirValueParameterSymbol` (`psi` the function literal) with the stdlib; **`null` with no classpath** | none |
+| a top-level or member property, a library property, `field`, a class (`Unit`), a function (a callee) | property, backing field, class, function symbols | none |
+| the callee of `fn()` where `fn` is a parameter | `KaFirValueParameterSymbol` | `fn`'s `symbol` |
+| a named argument's label (`use(value = text)`) | the **callee's** parameter (`value` of `use`) | that parameter's `symbol` |
+| an unresolved name (`missingName`, `unresolvedCall`) | `null` | - |
+| a parameter of an unresolved type (`input: Missing`) | `KaFirValueParameterSymbol` | its `symbol` |
+
+Same-named declarations in nested scopes resolve to the innermost one, by identity: `use(name)`
+before `val name = 1` is the parameter, after it the local; in a lambda `{ name -> use(name) }` the
+lambda's parameter, after the lambda the function's; in `fun inner(name: String)` nested in
+`fun outer(name: String)` the inner one's (and `==` to the outer's `symbol` is false); in a
+`for (name in ..)` body the loop variable; in `catch (error: ..)` the catch parameter.
+
+With no classpath, every parameter and local resolves as with it; only library calls, `it` and
+library types become `null` (`symbol-explore-no-classpath.xml`).
+
+Parity rules (`probe/typed2-symbol`): `ParameterCheck` (the issue's rule, verbatim),
+`ProbeParameterName` (every parameter's `symbol.name`), `ProbeArgumentIsParameter` (a call
+argument's `resolveToSymbol()` `==` a parameter `symbol` of the nearest enclosing function),
+`ProbeArgumentOwner` (each enclosing function, nearest first), `ProbeArgumentDeclaration` (the
+parameter of the file whose `symbol` is `==`, by offset). 122 findings over `typed-symbol-src`, the
+same with and without the classpath; 14 over the broken source (`missingName`: "no parameter").
+The issue's case: `Avoid input` at `Issue.kt:3:10`, nothing on line 4.
+
+greenlight (`types.rs`, `detekt/analysis.rs`): `KtParameter.symbol` answers for every kind above
+(names as measured; another unnamed or `_` one's `name` is unknown) and stops with
+`KotlinIllegalArgumentExceptionWithAttachments` on a function type's parameter.
+`resolveToSymbol()` answers, by `Sem::resolve_value`, a name in a value position (not a callee,
+a selector, a label, a type, a callable reference) that resolves to a parameter, a local
+`val` / `var` or `when` subject, a destructuring entry, or a constructor's plain parameter from the
+class body; everything else (a constructor's `val` / `var` parameter, `it`, properties, functions,
+classes, library declarations, unresolved names) is unknown at the call, withheld. Symbols are
+`==` exactly when they stand for the same node. A symbol used after its session stops (detekt
+answers there: greenlight reports less, never more).
+

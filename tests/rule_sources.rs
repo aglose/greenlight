@@ -379,3 +379,38 @@ fn a_listed_module_without_a_provider_is_helper_code_of_the_others() {
     assert!(out.contains("note: shared: provides no rule set; read as helper code of the other rule sources"), "{out}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Issue 172, as reported: a 2.x rule that reads `parameter.symbol.name` in an analysis session runs
+/// (`rules --sources`), and `check` with the stdlib on the classpath reports what detekt's full
+/// analysis reports (`tests/fixtures/rulesrc/parameter-symbol`): `input` at 3:10, nothing on line 4.
+#[test]
+fn a_rule_reading_a_parameter_symbol_runs_and_reports_what_detekt_reports() {
+    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rulesrc/parameter-symbol");
+    let root = std::env::temp_dir().join(format!("greenlight-rule-sources-symbol-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let read = |rel: &str| std::fs::read_to_string(case.join(rel)).unwrap();
+    write(&root, "rules/src/main/kotlin/ps/Rules.kt", &read("rules/src/main/kotlin/ps/Rules.kt"));
+    write(&root, "rules/src/main/resources/META-INF/services/dev.detekt.api.RuleSetProvider", &read("rules/src/main/resources/META-INF/services/dev.detekt.api.RuleSetProvider"));
+    write(&root, "project/src/Sample.kt", &read("src/Sample.kt"));
+    write(&root, "project/detekt.yml", &read("detekt.yml"));
+    // With no library list, the typed rule runs only with `type-resolution = "full"`.
+    let classpath = std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from);
+    let full = if classpath.is_some() { "" } else { "type-resolution = \"full\"\n" };
+    write(&root, "project/greenlight.toml", &format!("[detekt]\nconfig = \"detekt.yml\"\nbuild-upon-default-config = false\n{full}"));
+    let project = root.join("project");
+    let rules = root.join("rules");
+    let o = run(&["rules", "--sources", "--rule-sources", s(&rules), s(&project)]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert!(squash(&stdout(&o)).contains("ParameterRules ParameterCheck 2.x runs -"), "{}", stdout(&o));
+    let mut args = vec!["check", s(&project), "--no-baseline", "--format", "json", "--rule-sources", s(&rules)];
+    if let Some(cp) = &classpath {
+        args.extend(["--classpath", s(cp)]);
+    }
+    let o = run(&args);
+    let out = stdout(&o);
+    assert_eq!(code(&o), 1, "{out}{}", stderr(&o));
+    assert!(out.contains("{\"rule\":\"ParameterCheck\",\"origin\":\"custom\",\"file\":\"src/Sample.kt\",\"line\":3,\"col\":10,\"severity\":\"error\",\"message\":\"Avoid input\"}"), "{out}");
+    assert_eq!(out.matches("\"rule\":").count(), 1, "{out}");
+    assert!(!stderr(&o).contains("ParameterCheck"), "{}", stderr(&o));
+    let _ = std::fs::remove_dir_all(&root);
+}

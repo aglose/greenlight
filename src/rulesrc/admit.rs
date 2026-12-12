@@ -627,7 +627,7 @@ fn all_builtins_listed(b: BuiltinClass) {
 }
 
 /// The host classes with a supertype among them (`host_supers`): the rest overlap only themselves.
-const HOSTS: &[HostClass] = &[HostClass::Rule, HostClass::BaseRule, HostClass::Visitor, HostClass::CodeSmell, HostClass::CorrectableCodeSmell, HostClass::ThresholdedCodeSmell, HostClass::Finding];
+const HOSTS: &[HostClass] = &[HostClass::Rule, HostClass::BaseRule, HostClass::Visitor, HostClass::CodeSmell, HostClass::CorrectableCodeSmell, HostClass::ThresholdedCodeSmell, HostClass::Finding, HostClass::KaSymbol, HostClass::KaVariableSymbol];
 
 /// Builtin classes whose run-time values are of a subclass of the class (`eval`'s `class_of` and
 /// the host values' classes), so a receiver statically of the class narrows the rows it reaches.
@@ -646,6 +646,7 @@ fn host_supers(gen: ApiGen, c: HostClass) -> &'static [HostClass] {
         (_, H::Rule) | (_, H::BaseRule) => &[H::Visitor],
         (ApiGen::V1, H::CorrectableCodeSmell | H::ThresholdedCodeSmell) => &[H::CodeSmell, H::Finding],
         (ApiGen::V1, H::CodeSmell) => &[H::Finding],
+        (_, H::KaVariableSymbol) => &[H::KaSymbol],
         _ => &[],
     }
 }
@@ -1858,6 +1859,44 @@ mod tests {
         assert_eq!(owner("KtDeclaration"), class("KtDeclaration"));
         assert_eq!(owner("KtClass"), class("KtDeclaration"));
         assert_eq!(owner("KtExpression"), None);
+    }
+
+    /// Issue 172: `KtParameter.symbol`, its `name`, and `resolveToSymbol()` of a name expression's
+    /// `mainReference`, compared with a parameter's symbol.
+    #[test]
+    fn a_parameter_symbol_and_a_resolved_reference_are_admitted_and_nothing_else_of_them() {
+        let t = Table::global();
+        let issue = "package a\n\nimport dev.detekt.api.Config\nimport dev.detekt.api.Entity\nimport dev.detekt.api.Finding\nimport dev.detekt.api.RequiresAnalysisApi\nimport dev.detekt.api.Rule\nimport org.jetbrains.kotlin.analysis.api.analyze\nimport org.jetbrains.kotlin.psi.KtParameter\n\nclass R(config: Config) : Rule(config, \"Parameter check\"), RequiresAnalysisApi {\n    override fun visitParameter(parameter: KtParameter) {\n        super.visitParameter(parameter)\n        val flagged = analyze(parameter) { parameter.symbol.name.asString() == \"input\" }\n        if (flagged) report(Finding(Entity.atName(parameter), \"Avoid input\"))\n    }\n}\n";
+        assert_eq!(admit_src(issue, t, "a.R"), Admission::Admitted);
+        let refs = |body: &str| analysis_rule(body, true).replace("import org.jetbrains.kotlin.analysis.api.analyze\n", "import org.jetbrains.kotlin.analysis.api.analyze\nimport org.jetbrains.kotlin.idea.references.mainReference\n");
+        let compare = "        val e = function.bodyExpression as? KtNameReferenceExpression ?: return\n        val hit = analyze(e) {\n            val target = e.mainReference.resolveToSymbol() ?: return@analyze false\n            function.valueParameters.any { it.symbol == target }\n        }\n        if (hit) report(Finding(Entity.from(e), \"m\"))";
+        assert_eq!(admit_src(&refs(compare), t, "a.R"), Admission::Admitted);
+        // `symbol` of any other receiver is another overload of `KaSymbolProvider`: refused,
+        // named; so is one statically wider than a `KtParameter`.
+        let Admission::Refused(r) = admit_src(&analysis_rule("        val b = analyze(function) { function.symbol }", true), t, "a.R") else { panic!("admitted") };
+        assert_eq!((r.kind, r.construct.as_str()), (RefusalKind::Typed, "KaSession.symbol"));
+        let Admission::Refused(r) = admit_src(&analysis_rule("        val d: KtDeclaration = function.valueParameters.first()\n        val b = analyze(d) { d.symbol }", true), t, "a.R") else { panic!("admitted") };
+        assert_eq!((r.kind, r.construct.as_str()), (RefusalKind::Typed, "KaSession.symbol"));
+        // Other session members, on a symbol or a reference: refused, named.
+        let Admission::Refused(r) = admit_src(&analysis_rule("        val p = function.valueParameters.first()\n        val b = analyze(p) { p.symbol.returnType }", true), t, "a.R") else { panic!("admitted") };
+        assert_eq!((r.kind, r.construct.as_str()), (RefusalKind::Typed, "KaSession.returnType"));
+        let Admission::Refused(r) = admit_src(&refs("        val e = function.bodyExpression as? KtNameReferenceExpression ?: return\n        val b = analyze(e) { e.mainReference.resolveToSymbols() }"), t, "a.R") else { panic!("admitted") };
+        assert_eq!((r.kind, r.construct.as_str()), (RefusalKind::Typed, "KaSession.resolveToSymbols(…)"));
+        // `resolveToSymbol()` outside a session (Kotlin would not compile it): no row there.
+        let Admission::Refused(r) = admit_src(&refs("        val e = function.bodyExpression as? KtNameReferenceExpression ?: return\n        val b = e.mainReference.resolveToSymbol()"), t, "a.R") else { panic!("admitted") };
+        assert_eq!(r.kind, RefusalKind::UnknownMember("resolveToSymbol".into()));
+        // Members of a symbol or a reference no row has.
+        let Admission::Refused(r) = admit_src(&analysis_rule("        val p = function.valueParameters.first()\n        val b = analyze(p) { p.symbol.psi }", true), t, "a.R") else { panic!("admitted") };
+        assert!(matches!(r.kind, RefusalKind::UnknownMember(_)), "{r:?}");
+        // The rows: `symbol` only for a `KtParameter`, `resolveToSymbol` only for a reference.
+        let rows = TableRows(t);
+        let psi = |c: &str| ClassRef::Psi(psic::by_name(c).unwrap());
+        assert!(rows.session_member(psi("KtParameter"), "symbol", false, 0, ApiGen::V2).is_some());
+        for c in ["KtDeclaration", "KtNamedFunction", "KtProperty", "KtCallableDeclaration"] {
+            assert_eq!(rows.session_member(psi(c), "symbol", false, 0, ApiGen::V2), None, "{c}");
+        }
+        assert!(rows.session_member(ClassRef::Host(HostClass::KtReference), "resolveToSymbol", true, 0, ApiGen::V2).is_some());
+        assert_eq!(rows.session_member(ClassRef::Host(HostClass::KtReference), "resolveToSymbol", true, 0, ApiGen::V1), None);
     }
 
     #[test]

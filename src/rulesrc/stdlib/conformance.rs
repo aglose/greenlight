@@ -1265,6 +1265,10 @@ impl Host for Fake {
     }
 
     fn to_kstring(&mut self, v: &Value) -> Res<KStr> {
+        // A builder can contain an unpaired surrogate. Preserve its UTF-16 units as the evaluator does.
+        if let Value::Host(o) = v {
+            return o.to_kstring().ok_or_else(|| unsup(self, "toString"));
+        }
         match kotlin_to_string(v) {
             Some(s) => Ok(KStr::new(&s)),
             None => match v {

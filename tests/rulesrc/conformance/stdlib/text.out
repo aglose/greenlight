@@ -20,6 +20,11 @@ setLength.shrink: "ab"
 setLength.grow: 3
 setLength.neg: !StringIndexOutOfBoundsException
 clear.1: ""
+setCharAt.unit: Unit
+setCharAt.mutates: "a c"
+setCharAt.utf16: "\uD83Dx!"
+setCharAt.negative: !StringIndexOutOfBoundsException
+setCharAt.end: !StringIndexOutOfBoundsException
 deleteCharAt.1: "ac"
 deleteCharAt.oob: !StringIndexOutOfBoundsException
 isEmpty.1: true

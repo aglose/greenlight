@@ -354,6 +354,40 @@ fn synthetic_project(name: &str, sources: &[(&str, &str)]) -> PathBuf {
 }
 
 #[test]
+fn a_safe_let_returning_a_string_can_use_or_empty() {
+    let rules = SYNTH_RULES.replace(
+        r#"report(Finding(Entity.atName(klass), "class ${klass.name}"))"#,
+        r#"val suffix = klass.name?.takeIf { it == "First" }?.let { " [$it]" }.orEmpty()
+        report(Finding(Entity.atName(klass), "class$suffix"))"#,
+    );
+    let root = synthetic_project("string-let", &[
+        ("rules/src/main/kotlin/com/example/rules/Rules.kt", &rules),
+        ("src/A.kt", "class First\nclass Second\n"),
+    ]);
+    let engine = engine(&root);
+    let run = engine.run();
+    let messages: Vec<_> = run.findings.iter().filter(|f| run.metas[f.rule as usize].id == "EveryClass").map(|f| f.msg.as_str()).collect();
+    assert_eq!(messages, ["class [First]", "class"], "{:?}", engine.cfg.rulesrc_session.warnings());
+}
+
+#[test]
+fn or_empty_does_not_assume_a_list_returning_let_produces_a_string() {
+    let rules = SYNTH_RULES.replace(
+        r#"report(Finding(Entity.atName(klass), "class ${klass.name}"))"#,
+        r#"val items = klass.name?.takeIf { it == "Other" }?.let { listOf(it) }.orEmpty()
+        report(Finding(Entity.atName(klass), "items $items"))"#,
+    );
+    let root = synthetic_project("list-let", &[
+        ("rules/src/main/kotlin/com/example/rules/Rules.kt", &rules),
+        ("src/A.kt", "class First\n"),
+    ]);
+    let engine = engine(&root);
+    let run = engine.run();
+    assert!(!run.findings.iter().any(|f| run.metas[f.rule as usize].id == "EveryClass"));
+    assert!(engine.cfg.rulesrc_session.warnings().iter().any(|w| w.contains("orEmpty")));
+}
+
+#[test]
 fn a_rule_that_stops_on_one_file_loses_all_its_findings_and_warns_once() {
     let root = synthetic_project("stop", &[("src/A.kt", "class Good\n"), ("src/B.kt", "class Bad\n"), ("src/C.kt", "class AlsoGood\n")]);
     let engine = engine(&root);

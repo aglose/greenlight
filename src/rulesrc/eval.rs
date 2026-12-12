@@ -1709,6 +1709,24 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// A safe let whose only expression is a string literal or template has a String?
+    /// result. Inspect the body without executing it, even when its receiver was null.
+    /// Do not guess for other bodies: orEmpty also exists on nullable collections.
+    fn string_let(&self, e: ExprId) -> bool {
+        let p = self.program;
+        let Expr::Call { callee: Callee::Method(name), safe: true, args, type_args, .. } = p.expr(e) else { return false };
+        if p.sym(*name) != "let" || args.len() != 1 || !type_args.is_empty() {
+            return false;
+        }
+        let Expr::Lambda(f) = p.expr(args[0].value) else { return false };
+        let Body::Expr(body) = p.funs[*f as usize].body else { return false };
+        let result = match p.expr(body) {
+            Expr::Block(items) if items.len() == 1 => p.expr(items[0]),
+            expr => expr,
+        };
+        matches!(result, Expr::Lit(Lit::Str(_)) | Expr::Template(_))
+    }
+
     /// Whether `e` is `x.name` on a local or `this` that holds a PSI element: PSI's `getName()`
     /// is `String?` (a `String` is what `orEmpty` makes of a null). A null of any other origin
     /// has no static type here (`String?` or `List?`).
@@ -1891,7 +1909,7 @@ impl<'a> Interp<'a> {
                     // `element.name.orEmpty()` with no name: `name` is a `String?`, so the empty String.
                     if n == "orEmpty" && args.is_empty() {
                         if let Recv::Expr(e) = recv {
-                            if self.psi_name_member(env, *e)? {
+                            if self.string_let(*e) || self.psi_name_member(env, *e)? {
                                 return Ok(Value::Str(KStr::new("")));
                             }
                         }

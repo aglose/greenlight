@@ -114,6 +114,19 @@ fn clear(h: &mut dyn Host, a: Args<'_>) -> Res<Value> {
     Ok(a.this())
 }
 
+fn set_char_at(h: &mut dyn Host, a: Args<'_>) -> Res<Value> {
+    let sb = the_sb(h, &a, "setCharAt")?;
+    let i = int(h, need(h, &a, 0, "setCharAt")?, "setCharAt")?;
+    let c = chr(h, need(h, &a, 1, "setCharAt")?, "setCharAt")?;
+    let mut units = sb.u.borrow_mut();
+    let n = units.len();
+    if i < 0 || i as usize >= n {
+        return Err(exc(h, "StringIndexOutOfBoundsException", format!("index {i}, length {n}")));
+    }
+    units[i as usize] = c;
+    Ok(Value::Unit)
+}
+
 fn delete_char_at(h: &mut dyn Host, a: Args<'_>) -> Res<Value> {
     let sb = the_sb(h, &a, "deleteCharAt")?;
     let i = int(h, need(h, &a, 0, "deleteCharAt")?, "deleteCharAt")?;
@@ -145,6 +158,7 @@ pub fn register(t: &mut Table) {
     mem(sb, "insert", 2, 2, insert).add(t);
     mem(sb, "setLength", 1, 1, set_length).add(t);
     mem(sb, "clear", 0, 0, clear).add(t);
+    mem(sb, "setCharAt", 2, 2, set_char_at).add(t);
     mem(sb, "deleteCharAt", 1, 1, delete_char_at).add(t);
     let _ = (prop, length);
     top(TEXT, "buildString", 1, 2, build_string).inl().add(t);

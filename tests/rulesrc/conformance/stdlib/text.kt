@@ -79,6 +79,11 @@ fun main() {
     t("setLength.grow") { run { val sb = StringBuilder("ab"); sb.setLength(3); sb.toString().length } }
     t("setLength.neg") { StringBuilder("ab").setLength(-1) }
     t("clear.1") { run { val sb = StringBuilder("abc"); sb.clear(); sb.toString() } }
+    t("setCharAt.unit") { StringBuilder("ab").setCharAt(0, 'x') }
+    t("setCharAt.mutates") { run { val sb = StringBuilder("abc"); sb.setCharAt(1, ' '); sb.toString() } }
+    t("setCharAt.utf16") { run { val sb = StringBuilder("\uD83D\uDE00!"); sb.setCharAt(1, 'x'); sb.toString() } }
+    t("setCharAt.negative") { StringBuilder("ab").setCharAt(-1, 'x') }
+    t("setCharAt.end") { StringBuilder("ab").setCharAt(2, 'x') }
     t("deleteCharAt.1") { StringBuilder("abc").deleteCharAt(1).toString() }
     t("deleteCharAt.oob") { StringBuilder("abc").deleteCharAt(3) }
     t("isEmpty.1") { StringBuilder().isEmpty() }

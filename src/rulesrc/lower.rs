@@ -488,6 +488,8 @@ struct TopFun {
 struct TopProp {
     name: String,
     file: u32,
+    /// The `Property` node.
+    node: u32,
     global: GlobalId,
     private: bool,
     mutable: bool,
@@ -538,6 +540,12 @@ struct Lw<'a> {
     /// The module casts to a generic type (`as List<KtX>`) somewhere: element classes are then
     /// not trusted.
     unchecked_casts: bool,
+    /// The module writes an extension function type (`X.(…) -> R`) somewhere. Where it does not,
+    /// no value of its code is one, so a declaration of a type lowering cannot tell does not
+    /// shadow an extension call (`recv_fn_decl`).
+    ext_fn_types: bool,
+    /// Delegated class properties' file and node (`prop_nodes` holds the others).
+    deleg_prop_nodes: HashMap<(ClassId, String), (u32, u32)>,
 }
 
 type R<T> = Result<T, Refusal>;
@@ -546,7 +554,7 @@ impl<'a> Lw<'a> {
     fn new(gen: Option<ApiGen>, idx: &'a ModuleIndex, rows: &'a dyn Rows) -> Lw<'a> {
         let p = Program { gen, files: idx.files.iter().map(|f| Arc::from(f.rel.as_str())).collect(), ..Program::default() };
         let bad = idx.files.iter().map(|f| f.ws.syntax_errors > 0 || f.ws.tree.len() == 0).collect();
-        Lw { idx, gen: gen.unwrap_or(ApiGen::V2), rows, p, syms: HashMap::new(), bad, cid: vec![None; idx.classes.len()], cm: Vec::new(), by_fq: HashMap::new(), tops: Vec::new(), top_props: Vec::new(), jobs: Vec::new(), providers: Vec::new(), bad_names: Vec::new(), nodes: Vec::new(), fun_nodes: HashMap::new(), fun_defaults: HashMap::new(), foreign: Vec::new(), ety: HashMap::new(), prop_nodes: HashMap::new(), lambda_params: None, unchecked_casts: false }
+        Lw { idx, gen: gen.unwrap_or(ApiGen::V2), rows, p, syms: HashMap::new(), bad, cid: vec![None; idx.classes.len()], cm: Vec::new(), by_fq: HashMap::new(), tops: Vec::new(), top_props: Vec::new(), jobs: Vec::new(), providers: Vec::new(), bad_names: Vec::new(), nodes: Vec::new(), fun_nodes: HashMap::new(), fun_defaults: HashMap::new(), foreign: Vec::new(), ety: HashMap::new(), prop_nodes: HashMap::new(), lambda_params: None, unchecked_casts: false, ext_fn_types: false, deleg_prop_nodes: HashMap::new() }
     }
 
     fn sym(&mut self, s: &str) -> Sym {
@@ -584,6 +592,15 @@ impl<'a> Lw<'a> {
 
     fn run(&mut self) {
         self.unchecked_casts = self.scan_unchecked_casts();
+        // An anonymous function with a receiver (`fun X.(): R = …`) makes such a value too.
+        self.ext_fn_types = (0..self.idx.files.len() as u32).any(|fi| {
+            let tree = self.kt(fi).tree;
+            (0..tree.len()).any(|n| match tree.k(n) {
+                K::FunctionTypeReceiver => true,
+                K::Fun => tree.child(n, K::Name).is_none() && tree.children(n).take_while(|&c| tree.k(c) != K::ValueParameterList).any(|c| tree.k(c) == K::TypeReference),
+                _ => false,
+            })
+        });
         self.declare_classes();
         self.resolve_supers();
         self.declare_members();
@@ -931,6 +948,8 @@ impl<'a> Lw<'a> {
                         props.push(Prop { name: sym, field, getter, setter, delegated, mods });
                         if !delegated {
                             self.prop_nodes.insert((id, name.clone()), (file, m));
+                        } else {
+                            self.deleg_prop_nodes.insert((id, name.clone()), (file, m));
                         }
                         self.cm[id as usize].props.push((name, is_var, props.len() - 1));
                     }
@@ -1060,7 +1079,7 @@ impl<'a> Lw<'a> {
                         let mutable = g.mutable;
                         self.p.globals.push(g);
                         let global = (self.p.globals.len() - 1) as GlobalId;
-                        self.top_props.push(TopProp { name, file: fi, global, private, mutable });
+                        self.top_props.push(TopProp { name, file: fi, node: n, global, private, mutable });
                         self.jobs.push(Job::Global { global, file: fi, node: n });
                     }
                     _ => {}
@@ -1336,6 +1355,9 @@ struct LocalV {
     elem: Option<ClassRef>,
     /// A smart cast's narrowing of an outer entry of the same slot (removed when its scope ends).
     cast: bool,
+    /// Whether it may hold an extension function (`X.(…) -> R`), which `x.name(…)` calls before a
+    /// library extension of the name (`recv_fn_decl`).
+    recv_fn: bool,
 }
 
 /// What lowering knows of an expression's type (`static_class`): its class and, for a typed
@@ -1416,12 +1438,19 @@ impl Cx {
         let f = self.top();
         let slot = f.next_slot;
         f.next_slot += 1;
-        f.locals.push(LocalV { name: name.to_string(), slot, mutable, delegated: false, fun: false, ty: t.sty(), elem: t.elem, cast: false });
+        f.locals.push(LocalV { name: name.to_string(), slot, mutable, delegated: false, fun: false, ty: t.sty(), elem: t.elem, cast: false, recv_fn: false });
         slot
     }
 
     fn class(&self) -> Option<ClassId> {
         self.frames.iter().rev().find_map(|f| f.class)
+    }
+
+    /// Marks the local declared last as one that may hold an extension function.
+    fn set_recv_fn(&mut self, v: bool) {
+        if let Some(l) = self.top().locals.last_mut() {
+            l.recv_fn = v;
+        }
     }
 
     fn tparams(&self) -> Vec<String> {
@@ -1587,6 +1616,8 @@ impl Lw<'_> {
             let pname = f.name(prm).map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_else(|| "_".into());
             let ty = self.decl_ety_cx(&cx, prm);
             cx.declare_t(&pname, false, ty);
+            let r = self.recv_fn_decl(file, prm, cx.class(), &cx.tparams(), ty.class);
+            cx.set_recv_fn(r);
         }
         if kind == FunKind::Setter && prms.is_empty() {
             cx.declare("value", false, STy::Unknown);
@@ -1675,6 +1706,8 @@ impl Lw<'_> {
             let pname = f.name(prm).map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_else(|| "_".into());
             let ty = self.decl_sty(&cx, prm);
             let slot = cx.declare(&pname, false, ty);
+            let r = self.recv_fn_decl(file, prm, cx.class(), &cx.tparams(), match ty { STy::Class(c) => Some(c), STy::Unknown => None });
+            cx.set_recv_fn(r);
             let sym = self.sym(&pname);
             let pty = match ty {
                 STy::Class(cr) => Some(Ty { class: cr, nullable: false }),
@@ -1874,6 +1907,8 @@ impl Lw<'_> {
             } else {
                 let ty = self.decl_sty(cx, e);
                 slots.push(Some(cx.declare(&name, mutable, ty)));
+                let r = self.recv_fn_decl(cx.file, e, cx.class(), &cx.tparams(), match ty { STy::Class(c) => Some(c), STy::Unknown => None });
+                cx.set_recv_fn(r);
             }
         }
         Binding::Destructure(slots.into_boxed_slice())
@@ -1894,6 +1929,7 @@ impl Lw<'_> {
             let slot = cx.declare(&name, false, ty);
             if let Some(l) = cx.top().locals.last_mut() {
                 l.delegated = true;
+                l.recv_fn = true;
             }
             return Ok(self.emit(cx, s, Expr::Let { slot, init: Some(init), delegated: true }));
         }
@@ -1917,6 +1953,8 @@ impl Lw<'_> {
             None => None,
         };
         let slot = cx.declare_t(&name, mutable, ety);
+        let r = self.recv_fn_decl(cx.file, s, cx.class(), &cx.tparams(), ety.class.or(match ty { STy::Class(c) => Some(c), STy::Unknown => None }));
+        cx.set_recv_fn(r);
         Ok(self.emit(cx, s, Expr::Let { slot, init, delegated: false }))
     }
 
@@ -1976,6 +2014,8 @@ impl Lw<'_> {
             let pname = f.name(prm).map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_else(|| "_".into());
             let ty = self.decl_sty(cx, prm);
             cx.declare(&pname, false, ty);
+            let r = self.recv_fn_decl(cx.file, prm, cx.class(), &cx.tparams(), match ty { STy::Class(c) => Some(c), STy::Unknown => None });
+            cx.set_recv_fn(r);
         }
         for (i, &prm) in prms.iter().enumerate() {
             if let Some(d) = tree.children(prm).find(|&c| is_init_kind(tree.k(c))) {
@@ -3191,6 +3231,13 @@ impl Lw<'_> {
         if name == "let" && (self.lookup_local(cx, name).is_some() || self.project_declares(name) || self.idx.file(cx.file).imports.iter().any(|i| !i.star && i.local_name() == name && i.path != "kotlin.let")) {
             return self.refuse(cx, n, RefusalKind::StaticDispatch, format!(".{name}(…)"));
         }
+        // So for any name: a local, a parameter or a property in scope of an extension function
+        // type (`val map: List<String>.((String) -> String) -> Int`), or an import aliased to the
+        // name, is called before a library or top-level extension; only a member of the
+        // receiver's own class comes first.
+        if self.shadows_ext(cx, name) && !self.receiver_member_wins(sty, name, argc) {
+            return self.refuse(cx, n, RefusalKind::StaticDispatch, format!(".{name}(…)"));
+        }
         // A project class's own member.
         if let STy::Class(ClassRef::Project(c)) = sty {
             let funs: Vec<FunId> = self.class_funs(c, name, false).into_iter().filter(|&f| self.takes(f, argc, &[])).collect();
@@ -3239,6 +3286,181 @@ impl Lw<'_> {
             return Ok(Target::Ext { funs: exts, recv });
         }
         Ok(Target::Method { recv, name: name.to_string() })
+    }
+
+    /// Whether something in scope that Kotlin calls before an extension of `name` (and after the
+    /// receiver's own members) could take `x.name(…)`: a local or parameter that may hold an
+    /// extension function (an outer one too: an inner one of another type is no candidate and
+    /// Kotlin looks further out), such a property of an implicit receiver, a companion or an
+    /// enclosing object, or a top-level one; a top-level extension property of the name (whose
+    /// value could be invoked); or an import aliased to the name.
+    fn shadows_ext(&self, cx: &Cx, name: &str) -> bool {
+        if cx.frames.iter().flat_map(|fr| &fr.locals).any(|l| l.name == name && l.recv_fn) {
+            return true;
+        }
+        // A property, or a member extension property (whose value is invoked), of a class.
+        let class_has = |c: ClassId| {
+            self.class_prop(c, name).is_some_and(|(owner, _)| self.prop_recv_fn(owner, name)) || self.class_funs(c, name, true).into_iter().any(|f| self.p.funs[f as usize].kind == FunKind::Getter)
+        };
+        for (_, r) in self.receivers(cx) {
+            match r.ty {
+                STy::Class(ClassRef::Project(c)) if class_has(c) => return true,
+                STy::Unknown if (0..self.cm.len() as ClassId).any(|c| self.cm[c as usize].props.iter().any(|(n, _, _)| n == name) && class_has(c) || self.cm[c as usize].funs.iter().any(|(n, f)| n == name && self.p.funs[*f as usize].kind == FunKind::Getter)) => return true,
+                _ => {}
+            }
+        }
+        if self.static_scopes(cx).into_iter().any(class_has) {
+            return true;
+        }
+        if self.top_props.iter().any(|t| t.name == name && self.top_visible(cx.file, t.file, name, t.private) && self.recv_fn_decl(t.file, t.node, None, &[], None)) {
+            return true;
+        }
+        if self.tops.iter().any(|t| t.name == name && t.prop && t.ext && self.top_visible(cx.file, t.file, name, t.private)) {
+            return true;
+        }
+        // An import aliased to the name, of something the module does not declare (the module's
+        // own extensions it names are `exts_in_scope`'s).
+        self.idx.file(cx.file).imports.iter().any(|i| !i.star && i.alias.as_deref() == Some(name) && i.path.rsplit('.').next() != Some(name) && !self.names_project(&i.path))
+    }
+
+    /// Whether an import path names a function of the module (top-level, or a member of an
+    /// object), which `exts_in_scope` resolves. A property is not one: its value may be invoked.
+    fn names_project(&self, path: &str) -> bool {
+        let Some((pkg, simple)) = path.rsplit_once('.') else { return false };
+        let in_pkg = |f: u32| self.idx.file(f).package == pkg;
+        if self.tops.iter().any(|t| t.name == simple && !t.prop && in_pkg(t.file)) {
+            return true;
+        }
+        self.by_fq.get(pkg).is_some_and(|&c| self.cm[c as usize].funs.iter().any(|(n, f)| n == simple && self.p.funs[*f as usize].kind != FunKind::Getter) && !self.cm[c as usize].props.iter().any(|(n, _, _)| n == simple))
+    }
+
+    /// Whether a property `name` declared in project class `c` may hold an extension function.
+    fn prop_recv_fn(&self, c: ClassId, name: &str) -> bool {
+        let key = (c, name.to_string());
+        match self.prop_nodes.get(&key).or_else(|| self.deleg_prop_nodes.get(&key)) {
+            Some(&(file, node)) => self.recv_fn_decl(file, node, Some(c), &self.cm[c as usize].tparams, None),
+            None => true,
+        }
+    }
+
+    /// Whether the receiver's static class has a member `name` taking `argc` arguments, which
+    /// Kotlin takes before anything else of the name.
+    fn receiver_member_wins(&self, sty: STy, name: &str, argc: usize) -> bool {
+        match sty {
+            // A member property counts only where its value is invoked, which is not known here.
+            STy::Class(ClassRef::Project(c)) => self.class_funs(c, name, false).into_iter().any(|f| self.takes(f, argc, &[])),
+            STy::Class(c) => self.rows.member_rows(Some(c), name, true, Some(argc), self.gen).into_iter().any(|id| self.rows.member_owner(id).is_some_and(|o| self.is_sub(c, o))),
+            STy::Unknown => false,
+        }
+    }
+
+    /// Whether a declaration (a property, a parameter, a destructuring entry) may hold an
+    /// extension function, which Kotlin calls as `x.name(…)`: it is declared of an extension
+    /// function type (or of a type that is not known not to be one), or initialised with
+    /// something that may be one. `known`: the class lowering inferred for it.
+    fn recv_fn_decl(&self, file: u32, decl: u32, ctx: Option<ClassId>, tparams: &[String], known: Option<ClassRef>) -> bool {
+        let f = self.kt(file);
+        let tree = f.tree;
+        if let Some(t) = tree.children(decl).filter(|&c| tree.k(c) == K::TypeReference).last() {
+            return self.recv_fn_tref(file, t, ctx, tparams);
+        }
+        if tree.child(decl, K::PropertyDelegate).is_some() {
+            return self.ext_fn_types;
+        }
+        if let Some(i) = tree.children(decl).find(|&x| is_init_kind(tree.k(x))) {
+            if let Some(b) = self.recv_fn_init(file, i, ctx, tparams) {
+                return b;
+            }
+        }
+        known.map_or(self.ext_fn_types, |c| self.recv_fn_class(c))
+    }
+
+    /// Whether a type reference may be an extension function type.
+    fn recv_fn_tref(&self, file: u32, tref: u32, ctx: Option<ClassId>, tparams: &[String]) -> bool {
+        let f = self.kt(file);
+        let tree = f.tree;
+        let mut u = tref;
+        loop {
+            let Some(x) = tree.children(u).find(|&x| matches!(tree.k(x), K::NullableType | K::TypeReference | K::UserType | K::FunctionType | K::DynamicType | K::IntersectionType)) else { return self.ext_fn_types };
+            match tree.k(x) {
+                K::FunctionType => return tree.child(x, K::FunctionTypeReceiver).is_some(),
+                K::UserType => break,
+                // A nullable value is no candidate (`x.f()` needs `f?.invoke`): Kotlin takes the
+                // next one (detekt: the library's `map` past a `(List<String>.(…) -> Int)?`).
+                K::NullableType => return false,
+                K::TypeReference => u = x,
+                _ => return self.ext_fn_types,
+            }
+        }
+        match self.type_ref(file, tref, ctx, tparams).0 {
+            TyRes::Class(c) => self.recv_fn_class(c),
+            // A type parameter, an alias, a name not resolved.
+            _ => self.ext_fn_types,
+        }
+    }
+
+    /// Whether a value of a class may be called as `x.name(…)`: a function (an alias of a
+    /// function type, whose receiver is not kept, in a module that writes such a type), or a
+    /// project class declaring an `invoke`.
+    fn recv_fn_class(&self, c: ClassRef) -> bool {
+        match c {
+            ClassRef::Builtin(BuiltinClass::Function) => self.ext_fn_types,
+            ClassRef::Project(k) => !self.class_funs(k, "invoke", true).is_empty() || !self.class_funs(k, "invoke", false).is_empty(),
+            _ => false,
+        }
+    }
+
+    /// What an initialiser shows of whether its value may be an extension function: `Some(false)`
+    /// for a lambda (whose type has no receiver), a literal, a template, a comparison or
+    /// arithmetic, a library constructor or collection factory; `None` where only its type tells.
+    fn recv_fn_init(&self, file: u32, i: u32, ctx: Option<ClassId>, tparams: &[String]) -> Option<bool> {
+        let f = self.kt(file);
+        let tree = f.tree;
+        match tree.k(i) {
+            K::Lambda | K::StringTemplate | K::IntConst | K::FloatConst | K::BoolConst | K::CharConst | K::Null | K::IsExpr | K::CollectionLiteral | K::ClassLiteral | K::CallableRef | K::Prefix => Some(false),
+            K::Parenthesized => tree.children(i).find(|&x| is_expr_kind(tree.k(x))).and_then(|x| self.recv_fn_init(file, x, ctx, tparams)),
+            // An anonymous function: of an extension function type where it declares a receiver.
+            K::Fun => Some(tree.children(i).take_while(|&c| tree.k(c) != K::ValueParameterList).any(|c| tree.k(c) == K::TypeReference)),
+            K::BinaryWithType => Some(tree.child(i, K::TypeReference).map_or(true, |t| self.recv_fn_tref(file, t, ctx, tparams))),
+            K::Postfix => {
+                let op = tree.child(i, K::OperationRef).map(|o| f.text_str(o).to_string()).unwrap_or_default();
+                if op == "!!" {
+                    tree.children(i).find(|&x| is_expr_kind(tree.k(x))).and_then(|x| self.recv_fn_init(file, x, ctx, tparams))
+                } else {
+                    Some(false)
+                }
+            }
+            K::Binary => {
+                let op = tree.child(i, K::OperationRef).map(|o| f.text_str(o).to_string()).unwrap_or_default();
+                if op == "?:" {
+                    let sides: Vec<Option<bool>> = tree.children(i).filter(|&x| is_expr_kind(tree.k(x))).map(|x| self.recv_fn_init(file, x, ctx, tparams)).collect();
+                    if sides.iter().any(|&s| s == Some(true)) {
+                        Some(true)
+                    } else if sides.iter().all(|&s| s == Some(false)) {
+                        Some(false)
+                    } else {
+                        None
+                    }
+                } else if matches!(op.as_str(), "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "===" | "!==" | "<" | ">" | "<=" | ">=" | "&&" | "||" | "in" | "!in" | ".." | "..<") {
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            K::Call => {
+                let callee = tree.first_child(i).filter(|&c| tree.k(c) == K::NameRef)?;
+                let name = f.text_str(callee).trim_matches('`');
+                // A constructor; a function or a value of a capitalised name says nothing.
+                if name.starts_with(|c: char| c.is_ascii_uppercase()) && !self.tops.iter().any(|t| t.name == name) && !self.project_declares(name) {
+                    if let TyRes::Class(c) = self.type_name(file, &[name.to_string()], ctx, tparams) {
+                        return Some(self.recv_fn_class(c));
+                    }
+                }
+                const FACTORIES: &[&str] = &["listOf", "listOfNotNull", "mutableListOf", "arrayListOf", "emptyList", "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf", "sortedSetOf", "emptySet", "mapOf", "mutableMapOf", "hashMapOf", "linkedMapOf", "sortedMapOf", "emptyMap", "arrayOf", "emptyArray", "intArrayOf", "sequenceOf", "emptySequence", "buildString", "buildList", "buildSet", "buildMap"];
+                (FACTORIES.contains(&name) && !self.project_declares(name)).then_some(false)
+            }
+            _ => None,
+        }
     }
 
     /// Project extensions (functions, or property getters with `prop`) of a name visible here.
@@ -3833,7 +4055,7 @@ impl Lw<'_> {
                 }
             }
             let fi = cx.frames.len() - 1 - v.depth as usize;
-            cx.frames[fi].locals.push(LocalV { name: name.clone(), slot: l.slot, mutable: false, delegated: false, fun: false, ty: STy::Class(c), elem: None, cast: true });
+            cx.frames[fi].locals.push(LocalV { name: name.clone(), slot: l.slot, mutable: false, delegated: false, fun: false, ty: STy::Class(c), elem: None, cast: true, recv_fn: false });
             marks.push((fi, name, l.slot));
         }
         marks
@@ -4389,6 +4611,8 @@ impl Lw<'_> {
                     ty = self.ety_of(init);
                 }
                 subject_slot = Some(cx.declare_t(&name, false, ty));
+                let r = self.recv_fn_decl(cx.file, s, cx.class(), &cx.tparams(), ty.class);
+                cx.set_recv_fn(r);
                 subject_name = Some(name);
             } else {
                 subject = Some(self.expr(cx, s)?);
@@ -4495,7 +4719,10 @@ impl Lw<'_> {
                 if !ty.known() && matches!(it.class, Some(ClassRef::Builtin(b)) if collection_like(b)) {
                     ty = it.elem.map_or_else(ETy::default, ETy::of);
                 }
-                Binding::Slot(cx.declare_t(&name, false, ty))
+                let slot = cx.declare_t(&name, false, ty);
+                let r = self.recv_fn_decl(cx.file, prm, cx.class(), &cx.tparams(), ty.class);
+                cx.set_recv_fn(r);
+                Binding::Slot(slot)
             }
         };
         let id = self.new_loop(cx, label);
@@ -4628,6 +4855,8 @@ impl Lw<'_> {
                             ty = ptys.get(i).copied().unwrap_or_default();
                         }
                         let slot = cx.declare_t(&pname, false, ty);
+                        let r = self.recv_fn_decl(cx.file, prm, cx.class(), &cx.tparams(), ty.class);
+                        cx.set_recv_fn(r);
                         let name = self.sym(&pname);
                         params.push(Param { name, slot, default: None, ty: None, destructure: None });
                     }

@@ -118,7 +118,9 @@ receivers, so `null.orEmpty()` cannot choose between `""` and an empty list. It 
 element's `name` (item 5 below), and a safe standard-library `let` whose body is a single string
 literal or template (`x?.let { "…" }.orEmpty()` is `""`). Where the module declares a `let` of its
 own (a function, a property, a local, a parameter or an import alias) the call is that one, and
-greenlight refuses the rule instead. Case `string-let`.
+greenlight refuses the rule instead. Case `string-let`. Since v0.3.4 the same holds for every
+extension call `x.f(…)` that a local, a parameter or a property of an extension function type
+named `f`, or an import aliased to `f`, shadows (#171).
 
 ### Timings
 

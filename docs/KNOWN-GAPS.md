@@ -364,6 +364,20 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
   inlines the constant and does not): a difference only for a companion whose `init` has side
   effects visible to the rule, which no corpus rule has
   (`tests/rulesrc/conformance/lang/classes_subset.kt`).
+- A call `x.f(…)` that Kotlin binds to something other than a library or top-level extension `f`
+  is refused (`static-dispatch`) rather than run as the extension (v0.3.4, #171). That something is
+  a local, a parameter, a `for` variable, a `when` subject or a property of an extension function
+  type named `f`, or a member extension property `f`. The property may belong to the rule class,
+  a companion, an enclosing object, an implicit receiver or the visible top level. An import
+  aliased to `f` from outside the module counts too. In a module that writes an extension function
+  type (`X.(…) -> R`) anywhere, a declaration whose type greenlight cannot tell also counts: a
+  delegated or untyped property, or an initialiser that is not a literal, a lambda, a constructor
+  or a collection factory. This is conservative: such a rule is handed to detekt even where Kotlin
+  would take the extension, and also where the receiver's own class has a member `f` but
+  greenlight does not know the receiver's static type. On the 46-repository corpus no rule changed
+  status. For `let`, any declaration or explicit import of that name refuses the call, including
+  an explicit import of the project's own `let`, which greenlight resolved before v0.3.3. A name
+  brought in by a star import of a library package outside greenlight's rows is not seen at all.
 - No published rule jar is run, only rule modules with their sources in the repository.
 - Typed source rules (2.x rules that implement `RequiresAnalysisApi`) run only on the Analysis API
   subset of `docs/RULESRC.md` section 18 (`analyze`, `returnType`, the `KaType` predicates

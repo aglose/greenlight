@@ -286,6 +286,11 @@ pub trait Rows {
     fn ext_import(&self, _id: RowId) -> Option<(&'static str, ClassRef)> {
         None
     }
+    /// The class a row is a plain member of (not a Kotlin extension), whose own members Kotlin
+    /// takes before anything else of the name: `None` for an extension row, or where unknown.
+    fn member_owner(&self, _id: RowId) -> Option<ClassRef> {
+        None
+    }
     /// A member extension of an analysis session (`Row::implicit`) named `name` that a receiver
     /// of class `recv` has (lowering, in `analyze { }`).
     fn session_member(&self, _recv: ClassRef, _name: &str, _call: bool, _argc: usize, _gen: ApiGen) -> Option<RowId> {
@@ -382,6 +387,14 @@ impl Rows for TableRows<'_> {
                 }
         };
         self.0.implicit_member(HostClass::KaSession, recv, name, call, argc, gen, &is_sub)
+    }
+
+    fn member_owner(&self, id: RowId) -> Option<ClassRef> {
+        let r = self.0.row(id);
+        match r.owner {
+            Owner::Class(c) if !r.extension && r.implicit.is_none() => Some(c),
+            _ => None,
+        }
     }
 
     fn ext_import(&self, id: RowId) -> Option<(&'static str, ClassRef)> {

@@ -459,6 +459,99 @@ fn a_local_parameter_or_alias_named_let_is_not_the_standard_librarys() {
     }
 }
 
+/// Any library extension, not only `let`, loses to a local, a parameter or a property (a member
+/// extension property too) of an extension function type of its name, or to an import aliased to
+/// it (detekt 2.0.0-alpha.7: `map=101`, `filter=P`, `any=M1`, `join=top-1`, `alias=[zz]`,
+/// `safe=202`, `for=505`, `when=505`, `mep=MEP`, `upper=707`, `box=LOCAL`, `B1`, `A1` where greenlight called
+/// the library's): the call is refused. A declaration of another type (a nullable function type
+/// included) does not shadow the call, nor does one the call cannot see (private to another
+/// file), nor one where the receiver's own class has the member (`contains`): those run, with
+/// detekt's messages.
+#[test]
+fn a_function_typed_local_parameter_property_or_alias_shadows_a_library_extension() {
+    // (name, import, rule-class member, body setting `s`, top-level code, another file)
+    type Case<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, &'a str);
+    let project = |(name, import, member, body, extra, other): Case| {
+        let rules = SYNTH_RULES
+            .replace("import org.jetbrains.kotlin.psi.KtClass\n", &format!("import org.jetbrains.kotlin.psi.KtClass\n{import}"))
+            .replace("class EveryClass(config: Config) : Rule(config, \"Reports every class\") {\n", &format!("class EveryClass(config: Config) : Rule(config, \"Reports every class\") {{\n{member}\n"))
+            .replace(r#"report(Finding(Entity.atName(klass), "class ${klass.name}"))"#, &format!("{body}\n        report(Finding(Entity.atName(klass), \"v$s\"))"))
+            + extra;
+        let mut files = vec![("rules/src/main/kotlin/com/example/rules/Rules.kt", rules), ("src/A.kt", "class First\n".to_string())];
+        if !other.is_empty() {
+            files.push(("rules/src/main/kotlin/com/example/rules/Other.kt", format!("package com.example.rules\n\n{other}")));
+        }
+        let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
+        let root = synthetic_project(&format!("shadow-{name}"), &files);
+        let engine = engine(&root);
+        let run = engine.run();
+        let messages: Vec<String> = run.findings.iter().filter(|f| run.metas[f.rule as usize].id == "EveryClass").map(|f| f.msg.clone()).collect();
+        let loaded = engine.cfg.rulesrc_session.loaded(&engine.cfg);
+        let refusals: Vec<String> = loaded.modules.iter().flat_map(|m| &m.sets).flat_map(|s| &s.rules).filter_map(|r| r.refusal()).map(|r| format!("{r:?}")).collect();
+        (messages, refusals)
+    };
+    let shadowed: [(Case, &str); 14] = [
+        (("local", "", "", r#"val map: List<String>.((String) -> String) -> Int = { g -> 101 }
+        val s = listOf(klass.name.orEmpty()).map { it + "x" }"#, "", ""), ".map("),
+        (("param", "", "", r#"val s = pick(listOf(klass.name.orEmpty(), "b")) { p -> "P" }"#, "\nfun pick(xs: List<String>, filter: List<String>.((String) -> Boolean) -> String): String = xs.filter { it == \"b\" }.toString()\n", ""), ".filter("),
+        (("member-property", "", "    private val any: List<String>.() -> String = { \"M1\" }\n", r#"val s = listOf(klass.name.orEmpty()).any()"#, "", ""), ".any("),
+        (("top-property", "", "", r#"val s = listOf(klass.name.orEmpty()).joinToString("-")"#, "\nprivate val joinToString: List<String>.(String) -> String = { s -> \"top${s}1\" }\n", ""), ".joinToString("),
+        (("alias", "import kotlin.collections.filter as firstOrNull\n", "", r#"val s = listOf(klass.name.orEmpty(), "zz").firstOrNull { it.length == 2 }"#, "", ""), ".firstOrNull("),
+        (("safe", "", "", r#"val map: List<String>.((String) -> String) -> Int = { g -> 202 }
+        val s = klass.name?.let { listOf(it) }?.map { it + "s" }"#, "", ""), ".map("),
+        (("for-loop", "", "", r#"val fs: List<List<String>.((String) -> String) -> Int> = listOf({ g -> 505 })
+        var s = ""
+        for (map in fs) {
+            s += listOf(klass.name.orEmpty()).map { it + "f" }.toString()
+        }"#, "", ""), ".map("),
+        (("when-subject", "", "", r#"val s = when (val map: List<String>.((String) -> String) -> Int = { g -> 505 }) {
+            else -> listOf(klass.name.orEmpty()).map { it + "w" }.toString()
+        }"#, "", ""), ".map("),
+        (("member-extension-property", "", "    private val List<String>.any: () -> String get() = { \"MEP\" }\n", r#"val s = listOf(klass.name.orEmpty()).any()"#, "", ""), ".any("),
+        (("capitalised-factory", "", "", r#"val map = Mapper()
+        val s = listOf(klass.name.orEmpty()).map { it + "p" }"#, "\nfun Mapper(): List<String>.((String) -> String) -> Int = { g -> 707 }\n", ""), ".map("),
+        (("property-not-invoked", "", "", r#"val map: Box.((String) -> String) -> String = { g -> "LOCAL" }
+        val s = Box(1).map { it + "!" }"#, "\nclass Box(val map: Int)\n\nfun Box.map(f: (String) -> String): String = f(\"bx\")\n", ""), ".map("),
+        (("other-file-public", "", "", r#"val s = listOf(klass.name.orEmpty(), "b").first()"#, "", "val first: List<String>.() -> String = { \"OTHER\" }\n"), ".first("),
+        (("anonymous-function-top", "", "", r#"val s = listOf(klass.name.orEmpty()).last()"#, "\nprivate val last = run { fun List<String>.(): String = \"B1\" }\n", ""), ".last("),
+        (("alias-of-object-property", "import com.example.rules.Obj.helper as first\n", "", r#"val s = listOf(klass.name.orEmpty()).first()"#, "\nobject Obj {\n    val helper: List<String>.() -> String = { \"A1\" }\n}\n", ""), ".first("),
+    ];
+    for (case, call) in shadowed {
+        let name = case.0;
+        let (messages, refusals) = project(case);
+        assert!(messages.is_empty(), "{name}: {messages:?}");
+        assert!(refusals.iter().any(|r| r.contains("StaticDispatch") && r.contains(call)), "{name}: {refusals:?}");
+    }
+    // Not shadowed: detekt reports these messages, and so does greenlight.
+    let runs: [(Case, &str); 7] = [
+        (("plain-locals", "", "", r#"val count = 7
+        val map = mapOf("a" to 1)
+        val filter = { s: String -> s.isEmpty() }
+        val any = listOf(klass.name.orEmpty()).size + 1
+        val n = listOf(klass.name.orEmpty(), "q").count { it.length > 1 }
+        val m = listOf(klass.name.orEmpty()).map { it.lowercase() }.filter { it.isNotEmpty() }.any()
+        val s = "$count $n $m ${map.size} ${filter("")} $any""#, "", ""), "v7 1 true 1 true 2"),
+        (("untyped-call-locals", "", "", r#"val names = listOf(klass.name.orEmpty(), "zz")
+        val first = names.first()
+        val count = names.count()
+        val last = names.last()
+        val s = "$first $count $last " + names.first() + names.count { it.length == 2 } + names.last()"#, "", ""), "vFirst 2 zz First1zz"),
+        (("lazy-property", "", "    private val filter by lazy { setOf(\"First\") }\n", r#"val s = listOf(klass.name.orEmpty(), "b").filter { it in filter }"#, "", ""), "v[First]"),
+        (("member-wins", "", "", r#"val contains: List<String>.(String) -> Boolean = { false }
+        val l: List<String> = listOf(klass.name.orEmpty())
+        val s = l.contains(klass.name.orEmpty())"#, "", ""), "vtrue"),
+        (("non-function-param", "", "", r#"val s = pick(listOf(klass.name.orEmpty(), "b"), 3)"#, "\nfun pick(xs: List<String>, filter: Int): List<String> = xs.filter { it == \"b\" }\n", ""), "v[b]"),
+        (("nullable-function-type", "", "", r#"val map: (List<String>.((String) -> String) -> Int)? = null
+        val s = listOf(klass.name.orEmpty()).map { it + "x" }"#, "", ""), "v[Firstx]"),
+        (("other-file-private", "", "", r#"val s = listOf(klass.name.orEmpty(), "b").first()"#, "", "private val first: List<String>.() -> String = { \"OTHER\" }\n"), "vFirst"),
+    ];
+    for (case, want) in runs {
+        let name = case.0;
+        let (messages, refusals) = project(case);
+        assert_eq!(messages, [want], "{name}: {refusals:?}");
+    }
+}
+
 /// `setCharAt` and `deleteCharAt` change a top-level builder that detekt keeps from one file to
 /// the next, as `append` does: the rule is refused when it is loaded.
 #[test]

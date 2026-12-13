@@ -213,14 +213,15 @@ pub struct Config {
     /// Whether the rules that need names and types (the second pass) run at all: `[types]
     /// enabled = false` or `--no-types` turns them off, and the libraries are never read.
     pub types_enabled: bool,
-    /// `[types] require-model = true` or `--require-model`: a missing, unreadable or out-of-date
-    /// `.greenlight/model` fails the run instead of leaving library types unknown.
+    /// `[types] require-model = true` or `--require-model`: a missing, unreadable, out-of-date or
+    /// incomplete `.greenlight/model` fails the run instead of leaving library types unknown.
     pub require_model: bool,
     /// `[model] libraries` or `--libraries DIR`: the library bundle `greenlight model --bundle`
     /// made, which the model's libraries are read from instead of this machine's caches.
     pub libraries: Option<PathBuf>,
-    /// Why the model read is incomplete (libraries not on disk or not in the bundle), set by
-    /// `model::read_for`: `require-model` fails the run on it.
+    /// Why the model read is incomplete (libraries not on disk or not in the bundle, something
+    /// Gradle could not resolve when it was made), set by `model::read_for`: `require-model`
+    /// fails the run on it.
     pub model_incomplete: Option<String>,
     /// `[model] stale` (or `[types] stale-model`) or `--stale-model`: what an out-of-date
     /// `.greenlight/model` does.

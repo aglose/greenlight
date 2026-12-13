@@ -1398,9 +1398,10 @@ fn read(root: &Path) -> Read {
 }
 
 /// What the model file says, how it stands to the build files (`None` when it is absent or
-/// unreadable), and why it is incomplete (libraries not on disk, placeholders unknown here), if
-/// it is. A model that is out of date is given all the same, for the caller to judge. With
-/// `libraries`, a bundle `model --bundle` made, the libraries are read from it alone.
+/// unreadable), and why it is incomplete (libraries not on disk, placeholders unknown here, what
+/// Gradle could not resolve), if it is. A model that is out of date is given all the same, for
+/// the caller to judge. With `libraries`, a bundle `model --bundle` made, the libraries are read
+/// from it alone.
 fn read_staleness(root: &Path, libraries: Option<&Path>) -> (Read, Option<Staleness>, Option<String>) {
     let mut warnings = Vec::new();
     let path = root.join(MODEL_FILE);
@@ -1459,13 +1460,24 @@ fn read_staleness(root: &Path, libraries: Option<&Path>) -> (Read, Option<Stalen
         let names: Vec<String> = unknown_homes.iter().map(|n| format!("${n}")).collect();
         missing.push(format!("its paths start with {}, which {} not set here", names.join(" and "), if names.len() == 1 { "is" } else { "are" }));
     }
-    if !model.failed.is_empty() {
-        notes.push(format!("Gradle could not resolve {} things when it was made", model.failed.len()));
+    // `greenlight model` exited 1 for it: making it again changes nothing until the build is fixed.
+    let failed = model.failed.len();
+    if failed > 0 {
+        missing.push(format!("Gradle could not resolve {failed} {} when it was made", if failed == 1 { "thing" } else { "things" }));
     }
-    let fix = match libraries {
+    let mut fix = match libraries {
         Some(dir) => format!("make the bundle again: `greenlight model --bundle {}`", dir.display()),
         None => "run `greenlight model`".to_string(),
     };
+    if failed > 0 {
+        fix = format!("fix the build's dependencies or repositories, then {fix}");
+        for (what, why) in model.failed.iter().take(3) {
+            fix.push_str(&format!("\n  {what}: {}", gradle::shorten(why, 200)));
+        }
+        if failed > 3 {
+            fix.push_str(&format!("\n  … and {} more (the `failed` lines of {MODEL_FILE})", failed - 3));
+        }
+    }
     let incomplete = (!missing.is_empty()).then(|| format!("{MODEL_FILE} is incomplete ({}): {fix}", missing.join("; ")));
     notes.splice(0..0, missing);
     if !notes.is_empty() {
@@ -2228,6 +2240,48 @@ classpath\tdebugCompileClasspath\t1
         std::fs::remove_file(dir.join(MODEL_FILE)).unwrap();
         let (r, cfg) = read(StaleModel::Fail, false, true);
         assert!(matches!(r, Ok(None)) && cfg.warnings.is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn what_gradle_could_not_resolve_makes_the_model_incomplete() {
+        let (dir, mut model) = stale_project("failed");
+        let incomplete = |model: &Model, libraries: Option<&Path>| {
+            std::fs::write(dir.join(MODEL_FILE), model.write()).unwrap();
+            let ((_, read, warnings), staleness, why) = read_staleness(&dir, libraries);
+            assert!(read.is_some() && staleness == Some(Staleness::Fresh));
+            (why, warnings)
+        };
+        assert_eq!(incomplete(&model, None), (None, vec![]));
+        // One record: named, with the fix that changes something.
+        model.failed = vec![(":lib debugCompileClasspath: org.example:absent:1.0".into(), "Could not find org.example:absent:1.0.".into())];
+        let (why, warnings) = incomplete(&model, None);
+        assert_eq!(
+            why.as_deref(),
+            Some(".greenlight/model is incomplete (Gradle could not resolve 1 thing when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :lib debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0.")
+        );
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("some library types are unknown; fix the build's dependencies"), "{}", warnings[0]);
+        // `java.base` and the catch-all `Gradle` count like any other; past three, a count; a long
+        // reason is shortened; with the other reasons, each is given.
+        model.failed = vec![
+            ("Gradle".into(), "failed (exit status: 1) before every module was read".into()),
+            ("java.base".into(), "no jmods/java.base.jmod or rt.jar in the JDK /jdk".into()),
+            (":a x".into(), "y".repeat(300)),
+            (":b x".into(), "z".into()),
+            (":c x".into(), "z".into()),
+        ];
+        model.artifacts = vec![Artifact { coordinates: "g:lib:1".into(), path: dir.join("gone.jar") }];
+        let bundle = dir.join("no-bundle");
+        let why = incomplete(&model, Some(&bundle)).0.unwrap();
+        assert!(why.starts_with(&format!(".greenlight/model is incomplete (its library bundle {} does not exist; 1 of its 1 libraries are not in the library bundle {}; Gradle could not resolve 5 things when it was made): fix the build's dependencies or repositories, then make the bundle again: `greenlight model --bundle {}`\n  Gradle: failed", bundle.display(), bundle.display(), bundle.display())), "{why}");
+        assert!(why.contains("\n  java.base: no jmods") && why.contains(&format!("\n  :a x: {}…\n", "y".repeat(200))) && !why.contains(":b x"), "{why}");
+        assert!(why.ends_with("\n  … and 2 more (the `failed` lines of .greenlight/model)"), "{why}");
+        // `--require-model` fails on it.
+        let mut cfg = Config::new(dir.clone());
+        cfg.require_model = true;
+        read_for(&mut cfg);
+        assert!(cfg.model_incomplete.is_some_and(|w| w.contains("Gradle could not resolve 5 things")));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

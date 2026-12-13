@@ -540,8 +540,9 @@ Timber, ...); greenlight has ported most of them, and the model records which `l
 has. `greenlight model --lint-jars` lists them, and for each the issue ids read from its classes,
 grouped as ported, ported but needing types (the model), and not ported; then the lint checks the
 build adds itself (`lintChecks` / `lintPublish`: a project of its own, whose ids are read from its
-sources, or a published jar), which greenlight does not run (`[import] lint` takes their findings,
-and `check` says so once). As lint does, a library's check reports only in a module one of whose
+sources, a published jar, or a local one such as `files('libs/checks.jar')`, each jar with its path
+and registries, and "its issues are unknown" where none of its ids could be read), which greenlight
+does not run (`[import] lint` takes their findings, and `check` says so once). As lint does, a library's check reports only in a module one of whose
 `lint.jar`s has its issue: `NonObservableLocale`, for one, is in Compose UI's from 1.11 on, and a
 module on Compose UI 1.10 gets none. (A model written before greenlight 0.2.4 does not say which
 module has which `lint.jar`: every library check then runs everywhere, as before.)

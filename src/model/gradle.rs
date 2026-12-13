@@ -45,7 +45,8 @@ may download what the build's dependencies need.
                             When a file every module depends on changed, or there is no model, every module is
                             resolved. Pass the options the model was made with (--no-tests, --variant, ...)
   --lint-jars               List the library lint.jars recorded in ROOT/.greenlight/model, with which of
-                            their issues greenlight ports, and the build's own lint checks; exit 0
+                            their issues greenlight ports, and the build's own lint checks (lintChecks /
+                            lintPublish projects, libraries and files(...) jars); exit 0
   --bundle DIR              Then copy every library file the model names into DIR, under its placeholder
                             (DIR/GRADLE_USER_HOME/…, DIR/ANDROID_HOME/…, DIR/JAVA_HOME/…), for a CI cache:
                             `check --libraries DIR` reads them there, wherever the runner's caches are
@@ -228,7 +229,7 @@ fn print_lint_jars(a: &Args) -> Result<i32, String> {
     let model = Model::parse_with(&text, &homes).map_err(|e| format!("{}: {e}", path.display()))?;
     print!("{}", crate::lintjars::print_inventory(&model, &root));
     if !a.quiet {
-        eprintln!("greenlight: {} library lint.jars in {}", model.lint_jars.len(), path.display());
+        eprintln!("greenlight: {} in {}", crate::lintjars::jar_counts(&model), path.display());
     }
     Ok(0)
 }
@@ -461,7 +462,7 @@ fn generate(a: &Args) -> Result<i32, String> {
     let complete = model.failed.is_empty();
     if !a.quiet {
         let android = model.modules.iter().filter(|m| !m.boot.is_empty()).count();
-        let lint_note = if model.lint_jars.is_empty() { String::new() } else { format!(", {} library lint.jars", model.lint_jars.len()) };
+        let lint_note = if model.lint_jars.is_empty() && crate::lintjars::own_jar_count(&model) == 0 { String::new() } else { format!(", {}", crate::lintjars::jar_counts(&model)) };
         let redone = if updated { format!(", {redone} resolved again") } else { String::new() };
         eprintln!(
             "greenlight: wrote {}: {} modules ({android} Android){redone}, {} compile classpaths, {} library files{lint_note}, in {took:.0} s",
@@ -1452,6 +1453,8 @@ declared-dep\t:app\tlintChecks\tmodule\tcom.slack.lint:slack-lint-checks:0.9.0
 declared-dep\t:app\tdetektPlugins\tmodule\tio.nlopez.compose.rules:detekt:0.6.2
 declared-dep\t:app\tdetektPlugins\tmodule\tio.nlopez.compose.rules:detekt:0.6.2
 lint-checks-jar\t:app\tlintChecks\tcom.slack.lint:slack-lint-checks:0.9.0\t/c/slack.jar
+declared-dep\t:app\tlintChecks\tfile\tfile:checks.jar
+lint-checks-jar\t:app\tlintChecks\tfile:checks.jar\t/p/app/libs/checks.jar
 ";
         let (m, _) = read_raw(raw, Path::new("/p"));
         let by = |p: &str| m.modules.iter().find(|md| md.path == p).unwrap();
@@ -1461,8 +1464,15 @@ lint-checks-jar\t:app\tlintChecks\tcom.slack.lint:slack-lint-checks:0.9.0\t/c/sl
         assert_eq!(by(":lib").lint_jars, Some(vec![]));
         // Not asked for: not known.
         assert_eq!(by(":jvm").lint_jars, None);
-        assert_eq!(by(":app").declared.len(), 3);
-        assert_eq!(by(":app").lint_check_jars, vec![Artifact { coordinates: "com.slack.lint:slack-lint-checks:0.9.0".into(), path: "/c/slack.jar".into() }]);
+        assert_eq!(by(":app").declared.len(), 4);
+        assert_eq!(by(":app").declared[3], ("lintChecks".to_string(), "file".to_string(), "file:checks.jar".to_string()));
+        assert_eq!(
+            by(":app").lint_check_jars,
+            vec![
+                Artifact { coordinates: "com.slack.lint:slack-lint-checks:0.9.0".into(), path: "/c/slack.jar".into() },
+                Artifact { coordinates: "file:checks.jar".into(), path: "/p/app/libs/checks.jar".into() },
+            ]
+        );
         assert_eq!(m.compose_rules_version(), Some(crate::config::ComposeRulesVersion(0, 6, 2)));
         // What is written reads back the same.
         let text = m.write_with(&crate::model::portable::Homes::none());

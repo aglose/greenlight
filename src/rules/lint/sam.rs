@@ -314,7 +314,13 @@ impl LintCheck for Check {
             // Single-argument call passing a newly constructed instance (`Runnable { }` or `MyListener()`).
             if arg_count == 1 {
                 if let Some(ctor_call) = find_selector_call(f, arg) {
-                    if is_constructor_call(cx, ctor_call) && is_instance_removal(cx, callee, &param_ty) {
+                    // lint 9.6 goes on only when the argument's type is a functional interface
+                    // (`Runnable { }`), not a class (`Intent(…)`, `MyListener()`); lint reports
+                    // an argument of no type too, which greenlight leaves alone.
+                    if is_constructor_call(cx, ctor_call) && is_instance_removal(cx, callee, &param_ty) && {
+                        let t = cx.sem.type_of(arg);
+                        is_functional_interface(cx, &t)
+                    } {
                         out.report(
                             &IMPLICIT_SAM_INSTANCE,
                             ctor_call,

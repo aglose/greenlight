@@ -148,6 +148,17 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 - **A Java getter through an implicit receiver** (`with(player) { videoFormat }`) is reported
   only where the name resolves to nothing else in scope.
 
+## Compose runtime checks on the typed pass (`compose_runtime.rs`)
+
+- **RememberReturnType** on a lambda that ends in a call of an `expect` function with `actual`s
+  in other source sets (HomeSafe's `remember(appGraph) { startAppServices(appGraph) }`, whose
+  body is `traceSection { … }`): the resolver treats such a call as ambiguous, as detekt (all
+  source sets one module) does, so its type is not known and nothing is reported. lint, which
+  analyses `commonMain` with the `expect`, reports it.
+- **Infix calls** are typed only for the standard library's `downTo`, `until` and `step` on
+  integers and characters: `AutoboxingStateCreation` misses a value built with any other infix
+  call.
+
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 
 Each was ported fixtures-first against lint 9.6 and adversarially reviewed; none reports a finding

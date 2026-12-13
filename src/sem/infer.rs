@@ -553,7 +553,54 @@ impl<'a> Sem<'a> {
                 self.elvis_type(l, r)
             }
             T::Minus | T::Mul | T::Div | T::Perc => self.arithmetic_type(e, None),
+            T::Ident => self.range_infix_type(e),
             _ => Ty::Unknown,
+        }
+    }
+
+    /// `a downTo b`, `a until b`, `p step n` of the standard library's integer and character
+    /// ranges (`kotlin.ranges`, extensions): their progression or range type. Unknown for other
+    /// infix calls, or where an extension of that name other than the library's is in scope.
+    fn range_infix_type(&mut self, e: u32) -> Ty {
+        let f = self.f;
+        let name = f.op_text(e);
+        if !matches!(name, b"downTo" | b"until" | b"step") {
+            return Ty::Unknown;
+        }
+        let (exts, known) = self.exts(name);
+        if !known || exts.iter().any(|s| s.decl.is_some() || !s.owner.starts_with("kotlin.")) {
+            return Ty::Unknown;
+        }
+        let mut kids = f.tree.children(e).filter(|&c| f.tree.k(c) != K::OperationRef);
+        let (Some(l), Some(r), None) = (kids.next(), kids.next(), kids.next()) else { return Ty::Unknown };
+        let kind = |t: &Ty| match t {
+            Ty::Class { fq, args, null: Null::NotNull, .. } if args.is_empty() => match &**fq {
+                "kotlin.Byte" | "kotlin.Short" | "kotlin.Int" => Some("Int"),
+                "kotlin.Long" => Some("Long"),
+                "kotlin.Char" => Some("Char"),
+                "kotlin.ranges.IntProgression" | "kotlin.ranges.IntRange" => Some("IntP"),
+                "kotlin.ranges.LongProgression" | "kotlin.ranges.LongRange" => Some("LongP"),
+                "kotlin.ranges.CharProgression" | "kotlin.ranges.CharRange" => Some("CharP"),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (lt, rt) = (self.type_of(l), self.type_of(r));
+        let (Some(a), Some(b)) = (kind(&lt), kind(&rt)) else { return Ty::Unknown };
+        let elem = match (name, a, b) {
+            (b"step", "IntP", "Int") => return cls("kotlin.ranges.IntProgression"),
+            (b"step", "CharP", "Int") => return cls("kotlin.ranges.CharProgression"),
+            (b"step", "LongP", "Long") => return cls("kotlin.ranges.LongProgression"),
+            (b"step", ..) => return Ty::Unknown,
+            (_, "Char", "Char") => "Char",
+            (_, "Int", "Int") => "Int",
+            (_, "Int" | "Long", "Int" | "Long") => "Long",
+            _ => return Ty::Unknown,
+        };
+        if name == b"downTo" {
+            cls(&format!("kotlin.ranges.{elem}Progression"))
+        } else {
+            cls(&format!("kotlin.ranges.{elem}Range"))
         }
     }
 

@@ -150,9 +150,15 @@ the order below.
    Measured: the scratch project `agp1` (two apps checking five modules) goes from 11 findings
    with 6 over-reports to the 8 the two real lint runs make, and the app's baseline holds all 7
    of its entries. HomeSafe's app baseline (170 entries, 162 of them naming dependency modules'
-   files) holds 68 in the run, up from 8; the 102 left are rules that need the types of KMP
-   modules the model does not resolve (`UnsafeOptInUsageError` 96). See KNOWN-GAPS.md ("A module
-   that other modules check as a dependency").
+   files) holds 68 in the run, up from 8. The 102 left were not a model gap: 96 were
+   `UnsafeOptInUsageError`, which annotation-experimental's `lint.jar` names only at run time
+   (`"UnsafeOptInUsage" + level`), so the `lint-jar-set` gate turned it off everywhere; once on,
+   a class declared in both `androidMain` and `iosMain` was left unresolved in either. Both fixed
+   (the run-time ids are read from their stem, `classpath::RUNTIME_ISSUE_IDS`; a name declared in
+   several source sets resolves to the one in the user's set), with lint's nearest-marker rule,
+   Java synthetic accessors, static fields and assignment targets: 95 of the 96 now, the last
+   one a finding lint gives no line (KNOWN-GAPS.md, "UnsafeOptInUsage"). See KNOWN-GAPS.md ("A
+   module that other modules check as a dependency").
 
 Everything else comes after: the rest of the port checklists (#41 to #50), layer 7, wave 2's
 speed work and fix mode (#26 is done: #113).

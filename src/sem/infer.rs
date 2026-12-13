@@ -988,6 +988,97 @@ impl<'a> Sem<'a> {
         Ok(Some(Cand { sig: g.sig, env: g.env, recv: Some(t) }))
     }
 
+    /// The Java setter an assignment to `recv.name` calls (Kotlin's synthetic property), given
+    /// `name`. `Ok(None)`: it is not one.
+    pub fn java_setter(&mut self, recv: u32, sel: u32) -> Result<Option<Cand>, Why> {
+        match self.qualifier(recv) {
+            Qual::Unknown(w) => return Err(w),
+            Qual::Package(_) | Qual::Class(_) => return Ok(None),
+            Qual::Value => {}
+        }
+        let t = match self.type_of(recv) {
+            Ty::Unknown => return Err(self.why(Why::Receiver)),
+            t => t,
+        };
+        let n = name_str(self.f.text(sel)).to_string();
+        self.java_accessor_of(&t, &n, true)
+    }
+
+    /// The Java getter (or, with `set`, setter) an unqualified `name` at `at` reaches through
+    /// an implicit receiver (`apply { name = x }`). `None`: it is not one, or not known.
+    pub fn implicit_java_accessor(&mut self, at: u32, set: bool) -> Option<Cand> {
+        let name: Box<[u8]> = self.f.text(at).into();
+        let n = name_str(&name).to_string();
+        let mut cur = self.cursor(at);
+        while let Some(l) = self.next_level(&mut cur, &name) {
+            match l {
+                Level::Locals(ls) => {
+                    if !ls.is_empty() {
+                        return None;
+                    }
+                }
+                Level::Unknown(_) | Level::File => return None,
+                Level::Recv(r) => {
+                    let (mems, nodes, complete) = self.recv_members(&r, &name);
+                    if !mems.is_empty() || !nodes.is_empty() || !complete {
+                        return None;
+                    }
+                    if let Ty::Class { .. } = &r.ty {
+                        match self.java_accessor_of(&r.ty, &n, set) {
+                            Ok(Some(c)) => return Some(c),
+                            Ok(None) => {}
+                            Err(_) => return None,
+                        }
+                    } else {
+                        return None;
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// The Java accessor of the synthetic property `n` on `t`: the getter (`getX()`, `isX()`),
+    /// or with `set` the setter `setX(v)` of a property that has a getter.
+    fn java_accessor_of(&mut self, t: &Ty, n: &str, set: bool) -> Result<Option<Cand>, Why> {
+        let bytes = n.as_bytes();
+        let getter = match bytes {
+            [b'i', b's', c, ..] if c.is_ascii_uppercase() => n.to_string(),
+            [c, ..] if c.is_ascii_lowercase() => format!("get{}{}", (*c as char).to_ascii_uppercase(), &n[1..]),
+            _ => return Ok(None),
+        };
+        let (mems, complete) = self.members(t, n);
+        if mems.iter().any(|m| m.sig.kind == SigKind::Prop) {
+            return Ok(None);
+        }
+        if !complete {
+            return Err(self.why(Why::Supertype));
+        }
+        let java_fun = |m: &Mem, params: usize| m.sig.kind == SigKind::Fun && m.sig.params.len() == params && m.sig.decl.is_none() && m.sig.flags & flag::STATIC == 0;
+        let (gm, complete) = self.members(t, &getter);
+        if !complete {
+            return Err(self.why(Why::Supertype));
+        }
+        let Some(g) = gm.into_iter().find(|m| java_fun(m, 0)) else { return Ok(None) };
+        if !self.is_java(&g.sig.owner) {
+            return Ok(None);
+        }
+        if !set {
+            return Ok(Some(Cand { sig: g.sig, env: g.env, recv: Some(t.clone()) }));
+        }
+        let base = if getter.starts_with("is") { &getter[2..] } else { &getter[3..] };
+        let (sm, complete) = self.members(t, &format!("set{base}"));
+        if !complete {
+            return Err(self.why(Why::Supertype));
+        }
+        let mut setters = sm.into_iter().filter(|m| java_fun(m, 1));
+        let (Some(s), None) = (setters.next(), setters.next()) else { return Ok(None) };
+        if !self.is_java(&s.sig.owner) {
+            return Ok(None);
+        }
+        Ok(Some(Cand { sig: s.sig, env: s.env, recv: Some(t.clone()) }))
+    }
+
     /// The type of `recv.name`.
     fn selector_type(&mut self, recv: u32, sel: u32) -> Ty {
         let f = self.f;
@@ -1701,7 +1792,7 @@ impl<'a> Sem<'a> {
 
     /// `Name(…)` where `Name` is a class, an interface (a SAM constructor) or a typealias.
     fn class_call_cands(&mut self, fq: &str, out: &mut Vec<Cand>) -> Result<(), Why> {
-        if let Some(id) = self.w.classifier(fq) {
+        if let Some(id) = self.classifier(fq) {
             if self.w.decl(id).kind == DeclKind::TypeAlias {
                 let ctx = self.decl_ctx(id, false);
                 let t = match &self.w.decl(id).ret {
@@ -2089,5 +2180,57 @@ mod tests {
         assert!(matches!(props[0], Ty::Unknown));
         assert!(ty::is_class(&props[1], "kotlin.String"));
         assert!(ty::is_class(&props[2], "kotlin.Double"));
+    }
+
+    /// A class declared in two source sets of a multiplatform module (`androidMain` and
+    /// `iosMain`) is resolved, from a file of one of them, to that set's declaration; from a
+    /// set with none of its own (`commonMain`) it stays unknown.
+    #[test]
+    fn a_class_in_two_source_sets_resolves_to_the_users_set() {
+        use crate::sem::stub::source_set_of;
+        assert_eq!(source_set_of("shared/src/androidMain/kotlin/p/A.kt"), "shared/src/androidMain");
+        assert_eq!(source_set_of("src/main/kotlin/A.kt"), "src/main");
+        assert_eq!(source_set_of("src/A.kt"), "");
+        assert_eq!(source_set_of("A.kt"), "");
+        let files = [
+            ("shared/src/androidMain/kotlin/p/Holder.kt", "package p\nclass Holder { fun size(): Alpha = Alpha() }\n"),
+            ("shared/src/iosMain/kotlin/p/Holder.kt", "package p\nclass Holder { fun size(): Beta = Beta() }\n"),
+            ("shared/src/androidMain/kotlin/p/Use.kt", "package p\nfun use(h: Holder) { val s = h.size() }\n"),
+            ("shared/src/iosMain/kotlin/p/Use.kt", "package p\nfun use(h: Holder) { val s = h.size() }\n"),
+            ("app/src/androidMain/kotlin/p/Other.kt", "package p\nfun other(h: Holder) { val s = h.size() }\n"),
+            ("shared/src/commonMain/kotlin/p/Common.kt", "package p\nfun common(h: Holder) { val s = h.size() }\n"),
+            ("shared/src/commonMain/kotlin/p/Types.kt", "package p\nclass Alpha\nclass Beta\n"),
+        ];
+        let parsed: Vec<KtWorkspace> = files
+            .iter()
+            .map(|(_, src)| {
+                let mut ws = KtWorkspace::default();
+                ws.parse(src.as_bytes());
+                ws
+            })
+            .collect();
+        let kts: Vec<KtFile> = files.iter().zip(&parsed).map(|((path, src), ws)| KtFile::new(path, src.as_bytes(), &ws.lexed, &ws.tree)).collect();
+        let stubs = kts
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let mut s = extract(f, i as u32);
+                s.set = source_set_of(files[i].0).into();
+                s
+            })
+            .collect();
+        let world = World::build(stubs, Classpath::open(&[]), true);
+        let mut cache = Cache::default();
+        let mut size_of = |i: usize| {
+            let f = &kts[i];
+            let mut sem = Sem::new(f, &world, &world.files[i], &mut cache);
+            let n = (0..f.tree.len() as u32).find(|&n| f.tree.k(n) == K::Property).unwrap();
+            sem.type_of(psi::initializer(f, n).unwrap())
+        };
+        assert!(ty::is_class(&size_of(2), "p.Alpha"));
+        assert!(ty::is_class(&size_of(3), "p.Beta"));
+        // Another module's androidMain: the androidMain declaration.
+        assert!(ty::is_class(&size_of(4), "p.Alpha"));
+        assert!(matches!(size_of(5), Ty::Unknown));
     }
 }

@@ -1089,7 +1089,10 @@ impl<'a> ClassFile<'a> {
         for i in 1..self.pool.len() {
             let at = self.pool[i] as usize;
             if at != 0 && self.data[at] == 8 {
-                if let Some(s) = self.string_at(i as u16).filter(|s| id_shaped(s)) {
+                // A `makeConcatWithConstants` recipe (`"UnsafeOptInUsage\u0001"`) gives the stem
+                // of an id built at run time (see `RUNTIME_ISSUE_IDS`).
+                let s = self.string_at(i as u16).map(|s| s.strip_suffix(b"\x01").filter(|p| !p.contains(&1)).unwrap_or(s));
+                if let Some(s) = s.filter(|s| id_shaped(s)) {
                     out.names.push(String::from_utf8_lossy(s).into_owned());
                 }
             }

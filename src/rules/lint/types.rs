@@ -102,6 +102,12 @@ impl Context {
     pub fn is_empty(&self) -> bool {
         self.groups.iter().all(|g| g.anns.is_empty())
     }
+
+    /// Each group's annotations, nearest group first: (its level, whether the group is matched
+    /// by name alone, the annotations with whether each is inherited).
+    pub fn groups(&self) -> impl Iterator<Item = (Origin, bool, &[(Arc<Ann>, bool)])> + '_ {
+        self.groups.iter().map(|g| (g.origin, g.plain, g.anns.as_slice()))
+    }
 }
 
 /// A declaration a call can mean.
@@ -1232,7 +1238,8 @@ impl<'s, 'a> Typed<'s, 'a> {
 
     /// What a class gives the context of its members.
     fn class_part(&mut self, fq: &str) -> Option<Rc<Vec<Rc<Group>>>> {
-        if let Some(known) = self.cache.classes.get(fq) {
+        let key = self.sem.class_key(fq);
+        if let Some(known) = self.cache.classes.get(&*key) {
             return known.clone();
         }
         let found = (|| {
@@ -1260,7 +1267,7 @@ impl<'s, 'a> Typed<'s, 'a> {
             out.push(Rc::new(self.package_group(&package)?));
             Some(Rc::new(out))
         })();
-        self.cache.classes.insert(fq.into(), found.clone());
+        self.cache.classes.insert(key, found.clone());
         found
     }
 
@@ -1299,6 +1306,15 @@ impl<'s, 'a> Typed<'s, 'a> {
             }
         }
         found
+    }
+
+    /// The annotations around a member field, as `getMemberAnnotations` lists them: `own` (the
+    /// field's), then its class's (with supertypes), the outer classes', the file's, the
+    /// package's. `None`: not known.
+    pub fn field_context(&mut self, owner: &str, own: Vec<Arc<Ann>>) -> Option<Context> {
+        let mut groups = vec![Rc::new(Group { origin: Origin::Method, anns: own.into_iter().map(|a| (a, false)).collect(), plain: false })];
+        groups.extend(self.class_part(owner)?.iter().cloned());
+        Some(Context { groups })
     }
 
     fn context_of(&mut self, sig: &Arc<Sig>) -> Option<Context> {

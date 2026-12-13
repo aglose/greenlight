@@ -161,12 +161,37 @@ pub struct FileStub {
     /// True for `.kts` / `build.gradle.kts` scripts: kept in `World::file_stub` for script-aware
     /// custom rules, but not registered in global class/top-level lookup tables.
     pub script: bool,
+    /// The source set directory the file is in (`shared/src/androidMain`, see
+    /// [`source_set_of`]), empty when its path names none: which of a name's declarations the
+    /// file sees when the project declares it more than once (`World::classifier_from`).
+    pub set: Box<str>,
 }
 
 impl Default for FileStub {
     fn default() -> Self {
-        Self { file: 0, module: NONE, package: Box::default(), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: false }
+        Self { file: 0, module: NONE, package: Box::default(), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: false, set: Box::default() }
     }
+}
+
+/// The source set directory of a file's path relative to the root: the path up to and including
+/// the directory after its last `src` (`shared/src/androidMain` for
+/// `shared/src/androidMain/kotlin/a/B.kt`); empty when there is none.
+pub fn source_set_of(rel: &str) -> &str {
+    let mut at = None;
+    let mut start = 0;
+    for (i, seg) in rel.split('/').enumerate() {
+        if seg == "src" {
+            at = Some((i, start));
+        }
+        start += seg.len() + 1;
+    }
+    let Some((i, from)) = at else { return "" };
+    let Some(set) = rel.split('/').nth(i + 1) else { return "" };
+    // The set must be a directory, not the file itself.
+    if rel.split('/').count() <= i + 2 {
+        return "";
+    }
+    &rel[..from + "src/".len() + set.len()]
 }
 
 fn text(f: &KtFile, n: u32) -> Box<str> {
@@ -375,7 +400,7 @@ pub fn receiver_and_type(f: &KtFile, d: u32) -> (Option<u32>, Option<u32>) {
 }
 
 pub fn extract(f: &KtFile, file: u32) -> FileStub {
-    let mut s = FileStub { file, module: NONE, package: ident(package_name(f)), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: f.script };
+    let mut s = FileStub { file, module: NONE, package: ident(package_name(f)), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: f.script, set: Box::default() };
     for i in imports(f) {
         let path = std::str::from_utf8(i.path).unwrap_or("").replace('`', "");
         // `a . b` with spaces or comments inside is not worth reading exactly: such an import
@@ -580,10 +605,11 @@ pub struct World {
     pub files: Vec<FileStub>,
     by_file: FxMap<u32, u32>,
     /// Classes, objects and typealiases by qualified name. A name declared more than once (an
-    /// `expect` with its `actual`s, a class per build variant) is in `ambiguous` instead: which
-    /// declaration a use means depends on the source set, which is not modelled.
+    /// `expect` with its `actual`s, a class per build variant, a class per Kotlin Multiplatform
+    /// target) is in `ambiguous` instead, with each declaration: which one a use means depends on
+    /// the source set (`classifier_from`).
     classifiers: FxMap<Box<str>, DeclId>,
-    ambiguous: FxSet<Box<str>>,
+    ambiguous: FxMap<Box<str>, Vec<DeclId>>,
     /// Top-level functions and properties, by package, then by name.
     top: FxMap<Box<str>, FxMap<Box<str>, Vec<DeclId>>>,
     /// Every package with a declaration, and every prefix of one.
@@ -627,7 +653,7 @@ impl World {
     pub fn build(mut files: Vec<FileStub>, cp: Classpath, has_cp: bool) -> World {
         // File order decides nothing below, but keep the table the same from run to run.
         files.sort_by_key(|f| f.file);
-        let mut w = World { files, by_file: FxMap::default(), classifiers: FxMap::default(), ambiguous: FxSet::default(), top: FxMap::default(), packages: FxSet::default(), cp, has_cp, default_names: FxSet::default(), sigs: Vec::new(), nothing: std::sync::OnceLock::new() };
+        let mut w = World { files, by_file: FxMap::default(), classifiers: FxMap::default(), ambiguous: FxMap::default(), top: FxMap::default(), packages: FxSet::default(), cp, has_cp, default_names: FxSet::default(), sigs: Vec::new(), nothing: std::sync::OnceLock::new() };
         for (fi, f) in w.files.iter().enumerate() {
             w.by_file.insert(f.file, fi as u32);
             if f.script {
@@ -642,12 +668,13 @@ impl World {
             for (di, d) in f.decls.iter().enumerate() {
                 let id = (fi as u32, di as u32);
                 if d.kind.is_classifier() {
-                    if w.ambiguous.contains(&d.fq) {
+                    if let Some(all) = w.ambiguous.get_mut(&d.fq) {
+                        all.push(id);
                         continue;
                     }
-                    if w.classifiers.insert(d.fq.clone(), id).is_some() {
+                    if let Some(first) = w.classifiers.insert(d.fq.clone(), id) {
                         w.classifiers.remove(&d.fq);
-                        w.ambiguous.insert(d.fq.clone());
+                        w.ambiguous.insert(d.fq.clone(), vec![first, id]);
                     }
                 } else if d.parent == NONE && matches!(d.kind, DeclKind::Fun | DeclKind::Prop) {
                     w.top.entry(f.package.clone()).or_default().entry(d.name.clone()).or_default().push(id);
@@ -694,7 +721,39 @@ impl World {
 
     /// Whether the project declares this name more than once.
     pub fn is_ambiguous(&self, fq: &str) -> bool {
-        self.ambiguous.contains(fq)
+        self.ambiguous.contains_key(fq)
+    }
+
+    /// The project class, object or typealias `fq` as the file `from` (an index into `files`)
+    /// sees it. A name declared once is that declaration. A name declared more than once is the
+    /// declaration in `from` itself, else the only one in `from`'s source set directory, else the
+    /// only one in a source set of the same name (`androidMain` of another module); none when
+    /// that does not settle it, as without a file.
+    pub fn classifier_from(&self, fq: &str, from: Option<u32>) -> Option<DeclId> {
+        if let Some(&id) = self.classifiers.get(fq) {
+            return Some(id);
+        }
+        let all = self.ambiguous.get(fq)?;
+        let from = from?;
+        if let Some(&id) = all.iter().find(|d| d.0 == from) {
+            return Some(id);
+        }
+        let set = &*self.files[from as usize].set;
+        if set.is_empty() {
+            return None;
+        }
+        let only = |same: &dyn Fn(&str) -> bool| {
+            let mut hit = all.iter().filter(|d| same(&self.files[d.0 as usize].set));
+            match (hit.next(), hit.next()) {
+                (Some(&id), None) => Some(id),
+                _ => None,
+            }
+        };
+        let name = |s: &str| s.rsplit('/').next().unwrap_or("").to_string();
+        only(&|s: &str| s == set).or_else(|| {
+            let mine = name(set);
+            only(&|s: &str| !s.is_empty() && name(s) == mine)
+        })
     }
 
     pub fn top_level(&self, package: &str, name: &str) -> &[DeclId] {

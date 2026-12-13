@@ -224,12 +224,18 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
         at += n;
     }
     let (java, groovy) = unread_files(cfg);
+    // A package a project `package-info.java` annotates is unknown to the typed checks, so
+    // greenlight reports no call into it (`lint::types::annotated_package_infos`). Where that file
+    // is Java lint reads and `unread_files` counts, the checks of Kotlin stay with lint anyway; one
+    // it does not count (`exclude`d, or outside the source sets, where lint does not read it)
+    // would leave the call reported by neither: the typed checks stay with lint then.
+    let package_info = if java.is_none() && cfg.types_enabled { crate::rules::lint::types::annotated_package_infos(&cfg.root).into_iter().next().map(|(rel, _)| rel) } else { None };
     let library = crate::lintjars::library_issue_ids();
     let min_sdk_unknown = !cfg.min_sdk_known && cfg.model.as_deref().is_none_or(|m| m.modules.iter().any(|md| md.kind.is_some() && md.min_sdk.is_none()));
     let mut core: BTreeMap<&'static str, ()> = BTreeMap::new();
     let mut lib: BTreeMap<&'static str, &'static RuleMeta> = BTreeMap::new();
     let (mut kept, mut kept_typed, mut kept_model, mut stale, mut min_sdk) = (Vec::new(), 0usize, 0usize, 0usize, Vec::new());
-    let (mut kept_java, mut kept_groovy, mut handed_typed) = (0usize, 0usize, 0usize);
+    let (mut kept_java, mut kept_groovy, mut kept_package_info, mut handed_typed) = (0usize, 0usize, 0usize, 0usize);
     // Without the libraries the checks that need types find less (`CommitPrefEdits` misses
     // `getSharedPreferences(..).edit()`): they stay with lint, as with --keep-typed. Without the
     // model, the checks that read it say nothing (`MockLocation`).
@@ -263,6 +269,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
         } else if java.is_some() && reads_kotlin.get(i).copied().unwrap_or(false) {
             // Lint's detectors read Java as they read Kotlin; greenlight reads no Java.
             kept_java += 1;
+        } else if package_info.is_some() && t && reads_kotlin.get(i).copied().unwrap_or(false) {
+            kept_package_info += 1;
         } else if groovy && reads_scripts.get(i).copied().unwrap_or(false) {
             kept_groovy += 1;
         } else if engine.stale_held_rule(i) {
@@ -310,6 +318,9 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     }
     if let (true, Some(file)) = (kept_java > 0, &java) {
         notes.push(format!("The project has .java sources lint checks ({file}, and maybe more), which greenlight does not read: the {kept_java} checks of Kotlin sources stay with lint, which checks Java with them. A .java file outside every module's source directories does not count; one that should not, `exclude` it."));
+    }
+    if let (true, Some(file)) = (kept_package_info > 0, &package_info) {
+        notes.push(format!("{file} annotates its package, and greenlight does not read Java: it reports no call into that package, while lint may (the file is excluded, or outside the source sets lint reads). The {kept_package_info} checks of Kotlin sources that need types stay with lint."));
     }
     if kept_groovy > 0 {
         notes.push(format!("The project has Groovy build scripts (build.gradle), which greenlight does not read: the {kept_groovy} checks of build scripts stay with lint."));
@@ -535,8 +546,9 @@ fn unread_files(cfg: &crate::config::Config) -> (Option<String>, bool) {
 /// Visits the files under `dir` in name order, with their path relative to `root`
 /// (`/`-separated) and their name, until `visit` answers `false`. Hidden directories, build
 /// outputs (a `build` directory outside a source set: `src/main/java/a/build/` is a package)
-/// and other tools' trees are skipped.
-fn walk(root: &std::path::Path, dir: &std::path::Path, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
+/// and other tools' trees are skipped. The typed lint checks look for `package-info.java` with it
+/// too (`lint::types::annotated_package_infos`), so that the two agree on what the tree holds.
+pub(crate) fn walk(root: &std::path::Path, dir: &std::path::Path, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
     let Ok(rd) = std::fs::read_dir(dir) else { return true };
     let mut entries: Vec<_> = rd.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
@@ -879,6 +891,42 @@ mod tests {
         assert_eq!(unread_files(&cfg).0, None);
         write(&dir.join("shared/src/androidMain/java/S.java"), "class S {}\n");
         assert_eq!(unread_files(&cfg).0.as_deref(), Some("shared/src/androidMain/java/S.java"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An annotated `package-info.java` the hand-off does not count as Java (excluded, or outside
+    /// every source set): greenlight leaves calls into its package unreported while lint reports
+    /// them (lint 9.3.2, `CheckResult` with `@Deprecated package p;` in either place), so the
+    /// checks that need types stay with lint; the others do not.
+    #[test]
+    fn an_uncounted_annotated_package_info_keeps_the_typed_checks_with_lint() {
+        let dir = std::env::temp_dir().join(format!("greenlight-handoff-package-info-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        write(&dir.join("app/build.gradle.kts"), "");
+        write(&dir.join("app/src/main/kotlin/q/Other.kt"), "package q\n\nimport p.Api\n\nfun other(a: Api) {\n    a.compute()\n}\n");
+        let plan_with = |exclude: &[&str]| {
+            let mut cfg = crate::config::Config::new(dir.clone());
+            cfg.only = vec!["CheckResult".into(), "SdCardPath".into()];
+            cfg.exclude = exclude.iter().map(|s| s.to_string()).collect();
+            cfg.classpath = vec![dir.join("annotation-jvm.jar")];
+            plan(&Engine::new(cfg), &Options::default())
+        };
+        let excluded = ["**/package-info.java"];
+        assert_eq!(plan_with(&excluded).ids, ["CheckResult", "SdCardPath"], "no package-info.java");
+        // In a source set and excluded: lint reads it.
+        write(&dir.join("app/src/main/java/p/package-info.java"), "@Deprecated\npackage p;\n");
+        let h = plan_with(&excluded);
+        assert_eq!(h.ids, ["SdCardPath"], "{:?}", h.notes);
+        assert!(h.notes.iter().any(|n| n.starts_with("app/src/main/java/p/package-info.java annotates its package")), "{:?}", h.notes);
+        // Not excluded: Java lint reads, and every check of Kotlin stays with lint.
+        assert!(plan_with(&[]).ids.is_empty());
+        // Without a package annotation it changes nothing.
+        write(&dir.join("app/src/main/java/p/package-info.java"), "package p;\n");
+        assert_eq!(plan_with(&excluded).ids, ["CheckResult", "SdCardPath"]);
+        std::fs::remove_file(dir.join("app/src/main/java/p/package-info.java")).unwrap();
+        // Outside every source set: lint does not read it, greenlight still counts it.
+        write(&dir.join("tools/gen/p/package-info.java"), "@Deprecated\npackage p;\n");
+        assert_eq!(plan_with(&[]).ids, ["SdCardPath"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

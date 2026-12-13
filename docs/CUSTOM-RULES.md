@@ -306,12 +306,17 @@ same pass as everything else, and are suppressed, baselined and reported like gr
 `examples/example_plugin.rs` is a complete plugin; `tests/plugin.rs` loads it.
 
 The interface (`src/plugin.rs`, version 1) is deliberately small and owns no memory layout but
-its own: greenlight gives the plugin a file (its path and bytes), the plugin parses it with its own
-copy of greenlight's parser, runs its rules, and calls back with each finding (rule, byte offset or
-line and column, message). Nothing about greenlight's tree crosses the boundary, so a plugin built
-against one greenlight keeps working with the next that speaks version 1; a plugin of another version
-is refused rather than guessed at. The cost is one more parse of each Kotlin file the plugin's
-rules run on, a few milliseconds on a large project. Plugins work on macOS, Linux and Windows
+its own: greenlight gives the plugin a file (its path and bytes), the plugin runs its rules, and
+calls back with each finding (rule, byte offset or line and column, message). A plugin built with
+`export_plugin!` is also handed greenlight's own parse of each Kotlin file (`ParsedKtV1`: pointers to
+its tokens, comments, line starts and node arrays, valid for the call) through `check_kt_parsed` and
+`check_typed_parsed`, and copies them into its workspace instead of parsing the file again. That
+layout is versioned by `TREE_ABI`. A plugin without those hooks, or one built for another
+`TREE_ABI`, is handed the path and bytes alone, through `check` and `check_typed`, and parses the
+file itself with its own copy of greenlight's parser, which costs one more parse of each Kotlin
+file its rules run on, a few milliseconds on a large project. Either way a plugin built against
+one greenlight keeps working with the next that speaks version 1; a plugin of another version is
+refused rather than guessed at. Plugins work on macOS, Linux and Windows
 (greenlight's glibc Linux releases are dynamically linked for this reason).
 
 Version 1 has one optional extension, which `export_plugin!` exports and a greenlight that knows it

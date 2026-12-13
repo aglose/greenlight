@@ -59,6 +59,10 @@ pub mod flag {
     pub const CONTEXT: u32 = 1 << 27;
     /// A `value` (or `inline`) class.
     pub const VALUE: u32 = 1 << 28;
+    /// A function annotated `@Deprecated` whose arguments name `HIDDEN` (project declarations
+    /// only): no call sees it. Read from the text, so an annotation of that simple name from
+    /// elsewhere sets it too; it only ever makes a candidate less sure.
+    pub const HIDDEN: u32 = 1 << 29;
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -542,6 +546,9 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
                 }
                 if f.tree.child(c, K::ModifierList).is_some_and(|m| f.tree.child(m, K::ContextReceiverList).is_some()) {
                     d.flags |= flag::CONTEXT;
+                }
+                if f.annotations(c).any(|a| f.annotation_name(a) == b"Deprecated" && f.text(a).windows(6).any(|w| w == b"HIDDEN")) {
+                    d.flags |= flag::HIDDEN;
                 }
                 if f.has_modifier(c, Soft::Inline) {
                     d.flags |= flag::INLINE;

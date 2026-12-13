@@ -433,7 +433,7 @@ fun Screen(c: Canvas) {
 static CALL_PROBE: Issue = Issue::create("CallResolveProbe", "Call probe", "Reports what each call resolves to.", Category::LINT, 1, Severity::Info).disabled_by_default();
 static CALL_PROBES: &[&Issue] = &[&CALL_PROBE];
 
-/// Says, for every call named `Button` or `Text`, what `visit_method_call` is given.
+/// Says, for every call named `Button`, `Text` or `forEach`, what `visit_method_call` is given.
 struct CallProbe;
 
 impl Detector for CallProbe {
@@ -442,7 +442,7 @@ impl Detector for CallProbe {
     }
 
     fn applicable_method_names(&self) -> &'static [&'static str] {
-        &["Button", "Text"]
+        &["Button", "Text", "forEach"]
     }
 
     fn visit_method_call(&self, cx: &mut JavaContext, call: u32, method: &greenlight::api::lint::Method) {
@@ -541,5 +541,155 @@ fun Screen(holder: Holder, maybe: Toolbox?) {
         expected.extend([top(22, "androidx.compose.material3"), member(23, "Button", "Kit"), top(25, "p")]);
         expected.sort();
         assert_eq!(with_cp, expected);
+    }
+}
+
+/// Members of `androidx.compose.material3` classes beside extensions of the same name in the
+/// caller's package. Real lint (lint-tests 32.6.0-alpha02, a detector reporting
+/// `method.containingClass?.qualifiedName` for every `Text`/`forEach` call, these two files with
+/// the caller's package `test.pkg`) resolves them as the comments below say. Wherever lint names
+/// the extension (`CallsKt`) or the standard library, the member does not apply or is not the
+/// call: with no classpath the extensions cannot all be told, so greenlight must leave those
+/// calls unresolved, never take the member.
+#[test]
+fn member_calls_that_do_not_surely_apply_stay_unresolved() {
+    let dir = std::env::temp_dir().join(format!("greenlight-api-members-not-sure-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src/androidx/compose/material3")).unwrap();
+    std::fs::create_dir_all(dir.join("src/p")).unwrap();
+    std::fs::write(
+        dir.join("src/androidx/compose/material3/Probe.kt"),
+        r#"package androidx.compose.material3
+
+class W {
+    fun Text(f: (Int) -> Unit) {}
+}
+
+class Hider {
+    @Deprecated("x", level = DeprecationLevel.HIDDEN)
+    fun Text(text: String) {}
+}
+
+class Warned {
+    @Deprecated("x")
+    fun Text(text: String) {}
+}
+
+class N {
+    fun Text(text: String) {}
+}
+
+class P {
+    private fun Text(text: String) {}
+}
+
+open class Q {
+    protected fun Text(text: String) {}
+}
+
+class I {
+    internal fun Text(text: String) {}
+}
+
+class G {
+    fun <T : Number> Text(t: T) {}
+}
+
+class V {
+    fun Text(vararg n: Int) {}
+}
+
+class FE : Iterable<String> {
+    override fun iterator(): Iterator<String> = emptyList<String>().iterator()
+    fun forEach(action: (String) -> Unit) {}
+}
+
+class Errored {
+    @Deprecated("x", level = DeprecationLevel.ERROR)
+    fun Text(text: String) {}
+}
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/p/Calls.kt"),
+        r#"package p
+
+import androidx.compose.material3.Errored
+import androidx.compose.material3.FE
+import androidx.compose.material3.G
+import androidx.compose.material3.Hider
+import androidx.compose.material3.I
+import androidx.compose.material3.N
+import androidx.compose.material3.P
+import androidx.compose.material3.Q
+import androidx.compose.material3.V
+import androidx.compose.material3.W
+import androidx.compose.material3.Warned
+
+fun W.Text(f: (String) -> Unit) {}
+fun Hider.Text(text: String) {}
+fun Warned.Text(text: String) {}
+fun N?.Text(text: String) {}
+fun P.Text(text: String) {}
+fun Q.Text(text: String) {}
+fun I.Text(text: String) {}
+fun G.Text(t: String) {}
+fun V.Text(s: String) {}
+fun Errored.Text(text: String) {}
+
+fun Screen(n: N?) {
+    W().Text { s: String -> }
+    W().Text { i: Int -> }
+    W().Text { }
+    Hider().Text("x")
+    Warned().Text("x")
+    n.Text("x")
+    n?.Text("x")
+    P().Text("x")
+    Q().Text("x")
+    I().Text("x")
+    G().Text("x")
+    V().Text("x")
+    FE().forEach { }
+    Errored().Text("x")
+}
+"#,
+    )
+    .unwrap();
+    let found = run_call_probe(&dir, None);
+    let cp = std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from);
+    let with_cp = cp.map(|cp| run_call_probe(&dir, Some(&cp)));
+    let _ = std::fs::remove_dir_all(&dir);
+    let member = |line: u32, class: &str| format!("src/p/Calls.kt:{line}:5 Text class=androidx.compose.material3.{class} package=-");
+    // Real lint, line by line:
+    //   27 `W().Text { s: String -> }`  CallsKt: the lambda's declared `String` is no `Int`
+    //   28 `W().Text { i: Int -> }`     W (greenlight: unresolved, a typed lambda is never sure)
+    //   29 `W().Text { }`               W
+    //   30 `Hider().Text("x")`          CallsKt: a HIDDEN member is not seen
+    //   31 `Warned().Text("x")`         Warned: a WARNING-level deprecation hides nothing
+    //   32 `n.Text("x")`, `n: N?`       CallsKt: the member needs a receiver that is not null
+    //   33 `n?.Text("x")`               N
+    //   34 `P().Text("x")`              CallsKt: private
+    //   35 `Q().Text("x")`              CallsKt: protected
+    //   36 `I().Text("x")`              I, as `Text$app` (greenlight: unresolved, internal)
+    //   37 `G().Text("x")`              CallsKt: a `String` is no `Number`
+    //   38 `V().Text("x")`              CallsKt: a `String` is no `Int`
+    //   39 `FE().forEach { }`           kotlin.collections.CollectionsKt___CollectionsKt (@HidesMembers)
+    //   40 `Errored().Text("x")`        Errored: an ERROR-level deprecation hides nothing
+    let mut expected = vec![member(29, "W"), member(31, "Warned"), member(33, "N"), member(40, "Errored")];
+    expected.sort();
+    assert_eq!(found, expected);
+    // With the standard library the extensions are known: whatever resolves is what lint says
+    // (today the private and vararg cases, to the extension; a member and an extension that
+    // both fit are left to `narrow`, which leaves them unresolved).
+    if let Some(with_cp) = with_cp {
+        let ext = |line: u32| format!("src/p/Calls.kt:{line}:5 Text class=- package=p");
+        let mut lint: Vec<String> = [27, 30, 32, 34, 35, 37, 38].into_iter().map(ext).collect();
+        lint.extend([member(28, "W"), member(29, "W"), member(31, "Warned"), member(33, "N"), member(40, "Errored")]);
+        lint.push("src/p/Calls.kt:39:5 forEach class=- package=kotlin.collections".into());
+        let wrong: Vec<&String> = with_cp.iter().filter(|s| !lint.contains(s)).collect();
+        assert!(wrong.is_empty(), "not as lint resolves them: {wrong:?}");
+        assert!(with_cp.contains(&ext(34)) && with_cp.contains(&ext(38)), "{with_cp:?}");
     }
 }

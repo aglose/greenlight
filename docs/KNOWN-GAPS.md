@@ -591,12 +591,18 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
   that name cannot all be told (no classpath, so not the default imports; an import greenlight
   cannot resolve; a receiver around the call it cannot type) it resolves only when a member
   certainly applies, since the compiler then takes the member over every extension: a public
-  member function, not generic, without a `vararg`, on a receiver known not to be null (or called
-  with `?.`), each argument of a known type that is a subtype of the parameter's, each lambda of
-  the parameter's arity. Anything less is still not resolved, and the detector is not called:
+  member function, not generic, without a `vararg`, not `@Deprecated` with `HIDDEN` in its
+  arguments, on a receiver known not to be null (or called with `?.`), each argument of a known
+  type that is a subtype of the parameter's, each lambda of the parameter's arity with no
+  parameter type written. Anything less is still not resolved, and the detector is not called:
   an argument whose type greenlight cannot tell (with no classpath, a value declared as
-  `val s: String`), an `internal`, `private` or `protected` member, a generic one. A member called
-  without a receiver (inside its class, in `with(toolbox) { … }`) is resolved with a classpath only.
+  `val s: String`), an `internal`, `private` or `protected` member, a generic one, one with a
+  `vararg`, a lambda with a declared parameter type (`toolbox.Text { s: String -> }`; lint takes
+  the member only when that type fits). Lint resolves some of these to the member (an `internal`
+  one, as `Text$app`; a generic or `vararg` one that fits; a typed lambda that fits); those are
+  misses (probe: `tests/ported_rules.rs`,
+  `member_calls_that_do_not_surely_apply_stay_unresolved`). A member called without a receiver
+  (inside its class, in `with(toolbox) { … }`) is resolved with a classpath only.
 - **A call written with its package in full** (`androidx.compose.material3.Text("x")`) is resolved
   with a classpath only: without one, the first name (`androidx`) could be a declaration of the
   default imports, which greenlight cannot see.

@@ -1408,9 +1408,10 @@ impl<'a> Sem<'a> {
     /// (the member functions of that name `t` has), whatever extensions of the name there are:
     /// the compiler takes a member that applies over every extension. Certainly: the receiver is
     /// not null (or the call is `?.`), and a public member function, neither generic nor with a
-    /// `vararg`, takes every argument as it is written: each one's type is known and is a
-    /// subtype of the parameter's, each lambda has a function type of its arity, and every
-    /// parameter without a default is given once. Anything less is `false`.
+    /// `vararg` nor `@Deprecated` at level `HIDDEN`, takes every argument as it is written: each
+    /// one's type is known and is a subtype of the parameter's, each lambda has a function type
+    /// of its arity and no parameter type written, and every parameter without a default is
+    /// given once. Anything less is `false`.
     pub(crate) fn a_member_surely_applies(&mut self, call: u32, name: &str, t: &Ty, members: &[Cand], shape: &super::infer::ArgShape) -> bool {
         let f = self.f;
         // `@HidesMembers`: the standard library's `forEach` extensions win over members.
@@ -1428,7 +1429,7 @@ impl<'a> Sem<'a> {
         use super::stub::flag;
         let f = self.f;
         let s = &c.sig;
-        let hidden = flag::PRIVATE | flag::PROTECTED | flag::INTERNAL | flag::STATIC | flag::CONTEXT;
+        let hidden = flag::PRIVATE | flag::PROTECTED | flag::INTERNAL | flag::STATIC | flag::CONTEXT | flag::HIDDEN;
         if s.kind != SigKind::Fun || !s.member || s.recv.is_some() || s.flags & hidden != 0 || !s.tparams.is_empty() || s.params.iter().any(|p| p.vararg) {
             return false;
         }
@@ -1509,7 +1510,14 @@ impl<'a> Sem<'a> {
         }
         if f.tree.k(e) == K::Lambda {
             let Some((_, params, _)) = ty::fn_parts(pt) else { return false };
-            let written = f.tree.child(e, K::FunctionLiteral).and_then(|l| f.tree.child(l, K::ValueParameterList)).map(|l| f.tree.children(l).filter(|&c| f.tree.k(c) == K::ValueParameter).count());
+            let list = f.tree.child(e, K::FunctionLiteral).and_then(|l| f.tree.child(l, K::ValueParameterList));
+            // A parameter written with its type (`{ s: String -> }`, or inside a destructuring
+            // `{ (a: Int, b) -> }`) makes the member inapplicable when the type differs from the
+            // parameter's; that is not compared, so it is never sure.
+            if list.is_some_and(|l| f.tree.descendants(l).any(|d| f.tree.k(d) == K::TypeReference)) {
+                return false;
+            }
+            let written = list.map(|l| f.tree.children(l).filter(|&c| f.tree.k(c) == K::ValueParameter).count());
             return match written {
                 Some(n) => n == params.len(),
                 None => params.len() <= 1,

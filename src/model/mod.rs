@@ -16,6 +16,9 @@
 //! lib-manifest  <group:name:version>  <path>  one library AAR manifest; numbered 0, 1, 2…
 //! module        <project path>  <directory>   `:app`  `app`; relative to the root, `.` for it
 //! kind          <app|lib|feature|test>        of the module above: Android module kind
+//! agp           <version>                     of the module above: the Android Gradle plugin's
+//!                                             version applied to it (`9.3.2`, `9.6.0-alpha02`);
+//!                                             absent in models of greenlight 0.4.0 and before
 //! sdk           <minSdk>  <targetSdk>         of the module above: defaultConfig SDK levels
 //! boot          <path>                        of the module above: android.jar of its compile SDK
 //! project-deps  <project paths>               of the module above: space-separated project deps
@@ -208,6 +211,9 @@ pub struct Module {
     pub dir: String,
     /// Android module kind (`"app"`, `"lib"`, `"feature"`, `"test"`), if known.
     pub kind: Option<String>,
+    /// The version of the Android Gradle plugin applied to it (`9.3.2`), as the plugin says;
+    /// `None` for a module without it, or in a model written before the `agp` record.
+    pub agp: Option<String>,
     /// `defaultConfig.minSdk`, if known.
     pub min_sdk: Option<u32>,
     /// `defaultConfig.targetSdk`, if known.
@@ -552,6 +558,10 @@ impl Model {
                 "kind" => {
                     let k = field(1)?.to_string();
                     m.modules.last_mut().ok_or_else(bad)?.kind = Some(k);
+                }
+                "agp" => {
+                    let v = field(1)?.to_string();
+                    m.modules.last_mut().ok_or_else(bad)?.agp = Some(v);
                 }
                 "sdk" => {
                     let min = f.get(1).copied().unwrap_or("");
@@ -918,6 +928,9 @@ impl Model {
             out.push_str(&format!("module\t{}\t{}\n", m.path, m.dir));
             if let Some(k) = &m.kind {
                 out.push_str(&format!("kind\t{k}\n"));
+            }
+            if let Some(v) = &m.agp {
+                out.push_str(&format!("agp\t{v}\n"));
             }
             if m.min_sdk.is_some() || m.target_sdk.is_some() || m.compile_sdk.is_some() {
                 let min = m.min_sdk.map(|n| n.to_string()).unwrap_or_default();
@@ -2140,6 +2153,26 @@ classpath\tdebugCompileClasspath\t1
         assert_eq!((parsed.modules[1].desugaring, parsed.modules[1].desugaring_libs.len()), (Some(false), 0));
         // A model written before the record (or a module that is not Android's) says nothing.
         assert_eq!(parsed.modules[2].desugaring, None);
+    }
+
+    #[test]
+    fn the_agp_record_round_trips() {
+        let module = |path: &str, agp: Option<&str>| Module { path: path.into(), dir: path.trim_start_matches(':').into(), kind: Some("app".into()), agp: agp.map(str::to_string), ..Module::default() };
+        let m = Model {
+            key: "00112233445566778899aabbccddeeff".into(),
+            modules: vec![module(":app", Some("9.3.2")), module(":beta", Some("9.6.0-alpha02")), module(":plain", None)],
+            ..Model::default()
+        };
+        let homes = portable::Homes::none();
+        let text = m.write_with(&homes);
+        assert!(text.contains("module\t:app\tapp\nkind\tapp\nagp\t9.3.2\n"), "{text}");
+        assert_eq!(text.matches("agp\t").count(), 2, "{text}");
+        let parsed = Model::parse_with(&text, &homes).unwrap();
+        assert_eq!(parsed.modules, m.modules);
+        // A model written before the record says nothing; an `agp` record outside a module is bad.
+        let old = "greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nmodule\t:app\tapp\nkind\tapp\n";
+        assert_eq!(Model::parse(old).unwrap().modules[0].agp, None);
+        assert!(Model::parse("greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nagp\t9.3.2\n").is_err());
     }
 
     /// A build of five modules: `:app` depends on `:lib`, `:lib:impl` is under `:lib`, `:tests`

@@ -807,6 +807,7 @@ fn java_base(home: &Path) -> Option<PathBuf> {
 struct RawModule {
     dir: String,
     kind: Option<String>,
+    agp: Option<String>,
     min_sdk: Option<u32>,
     target_sdk: Option<u32>,
     boot: Vec<PathBuf>,
@@ -873,6 +874,9 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
             }
             (Some("kind"), 3) => {
                 modules.entry(f[1]).or_default().kind = Some(f[2].into());
+            }
+            (Some("agp"), 3) if !f[2].is_empty() => {
+                modules.entry(f[1]).or_default().agp = Some(f[2].into());
             }
             (Some("sdk"), n) if n >= 4 => {
                 let m = modules.entry(f[1]).or_default();
@@ -1115,6 +1119,7 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 path: path.into(),
                 dir: m.dir,
                 kind: m.kind,
+                agp: m.agp,
                 min_sdk: m.min_sdk,
                 target_sdk: m.target_sdk,
                 compile_sdk: m.compile_sdk,
@@ -1196,6 +1201,7 @@ mod tests {
         use std::path::Path;
         let app = "jdk\t/jdk\n\
                    module\t:app\t/p/app\n\
+                   agp\t:app\t9.3.2\n\
                    project-dep\t:app\t:lib\n\
                    config\t:app\tdebugCompileClasspath\n\
                    artifact\t:app\tdebugCompileClasspath\tm:m:1\t/c/m.jar\n\
@@ -1206,6 +1212,7 @@ mod tests {
                    error\t:app\treleaseCompileClasspath: q:q:1\tnot found\n";
         let lib_then = "jdk\t/jdk\n\
                         module\t:lib\t/p/lib\n\
+                        agp\t:lib\t9.1.0\n\
                         config\t:lib\tcompileClasspath\n\
                         artifact\t:lib\tcompileClasspath\ta:a:1\t/c/a.jar\n\
                         artifact\t:lib\tcompileClasspath\tb:b:1\t/c/b.jar\n\
@@ -1214,6 +1221,7 @@ mod tests {
                         error\t:lib\tcompileClasspath: r:r:1\tnot found\n";
         let lib_now = "jdk\t/jdk\n\
                        module\t:lib\t/p/lib\n\
+                       agp\t:lib\t9.3.2\n\
                        config\t:lib\tcompileClasspath\n\
                        artifact\t:lib\tcompileClasspath\tb:b:2\t/c/b2.jar\n\
                        artifact\t:lib\tcompileClasspath\t0:first:1\t/c/0.jar\n\
@@ -1231,6 +1239,8 @@ mod tests {
         assert_eq!(merged.artifacts.iter().map(|a| a.coordinates.as_str()).collect::<Vec<_>>(), ["0:first:1", "a:a:1", "b:b:2", "m:m:1", "z:z:1"]);
         assert_eq!(merged.lint_jars.iter().map(|a| a.coordinates.as_str()).collect::<Vec<_>>(), ["x:lint:1"]);
         assert_eq!(merged.failed.len(), 1);
+        // The module resolved again has its AGP version from the new run.
+        assert_eq!(merged.modules.iter().map(|m| m.agp.as_deref()).collect::<Vec<_>>(), [Some("9.3.2"), Some("9.3.2"), None]);
 
         // A module resolved again that now resolves nothing is left out; the rest stay.
         let old = read_raw(&[app, lib_then, other].concat(), root).0;
@@ -1506,6 +1516,18 @@ mod tests {
         assert_eq!(by(":app").desugaring_libs, vec!["com.android.tools:desugar_jdk_libs_nio:2.1.5"]);
         assert_eq!(by(":lib").desugaring, Some(false));
         assert!(by(":lib").desugaring_libs.is_empty());
+    }
+
+    #[test]
+    fn read_raw_parses_the_agp_record() {
+        // A module the record names before its `module` record is the same module; an empty
+        // version is no version.
+        let raw = "agp\t:app\t9.3.2\nmodule\t:app\t/p/app\nmodule\t:lib\t/p/lib\nagp\t:lib\t\nmodule\t:jvm\t/p/jvm\nagp\t:jvm\t9.6.0-alpha02\n";
+        let (m, _) = read_raw(raw, Path::new("/p"));
+        let by = |p: &str| m.modules.iter().find(|x| x.path == p).unwrap();
+        assert_eq!(by(":app").agp.as_deref(), Some("9.3.2"));
+        assert_eq!(by(":lib").agp, None);
+        assert_eq!(by(":jvm").agp.as_deref(), Some("9.6.0-alpha02"));
     }
 
     #[test]

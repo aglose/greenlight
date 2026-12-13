@@ -547,9 +547,18 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
 - **Lint's time.** The hand-off skips detectors, not lint's parsing and type analysis: the deep job
   is as slow as the APK job's lint step, less the skipped detectors (about half or more of a
   module's `lintDebug` on Element X).
-- **An older lint.** The generated ids are lint 9.6's; a lint that lacks one reports
-  `UnknownIssueId` for it (29 ids on Element X with lint 9.3.2). `--import-lint` does not drop them,
-  as that would change what it reports for projects that do not use the hand-off.
+- **An older lint.** The generated ids are lint 9.6's (AGP 9.6's lint), and a lint that lacks one
+  reports `UnknownIssueId` for it (#189: six on AGP 9.3.2, `CompileTimeConstant`,
+  `MissingExplicitUriGrant`, `StaticInitializerThreadConstraint`, `SynchronizeOnValueBasedClass`,
+  `ThreadPriorityConfusion`, `TilePreviews`). The init script reads the AGP version each module
+  applies and leaves out the ids its lint does not know (`TilePreviews` is disabled as
+  `SquareAndRoundTilePreviews` before 9.5); `--lint-version`, or else the lowest AGP version the
+  model records, leaves them out of `gradle-kts` and `ids` too. Which lint has which id is measured
+  only from AGP 8.13 on (`SINCE` in `src/lint_handoff.rs`, `tools/lint/handoff-since.py`), so a
+  lint older than 8.13, a static list made without a version, or a 9.6 pre-release before the one
+  measured (alpha02) can still get `UnknownIssueId`. `--import-lint` does not drop those, as that
+  would change what it reports for projects that do not use the hand-off; `UnknownIssueId` itself
+  is never disabled, so a typo in the project's own lint options is still reported.
 - **Not hooked by the init script, or not tried:** the Kotlin Multiplatform Android library plugin
   (lint runs every check there), AGP 7.x, `com.android.dynamic-feature`, `com.android.test`.
 - **A lint baseline in the build** stays in effect under the hand-off (`lint.baseline = null` throws

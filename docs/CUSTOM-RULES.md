@@ -702,7 +702,10 @@ What each part does, as implemented:
   Take it over once with `greenlight baseline --import lint-baseline.xml` and remove it from the
   build, or the report will not hold what it hides.
 - **The ids are lint 9.6's.** A lint that does not know one reports `UnknownIssueId` (a warning,
-  at the module's build file) for it.
+  at the module's build file) for it, so the init script reads the version of the Android Gradle
+  plugin each module applies and leaves out the ids that version's lint does not know (`--info`
+  says which). `gradle-kts` and `ids` cannot: make them with `--lint-version 9.3.2` (or with a
+  model, whose lowest AGP version is the default). `UnknownIssueId` itself is never disabled.
 - **`check --imported-only`** reports and gates only the findings of the reports named
   (`--import-*` or `[import]`; exit 2 with none). greenlight's own rules still run, because the
   merge needs them to drop a report's duplicates of what greenlight finds (that keeps fingerprints
@@ -740,8 +743,10 @@ What stays open:
   Element X (measured, a loaded Mac, lint 9.3.2 with the 590 ported ids disabled) a module's
   `lintDebug` took about half its time or less: 52 s to 18.6 s for `:features:messages:impl`, 20.5 s
   to 9.8 s for `:libraries:designsystem`. Configuration and model generation remain.
-- **An older lint** than 9.6 reports `UnknownIssueId` for the ids it lacks (29 on Element X with
-  lint 9.3.2). greenlight does not drop them from `--import-lint`.
+- **An older lint** than 9.6 lacks some of the ids (six on AGP 9.3.2, thirteen on 8.13): the init
+  script, `--lint-version` and the model leave them out, as measured from AGP 8.13 on. Older than
+  that, or a static list made without a version, lint still reports `UnknownIssueId` for them;
+  greenlight does not drop them from `--import-lint`.
 - **Where the init script reaches.** It was tried on AGP 8.13 and 9.1 to 9.6 alpha, with application,
   library, convention-plugin and `com.android.lint` JVM modules, and under Isolated Projects and the
   configuration cache. Not tried: AGP 7.x, `com.android.dynamic-feature`, `com.android.test`, and

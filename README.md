@@ -70,7 +70,8 @@ in the original tools, where they can afford to (nightly, on the main branch), a
 their reports, so every finding meets one baseline and one gate.
 
 That deep tier can be its own CI job next to the fast `greenlight check`: `greenlight rules
---lint-handoff` writes a Gradle init script that makes lint skip the checks greenlight runs, and
+--lint-handoff` writes a Gradle init script that makes lint skip the checks greenlight runs (only
+those the lint of the Android Gradle plugin each module applies knows, AGP 8.13 to 9.6), and
 `greenlight check --imported-only --require-imports --import-lint 'REPORT'` gates the report against
 the same baseline. The recipe, with the YAML for both jobs, is "Two jobs, one baseline" in
 [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md#two-jobs-one-baseline).

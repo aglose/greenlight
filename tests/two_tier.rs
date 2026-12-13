@@ -572,6 +572,57 @@ fn lint_handoff_formats_match_their_golden_files() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// #189: `--lint-version 9.3.2` leaves out the ids AGP 9.3's lint does not know, in every format,
+/// and disables `SquareAndRoundTilePreviews` in place of `TilePreviews`; without it, the static
+/// formats say which ids not every lint knows.
+#[test]
+fn lint_handoff_lint_version_leaves_out_the_ids_that_lint_does_not_know() {
+    let dir = handoff_project("handoff-lint-version", "");
+    let cp = dir.join("classpath.txt");
+    let six = "CompileTimeConstant,MissingExplicitUriGrant,StaticInitializerThreadConstraint,SynchronizeOnValueBasedClass,ThreadPriorityConfusion,TilePreviews";
+    let only = format!("{six},DefaultLocale,TextConcatSpace");
+    let base = ["rules", "--lint-handoff", s(&dir), "--classpath", s(&cp), "--only", &only];
+    let o = run(&[&base[..], &["--format", "ids"]].concat());
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let mut want: Vec<&str> = six.split(',').chain(["DefaultLocale", "TextConcatSpace"]).collect();
+    want.sort_unstable();
+    assert_eq!(stdout(&o).lines().collect::<Vec<_>>(), want, "{}", stderr(&o));
+    assert!(stderr(&o).contains("TilePreviews (9.5)") && stderr(&o).contains("--lint-version"), "{}", stderr(&o));
+    for version in ["9.3.2", "32.3.2", "9.3"] {
+        let o = run(&[&base[..], &["--format", "ids", "--lint-version", version]].concat());
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        assert_eq!(stdout(&o), "DefaultLocale\nSquareAndRoundTilePreviews\nTextConcatSpace\n", "{version}");
+        assert!(stderr(&o).contains("greenlight: note: AGP 9.3's lint does not know CompileTimeConstant, MissingExplicitUriGrant, StaticInitializerThreadConstraint, SynchronizeOnValueBasedClass, ThreadPriorityConfusion, TilePreviews: left out"), "{}", stderr(&o));
+    }
+    let o = run(&[&base[..], &["--format", "gradle-kts", "--lint-version", "9.3.2"]].concat());
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let kts = stdout(&o);
+    assert!(kts.ends_with("        disable += listOf(\n            \"DefaultLocale\",\n            \"SquareAndRoundTilePreviews\",\n            \"TextConcatSpace\",\n        )\n        abortOnError = false\n    }\n}\n"), "{kts}");
+    assert!(kts.contains("// Note: Made for AGP 9.3's lint: --lint-version.\n"), "{kts}");
+    // The init script lists the same, and swaps the name back where the AGP applied is 9.5 or later.
+    let o = run(&[&base[..], &["--lint-version", "9.3.2"]].concat());
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let script = stdout(&o);
+    assert!(script.contains("def greenlightSkip = [\n    'DefaultLocale',\n    'SquareAndRoundTilePreviews',\n    'TextConcatSpace',\n]\n"), "{script}");
+    assert!(script.contains("def greenlightSince = [\n    'TextConcatSpace': ['9.0'],\n]\n"), "{script}");
+    assert!(script.contains("def greenlightUntil = [\n    'SquareAndRoundTilePreviews': ['9.5', 'TilePreviews'],\n]\n"), "{script}");
+    assert!(script.contains("def greenlightVersion = '9.3'\n"), "{script}");
+    assert!(!script.contains("'UnknownIssueId'"), "{script}");
+    // Below the floor: as for 8.13, said so.
+    let o = run(&[&base[..], &["--format", "ids", "--lint-version", "8.10.1"]].concat());
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(stdout(&o), "DefaultLocale\nSquareAndRoundTilePreviews\n");
+    assert!(stderr(&o).contains("only from AGP 8.13 on"), "{}", stderr(&o));
+    // Nonsense is refused, and the flag goes with --lint-handoff only.
+    let o = run(&[&base[..], &["--lint-version", "nine"]].concat());
+    assert_eq!(code(&o), 2);
+    assert!(stderr(&o).contains("--lint-version takes the version of the Android Gradle plugin"), "{}", stderr(&o));
+    let o = run(&["rules", "--lint-version", "9.3.2"]);
+    assert_eq!(code(&o), 2);
+    assert!(stderr(&o).contains("--lint-handoff"), "{}", stderr(&o));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn lint_handoff_refuses_lint_xml_and_stray_flags() {
     let o = run(&["rules", "--lint-handoff", "--format", "lint-xml"]);

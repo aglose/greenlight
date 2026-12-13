@@ -823,7 +823,14 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 
 /// The block a call is a statement of, when it is directly one (`isMethodCallInClosure`).
 fn statement_of_block(f: &KtFile, call: u32) -> Option<u32> {
-    f.tree.parent_of(call).filter(|&b| f.tree.k(b) == K::Block)
+    let tree = f.tree;
+    // `@Suppress("X") implementation(…)`: the annotation wraps the statement, and lint's visitor
+    // reaches the call all the same (its cookies are the call's, not the annotation's).
+    let mut statement = call;
+    if let Some(a) = tree.parent_of(call).filter(|&a| tree.k(a) == K::Annotated && tree.last_child(a) == Some(call)) {
+        statement = a;
+    }
+    tree.parent_of(statement).filter(|&b| tree.k(b) == K::Block)
 }
 
 /// The call whose lambda a block is the body of (`getSurroundingNamedBlock`).
@@ -1108,6 +1115,23 @@ val x = listOf(1).map { implementation(libs.example.lambda) }
                     "30:5 implementation value=30:20 libs.bundles.ui catalog libs.bundles.ui in dependencies/- property@30:5 value@30:20",
                     "37:9 classpath value=37:19 \"com.android.tools.build:gradle:8.0.0\" coordinate com.android.tools.build:gradle in dependencies/buildscript property@37:9 value@37:19",
                     "44:13 implementation value=44:28 libs.example.kmp catalog libs.example.kmp in dependencies/androidMain property@44:13 value@44:28",
+                ]
+            );
+        });
+    }
+
+    /// An annotation on the statement (`@Suppress("X") implementation(…)`) does not hide it: lint's
+    /// visitor reaches the call, and its cookies are the call's (the real lint's report of
+    /// `tests/fixtures/ported-gradle-lint/suppress/`). The annotation then suppresses by its names.
+    #[test]
+    fn an_annotated_statement_is_a_declaration_at_the_call() {
+        let src = "dependencies {\n    @Suppress(\"X\")\n    implementation(libs.a.b)\n    @Suppress(\"Y\") @SuppressLint(\"Z\") api(libs.c.d)\n}\n";
+        with_script("app/build.gradle.kts", src, |f| {
+            assert_eq!(
+                events(f),
+                [
+                    "3:5 implementation value=3:20 libs.a.b catalog libs.a.b in dependencies/- property@3:5 value@3:20",
+                    "4:39 api value=4:43 libs.c.d catalog libs.c.d in dependencies/- property@4:39 value@4:43",
                 ]
             );
         });

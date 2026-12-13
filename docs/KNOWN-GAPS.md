@@ -67,6 +67,32 @@ tools, run off the pull request path) still catches.
     UastImplementation** (`lint_impl/basic`): the fixtures hold a `build.gradle.kts`, which lint
     9.6's command line refuses ("is a Gradle project"); they need a `./gradlew lint` run.
 
+## Dependency declarations handed to rules (`check_dsl_property_assignment`, #192)
+
+Measured against the real lint 9.6 on `tests/fixtures/ported-gradle-lint` (docs/CUSTOM-RULES.md,
+section 5); every one is a miss (a port of a `GradleScanner` reports less than its original,
+never more), and Android Lint's own run still has them.
+
+- **Declarations lint hands over that greenlight does not** (it cannot tell them without evaluating
+  the script): a string template in the group or artifact (`"$group:a:1.0"`, `"${g}:a"`), a
+  `"""…"""` string or an escape other than `\$ \" \\ \'`, `libs.x.get()`, `kotlin("stdlib")`,
+  `platform(…)`, `enforcedPlatform(…)`, `testFixtures(…)`, `project(…)`, `files(…)`,
+  `fileTree(…)`, a variable or `group + ":a:1.0"`, `api(…)` or another configuration than
+  `implementation` in `constraints { }`, and a string callee (`"implementation"(…)`). A port
+  that needs one stays with lint.
+- **Groovy `build.gradle`** has no declaration events: lint visits the script, greenlight never
+  parses Groovy.
+- **Named arguments are not a gap.** The brief for #192 assumed lint hands
+  `implementation(dependencyNotation = …)` to `checkDslPropertyAssignment` and greenlight does
+  not. The real lint does not: it routes a call with named arguments, one or several, to
+  `GradleScanner.checkMethodCall`, so a port of `checkDslPropertyAssignment` has the same events
+  (`undelivered/` in the reference fixture, lines 30 to 32). A check ported from
+  `checkMethodCall` has no callback in greenlight at all.
+- **Not a gap, for the record:** a `//noinspection Id` comment before the *first* statement of a
+  `dependencies { }` block silences `Id` for the whole block in lint (the block starts at that
+  statement), so the later statements of `suppress/` are quiet too; greenlight agrees (the same
+  report, line by line).
+
 ## A module that other modules check as a dependency (v0.2.4)
 
 lint run by the Android Gradle plugin on a module with `checkDependencies = true` (the "main

@@ -535,3 +535,29 @@ fn a_groovy_build_script_hands_no_declaration_over() {
     assert_eq!(run(&dir, &["SampleOnlyDependency"], "").len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What greenlight adds to lint's three: the notation and its kind, for the aliases of the
+/// reference fixture (`tests/fixtures/ported-gradle-lint/aliases/`): a catalog accessor of any
+/// depth, a bundle or a second catalog's, and a coordinate with or without a version, `@aar`, a
+/// classifier or a template, all as `group:artifact`; a parenthesised accessor unwrapped.
+#[test]
+fn a_declaration_carries_its_notation_and_kind() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ported-gradle-lint");
+    let found = run(&root, &["DependencyProbe"], "");
+    let at = |line: u32| -> String {
+        let prefix = format!("aliases/build.gradle.kts:{line}:");
+        let hit = found.iter().find(|l| l.starts_with(&prefix) && l.contains(" DependencyProbe value ")).unwrap_or_else(|| panic!("line {line}: {found:#?}"));
+        hit.split_once(" DependencyProbe value ").unwrap().1.to_string()
+    };
+    assert_eq!(at(16), "implementation libs.example.images Catalog libs.example.images dependencies/-");
+    assert_eq!(at(17), "implementation libs.example.images.extra Catalog libs.example.images.extra dependencies/-");
+    assert_eq!(at(18), "implementation libs.example.ui.compose.material Catalog libs.example.ui.compose.material dependencies/-");
+    assert_eq!(at(19), "implementation libs.bundles.ui Catalog libs.bundles.ui dependencies/-");
+    assert_eq!(at(20), "implementation deps.extra Catalog deps.extra dependencies/-");
+    assert_eq!(at(22), "extras \"com.example:images\" Coordinate com.example:images dependencies/-");
+    assert_eq!(at(23), "implementation \"com.example:images:1.0.0\" Coordinate com.example:images dependencies/-");
+    assert_eq!(at(24), "extras \"com.example:images:1.0.0@aar\" Coordinate com.example:images dependencies/-");
+    assert_eq!(at(25), "extras \"com.example:images:1.0.0:sources@jar\" Coordinate com.example:images dependencies/-");
+    assert_eq!(at(26), "implementation \"com.example:images:$version\" Coordinate com.example:images dependencies/-");
+    assert_eq!(at(28), "implementation (libs.example.images) Catalog libs.example.images dependencies/-");
+}

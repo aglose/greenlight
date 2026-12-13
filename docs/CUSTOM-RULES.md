@@ -914,6 +914,9 @@ is tested once per subscribing detector (in a plugin, the host tests it and make
 declaration into the plugin). A plugin is handed nothing unless such a rule is on in that script
 (section 3).
 
+**Kotlin DSL only.** greenlight does not parse Groovy, and never will: a Groovy `build.gradle` has no
+declaration events, whatever it holds, and a check of such scripts stays with Android Lint.
+
 **Which declarations.** A call `configuration(value)` in a module's `build.gradle.kts` (the file
 named so, at the root or in any directory; not `settings.gradle.kts` or another `*.gradle.kts`):
 
@@ -929,6 +932,7 @@ named so, at the root or in any directory; not `settings.gradle.kts` or another 
 | `implementation(libs.example.images)` | yes | `libs.example.images` | `libs.example.images`, `Catalog` |
 | `implementation(libs.bundles.ui)`, any dotted chain of names | yes | as written | as written, `Catalog` |
 | `api(libs./* c */example.core)` | yes | with the comment, as lint's | with the comment, `Catalog` |
+| `@Suppress("X") implementation(libs.example.images)` (an annotated statement) | yes | as written | as written, `Catalog` |
 | `implementation((libs.example.images))` | yes | `(libs.example.images)` | `libs.example.images`, `Catalog` |
 | `implementation("com.example:images:1.0")`, `…:1.0@aar` | yes | `"com.example:images:1.0"` with its quotes | `com.example:images`, `Coordinate` |
 | `implementation("com.example:images:$version")` (a template in the version only) | yes | as written | `com.example:images`, `Coordinate` |
@@ -949,6 +953,29 @@ named so, at the root or in any directory; not `settings.gradle.kts` or another 
 What is not delivered is what the analysis cannot tell without evaluating the script; a check that
 needs those forms, or Groovy scripts, stays with Android Lint. Where lint hands a form over and
 greenlight does not, a port reports less than the original, never more.
+
+**Against the real lint.** `tests/fixtures/ported-gradle-lint` is a Gradle project whose build
+scripts hold every form above (the module `undelivered/` the ones not delivered, `legacy/` a
+Groovy script), and its `expected.xml` is what the real Android lint 9.6 reported for the original
+Kotlin detectors on it (`tools/lint/gradle-deps/`: the `SampleOnlyDependency` original of
+`examples/ported/sample_only_dependency.rs`, and a probe reporting every call lint hands to
+`checkDslPropertyAssignment` at its three cookies). `cargo test` compares the ports with that
+report (`tests/ported_gradle_lint.rs`, and through the example plugin `tests/plugin.rs`): on every
+module whose declarations are delivered, no finding missed, none extra, the same columns and
+messages; on the others, no finding lint does not have, and the forms lint hands over and
+greenlight does not are exactly those the table says `no` (`"$group:…"`, `"""…"""`, an escape,
+`.get()`, `kotlin(…)`, `platform(…)`, `project(…)`, `files(…)`, a variable, `+`, `api(…)` in
+`constraints { }`, a string callee, and every declaration of a Groovy script). Lint hands over
+none of `add("implementation", …)`, a named argument (it routes those to `checkMethodCall`, which
+a port of `checkDslPropertyAssignment` never has), three strings, a trailing lambda, or a
+qualified call: for those the table's `no` is also lint's. Running lint is on demand only, never in
+`cargo test` or CI; to regenerate the report (a JDK 17, Gradle 9 and the Android SDK; it
+fetches lint's artifacts):
+
+```bash
+ANDROID_HOME=$HOME/Library/Android/sdk GRADLE=/path/to/gradle-9/bin/gradle \
+    tools/lint/gradle-deps/regenerate.sh
+```
 
 **Where to report.** lint's Kotlin-script visitor (`UastGradleVisitor.handleMethodCall`) passes the
 call's `methodIdentifier` as `propertyCookie`, the argument as `valueCookie` and the call as

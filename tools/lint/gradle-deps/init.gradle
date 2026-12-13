@@ -1,0 +1,24 @@
+// An init script for regenerate.sh: puts the reference detectors (the jar named by
+// -Dgreenlight.checksJar) on every Android module's lint, turns on only their issues, writes one
+// XML report per module (merged by regenerate.sh), and adds the stub repository of
+// -Dgreenlight.stubRepo, whose empty artifacts let the fixture's dependencies resolve.
+settingsEvaluated { settings ->
+    settings.dependencyResolutionManagement.repositories {
+        maven { url = uri(System.getProperty("greenlight.stubRepo")) }
+    }
+}
+allprojects {
+    plugins.withId("com.android.library") {
+        dependencies.add("lintChecks", files(System.getProperty("greenlight.checksJar")))
+        extensions.getByName("android").lint {
+            checkOnly.addAll(["SampleOnlyDependency", "DependencyProbeValue", "DependencyProbeProperty", "DependencyProbeStatement"])
+            abortOnError = false
+            xmlReport = true
+            xmlOutput = file("${rootProject.projectDir}/build/lint-reports/${project.path.replace(':', '_')}.xml")
+            textReport = false
+            htmlReport = false
+            sarifReport = false
+            checkDependencies = false
+        }
+    }
+}

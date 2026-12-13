@@ -1954,10 +1954,10 @@ mod tests {
         let without = |import: &str| imported(&chain).replace(import, "");
         assert_eq!(refused(&without("import org.jetbrains.kotlin.analysis.api.resolution.successfulVariableAccessCall\n")), (RefusalKind::Typed, "KaCallInfo.successfulVariableAccessCall(…)".into()));
         assert_eq!(refused(&without("import org.jetbrains.kotlin.analysis.api.resolution.symbol\n")), (RefusalKind::Typed, "KaVariableAccessCall.symbol".into()));
-        // The rest of a call info (part of a function call: `singleFunctionCallOrNull()`,
-        // `argumentMapping`), even imported: refused, named.
-        let single = imported(&format!("{e}        val b = analyze(e) {{ e.resolveToCall()?.singleFunctionCallOrNull() }}")).replace("import org.jetbrains.kotlin.idea", "import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull\nimport org.jetbrains.kotlin.idea");
-        assert_eq!(refused(&single), (RefusalKind::Typed, "KaCallInfo.singleFunctionCallOrNull(…)".into()));
+        // The rest of a call info (`successfulFunctionCallOrNull()`, which no probe tells apart
+        // from `singleFunctionCallOrNull()` where greenlight resolves), even imported: refused, named.
+        let successful = imported(&format!("{e}        val b = analyze(e) {{ e.resolveToCall()?.successfulFunctionCallOrNull() }}")).replace("import org.jetbrains.kotlin.idea", "import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull\nimport org.jetbrains.kotlin.idea");
+        assert_eq!(refused(&successful), (RefusalKind::Typed, "KaCallInfo.successfulFunctionCallOrNull(…)".into()));
         assert_eq!(refused(&imported(&format!("{e}        val b = analyze(e) {{ e.resolveToCall()?.successfulVariableAccessCall()?.partiallyAppliedSymbol }}"))), (RefusalKind::Typed, "KaVariableAccessCall.partiallyAppliedSymbol".into()));
         // `resolveToCall()` of a receiver that is no `KtElement`, or outside a session.
         assert_eq!(refused(&imported("        val b = analyze(function) { function.children.first().resolveToCall() }")), (RefusalKind::Typed, "KaSession.resolveToCall(…)".into()));
@@ -1970,6 +1970,49 @@ mod tests {
             assert!(rows.session_member(psi(c), "resolveToCall", true, 0, ApiGen::V2).is_some(), "{c}");
         }
         assert_eq!(rows.session_member(psi("KtNameReferenceExpression"), "resolveToCall", true, 0, ApiGen::V1), None);
+    }
+
+    /// Issue 183, the related use case: the enclosing call's `singleFunctionCallOrNull()` (imported
+    /// from `org.jetbrains.kotlin.analysis.api.resolution`), its `argumentMapping` /
+    /// `valueArgumentMapping`, a signature's `name` and `symbol`, the call's `symbol` (imported) and
+    /// its `valueParameters`; nothing else of a function call.
+    #[test]
+    fn a_function_call_is_admitted_where_imported_and_nothing_else_of_it() {
+        let t = Table::global();
+        let issue = include_str!("../../tests/fixtures/rulesrc/forwarding-call/rules/src/main/kotlin/fc/Rules.kt");
+        assert_eq!(admit_src(issue, t, "fc.ForwardCheck"), Admission::Admitted);
+        let resolution = "import org.jetbrains.kotlin.analysis.api.analyze\nimport org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull\nimport org.jetbrains.kotlin.analysis.api.resolution.symbol\n";
+        let imported = |body: &str| analysis_rule(body, true).replace("import org.jetbrains.kotlin.analysis.api.analyze\n", resolution);
+        let c = "        val c = function.bodyExpression as? KtCallExpression ?: return\n";
+        let ok = [
+            // The mapping's names, in order.
+            "        val names = analyze(c) { c.resolveToCall()?.singleFunctionCallOrNull()?.argumentMapping?.values?.joinToString { it.name.asString() } }\n        if (names != null) report(Finding(Entity.from(c), names))",
+            // Looked up by an argument's expression, `valueArgumentMapping` too.
+            "        val e = c.valueArguments.firstOrNull()?.getArgumentExpression() ?: return\n        val n = analyze(c) { c.resolveToCall()?.singleFunctionCallOrNull()?.valueArgumentMapping?.get(e)?.name?.asString() }\n        if (n != null) report(Finding(Entity.from(e), n))",
+            // A mapped parameter's symbol against the callee's and the file's parameters.
+            "        val hit = analyze(c) {\n            val call = c.resolveToCall()?.singleFunctionCallOrNull() ?: return@analyze false\n            call.argumentMapping.values.any { s -> call.symbol.valueParameters.any { it == s.symbol } || function.valueParameters.any { it.symbol == s.symbol } }\n        }\n        if (hit) report(Finding(Entity.from(c), \"m\"))",
+        ];
+        for body in ok {
+            assert_eq!(admit_src(&imported(&format!("{c}{body}")), t, "a.R"), Admission::Admitted, "{body}");
+        }
+        let refused = |src: &str| match admit_src(src, t, "a.R") {
+            Admission::Refused(r) => (r.kind, r.construct),
+            a => panic!("{a:?}: {src}"),
+        };
+        // Not imported: Kotlin does not see them (the rule would not compile); refused, named.
+        let chain = format!("{c}        val b = analyze(c) {{ c.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.valueParameters?.size }}");
+        let without = |import: &str| imported(&chain).replace(import, "");
+        assert_eq!(refused(&without("import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull\n")), (RefusalKind::Typed, "KaCallInfo.singleFunctionCallOrNull(…)".into()));
+        assert_eq!(refused(&without("import org.jetbrains.kotlin.analysis.api.resolution.symbol\n")), (RefusalKind::Typed, "KaFunctionCall.symbol".into()));
+        // The rest of a function call, its symbol and a signature, imported or not: refused, named.
+        let call = |tail: &str| imported(&format!("{c}        val b = analyze(c) {{ c.resolveToCall()?.singleFunctionCallOrNull()?.{tail} }}"));
+        assert_eq!(refused(&call("combinedArgumentMapping")), (RefusalKind::Typed, "KaFunctionCall.combinedArgumentMapping".into()));
+        assert_eq!(refused(&call("partiallyAppliedSymbol")), (RefusalKind::Typed, "KaFunctionCall.partiallyAppliedSymbol".into()));
+        assert_eq!(refused(&call("typeArgumentsMapping")), (RefusalKind::Typed, "KaFunctionCall.typeArgumentsMapping".into()));
+        // `KaFunctionSymbol` is no `KaNamedSymbol`: no `name`.
+        assert_eq!(refused(&call("symbol?.name")), (RefusalKind::Typed, "KaFunctionSymbol.name".into()));
+        assert_eq!(refused(&call("symbol?.returnType")), (RefusalKind::Typed, "KaFunctionSymbol.returnType".into()));
+        assert_eq!(refused(&call("argumentMapping?.values?.firstOrNull()?.returnType")), (RefusalKind::Typed, "KaVariableSignature.returnType".into()));
     }
 
     #[test]

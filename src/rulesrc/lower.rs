@@ -396,6 +396,14 @@ fn builtin_ret(b: BuiltinClass, elem: Option<ClassRef>, name: &str, argc: Option
                 _ => ETy::default(),
             }
         }
+        // A map whose values' class is known (`elem`: only `argumentMapping` gives one).
+        B::Map | B::MutableMap => match (name, argc) {
+            ("get" | "getValue", Some(1)) => elem.map_or_else(ETy::default, ETy::of),
+            ("values", None) => ETy::coll(ClassRef::Builtin(B::Collection), elem),
+            ("size", None) => int_,
+            ("isEmpty" | "isNotEmpty", Some(0)) | ("containsKey", Some(1)) => bool_,
+            _ => ETy::default(),
+        },
         B::Sequence => {
             let e = || elem.map_or_else(ETy::default, ETy::of);
             let seq = |e: Option<ClassRef>| ETy::coll(ClassRef::Builtin(B::Sequence), e);
@@ -2141,6 +2149,17 @@ impl Lw<'_> {
                 let recv = self.expr(cx, r)?;
                 self.shared_mutation_check(cx, n, recv, "get")?;
                 let index = self.indices(cx, n)?;
+                // `argumentMapping[e]`: `Map.get`, which does not throw (an index may: admission
+                // takes every `Expr::Index` for one, `RuleEntry::throws`).
+                let rt = self.ety_of(recv);
+                if rt.class == Some(ClassRef::Builtin(BuiltinClass::Map)) && rt.elem == Some(ClassRef::Host(HostClass::KaVariableSignature)) && index.len() == 1 {
+                    if let Some(&row) = self.rows.member_rows(Some(ClassRef::Builtin(BuiltinClass::Map)), "get", true, Some(1), self.gen).first() {
+                        let args = Box::new([Arg { name: None, value: index[0], spread: false }]);
+                        let e = self.emit(cx, n, Expr::Call { callee: Callee::Builtin(row), recv: Recv::Expr(recv), safe: false, args, type_args: Box::new([]) });
+                        self.set_ty(e, ETy::of(ClassRef::Host(HostClass::KaVariableSignature)));
+                        return Ok(e);
+                    }
+                }
                 Ok(self.emit(cx, n, Expr::Index { recv, index }))
             }
             K::If => {
@@ -2657,13 +2676,19 @@ impl Lw<'_> {
     /// a `KaType` or `KaSession`, or a session name on a receiver whose class is not known), or
     /// `None` to resolve it as any other member.
     fn session_member(&mut self, cx: &Cx, n: u32, sty: STy, name: &str, call: bool, argc: usize) -> R<Option<RowId>> {
-        // A call info or a variable access (`resolveToCall()`'s): its members are top-level
-        // extensions of the resolution package (`successfulVariableAccessCall()`, `symbol`),
-        // which Kotlin sees only where the file imports them; any other member is refused, named.
-        if let STy::Class(c @ ClassRef::Host(HostClass::KaCallInfo | HostClass::KaVariableAccessCall)) = sty {
+        // A call info, a variable access, a function call, its symbol or a signature of its
+        // mapping (`resolveToCall()`'s): its rows are members (`argumentMapping`,
+        // `valueParameters`, a signature's `name` and `symbol`) or top-level extensions of the
+        // resolution package (`successfulVariableAccessCall()`, `singleFunctionCallOrNull()`, a
+        // call's `symbol`), which Kotlin sees only where the file imports them; any other member
+        // is refused, named.
+        if let STy::Class(c @ ClassRef::Host(HostClass::KaCallInfo | HostClass::KaVariableAccessCall | HostClass::KaFunctionCall | HostClass::KaFunctionSymbol | HostClass::KaVariableSignature)) = sty {
             let ids = self.rows.member_rows(Some(c), name, call, call.then_some(argc), self.gen);
-            let imported = ids.iter().any(|&id| self.rows.ext_import(id).is_some_and(|(pkg, _)| self.import_level(cx.file, pkg, name).is_some()));
-            if imported {
+            let seen = ids.iter().any(|&id| match self.rows.ext_import(id) {
+                Some((pkg, _)) => self.import_level(cx.file, pkg, name).is_some(),
+                None => true,
+            });
+            if seen {
                 return Ok(None);
             }
             let shown = format!("{}.{name}{}", admit::class_name(c), if call { "(…)" } else { "" });
@@ -3788,7 +3813,7 @@ impl Lw<'_> {
             Expr::Index { recv, .. } => {
                 let rt = self.ety_of(*recv);
                 match rt.class {
-                    Some(ClassRef::Builtin(BuiltinClass::List | BuiltinClass::MutableList | BuiltinClass::Array)) => rt.elem.map_or_else(ETy::default, ETy::of),
+                    Some(ClassRef::Builtin(BuiltinClass::List | BuiltinClass::MutableList | BuiltinClass::Array | BuiltinClass::Map | BuiltinClass::MutableMap)) => rt.elem.map_or_else(ETy::default, ETy::of),
                     _ => ETy::default(),
                 }
             }
@@ -3862,6 +3887,23 @@ impl Lw<'_> {
             // `successfulVariableAccessCall()` and the call's `symbol` (`detekt/analysis.rs`).
             ClassRef::Host(HostClass::KaCallInfo) => match (name, argc) {
                 ("successfulVariableAccessCall", Some(0)) => ETy::of(ClassRef::Host(HostClass::KaVariableAccessCall)),
+                ("singleFunctionCallOrNull", Some(0)) => ETy::of(ClassRef::Host(HostClass::KaFunctionCall)),
+                _ => ETy::default(),
+            },
+            // A function call, its symbol and its mapping's signatures (`detekt/analysis.rs`). A
+            // map's `elem` is the class of its values.
+            ClassRef::Host(HostClass::KaFunctionCall) => match (name, argc) {
+                ("argumentMapping" | "valueArgumentMapping", None) => ETy::coll(ClassRef::Builtin(BuiltinClass::Map), Some(ClassRef::Host(HostClass::KaVariableSignature))),
+                ("symbol", None) => ETy::of(ClassRef::Host(HostClass::KaFunctionSymbol)),
+                _ => ETy::default(),
+            },
+            ClassRef::Host(HostClass::KaFunctionSymbol) => match (name, argc) {
+                ("valueParameters", None) => ETy::coll(ClassRef::Builtin(BuiltinClass::List), Some(ClassRef::Host(HostClass::KaVariableSymbol))),
+                _ => ETy::default(),
+            },
+            ClassRef::Host(HostClass::KaVariableSignature) => match (name, argc) {
+                ("name", None) => ETy::of(ClassRef::Host(HostClass::Name)),
+                ("symbol", None) => ETy::of(ClassRef::Host(HostClass::KaVariableSymbol)),
                 _ => ETy::default(),
             },
             ClassRef::Host(HostClass::KaVariableAccessCall) => match (name, argc) {

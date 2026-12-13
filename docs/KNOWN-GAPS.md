@@ -417,11 +417,19 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
   subset of `docs/RULESRC.md` section 18 (`analyze`, `returnType`, the `KaType` predicates
   `isBooleanType`, `isStringType`, `isIntType`, `isUnitType`, `isMarkedNullable`, `isClassType`,
   `ClassId`, `KtParameter.symbol`, `resolveToSymbol()`, and `resolveToCall()` with
-  `successfulVariableAccessCall()` and its `symbol`); any other Analysis API member (a call info's
-  function call: `singleFunctionCallOrNull()`, `argumentMapping`) or `bindingContext` keeps the
-  rule refused (`typed`). A symbol or a call is answered only for a name that resolves to a
-  parameter, a local or a destructuring entry of the file; a property, `it`, a callee, a type and
-  a library name are withheld. Where the type is not certain to greenlight (an inferred type other than a literal
+  `successfulVariableAccessCall()` and its `symbol`, `singleFunctionCallOrNull()`,
+  `argumentMapping` / `valueArgumentMapping`, a signature's `name` and `symbol`, the function
+  call's `symbol` and its `valueParameters`); any other Analysis API member
+  (`successfulFunctionCallOrNull()`, `combinedArgumentMapping`, `partiallyAppliedSymbol`, ...) or
+  `bindingContext` keeps the rule refused (`typed`). A symbol or a variable access is answered only
+  for a name that resolves to a parameter, a local or a destructuring entry of the file; a
+  property, `it`, a type and a library name are withheld. A function call is answered only where
+  greenlight's resolver picks one function or constructor and maps every argument; an implicit
+  `invoke`, Java, an overload it cannot pick (with no classpath, overloads over library types), and
+  a call that does not compile (detekt answers an error call info there, with a
+  `singleFunctionCallOrNull()` where there is one candidate) are withheld. `==` of a mapped
+  parameter's symbol is answered for a callee of the file, another file or a library, withheld for
+  a local function's. Where the type is not certain to greenlight (an inferred type other than a literal
   or what `BooleanPropertyNaming`'s port proves, a platform type, a written name that does not
   resolve: with no classpath, anything but the Kotlin built-ins and their `java.lang` boxes) the
   rule reports nothing for that declaration or file (the whole file when the rule keeps state

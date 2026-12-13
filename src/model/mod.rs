@@ -501,6 +501,17 @@ impl Model {
     /// the writer's own (its `home` records), as [`portable::Homes::resolve`] says. The `jdk` is
     /// taken under a directory where it is of the model's `jdk-release`, when one is.
     pub fn parse_with(text: &str, homes: &portable::Homes) -> Result<Model, String> {
+        Model::parse_from(text, homes, true)
+    }
+
+    /// Read a model file whose libraries are in a bundle (`model --bundle DIR`, read with
+    /// `--libraries DIR`): `homes` are the bundle's, and a file it lacks is gone, never taken from
+    /// the writer's directories, which would hide a bundle that is missing or incomplete.
+    pub fn parse_bundled(text: &str, homes: &portable::Homes) -> Result<Model, String> {
+        Model::parse_from(text, homes, false)
+    }
+
+    fn parse_from(text: &str, homes: &portable::Homes, writer_fallback: bool) -> Result<Model, String> {
         let mut lines = text.lines().enumerate().filter(|(_, l)| !l.is_empty() && !l.starts_with('#'));
         let first = lines.next().map(|(_, l)| l.split('\t').collect::<Vec<_>>()).unwrap_or_default();
         if first.first() != Some(&HEADER) {
@@ -734,7 +745,7 @@ impl Model {
         if m.key.is_empty() {
             return Err("no `key` record".into());
         }
-        let writer = portable::Homes::from_records(writer);
+        let writer = if writer_fallback { portable::Homes::from_records(writer) } else { portable::Homes::none() };
         let resolve = |p: &mut PathBuf, exists: &dyn Fn(&Path) -> bool| {
             if let Some(field) = p.to_str().filter(|s| s.starts_with('$')) {
                 *p = homes.resolve(field, &writer, exists);
@@ -1310,7 +1321,8 @@ pub fn read_for(cfg: &mut Config) -> Option<Read> {
     if !cfg.root.join(MODEL_FILE).is_file() {
         return None;
     }
-    let (read, staleness) = read_staleness(&cfg.root);
+    let (read, staleness, incomplete) = read_staleness(&cfg.root, cfg.libraries.as_deref());
+    cfg.model_incomplete = incomplete;
     let root = gradle::quote(&cfg.root.display().to_string());
     // `only_stale`: the change is confined to some modules, which `model --only-stale` re-resolves.
     let fix = |only_stale: bool| {
@@ -1379,15 +1391,17 @@ pub type Read = (Option<Vec<PathBuf>>, Option<Arc<Model>>, Vec<String>);
 /// A model out of date, wholly or for some modules, is not read: `check` itself goes through
 /// [`read_for`], which keeps what is still good of it.
 fn read(root: &Path) -> Read {
-    match read_staleness(root) {
-        (read, None | Some(Staleness::Fresh)) => read,
-        (_, Some(stale)) => (None, None, vec![stale.warning()]),
+    match read_staleness(root, None) {
+        (read, None | Some(Staleness::Fresh), _) => read,
+        (_, Some(stale), _) => (None, None, vec![stale.warning()]),
     }
 }
 
-/// What the model file says, and how it stands to the build files (`None` when it is absent or
-/// unreadable). A model that is out of date is given all the same, for the caller to judge.
-fn read_staleness(root: &Path) -> (Read, Option<Staleness>) {
+/// What the model file says, how it stands to the build files (`None` when it is absent or
+/// unreadable), and why it is incomplete (libraries not on disk, placeholders unknown here), if
+/// it is. A model that is out of date is given all the same, for the caller to judge. With
+/// `libraries`, a bundle `model --bundle` made, the libraries are read from it alone.
+fn read_staleness(root: &Path, libraries: Option<&Path>) -> (Read, Option<Staleness>, Option<String>) {
     let mut warnings = Vec::new();
     let path = root.join(MODEL_FILE);
     let unknown = "library types are unknown; run `greenlight model`";
@@ -1398,24 +1412,32 @@ fn read_staleness(root: &Path) -> (Read, Option<Staleness>) {
             if is_gradle_build(root) {
                 warnings.push(format!("no {MODEL_FILE}: {unknown} (or pass --classpath)"));
             }
-            return ((None, None, warnings), None);
+            return ((None, None, warnings), None, None);
         }
         Err(e) => {
             warnings.push(format!("{MODEL_FILE}: {e}: {unknown}"));
-            return ((None, None, warnings), None);
+            return ((None, None, warnings), None, None);
         }
     };
-    let homes = portable::Homes::from_env().with_root(root);
-    let model = match Model::parse_with(&text, &homes) {
+    let (homes, parse): (_, fn(&str, &portable::Homes) -> Result<Model, String>) = match libraries {
+        Some(dir) => (portable::Homes::bundle(dir).with_root(root), Model::parse_bundled),
+        None => (portable::Homes::from_env().with_root(root), Model::parse_with),
+    };
+    let model = match parse(&text, &homes) {
         Ok(m) => m,
         Err(e) => {
             warnings.push(format!("{MODEL_FILE}: {e}: {unknown}"));
-            return ((None, None, warnings), None);
+            return ((None, None, warnings), None, None);
         }
     };
     let staleness = staleness(&model, &key::Snapshot::of(root));
     let mut classpath = model.union_classpath();
     let mut notes = Vec::new();
+    // What leaves library types unknown: `--require-model` fails on it.
+    let mut missing = Vec::new();
+    if let Some(dir) = libraries.filter(|d| !d.is_dir()) {
+        missing.push(format!("its library bundle {} does not exist", dir.display()));
+    }
     // Another JDK than Gradle's: its java.base is not the one the sources were compiled against.
     if let (Some((want, have)), Some(jdk)) = (model.jdk_mismatch(), &model.jdk) {
         classpath.retain(|p| p != jdk);
@@ -1426,20 +1448,30 @@ fn read_staleness(root: &Path) -> (Read, Option<Staleness>) {
     classpath.retain(|p| p.is_file());
     let gone = all - classpath.len();
     if gone > 0 {
-        notes.push(format!("{gone} of its {all} libraries are no longer on disk"));
+        let where_ = match libraries {
+            Some(dir) => format!("in the library bundle {}", dir.display()),
+            None => "on disk".to_string(),
+        };
+        missing.push(format!("{gone} of its {all} libraries are not {where_}"));
     }
     let unknown_homes = unknown_placeholders(&model);
     if !unknown_homes.is_empty() {
         let names: Vec<String> = unknown_homes.iter().map(|n| format!("${n}")).collect();
-        notes.push(format!("its paths start with {}, which {} not set here", names.join(" and "), if names.len() == 1 { "is" } else { "are" }));
+        missing.push(format!("its paths start with {}, which {} not set here", names.join(" and "), if names.len() == 1 { "is" } else { "are" }));
     }
     if !model.failed.is_empty() {
         notes.push(format!("Gradle could not resolve {} things when it was made", model.failed.len()));
     }
+    let fix = match libraries {
+        Some(dir) => format!("make the bundle again: `greenlight model --bundle {}`", dir.display()),
+        None => "run `greenlight model`".to_string(),
+    };
+    let incomplete = (!missing.is_empty()).then(|| format!("{MODEL_FILE} is incomplete ({}): {fix}", missing.join("; ")));
+    notes.splice(0..0, missing);
     if !notes.is_empty() {
-        warnings.push(format!("{MODEL_FILE} is incomplete ({}): some library types are unknown; run `greenlight model`", notes.join("; ")));
+        warnings.push(format!("{MODEL_FILE} is incomplete ({}): some library types are unknown; {fix}", notes.join("; ")));
     }
-    ((Some(classpath), Some(Arc::new(model)), warnings), Some(staleness))
+    ((Some(classpath), Some(Arc::new(model)), warnings), Some(staleness), incomplete)
 }
 
 /// The placeholders the model's paths, as read, still start with (neither this machine nor the

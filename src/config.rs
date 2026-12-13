@@ -216,6 +216,12 @@ pub struct Config {
     /// `[types] require-model = true` or `--require-model`: a missing, unreadable or out-of-date
     /// `.greenlight/model` fails the run instead of leaving library types unknown.
     pub require_model: bool,
+    /// `[model] libraries` or `--libraries DIR`: the library bundle `greenlight model --bundle`
+    /// made, which the model's libraries are read from instead of this machine's caches.
+    pub libraries: Option<PathBuf>,
+    /// Why the model read is incomplete (libraries not on disk or not in the bundle), set by
+    /// `model::read_for`: `require-model` fails the run on it.
+    pub model_incomplete: Option<String>,
     /// `[model] stale` (or `[types] stale-model`) or `--stale-model`: what an out-of-date
     /// `.greenlight/model` does.
     pub stale_model: StaleModel,
@@ -305,6 +311,8 @@ impl Config {
             model: None,
             types_enabled: true,
             require_model: false,
+            libraries: None,
+            model_incomplete: None,
             stale_model: StaleModel::default(),
             stale_modules: Vec::new(),
             stale: None,
@@ -431,6 +439,7 @@ impl Config {
                     }
                 }
                 ("types", "enabled") => cfg.types_enabled = toml_bool(value).ok_or_else(|| format!("{}:{}: [types] enabled must be true or false", path.display(), n + 1))?,
+                ("model", "libraries") => cfg.libraries = Some(cfg.root.join(toml_str(value))),
                 ("types", "require-model") => cfg.require_model = toml_bool(value).ok_or_else(|| format!("{}:{}: [types] require-model must be true or false", path.display(), n + 1))?,
                 ("types", "stale-model") | ("model", "stale") => {
                     let v = toml_str(value);
@@ -563,6 +572,7 @@ impl Config {
         c.model = self.model.clone();
         c.types_enabled = self.types_enabled;
         c.require_model = self.require_model;
+        c.libraries = self.libraries.clone();
         c.stale_model = self.stale_model;
         c.stale_modules = self.stale_modules.clone();
         c.lib_cache = self.lib_cache.clone();

@@ -46,6 +46,9 @@ may download what the build's dependencies need.
                             resolved. Pass the options the model was made with (--no-tests, --variant, ...)
   --lint-jars               List the library lint.jars recorded in ROOT/.greenlight/model, with which of
                             their issues greenlight ports, and the build's own lint checks; exit 0
+  --bundle DIR              Then copy every library file the model names into DIR, under its placeholder
+                            (DIR/GRADLE_USER_HOME/…, DIR/ANDROID_HOME/…, DIR/JAVA_HOME/…), for a CI cache:
+                            `check --libraries DIR` reads them there, wherever the runner's caches are
   --no-configuration-cache  Pass --no-configuration-cache to Gradle (default: use the build's own setting, with automatic fallback)
   --gradlew PATH            Path to the Gradle wrapper (`gradlew` / `gradlew.bat`), else searched in ROOT and ancestors
   --java-home DIR           JAVA_HOME for Gradle, if the build wants another JDK than the environment's
@@ -66,6 +69,7 @@ struct Args {
     only_stale: bool,
     lint_jars: bool,
     no_configuration_cache: bool,
+    bundle: Option<PathBuf>,
     quiet: bool,
     gradle: Vec<String>,
 }
@@ -94,6 +98,7 @@ pub fn command(args: &[String]) -> Result<i32, String> {
         only_stale: false,
         lint_jars: false,
         no_configuration_cache: false,
+        bundle: None,
         quiet: false,
         gradle: Vec::new(),
     };
@@ -113,6 +118,7 @@ pub fn command(args: &[String]) -> Result<i32, String> {
             "--only-stale" => a.only_stale = true,
             "--lint-jars" => a.lint_jars = true,
             "--no-configuration-cache" => a.no_configuration_cache = true,
+            "--bundle" => a.bundle = Some(PathBuf::from(it.next().ok_or("--bundle needs a directory")?)),
             "--quiet" => a.quiet = true,
             "--help" | "-h" => {
                 print!("{USAGE}");
@@ -134,7 +140,84 @@ pub fn command(args: &[String]) -> Result<i32, String> {
     if a.lint_jars {
         return print_lint_jars(&a);
     }
-    generate(&a)
+    let code = generate(&a)?;
+    if let Some(dir) = &a.bundle {
+        let root = crate::paths::plain(a.root.canonicalize().map_err(|e| format!("{}: {e}", a.root.display()))?);
+        bundle(&root, dir, a.quiet)?;
+    }
+    Ok(code)
+}
+
+/// Copies the library files ROOT's model names into `dir`, each under its placeholder as the
+/// model writes it (`$GRADLE_USER_HOME/caches/x.jar` to `dir/GRADLE_USER_HOME/caches/x.jar`),
+/// with the JDK's `release` file beside its `java.base`. A file already there with the same size
+/// is kept. The project's own files (`$ROOT`) come with its checkout; any other is left out, and
+/// said. An error when one of the files is not on disk: the bundle would be incomplete.
+pub fn bundle(root: &Path, dir: &Path, quiet: bool) -> Result<(), String> {
+    bundle_with(root, dir, &super::portable::Homes::from_env().with_root(root), quiet)
+}
+
+/// [`bundle`], with this machine's directories `homes`.
+fn bundle_with(root: &Path, dir: &Path, homes: &super::portable::Homes, quiet: bool) -> Result<(), String> {
+    use super::portable::{self, BUNDLED};
+    let path = root.join(MODEL_FILE);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let model = Model::parse_with(&text, homes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut files: Vec<PathBuf> = model.artifacts.iter().chain(&model.lib_manifests).chain(&model.lint_jars).map(|a| a.path.clone()).collect();
+    for m in &model.modules {
+        files.extend(m.boot.iter().cloned());
+        files.extend(m.lint_check_jars.iter().map(|a| a.path.clone()));
+    }
+    if let Some(jdk) = &model.jdk {
+        files.push(jdk.clone());
+        // `jdk-release` is checked against the JDK's `release` file.
+        if let Some(release) = jdk.ancestors().skip(1).take(3).map(|d| d.join("release")).find(|r| r.is_file()) {
+            files.push(release);
+        }
+    }
+    files.sort();
+    files.dedup();
+    let (mut copied, mut kept, mut bytes) = (0usize, 0usize, 0u64);
+    let (mut gone, mut outside) = (Vec::new(), Vec::new());
+    for f in &files {
+        let written = homes.portable(f);
+        let Some((name, rest)) = portable::split(&written) else {
+            outside.push(f.display().to_string());
+            continue;
+        };
+        if !BUNDLED.contains(&name) {
+            continue;
+        }
+        let Ok(meta) = std::fs::metadata(f) else {
+            gone.push(f.display().to_string());
+            continue;
+        };
+        let dest = rest.trim_start_matches(['/', '\\']).split(['/', '\\']).fold(dir.join(name), |d, c| d.join(c));
+        if std::fs::metadata(&dest).is_ok_and(|d| d.len() == meta.len()) {
+            kept += 1;
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::copy(f, &dest).map_err(|e| format!("{} to {}: {e}", f.display(), dest.display()))?;
+        copied += 1;
+        bytes += meta.len();
+    }
+    if !outside.is_empty() {
+        eprintln!(
+            "greenlight: warning: {} library files are under none of GRADLE_USER_HOME, ANDROID_HOME and JAVA_HOME, and are not in the bundle (first: {})",
+            outside.len(),
+            outside[0]
+        );
+    }
+    if !gone.is_empty() {
+        return Err(format!("{} of the model's library files are not on disk (first: {}): run `greenlight model` again, then bundle", gone.len(), gone[0]));
+    }
+    if !quiet {
+        eprintln!("greenlight: bundled the model's libraries in {}: {copied} copied ({:.1} MB), {kept} already there", dir.display(), bytes as f64 / 1e6);
+    }
+    Ok(())
 }
 
 fn print_lint_jars(a: &Args) -> Result<i32, String> {
@@ -1092,6 +1175,64 @@ mod tests {
     }
 
     use super::*;
+
+    /// A bundle holds the model's libraries under their placeholders, and a model read from it
+    /// (`check --libraries`) finds them there from any other directory, and nowhere else: not
+    /// under the writer's directories when the bundle lacks one.
+    #[test]
+    fn a_bundle_holds_the_libraries_and_is_read_from_anywhere() {
+        use super::super::portable::Homes;
+        let dir = std::env::temp_dir().join(format!("greenlight-model-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = |rel: &str, text: &str| {
+            let p = dir.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, text).unwrap();
+            p
+        };
+        let jar = file("gradle/caches/a.jar", "jar");
+        let jmod = file("jdk/jmods/java.base.jmod", "jmod");
+        file("jdk/release", "JAVA_VERSION=\"21.0.2\"\n");
+        let outside = file("elsewhere/b.jar", "b");
+        let root = dir.join("project");
+        let d = |rel: &str| dir.join(rel).to_string_lossy().into_owned();
+        let (gradle, jdk) = (d("gradle"), d("jdk"));
+        let homes = Homes::from_lookup(|n| match n {
+            "GRADLE_USER_HOME" => Some(gradle.clone()),
+            "JAVA_HOME" => Some(jdk.clone()),
+            _ => None,
+        }, cfg!(windows))
+        .with_root(&root);
+        let m = Model {
+            key: "k".into(),
+            jdk: Some(jmod.clone()),
+            jdk_release: Some("21.0.2".into()),
+            artifacts: vec![Artifact { coordinates: "g:a:1".into(), path: jar.clone() }, Artifact { coordinates: "g:b:1".into(), path: outside }],
+            ..Model::default()
+        };
+        let text = m.write_with(&homes);
+        std::fs::create_dir_all(root.join(".greenlight")).unwrap();
+        std::fs::write(root.join(MODEL_FILE), &text).unwrap();
+        let bundle = dir.join("bundle");
+        bundle_with(&root, &bundle, &homes, true).unwrap();
+        assert!(bundle.join("GRADLE_USER_HOME/caches/a.jar").is_file());
+        assert!(bundle.join("JAVA_HOME/jmods/java.base.jmod").is_file() && bundle.join("JAVA_HOME/release").is_file());
+        // Moved, and read: the bundle's copies, wherever it is.
+        let moved = dir.join("moved");
+        std::fs::rename(&bundle, &moved).unwrap();
+        let read = Model::parse_bundled(&text, &Homes::bundle(&moved)).unwrap();
+        assert_eq!(read.artifacts[0].path, moved.join("GRADLE_USER_HOME").join("caches").join("a.jar"));
+        assert!(read.artifacts[0].path.is_file() && read.jdk.as_deref().is_some_and(Path::is_file));
+        // A bundle without the jar: gone, though the writer's directory has it.
+        std::fs::remove_file(moved.join("GRADLE_USER_HOME/caches/a.jar")).unwrap();
+        let read = Model::parse_bundled(&text, &Homes::bundle(&moved)).unwrap();
+        assert!(!read.artifacts[0].path.is_file(), "{:?}", read.artifacts[0].path);
+        assert!(Model::parse_with(&text, &Homes::bundle(&moved)).unwrap().artifacts[0].path.is_file());
+        // A library file gone from disk: no bundle.
+        std::fs::remove_file(&jar).unwrap();
+        assert!(bundle_with(&root, &dir.join("again"), &homes, true).unwrap_err().contains("1 of the model's library files are not on disk"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn gradle_output_becomes_a_model() {

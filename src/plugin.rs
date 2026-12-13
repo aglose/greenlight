@@ -37,10 +37,18 @@
 //!   without the extension" (custom rules, `check` called, no typed or XML hooks); of a newer
 //!   plugin (a larger one) it reads the fields it knows and ignores the rest. Bits of
 //!   [`PluginExtV1::xml_kinds`] for kinds of file the host does not know are ignored too.
+//! - **Per-rule data is an array whose element never changes.** [`PluginExtV1::issue_caps`] has
+//!   one [`IssueCapsV1`] per rule: the phases that serve it (`CAP_*`) and the kinds of XML file.
+//!   Bits the host does not know are ignored; without the field (or with a null pointer) every rule
+//!   is served by every phase the plugin has. A later phase is a new bit (its hook a new field at
+//!   the end); other per-rule data, an array of its own.
 //! - **An extension that cannot be read is no extension.** A null pointer, a `size` too small for
 //!   `size` and `rule_count` (0 included), or a `rule_count` other than [`PluginV1::rule_count`]:
 //!   the plugin runs as one without the extension. A `None` (null) function pointer turns its hook
 //!   off.
+//!
+//! What the engine does with `issue_caps`: `LintCheck::issue_phases`, intersected with the issues
+//! on, once in `Engine::new` (which phases the run enters at all) and per file (`Engine::gate_open`).
 
 use crate::api::{ClassProperty, Method, MethodKind, ResolvedType, Resolver, SemResolver};
 use crate::editorconfig::Props;
@@ -49,7 +57,7 @@ use crate::kotlin::token::{Comment, Tok};
 use crate::kotlin::{KtFile, KtWorkspace, K};
 use crate::project::{Project, ProjectSink};
 use crate::rules::lint::types::Typed;
-use crate::rules::{Fact, LintCheck, Origin, Registry, RuleMeta, Severity, Sink, XmlKind, ALL_XML};
+use crate::rules::{Fact, IssuePhases, LintCheck, Origin, Registry, RuleMeta, Severity, Sink, XmlKind, ALL_XML};
 use crate::xml::{XmlDoc, XmlFile};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
@@ -294,7 +302,40 @@ pub struct PluginExtV1 {
     /// Run project-level `after_check_project` hooks with all recorded facts.
     /// `None` (a null pointer in C): project-level finish hook is off.
     pub finish_project: Option<FinishProjectFn>,
+    /// Per rule (`rule_count` of them, in the order of `PluginV1::rules`), the phases that serve
+    /// it: whose hooks may report it, or record a fact that a project hook reporting it reads.
+    /// The host enters a phase only where a rule that phase serves is on, so a plugin bundling
+    /// rules of several phases costs, with some of them on, what a plugin of just those does.
+    /// Null, not aligned for `IssueCapsV1` or not covered by `size`: every rule is served by every
+    /// phase the plugin has, as before the field was added.
+    pub issue_caps: *const IssueCapsV1,
 }
+
+/// What phases serve one rule of a plugin ([`PluginExtV1::issue_caps`]). This layout never
+/// changes: a new phase is a new bit of `phases` (with its hook, if it has one, at the end of
+/// [`PluginExtV1`]), and other per-rule data a later version needs is an array of its own there.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct IssueCapsV1 {
+    /// `CAP_*` bits. Bits this greenlight does not know are ignored, as is a bit for a phase the
+    /// plugin as a whole does not run (`syntactic`, `typed`, `wants_project` 0, or its hook null).
+    pub phases: u32,
+    /// Bit `1 << (XmlKind as u32)` for each kind of XML file whose hook (`check_xml_v2`,
+    /// `check_xml`) may report the rule or record a fact for it; only bits also in
+    /// [`PluginExtV1::xml_kinds`] count, and kinds this greenlight does not know are ignored.
+    pub xml_kinds: u32,
+}
+
+/// [`IssueCapsV1::phases`]: the first pass over Kotlin files (`check_kt_parsed`, `check`).
+pub const CAP_KOTLIN: u32 = 1 << 0;
+/// [`IssueCapsV1::phases`]: the second pass, with type queries (`check_typed_parsed`, `check_typed`).
+pub const CAP_TYPED: u32 = 1 << 1;
+/// [`IssueCapsV1::phases`]: once after every file (`finish_project`). A rule with it gets every
+/// other phase it has entered in every file its project hook may read facts of, whether the rule
+/// itself is on in that file or not.
+pub const CAP_PROJECT: u32 = 1 << 2;
+/// The `CAP_*` bits this greenlight knows.
+pub const CAP_KNOWN: u32 = CAP_KOTLIN | CAP_TYPED | CAP_PROJECT;
 
 impl PluginExtV1 {
     /// What a plugin built against this `greenlight` puts in [`PluginExtV1::size`]: the end of the
@@ -302,14 +343,16 @@ impl PluginExtV1 {
     /// padding, and a field added later may be laid out inside it; a plugin that counted the
     /// padding would then seem to have that field, and the host would read its padding as the
     /// field instead of taking the default. A field added to the struct is added here too.
-    pub const SIZE: u32 = (std::mem::offset_of!(PluginExtV1, finish_project) + std::mem::size_of::<Option<FinishProjectFn>>()) as u32;
+    pub const SIZE: u32 = (std::mem::offset_of!(PluginExtV1, issue_caps) + std::mem::size_of::<*const IssueCapsV1>()) as u32;
 }
 
 // The first layout of the extension has no trailing padding, so the plugins built before `SIZE`
 // replaced `size_of` in the contract (they put `size_of::<PluginExtV1>()` in `size`) report what
 // `SIZE` says. A later field may add padding, and this then no longer holds: delete it, and keep
-// `SIZE` the end of the last field.
+// `SIZE` the end of the last field. (`issue_caps`, a pointer after a pointer, added none.)
 const _: () = assert!(PluginExtV1::SIZE as usize == std::mem::size_of::<PluginExtV1>());
+// The per-rule array's stride is fixed.
+const _: () = assert!(std::mem::size_of::<IssueCapsV1>() == 8 && std::mem::align_of::<IssueCapsV1>() == 4);
 // A null function pointer is `None`: `Option<extern "C" fn>` is a plain pointer in C.
 const _: () = assert!(std::mem::size_of::<Option<CheckXmlFn>>() == std::mem::size_of::<*const c_void>());
 const _: () = assert!(std::mem::size_of::<Option<CheckKtParsedFn>>() == std::mem::size_of::<*const c_void>());
@@ -358,6 +401,11 @@ unsafe impl Sync for PluginExtV1 {}
 
 fn xml_kinds_of(mask: u32) -> Vec<XmlKind> {
     ALL_XML.iter().copied().filter(|&k| mask & (1u32 << k as u32) != 0).collect()
+}
+
+/// The bits of the kinds of XML file this greenlight knows.
+fn known_xml() -> u32 {
+    ALL_XML.iter().fold(0u32, |m, &k| m | 1u32 << k as u32)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -446,6 +494,8 @@ pub struct Plugin {
     ext: Option<Ext>,
     metas: &'static [&'static RuleMeta],
     xml_kinds: &'static [XmlKind],
+    /// Per rule, the phases that serve it, from `issue_caps`: `None` for a plugin without it.
+    phases: Option<&'static [IssuePhases]>,
     pub name: String,
     pub version: String,
 }
@@ -478,6 +528,8 @@ struct Ext {
     check_typed_parsed: Option<CheckTypedParsedFn>,
     check_xml_v2: Option<CheckXmlV2Fn>,
     finish_project: Option<FinishProjectFn>,
+    /// Default `None`, as is a null pointer: every rule served by every phase the plugin has.
+    issue_caps: Option<&'static [IssueCapsV1]>,
 }
 
 /// Field `$field` (of type `$ty`) of the plugin's extension at `$p`, if the plugin's `$size`
@@ -500,8 +552,14 @@ macro_rules! ext_field {
 /// all custom). `None`, as for a plugin without one: a null pointer, a `size` too small to hold
 /// `size` and `rule_count` (0 included), or a `rule_count` other than the plugin's.
 ///
+/// A null or misaligned `issue_caps` is no `issue_caps` (every rule served by every phase): a
+/// slice of a misaligned pointer would be undefined behaviour.
+///
 /// # Safety
-/// `p` is null or points at least at `size` readable bytes, its first field a `u32` `size`.
+/// `p` is null or points at least at `size` readable bytes, its first field a `u32` `size`. If
+/// `size` covers them: a non-null `origins` points at `rule_count` readable bytes, and a non-null
+/// `issue_caps` aligned for [`IssueCapsV1`] at `rule_count` readable `IssueCapsV1`; both stay
+/// valid, unchanged, for the life of the process.
 unsafe fn read_ext(p: *const PluginExtV1, rule_count: u32) -> Option<(Ext, &'static [u8])> {
     if p.is_null() {
         return None;
@@ -518,6 +576,8 @@ unsafe fn read_ext(p: *const PluginExtV1, rule_count: u32) -> Option<(Ext, &'sta
     let check_xml_v2 = ext_field!(p, size, check_xml_v2: Option<CheckXmlV2Fn>).flatten();
     let finish_project = ext_field!(p, size, finish_project: Option<FinishProjectFn>).flatten();
     let wants_project = finish_project.is_some() && ext_field!(p, size, wants_project: u8).is_some_and(|b| b != 0);
+    let issue_caps = ext_field!(p, size, issue_caps: *const IssueCapsV1).filter(|c| !c.is_null() && c.is_aligned());
+    let issue_caps: Option<&'static [IssueCapsV1]> = issue_caps.map(|c| if rule_count == 0 { &[][..] } else { std::slice::from_raw_parts(c, rule_count as usize) });
     let ext = Ext {
         syntactic: ext_field!(p, size, syntactic: u8).map_or(true, |s| s != 0),
         typed: (check_typed.is_some() || check_typed_parsed.is_some()) && ext_field!(p, size, typed: u8).is_some_and(|t| t != 0),
@@ -529,6 +589,7 @@ unsafe fn read_ext(p: *const PluginExtV1, rule_count: u32) -> Option<(Ext, &'sta
         check_typed_parsed,
         check_xml_v2,
         finish_project,
+        issue_caps,
     };
     let origins = ext_field!(p, size, origins: *const u8).unwrap_or(std::ptr::null());
     let origins: &'static [u8] = if origins.is_null() || rule_count == 0 { &[] } else { std::slice::from_raw_parts(origins, rule_count as usize) };
@@ -625,7 +686,26 @@ unsafe fn from_entries(what: &str, entry: &dyn Fn() -> *const PluginV1, ext_entr
         })
         .collect();
     let xml_kinds: &'static [XmlKind] = Box::leak(xml_kinds_of(ext.map_or(0, |e| e.xml_kinds)).into_boxed_slice());
-    Ok(Plugin { api, ext, metas: Box::leak(metas.into_boxed_slice()), xml_kinds, version: cstr(api.version), name })
+    let phases = ext.and_then(issue_phases).map(|p| &*Box::leak(p.into_boxed_slice()));
+    Ok(Plugin { api, ext, metas: Box::leak(metas.into_boxed_slice()), xml_kinds, phases, version: cstr(api.version), name })
+}
+
+/// What the host makes of a plugin's `issue_caps`: per rule, the phases it knows that serve it,
+/// each only if the plugin as a whole runs it (its flag on and its hook there). `None` without
+/// `issue_caps`.
+fn issue_phases(e: Ext) -> Option<Vec<IssuePhases>> {
+    let xml = e.xml_kinds & known_xml();
+    Some(
+        e.issue_caps?
+            .iter()
+            .map(|c| IssuePhases {
+                kotlin: e.syntactic && c.phases & CAP_KOTLIN != 0,
+                typed: e.typed && c.phases & CAP_TYPED != 0,
+                project: e.wants_project && c.phases & CAP_PROJECT != 0,
+                xml: xml & c.xml_kinds,
+            })
+            .collect(),
+    )
 }
 
 struct Collected {
@@ -900,6 +980,10 @@ impl LintCheck for Plugin {
         self.metas
     }
 
+    fn issue_phases(&self) -> Option<&[IssuePhases]> {
+        self.phases
+    }
+
     fn wants_kt_file(&self) -> bool {
         self.ext.map_or(true, |e| e.syntactic)
     }
@@ -1098,6 +1182,7 @@ pub struct Exported {
     /// The index of each check's first issue among the rules.
     check_base: Vec<usize>,
     origins: Vec<u8>,
+    issue_caps: Vec<IssueCapsV1>,
     api: PluginV1,
     ext: PluginExtV1,
 }
@@ -1154,6 +1239,27 @@ pub fn __build(
             _ => 0,
         })
         .collect();
+    // Per rule, the phases whose hooks run it (`run_kt_file`, `run_typed`, `run_xml`,
+    // `__finish_project`). A check's hooks may report any of its issues, and its project hook reads
+    // what all its hooks recorded, so each of its issues gets every phase of the check. This is
+    // before `configure`: a rule's hooks must not depend on its configuration (docs/CUSTOM-RULES.md).
+    let kt_caps = registry.kt.iter().map(|r| IssueCapsV1 { phases: if r.portable().is_some() { CAP_TYPED } else { CAP_KOTLIN }, xml_kinds: 0 });
+    let check_caps = registry.checks.iter().flat_map(|c| {
+        let mut phases = 0;
+        if !c.kinds().is_empty() || c.wants_kt_file() {
+            phases |= CAP_KOTLIN;
+        }
+        if c.portable().is_some() {
+            phases |= CAP_TYPED;
+        }
+        if c.wants_project() {
+            phases |= CAP_PROJECT;
+        }
+        let xml_kinds = c.xml_kinds().iter().fold(0u32, |m, &k| m | 1u32 << k as u32);
+        std::iter::repeat(IssueCapsV1 { phases, xml_kinds }).take(c.issues().len())
+    });
+    let issue_caps: Vec<IssueCapsV1> = kt_caps.chain(check_caps).collect();
+    // The plugin as a whole (a host without `issue_caps` reads only these).
     let syntactic = registry.kt.iter().any(|r| r.portable().is_none()) || registry.checks.iter().any(|c| !c.kinds().is_empty() || c.wants_kt_file());
     let typed = registry.kt.iter().any(|r| r.portable().is_some()) || registry.checks.iter().any(|c| c.portable().is_some());
     let wants_project = registry.checks.iter().any(|c| c.wants_project());
@@ -1174,10 +1280,12 @@ pub fn __build(
         check_typed_parsed: Some(check_typed_parsed),
         check_xml_v2: Some(check_xml_v2),
         finish_project: Some(finish_project),
+        issue_caps: std::ptr::null(),
     };
-    let mut e = Exported { registry: std::sync::RwLock::new(registry), infos, check_base, origins, api, ext };
+    let mut e = Exported { registry: std::sync::RwLock::new(registry), infos, check_base, origins, issue_caps, api, ext };
     e.api.rules = e.infos.as_ptr();
     e.ext.origins = e.origins.as_ptr();
+    e.ext.issue_caps = e.issue_caps.as_ptr();
     e
 }
 
@@ -2001,6 +2109,7 @@ mod tests {
         check_typed_parsed: Option<CheckTypedParsedFn>,
         check_xml_v2: Option<CheckXmlV2Fn>,
         finish_project: Option<FinishProjectFn>,
+        issue_caps: *const IssueCapsV1,
         later: [u32; 2],
     }
 
@@ -2019,11 +2128,32 @@ mod tests {
         assert!(offset_of!(Mirror, check_typed_parsed) == offset_of!(PluginExtV1, check_typed_parsed));
         assert!(offset_of!(Mirror, check_xml_v2) == offset_of!(PluginExtV1, check_xml_v2));
         assert!(offset_of!(Mirror, finish_project) == offset_of!(PluginExtV1, finish_project));
+        assert!(offset_of!(Mirror, issue_caps) == offset_of!(PluginExtV1, issue_caps));
         assert!(offset_of!(Mirror, later) == size_of::<PluginExtV1>());
     };
 
+    /// Per rule: the first typed, with a project hook, reading layouts; the second Kotlin (which
+    /// `full` as a whole does not run), manifests, values (which it does not read) and bits of a
+    /// later greenlight.
+    static CAPS: [IssueCapsV1; 2] = [
+        IssueCapsV1 { phases: CAP_TYPED | CAP_PROJECT, xml_kinds: 1 << XmlKind::Layout as u32 },
+        IssueCapsV1 { phases: CAP_KOTLIN | 1 << 31 | 1 << 3, xml_kinds: 1 << XmlKind::Manifest as u32 | 1 << XmlKind::Values as u32 | 1 << 31 },
+    ];
+
+    /// What the host makes of `CAPS` in `full`: the phases the plugin runs, of those it knows.
+    fn full_phases() -> Vec<IssuePhases> {
+        vec![
+            IssuePhases { kotlin: false, typed: true, project: true, xml: 1 << XmlKind::Layout as u32 },
+            IssuePhases { kotlin: false, typed: false, project: false, xml: 1 << XmlKind::Manifest as u32 },
+        ]
+    }
+
+    fn phases_of(p: &Plugin) -> Option<Vec<IssuePhases>> {
+        p.issue_phases().map(|ph| ph.to_vec())
+    }
+
     /// An extension that says the opposite of every default: lint origins, no syntactic rules,
-    /// typed rules, layouts and manifests; and garbage in the field after it.
+    /// typed rules, layouts and manifests, per-rule phases; and garbage in the field after it.
     fn full() -> Mirror {
         Mirror {
             size: PluginExtV1::SIZE,
@@ -2040,6 +2170,7 @@ mod tests {
             check_typed_parsed: Some(check_typed_parsed),
             check_xml_v2: Some(check_xml_v2),
             finish_project: Some(finish_project),
+            issue_caps: CAPS.as_ptr(),
             later: [u32::MAX; 2],
         }
     }
@@ -2177,8 +2308,10 @@ mod tests {
                 && ext.check_typed_parsed.is_none()
                 && ext.check_xml_v2.is_none()
                 && ext.finish_project.is_none()
+                && ext.issue_caps.is_none()
         );
-        assert_eq!(seen(&load_with(ABI, Some(m)).unwrap()), no_ext());
+        let p = load_with(ABI, Some(m)).unwrap();
+        assert_eq!((seen(&p), phases_of(&p)), (no_ext(), None));
     }
 
     /// An older plugin's extension, cut after each field in turn: the fields it has are read, the
@@ -2200,12 +2333,17 @@ mod tests {
             (offset_of!(PluginExtV1, check_typed_parsed) + size_of::<Option<CheckTypedParsedFn>>(), expect(lint, false, true, xml, false)),
             (offset_of!(PluginExtV1, check_xml_v2) + size_of::<Option<CheckXmlV2Fn>>(), expect(lint, false, true, xml, false)),
             (offset_of!(PluginExtV1, finish_project) + size_of::<Option<FinishProjectFn>>(), expect(lint, false, true, xml, true)),
+            (offset_of!(PluginExtV1, issue_caps) + size_of::<*const IssueCapsV1>(), expect(lint, false, true, xml, true)),
         ];
-        for (size, expected) in cases {
-            assert_eq!(seen(&load_with(ABI, Some(sized(size))).unwrap()), expected, "size {size}");
+        let last = cases.len() - 1;
+        for (i, (size, expected)) in cases.into_iter().enumerate() {
+            let p = load_with(ABI, Some(sized(size))).unwrap();
+            assert_eq!(seen(&p), expected, "size {size}");
+            // A plugin built before `issue_caps`: every rule served by every phase it has.
+            assert_eq!(phases_of(&p), (i == last).then(full_phases), "size {size}");
         }
         // The last of them is this build's: every field.
-        assert_eq!(PluginExtV1::SIZE as usize, offset_of!(PluginExtV1, finish_project) + size_of::<Option<FinishProjectFn>>());
+        assert_eq!(PluginExtV1::SIZE as usize, offset_of!(PluginExtV1, issue_caps) + size_of::<*const IssueCapsV1>());
 
         // Mismatched `tree_abi` disables parsed tree hooks without rejecting v1 or fact-only v2 hooks.
         let wrong_tree = Mirror { tree_abi: TREE_ABI + 1, ..full() };
@@ -2257,6 +2395,7 @@ mod tests {
             check_typed_parsed: None,
             check_xml_v2: None,
             finish_project: None,
+            issue_caps: std::ptr::null(),
         };
         let v11 = V11 { v1, a: 7 };
         let p = &v11 as *const V11;
@@ -2287,6 +2426,7 @@ mod tests {
             check_typed_parsed: None,
             check_xml_v2: None,
             finish_project: None,
+            issue_caps: std::ptr::null(),
         }));
         let api = api(ABI);
         let entry = || api as *const PluginV1;
@@ -2301,7 +2441,11 @@ mod tests {
     #[test]
     fn a_newer_extension_reads_what_the_host_knows() {
         let newer = sized(size_of::<Mirror>());
-        assert_eq!(seen(&load_with(ABI, Some(newer)).unwrap()), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        let p = load_with(ABI, Some(newer)).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        // Bits of `issue_caps` it does not know (a later phase, a later kind of XML file) are
+        // ignored like the fields.
+        assert_eq!(phases_of(&p), Some(full_phases()));
         // And kinds of XML file it does not know are not asked for.
         let p = load_with(ABI, Some(Mirror { xml_kinds: 1 << 31 | 1 << XmlKind::Values as u32, ..newer })).unwrap();
         assert_eq!(p.xml_kinds(), &[XmlKind::Values]);
@@ -2320,6 +2464,165 @@ mod tests {
             finish_project: None,
             ..full()
         };
-        assert_eq!(seen(&load_with(ABI, Some(m)).unwrap()), expect(&[Origin::Custom, Origin::Custom], false, false, &[], false));
+        let p = load_with(ABI, Some(m)).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Custom, Origin::Custom], false, false, &[], false));
+        // A rule's phase whose hook is null is off with it.
+        assert_eq!(phases_of(&p), Some(vec![IssuePhases::default(); 2]));
+    }
+
+    /// `issue_caps` read: each rule's phases, as far as the plugin as a whole runs them.
+    #[test]
+    fn issue_caps_are_read_as_far_as_the_plugin_runs_them() {
+        assert_eq!(phases_of(&load_with(ABI, Some(full())).unwrap()), Some(full_phases()));
+        // With Kotlin files checked, the second rule's Kotlin phase is on.
+        let p = load_with(ABI, Some(Mirror { syntactic: 1, ..full() })).unwrap();
+        let mut expected = full_phases();
+        expected[1].kotlin = true;
+        assert_eq!(phases_of(&p), Some(expected));
+        // Without a project hook wanted, no rule has one.
+        let p = load_with(ABI, Some(Mirror { wants_project: 0, ..full() })).unwrap();
+        assert!(phases_of(&p).unwrap().iter().all(|ph| !ph.project));
+    }
+
+    /// A null `issue_caps` is a plugin without it: every rule served by every phase it has, and the
+    /// engine gates nothing of it per rule.
+    #[test]
+    fn a_null_issue_caps_is_none() {
+        let p = load_with(ABI, Some(Mirror { issue_caps: std::ptr::null(), ..full() })).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        assert_eq!(phases_of(&p), None);
+        // Nor is it read from an extension that is not read (another rule count).
+        assert_eq!(phases_of(&load_with(ABI, Some(Mirror { rule_count: 3, ..full() })).unwrap()), None);
+        assert_eq!(phases_of(&load_with(ABI, None).unwrap()), None);
+    }
+
+    /// The phases of several issues together (the engine's fold over the issues on): each phase
+    /// any of them has.
+    #[test]
+    fn issue_phases_or_to_the_phases_of_any() {
+        let none = IssuePhases::default();
+        let [a, b] = [full_phases()[0], IssuePhases { kotlin: true, xml: 1 << XmlKind::Manifest as u32, ..none }];
+        assert_eq!(a | b, IssuePhases { kotlin: true, typed: true, project: true, xml: 1 << XmlKind::Layout as u32 | 1 << XmlKind::Manifest as u32 });
+        assert_eq!((a | none, none | none), (a, none));
+    }
+
+    /// Room for `CAPS` one byte off its alignment.
+    #[repr(C, align(8))]
+    struct Unaligned([u8; 1 + size_of::<[IssueCapsV1; 2]>()]);
+    static UNALIGNED: Unaligned = Unaligned([0; 1 + size_of::<[IssueCapsV1; 2]>()]);
+
+    /// A misaligned `issue_caps` (a hand-written plugin's) is not read as a slice, which would be
+    /// undefined behaviour: it is no `issue_caps`, as a null one.
+    #[test]
+    fn a_misaligned_issue_caps_is_none() {
+        let at = UNALIGNED.0.as_ptr().wrapping_add(1).cast::<IssueCapsV1>();
+        assert!(!at.is_aligned());
+        let p = load_with(ABI, Some(Mirror { issue_caps: at, ..full() })).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        assert_eq!(phases_of(&p), None);
+    }
+
+    static XML_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsXml", "x", "x", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static TYPED_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsTyped", "t", "t", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static FACT_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsFacts", "p", "p", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static REPORT_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsProject", "p", "p", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static XML_ISSUES: [&crate::api::lint::Issue; 1] = [&XML_ISSUE];
+    static TYPED_ISSUES: [&crate::api::lint::Issue; 1] = [&TYPED_ISSUE];
+    static PROJECT_ISSUES: [&crate::api::lint::Issue; 2] = [&FACT_ISSUE, &REPORT_ISSUE];
+
+    struct XmlOnly;
+    impl crate::api::lint::Detector for XmlOnly {
+        fn issues(&self) -> &'static [&'static crate::api::lint::Issue] {
+            &XML_ISSUES
+        }
+        fn applies_to(&self) -> &'static [XmlKind] {
+            &[XmlKind::Drawable, XmlKind::Values]
+        }
+        fn applicable_attributes(&self) -> &'static [&'static str] {
+            &["fillColor"]
+        }
+    }
+
+    struct TypedOnly;
+    impl crate::api::lint::Detector for TypedOnly {
+        fn issues(&self) -> &'static [&'static crate::api::lint::Issue] {
+            &TYPED_ISSUES
+        }
+        fn applicable_method_names(&self) -> &'static [&'static str] {
+            &["f"]
+        }
+    }
+
+    /// Two issues; facts recorded in the second pass, read by its project hook.
+    struct Project;
+    impl crate::api::lint::Detector for Project {
+        fn issues(&self) -> &'static [&'static crate::api::lint::Issue] {
+            &PROJECT_ISSUES
+        }
+        fn applicable_uast_types(&self) -> &'static [crate::api::lint::Uast] {
+            &[crate::api::lint::Uast::Class]
+        }
+        fn wants_project(&self) -> bool {
+            true
+        }
+    }
+
+    static SYNTAX_META: RuleMeta = RuleMeta { id: "CapsSyntax", origin: Origin::Custom, set: "caps", default_active: true, severity: Severity::Warning, default_excludes: &[], aliases: &[] };
+    struct Syntax;
+    impl crate::rules::KtRule for Syntax {
+        fn meta(&self) -> &'static RuleMeta {
+            &SYNTAX_META
+        }
+        fn kinds(&self) -> &'static [K] {
+            &[K::Call]
+        }
+    }
+
+    fn register_mixed(r: &mut Registry) {
+        r.kt.push(Box::new(Syntax));
+        r.checks.push(crate::api::lint::detector(XmlOnly));
+        r.checks.push(crate::api::lint::detector(TypedOnly));
+        r.checks.push(crate::api::lint::detector(Project));
+    }
+
+    /// What `export_plugin!` says of each rule, from the rules alone: the phases whose hooks run it;
+    /// for a check of several issues every phase of the check, the one its facts are recorded in
+    /// included; and the plugin as a whole what any of its rules has, as before `issue_caps`.
+    #[test]
+    fn export_plugin_derives_each_rules_phases_from_its_hooks() {
+        let e: &'static Exported = Box::leak(Box::new(__build("caps", "1.0", register_mixed, configure, check, check_typed, check_xml, check_kt_parsed, check_typed_parsed, check_xml_v2, finish_project)));
+        let ids: Vec<&str> = e.infos.iter().map(|i| cstr(i.id)).map(|s| &*Box::leak(s.into_boxed_str())).collect();
+        assert_eq!(ids, ["CapsSyntax", "CapsXml", "CapsTyped", "CapsFacts", "CapsProject"]);
+        let xml = 1 << XmlKind::Drawable as u32 | 1 << XmlKind::Values as u32;
+        assert_eq!(
+            e.issue_caps,
+            [
+                IssueCapsV1 { phases: CAP_KOTLIN, xml_kinds: 0 },
+                IssueCapsV1 { phases: 0, xml_kinds: xml },
+                IssueCapsV1 { phases: CAP_TYPED, xml_kinds: 0 },
+                IssueCapsV1 { phases: CAP_TYPED | CAP_PROJECT, xml_kinds: 0 },
+                IssueCapsV1 { phases: CAP_TYPED | CAP_PROJECT, xml_kinds: 0 },
+            ]
+        );
+        let ext = &e.ext;
+        assert_eq!((ext.size, ext.syntactic, ext.typed, ext.wants_project, ext.xml_kinds), (PluginExtV1::SIZE, 1, 1, 1, xml));
+        assert_eq!(ext.issue_caps, e.issue_caps.as_ptr());
+        // And the host reads them back as they were meant.
+        let api = e.api();
+        let entry = || api;
+        let ext_entry = || e.ext();
+        // SAFETY: `e` lives as long as the process.
+        let p = unsafe { from_entries("caps", &entry, Some(&ext_entry)) }.unwrap();
+        let none = IssuePhases::default();
+        assert_eq!(
+            phases_of(&p),
+            Some(vec![
+                IssuePhases { kotlin: true, ..none },
+                IssuePhases { xml, ..none },
+                IssuePhases { typed: true, ..none },
+                IssuePhases { typed: true, project: true, ..none },
+                IssuePhases { typed: true, project: true, ..none },
+            ])
+        );
     }
 }

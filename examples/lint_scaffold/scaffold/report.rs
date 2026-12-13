@@ -54,6 +54,9 @@ pub fn markdown(model: &Model) -> String {
     o.push_str("starter code for a human port: nothing here is registered, no starter is wired into a registry, the lint\n");
     o.push_str("handoff is untouched, and the original detectors are not disabled. A value the tool could not read with\n");
     o.push_str("certainty is marked **UNRESOLVED**, and the starter holds a `compile_error!` there instead of a guess.\n\n");
+    o.push_str("Descriptions and explanations are shown as written in the source (only an explicit `.trimIndent()` or\n");
+    o.push_str("`.trimMargin()` is applied). Lint itself applies `trimIndent()` and drops backslash-newline pairs when it\n");
+    o.push_str("reads them (`Issue.getExplanation`); greenlight's reports do not print them, so the difference is cosmetic.\n\n");
 
     let with_rust = model.detectors.iter().filter(|d| d.rust_file.is_some()).count();
     let registered = model.issues.iter().filter(|i| !i.registered.is_empty()).count();
@@ -132,7 +135,7 @@ pub fn markdown(model: &Model) -> String {
         string_value(&mut o, "explanation", &i.explanation);
         simple(&mut o, "category", &i.category, |c| format!("`Category.{}` → `Category::{}`", c.lint, c.rust));
         simple(&mut o, "priority", &i.priority, |p| p.to_string());
-        simple(&mut o, "severity", &i.severity, |s| if s.lint == "FATAL" { format!("`Severity.FATAL` → `Severity::{}` (lint's fatal severity has no counterpart)", s.rust) } else { format!("`Severity.{}` → `Severity::{}`", s.lint, s.rust) });
+        simple(&mut o, "severity", &i.severity, |s| if s.lint == "FATAL" { format!("`Severity.FATAL` → `Severity::{}` (greenlight has one error severity: docs/CUSTOM-RULES.md section 5)", s.rust) } else { format!("`Severity.{}` → `Severity::{}`", s.lint, s.rust) });
         simple(&mut o, "enabledByDefault", &i.enabled_by_default, |b| b.to_string());
         match &i.implementation {
             Ok(imp) => {

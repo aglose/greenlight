@@ -93,7 +93,7 @@ fn sample_has_the_inventory_and_the_supported_starters() {
     for needle in [
         "- id: `DesignSystemComposable`",
         "- category: `Category.CORRECTNESS` → `Category::CORRECTNESS`",
-        "- severity: `Severity.FATAL` → `Severity::Error` (lint's fatal severity has no counterpart)",
+        "- severity: `Severity.FATAL` → `Severity::Error` (greenlight has one error severity: docs/CUSTOM-RULES.md section 5)",
         "- enabledByDefault: false",
         "- Scope: `Scope.JAVA_FILE_SCOPE`",
         "- Scanner callbacks overridden: `getApplicableMethodNames`, `visitMethodCall`",
@@ -476,4 +476,86 @@ fn json_is_well_formed_looking_and_carries_the_unresolved_places() {
     assert_eq!(json.matches('{').count(), json.matches('}').count());
     assert_eq!(json.matches('[').count(), json.matches(']').count());
     assert!(json.ends_with("}\n"));
+}
+
+// --- Determinism of path spelling, and safety properties --------------------------------------------
+
+#[test]
+fn output_is_the_same_for_any_spelling_of_the_input_path() {
+    let base = manifest("tests/fixtures/lint-scaffold/sample");
+    let plain = scaffold::generate(&[base.clone()]).unwrap();
+    let spellings = [
+        PathBuf::from(format!("{}/", base.display())),
+        base.join("src").join(".."),
+        base.join(".").join("src").join("main").join("..").join(".."),
+        base.parent().unwrap().join("sample"),
+    ];
+
+    for s in spellings {
+        let g = scaffold::generate(&[s.clone()]).unwrap();
+        assert_eq!(plain.files, g.files, "spelling {} changed the output", s.display());
+    }
+    // The same input twice is one input.
+    assert_eq!(plain.files, scaffold::generate(&[base.clone(), base.clone()]).unwrap().files);
+    // No absolute path of this machine reaches the output.
+    let root = base.parent().unwrap().to_string_lossy().into_owned();
+    for (n, c) in &plain.files {
+        assert!(!c.contains(&root), "{n} holds a machine path");
+    }
+}
+
+#[test]
+fn a_refused_output_directory_is_not_created_and_nothing_is_written() {
+    let tmp = Tmp::new("refuse");
+    tmp.put("proj/A.kt", &one_detector("", "        val A = Issue.create(\"A\", \"b\", \"e\", Category.CORRECTNESS, 5, Severity.WARNING, Implementation(D::class.java, Scope.JAVA_FILE_SCOPE))", "D.A"));
+    let proj = tmp.path().join("proj");
+    let g = scaffold::generate(&[proj.clone()]).unwrap();
+    let out = proj.join("new/deeper");
+    assert!(scaffold::write(&out, &[proj.clone()], &g.files).is_err());
+    assert!(!proj.join("new").exists(), "the refused directory was created");
+    assert!(!proj.join("INVENTORY.md").exists());
+}
+
+#[test]
+fn java_and_groovy_are_listed_and_never_read() {
+    let tmp = Tmp::new("nojava");
+    tmp.put("A.kt", &one_detector("", "        val A = Issue.create(\"A\", \"b\", \"e\", Category.CORRECTNESS, 5, Severity.WARNING, Implementation(D::class.java, Scope.JAVA_FILE_SCOPE))", "D.A"));
+    // Bytes that are not text: reading them as a source would fail or find a detector.
+    std::fs::write(tmp.path().join("Bad.java"), [0xff, 0xfe, 0x00, b'c', b'l', b'a', b's', b's']).unwrap();
+    std::fs::write(tmp.path().join("Real.java"), "class X extends Detector { static Issue ISSUE = Issue.create(\"FromJava\", \"b\", \"e\", Category.CORRECTNESS, 5, Severity.WARNING, null); }").unwrap();
+    std::fs::write(tmp.path().join("build.gradle"), "task fromGroovy {}").unwrap();
+    std::fs::write(tmp.path().join("Script.groovy"), "class G {}").unwrap();
+    let g = scaffold::generate(&[tmp.path().to_path_buf()]).unwrap();
+    assert_eq!(g.model.skipped.len(), 4);
+    assert_eq!(g.model.issues.len(), 1);
+    assert_eq!(diags(&g, DiagKind::Unsupported).len(), 4);
+    for (n, c) in &g.files {
+        assert!(!c.contains("FromJava") && !c.contains("fromGroovy"), "{n} holds text from a Java or Groovy file");
+    }
+}
+
+#[test]
+fn nothing_in_the_product_refers_to_the_tool_or_its_output() {
+    // `greenlight check` cannot reach the tool: no source, manifest or registry names it or a starter.
+    let names: Vec<String> = sample().files.keys().filter(|n| n.ends_with(".rs")).map(|n| n.trim_end_matches(".rs").to_string()).collect();
+    let mut stack = vec![manifest("src")];
+    let mut seen = 0;
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                let t = std::fs::read_to_string(&p).unwrap();
+                seen += 1;
+                assert!(!t.contains("lint_scaffold") && !t.contains("lint-scaffold"), "{} names the scaffold tool", p.display());
+                for n in &names {
+                    assert!(!t.contains(&format!("mod {n}")), "{} refers to the starter {n}", p.display());
+                }
+            }
+        }
+    }
+    assert!(seen > 50, "src/ was not walked");
+    let cargo = std::fs::read_to_string(manifest("Cargo.toml")).unwrap();
+    assert!(!cargo.contains("lint_scaffold"), "Cargo.toml registers the tool");
 }

@@ -5,6 +5,10 @@ starter code for a human port: nothing here is registered, no starter is wired i
 handoff is untouched, and the original detectors are not disabled. A value the tool could not read with
 certainty is marked **UNRESOLVED**, and the starter holds a `compile_error!` there instead of a guess.
 
+Descriptions and explanations are shown as written in the source (only an explicit `.trimIndent()` or
+`.trimMargin()` is applied). Lint itself applies `trimIndent()` and drops backslash-newline pairs when it
+reads them (`Issue.getExplanation`); greenlight's reports do not print them, so the difference is cosmetic.
+
 ## Summary
 
 - Kotlin sources read: 6
@@ -146,7 +150,7 @@ Not read:
 
 - category: `Category.USABILITY` → `Category::USABILITY`
 - priority: 4
-- severity: `Severity.FATAL` → `Severity::Error` (lint's fatal severity has no counterpart)
+- severity: `Severity.FATAL` → `Severity::Error` (greenlight has one error severity: docs/CUSTOM-RULES.md section 5)
 - enabledByDefault: true
 - Detector: `SemanticColorDetector` (src/main/kotlin/com/example/lint/SemanticColorDetector.kt:14:1)
 - Scope: `Scope.RESOURCE_FILE_SCOPE`

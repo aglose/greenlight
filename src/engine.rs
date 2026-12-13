@@ -292,10 +292,11 @@ pub struct Engine {
     /// Per lint check: whether it is among `gated` (so the per-file passes ask no other check for
     /// its `issue_phases`).
     check_gated: Vec<bool>,
-    /// Whether the run lists the project's `.java` files, for `lint_types` (which otherwise looks
-    /// for `package-info.java` itself, and the two differ in excluded paths): when an active check
-    /// has a project hook, whether or not its issues on need it (`gated`), as before per-rule
-    /// phases, so that a plugin's project rule being off changes nothing of what is found.
+    /// Whether the run lists the project's `.java` files (for the project checks' facts): when an
+    /// active check has a project hook, whether or not its issues on need it (`gated`), as before
+    /// per-rule phases. The lint checks of the second pass do not read this list: they look for
+    /// `package-info.java` themselves in every run (`lint::types::Shared::java_packages`), so that
+    /// which project checks are on changes nothing of what they find.
     list_java: bool,
     any_gradle: bool,
     /// The distinct path scopes among the rules (a rule's own excludes and includes, and which
@@ -1844,8 +1845,6 @@ impl Engine {
         }
         let (run_detekt_sem, run_lint_sem) = self.active_sem_passes();
         if !self.lint_sem_active.is_empty() && run_lint_sem {
-            // Java files are listed only when a check has a project hook (`list_java`).
-            self.lint_types.begin(self.list_java, files.iter().filter(|f| f.kind == FileKind::Java).map(|f| f.rel.as_str()));
             if self.has_libraries() {
                 let mut ann_sets: Vec<&[&str]> = Vec::new();
                 for &ci in &self.lint_sem_active {

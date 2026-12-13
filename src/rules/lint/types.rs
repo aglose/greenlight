@@ -151,9 +151,7 @@ pub struct Shared {
     private_api: OnceLock<Option<Arc<cp::PrivateApiDb>>>,
     /// Per project file, as the world numbers them.
     sources: OnceLock<Vec<OnceLock<Arc<FileAnns>>>>,
-    /// The project's `package-info.java` files, relative to the root, when the run listed its
-    /// Java files; and the packages of those that annotate theirs.
-    java_infos: OnceLock<Option<Vec<String>>>,
+    /// The packages the project's `package-info.java` files annotate (`java_packages`).
     java_packages: OnceLock<Vec<Box<str>>>,
     /// The project's names within reach of some annotations, by the annotations (joined).
     project_names: Mutex<Vec<(String, Arc<ProjectNames>)>>,
@@ -230,7 +228,6 @@ impl Shared {
             api: OnceLock::new(),
             private_api: OnceLock::new(),
             sources: OnceLock::new(),
-            java_infos: OnceLock::new(),
             java_packages: OnceLock::new(),
             project_names: Mutex::new(Vec::new()),
             cli_manifest: OnceLock::new(),
@@ -239,24 +236,18 @@ impl Shared {
         }
     }
 
-    /// Before the second pass: the run's Java files, if it listed them (`listed`).
-    pub fn begin<'f>(&self, listed: bool, java: impl Iterator<Item = &'f str>) {
-        self.java_infos.get_or_init(|| listed.then(|| java.filter(|rel| rel.rsplit('/').next() == Some("package-info.java")).map(str::to_string).collect()));
-    }
-
     /// The packages a `package-info.java` of the project annotates. Java source is not read
     /// further: what such a package's annotations are is unknown.
+    ///
+    /// The files are looked for under the root (`find_package_infos`) in every run, never taken
+    /// from the run's own list of files: that list has `.java` files only when a check with a
+    /// project hook is on, and leaves out those `exclude` names, which lint still reads (the
+    /// exclusion is greenlight's own). So the answer is the same whichever checks are on, and an
+    /// excluded `package-info.java` leaves its package unknown as any other does.
     fn java_packages(&self, cfg: &Config) -> &[Box<str>] {
         self.java_packages.get_or_init(|| {
-            let files = match self.java_infos.get().cloned().flatten() {
-                Some(files) => files,
-                None => {
-                    // The run did not list Java files: look for them.
-                    let mut found = Vec::new();
-                    find_package_infos(&cfg.root, &mut String::new(), 0, &mut found);
-                    found
-                }
-            };
+            let mut files = Vec::new();
+            find_package_infos(&cfg.root, &mut String::new(), 0, &mut files);
             let mut out: Vec<Box<str>> = Vec::new();
             for rel in files {
                 let Ok(text) = std::fs::read(cfg.root.join(&rel)) else { continue };
@@ -274,6 +265,8 @@ impl Shared {
     }
 }
 
+/// Every `package-info.java` under `dir`, relative to the root, `exclude`d paths included;
+/// hidden directories and build outputs aside.
 fn find_package_infos(dir: &std::path::Path, rel: &mut String, depth: u32, out: &mut Vec<String>) {
     if depth > 40 {
         return;

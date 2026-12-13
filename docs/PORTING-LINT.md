@@ -420,7 +420,8 @@ unknown (`None`, or `Err(Why)` from the resolver). Report only on what is certai
 covers: a callee the resolver cannot name; a declaration in Java source; an annotation whose
 class does not resolve where it is written; a supertype that is missing, so that an overridden
 method's annotations cannot be listed; a property (its accessors' annotations are not read); a
-package that a `package-info.java` of the project annotates; an annotation reached only through
+package that a `package-info.java` of the project annotates (one in a path `exclude` names too:
+lint still reads it); an annotation reached only through
 another annotation's class beyond the first level (lint goes on there only when no detector
 that is on found anything, which depends on the run). Do not fill a gap from syntax.
 

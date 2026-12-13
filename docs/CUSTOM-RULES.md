@@ -1007,6 +1007,57 @@ fn visit_element(&self, cx: &mut XmlContext, element: u32) {
 }
 ```
 
+### Scaffolding a port from Kotlin detector source
+
+`lint_scaffold` is an offline developer tool (a cargo example: `greenlight check` never runs it and
+it needs no JVM) that removes the repetitive part of a port. It reads a local Kotlin `IssueRegistry`
+and detector sources and writes a reviewable inventory plus Rust starters for `greenlight::api::lint`:
+
+```bash
+cargo run --example lint_scaffold -- --out scaffold-out path/to/lint-checks/src/main/kotlin
+```
+
+Each path is a Kotlin file or a directory. Nothing is written into the scanned sources: `--out` may
+not be a scanned directory (for a file path, the directory that holds it) or lie inside one, and the
+tool then refuses and creates nothing; a directory above the scanned ones is allowed. It emits:
+
+- `INVENTORY.md` and `inventory.json`: per issue the id, descriptions, category, priority, severity
+  (`FATAL` becomes `Severity::Error`, as in the table above), enabled by default, detector, scope,
+  overridden callbacks and where it is registered, with `file:line:column` throughout;
+- one `<detector>.rs` per detector of a supported shape, a method visitor (`getApplicableMethodNames`,
+  `visitMethodCall`) or an XML attribute visitor (`getApplicableAttributes`, `visitAttribute`): the
+  `Issue` statics, `issues()` and the `applicable_*` lists filled from literals, and hook bodies that
+  report nothing, each with the original Kotlin beside a `TODO(port)`.
+
+Descriptions are copied as written (an explicit `.trimIndent()` or `.trimMargin()` is applied; lint
+also trims on read, which greenlight's reports do not show). A value that is not a literal the tool
+can read with certainty (a constant from another module, a function call) is listed under
+**Unresolved** in the inventory and becomes a `compile_error!` naming the place in the starter, so a
+guess cannot compile into a wrong value. A name is read only when Kotlin's own lookup (the enclosing
+classes, the file's explicit imports, its package, then star imports) ends at one declaration in
+the given sources; a constant that may come from a supertype, from an import the sources do not
+contain, or from two equally ranked declarations is unresolved. Everything else is listed under
+**Unsupported** and gets no Rust: Java and Groovy files (listed, never read), UAST handlers,
+class-file and Gradle scanners, `applicableSuperClasses`, a delegated scanner (`: Scanner by x`), a
+callback overridden twice, and so on. A quick fix (`LintFix`) is listed under Unsupported too, but
+it does not hold the starter back: the starter is still written and reports without a fix.
+
+An XML attribute starter's `applies_to` follows the detector's scopes: lint visits the manifest for a
+scope that includes it (`Scope.MANIFEST`, `MANIFEST_SCOPE`) whatever `appliesTo` says, so the starter
+adds `XmlKind::Manifest` (and lists it alone for a manifest-only scope); issues of one detector that
+disagree about the manifest are unresolved. Where `appliesTo` is not overridden and the base class's
+default is only a guess for greenlight's, that is a note in the inventory as well as a comment. An
+argument that lint's `Issue.create` overload defaults (`category` `CORRECTNESS`, `priority` 5,
+`severity` `WARNING`, read from lint-api's bytecode) and the source leaves out is carried and marked
+as defaulted.
+
+The output is a starting point: port the hook bodies by hand, review them, and activate the result
+explicitly (`registry.checks.push(detector(…))` in a rule crate). The tool never registers anything,
+never touches the lint hand-off and never disables the original detector. `tests/lint_scaffold.rs`
+keeps a sample with several ids per detector, an unsupported shape and unresolved constants
+(`tests/fixtures/lint-scaffold`), and `tests/lint_scaffold_starters.rs` compiles its golden starters
+with warnings denied. Validate the finished port as below.
+
 ### Checking a port: parity for custom ids
 
 A port is verified the way greenlight's own rules are: run the original once through the real tool,
@@ -1028,7 +1079,19 @@ keep its report, and compare.
    the others with the detekt report; `--only` narrows it further. The table shows, per id, the
    findings both report, those missed and the extras, with `--examples` for the places that
    differ; the exit status is 0 when nothing is missed and nothing is extra. Extras must be zero.
-3. Keep the ids: the port's findings then match the original's baseline entries
+3. For a scaffolded port, use a real Android Lint XML report (lint's own `lint-results.xml`) of
+   the original detector over two inputs: a file where it must report, the positive case, and a
+   file where it must report nothing, the clean case. The positive case shows no missed finding;
+   the clean case shows no extra, so an over-eager port fails there. Both can sit in one project:
+   the clean file has no rows in the report, and every finding greenlight adds there is an extra.
+   For the scaffolded detector `MyDetector` with ids `MyId` and `MyOtherId`, from the crate that
+   registers the port:
+
+   ```bash
+   cargo run --release --example ported_greenlight -- parity path/to/project --custom \
+       --lint-report path/to/lint-results.xml --only MyId,MyOtherId --examples
+   ```
+4. Keep the ids: the port's findings then match the original's baseline entries
    (`greenlight baseline --import lint-baseline.xml`), and the JVM run of section 4 can drop the
    ported ids.
 

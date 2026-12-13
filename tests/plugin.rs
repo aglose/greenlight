@@ -374,10 +374,15 @@ fn phases_run(dir: &Path, plugins: &[&Path], only: &str, legacy: bool) -> (Vec<S
 }
 
 /// What `greenlight check --no-cache ARGS` printed with the plugins loaded, as `phases_run` says.
+///
+/// The report is read as text, so text is asked for (`--format text`). Without it, under GitHub
+/// Actions (`GITHUB_ACTIONS` set) the report is annotations, none of which reads as a finding
+/// here. The child runs as under Actions on every host, so a run that does not ask for text fails
+/// locally too, and a line of the report that is not a finding fails rather than being dropped.
 fn phases_check(args: &[&std::ffi::OsStr], plugins: &[&Path], legacy: bool) -> (Vec<String>, std::collections::BTreeMap<String, std::collections::BTreeMap<String, u64>>) {
     let only = args.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
     let mut cmd = Command::new(BIN);
-    cmd.arg("check").args(args).arg("--no-cache").env("GREENLIGHT_PHASE_COUNTS", "1").env_remove("GREENLIGHT_PHASES_LEGACY");
+    cmd.arg("check").args(args).args(["--no-cache", "--format", "text"]).env("GITHUB_ACTIONS", "true").env("GREENLIGHT_PHASE_COUNTS", "1").env_remove("GREENLIGHT_PHASES_LEGACY");
     for p in plugins {
         cmd.arg("--plugin").arg(p);
     }
@@ -387,7 +392,9 @@ fn phases_check(args: &[&std::ffi::OsStr], plugins: &[&Path], legacy: bool) -> (
     let out = cmd.output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(matches!(out.status.code(), Some(0 | 1)), "{only}: {stderr}");
-    let mut found: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter(|l| l.contains(": warning: ") || l.contains(": error: ")).map(str::to_string).collect();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let (mut found, other): (Vec<String>, Vec<String>) = stdout.lines().filter(|l| !l.is_empty()).map(str::to_string).partition(|l| l.contains(": warning: ") || l.contains(": error: "));
+    assert!(other.is_empty(), "{only}: report lines that are not text findings: {other:?}");
     found.sort();
     let counts = stderr
         .lines()

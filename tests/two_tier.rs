@@ -710,7 +710,7 @@ fn lint_handoff_keeps_what_lint_checks_in_files_greenlight_does_not_read() {
     std::fs::write(dir.join("app/src/main/java/a/J.java"), "package a;\nclass J { String f(String s) { return s.toLowerCase(); } }\n").unwrap();
     let (ids, err) = bare_handoff(&dir, &[]);
     assert!(!ids.iter().any(|i| i == "DefaultLocale") && ids.iter().any(|i| i == "WrongGradleMethod") && ids.iter().any(|i| i == "HardcodedText"), "{ids:?}");
-    assert!(err.contains("The project has .java sources, which greenlight does not read"), "{err}");
+    assert!(err.contains("The project has .java sources lint checks (app/src/main/java/a/J.java, and maybe more), which greenlight does not read"), "{err}");
     // A Groovy build script: the checks of build scripts stay too.
     std::fs::write(dir.join("app/build.gradle"), "apply plugin: 'com.android.library'\n").unwrap();
     let (ids, err) = bare_handoff(&dir, &[]);

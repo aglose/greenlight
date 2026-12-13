@@ -544,8 +544,12 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
   findings that greenlight misses for it (the misses this file lists, such as `Wakelock`'s flow,
   `WrongThread`, `ThreadConstraint`, the Compose runtime checks) are reported by neither job unless
   the id is kept with `--keep` or `--keep-typed`. The generator keeps the checks of Kotlin sources
-  whole when the project has `.java` files and those of build scripts when a module has a Groovy
-  `build.gradle`, as greenlight reads neither; it cannot keep only the Java files' share.
+  whole when the project has `.java` files lint checks and those of build scripts when a module
+  has a Groovy `build.gradle`, as greenlight reads neither; it cannot keep only the Java files'
+  share. A `.java` file counts only in a module's source directories (the model's `src-dir`
+  records, else `<module>/src/`) and outside `exclude`; a module the model has no Java or Kotlin
+  `src-dir` for (a KMP module) is looked through whole under its `src/`, so Java in a source set
+  that no variant compiles still keeps the checks.
 - **Flavored and JVM modules.** `lintDebug` does not run in a module with product flavors
   (`lint<Flavor>Debug`) or in a `com.android.lint` JVM module (`lint`); the deep job must name
   those tasks, and `--require-imports` does not notice a module that wrote no report.

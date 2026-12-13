@@ -19,8 +19,8 @@
 //! that is off, one that needs types when they are off or there are no libraries to read (no
 //! model, no `--classpath`), one that reads the model when there is none, one held in modules
 //! whose model is out of date, the minSdk checks while minSdk is not known, the checks of Kotlin
-//! sources when the project has `.java` files, and those of build scripts when it has a Groovy
-//! `build.gradle`.
+//! sources when the project has `.java` files lint checks (in a module's source directories),
+//! and those of build scripts when it has a Groovy `build.gradle`.
 
 use crate::engine::{Engine, MIN_SDK_CHECKS};
 use crate::rules::{Origin, RuleMeta};
@@ -97,7 +97,7 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
         reads_scripts[at..at + n].iter_mut().for_each(|t| *t = !c.gradle_kinds().is_empty() || c.wants_scripts());
         at += n;
     }
-    let (java, groovy) = unread_files(&cfg.root);
+    let (java, groovy) = unread_files(cfg);
     let library = crate::lintjars::library_issue_ids();
     let min_sdk_unknown = !cfg.min_sdk_known && cfg.model.as_deref().is_none_or(|m| m.modules.iter().any(|md| md.kind.is_some() && md.min_sdk.is_none()));
     let mut core: BTreeMap<&'static str, ()> = BTreeMap::new();
@@ -123,7 +123,7 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             kept_typed += 1;
         } else if model && cfg.model.is_none() {
             kept_model += 1;
-        } else if java && reads_kotlin.get(i).copied().unwrap_or(false) {
+        } else if java.is_some() && reads_kotlin.get(i).copied().unwrap_or(false) {
             // Lint's detectors read Java as they read Kotlin; greenlight reads no Java.
             kept_java += 1;
         } else if groovy && reads_scripts.get(i).copied().unwrap_or(false) {
@@ -155,8 +155,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
         let with = if cfg.model.is_some() { ".greenlight/model" } else { "--classpath" };
         notes.push(format!("Made with {with}: the {handed_typed} handed-off checks that need the libraries' types or the model run fully only with it. The job that runs `greenlight check` needs it too; if it has none, make this list without it."));
     }
-    if kept_java > 0 {
-        notes.push(format!("The project has .java sources, which greenlight does not read: the {kept_java} checks of Kotlin sources stay with lint, which checks Java with them."));
+    if let (true, Some(file)) = (kept_java > 0, &java) {
+        notes.push(format!("The project has .java sources lint checks ({file}, and maybe more), which greenlight does not read: the {kept_java} checks of Kotlin sources stay with lint, which checks Java with them. A .java file outside every module's source directories does not count; one that should not, `exclude` it."));
     }
     if kept_groovy > 0 {
         notes.push(format!("The project has Groovy build scripts (build.gradle), which greenlight does not read: the {kept_groovy} checks of build scripts stay with lint."));
@@ -213,36 +213,87 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     Handoff { ids: core.into_keys().collect(), by_module, notes }
 }
 
-/// Whether the project under `root` has `.java` files and Groovy module scripts (`build.gradle`),
-/// which greenlight does not read and lint does. Build outputs and hidden directories aside.
-fn unread_files(root: &std::path::Path) -> (bool, bool) {
-    let (mut java, mut groovy) = (false, false);
-    let mut todo = vec![root.to_path_buf()];
-    while let Some(dir) = todo.pop() {
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
-        for e in rd.flatten() {
-            let name = e.file_name();
-            let Some(name) = name.to_str() else { continue };
-            let Ok(ft) = e.file_type() else { continue };
-            if ft.is_dir() {
-                // A `build` directory is a build's output, except inside a source set (a package
-                // named `build`, as in `src/main/java/a/build/`).
-                let in_src = || dir.strip_prefix(root).is_ok_and(|r| r.components().any(|c| c.as_os_str() == "src"));
-                let output = name == "build" && !in_src();
-                if !(name.starts_with('.') || output || ["node_modules", "Pods", "DerivedData"].contains(&name)) {
-                    todo.push(e.path());
+/// What the project has that greenlight does not read and lint does: the first `.java` file
+/// lint would analyse (relative to the root), and whether there are Groovy module scripts
+/// (`build.gradle`). A `.java` file counts only in a module's source directories: the Java and
+/// Kotlin ones the model records (`src-dir`), or `<module>/src/` for a module it records none
+/// for, or without a model (a module being a directory with a build script; the whole tree when
+/// there is none). Files `exclude`
+/// names, build outputs and hidden directories aside: a tool's source outside every module
+/// (`tools/x/X.java`) is not lint's.
+fn unread_files(cfg: &crate::config::Config) -> (Option<String>, bool) {
+    let root = cfg.root.as_path();
+    let mut module_dirs: Vec<String> = Vec::new();
+    let mut groovy = false;
+    walk(root, root, &mut |rel, name| {
+        if name == "build.gradle" || name == "build.gradle.kts" {
+            groovy |= name == "build.gradle";
+            module_dirs.push(rel.rsplit_once('/').map_or("", |(d, _)| d).to_string());
+        }
+        true
+    });
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    match cfg.model.as_deref() {
+        Some(model) => {
+            for m in &model.modules {
+                let recorded: Vec<&str> = m.source_dirs.iter().filter(|d| d.kind == "java" || d.kind == "kotlin").map(|d| d.path.as_str()).collect();
+                if recorded.is_empty() {
+                    dirs.push(root.join(&m.dir).join("src"));
+                } else {
+                    dirs.extend(recorded.iter().map(|p| root.join(p)));
                 }
-            } else if name.ends_with(".java") {
-                java = true;
-            } else if name == "build.gradle" {
-                groovy = true;
             }
         }
-        if java && groovy {
+        // No Gradle module at all (lint run on a directory): the whole tree.
+        None if module_dirs.is_empty() => dirs.push(root.to_path_buf()),
+        None => dirs.extend(module_dirs.iter().map(|d| root.join(d).join("src"))),
+    }
+    let excluded = |rel: &str| cfg.exclude.iter().any(|g| crate::glob::glob_match(g.as_bytes(), rel.as_bytes()));
+    let mut java: Option<String> = None;
+    for d in dirs {
+        walk(root, &d, &mut |rel, name| {
+            if name.ends_with(".java") && !excluded(rel) {
+                java = Some(rel.to_string());
+                return false;
+            }
+            true
+        });
+        if java.is_some() {
             break;
         }
     }
     (java, groovy)
+}
+
+/// Visits the files under `dir` in name order, with their path relative to `root`
+/// (`/`-separated) and their name, until `visit` answers `false`. Hidden directories, build
+/// outputs (a `build` directory outside a source set: `src/main/java/a/build/` is a package)
+/// and other tools' trees are skipped.
+fn walk(root: &std::path::Path, dir: &std::path::Path, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
+    let Ok(rd) = std::fs::read_dir(dir) else { return true };
+    let mut entries: Vec<_> = rd.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let name = e.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Ok(ft) = e.file_type() else { continue };
+        let path = e.path();
+        let Ok(rel) = path.strip_prefix(root) else { continue };
+        let rel = rel.to_string_lossy().replace('\\', "/");
+        if ft.is_dir() {
+            let in_src = rel.split('/').any(|c| c == "src");
+            let output = name == "build" && !in_src;
+            if name.starts_with('.') || output || ["node_modules", "Pods", "DerivedData"].contains(&name) {
+                continue;
+            }
+            if !walk(root, &path, visit) {
+                return false;
+            }
+        } else if !visit(&rel, name) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Where lint writes a module's XML report for `lintDebug`.
@@ -408,16 +459,54 @@ mod tests {
         }
     }
 
+    fn write(path: &std::path::Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
     #[test]
-    fn a_package_named_build_is_read_but_a_build_output_is_not() {
+    fn java_counts_only_in_a_modules_sources_and_not_excluded() {
         let dir = std::env::temp_dir().join(format!("greenlight-handoff-unread-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("app/build/generated")).unwrap();
-        std::fs::write(dir.join("app/build/generated/G.java"), "class G {}\n").unwrap();
-        assert_eq!(unread_files(&dir), (false, false));
-        std::fs::create_dir_all(dir.join("app/src/main/java/a/build")).unwrap();
-        std::fs::write(dir.join("app/src/main/java/a/build/J.java"), "class J {}\n").unwrap();
-        assert_eq!(unread_files(&dir), (true, false));
+        let cfg = |exclude: &[&str]| {
+            let mut c = crate::config::Config::new(dir.clone());
+            c.exclude = exclude.iter().map(|s| s.to_string()).collect();
+            c
+        };
+        write(&dir.join("app/build.gradle.kts"), "");
+        write(&dir.join("app/build/generated/G.java"), "class G {}\n");
+        // A tool's source outside every module (HomeSafe's `tools/preview-server`).
+        write(&dir.join("tools/preview-server/PreviewServer.java"), "class P {}\n");
+        assert_eq!(unread_files(&cfg(&[])), (None, false));
+        // A package named `build` is a package, not a build output.
+        write(&dir.join("app/src/main/java/a/build/J.java"), "class J {}\n");
+        assert_eq!(unread_files(&cfg(&[])), (Some("app/src/main/java/a/build/J.java".into()), false));
+        assert_eq!(unread_files(&cfg(&["app/src/main/java/**"])), (None, false));
+        write(&dir.join("lib/build.gradle"), "");
+        assert_eq!(unread_files(&cfg(&["**/*.java"])).1, true);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn with_a_model_java_counts_in_the_source_dirs_it_records() {
+        use crate::model::{Model, Module, SourceDir};
+        let dir = std::env::temp_dir().join(format!("greenlight-handoff-unread-model-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let src = |path: &str| SourceDir { set: "main".into(), kind: "java".into(), path: path.into() };
+        let model = Model {
+            modules: vec![
+                Module { path: ":app".into(), dir: "app".into(), source_dirs: vec![src("app/src/main/java")], ..Default::default() },
+                // A module the model records no source directories for (a KMP module).
+                Module { path: ":shared".into(), dir: "shared".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        let mut cfg = crate::config::Config::new(dir.clone());
+        cfg.model = Some(std::sync::Arc::new(model));
+        write(&dir.join("app/src/unused/java/U.java"), "class U {}\n");
+        assert_eq!(unread_files(&cfg).0, None);
+        write(&dir.join("shared/src/androidMain/java/S.java"), "class S {}\n");
+        assert_eq!(unread_files(&cfg).0.as_deref(), Some("shared/src/androidMain/java/S.java"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

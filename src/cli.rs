@@ -338,8 +338,9 @@ init script (the default; `./gradlew lintDebug -I FILE`) disables them in every 
 and sets abortOnError = false; its comments say where the reports go and how `check
 --import-lint` reads them back. The checks of libraries' lint.jars are skipped only in the modules
 the model says have those lint.jars. An issue greenlight would not report everywhere lint would
-stays with lint: one that is off, one that needs the libraries or the model when there are none,
-one held where the model is out of date, the minSdk checks while minSdk is not known, the checks
+stays with lint: one that is off, one that needs the libraries or the model when there are none
+or the model is incomplete (--require-model then fails, as `check` does), one held where the model
+is out of date, the minSdk checks while minSdk is not known, the checks
 of Kotlin sources when the project has .java files, and those of build scripts when it has a
 Groovy build.gradle. Make the list with the model and classpath the job running `check` has.
 
@@ -1652,6 +1653,7 @@ fn cmd_lint_handoff(a: &Args) -> Result<i32, String> {
             cfg.model = Some(m);
         }
     }
+    let model_incomplete = cfg.model_incomplete.clone();
     let mut engine = Engine::new(cfg);
     if !engine.config_errors.is_empty() {
         for e in &engine.config_errors {
@@ -1661,6 +1663,16 @@ fn cmd_lint_handoff(a: &Args) -> Result<i32, String> {
     }
     let judges = engine.judges_from_model();
     crate::model::settle(&mut engine.cfg, judges)?;
+    // As `check` does: the list is only as good as the model it was made with.
+    if engine.cfg.require_model && engine.cfg.model.is_none() {
+        return Err(format!("--require-model: {}", crate::model::problem(&engine.cfg.root)));
+    }
+    if let Some(why) = &model_incomplete {
+        if engine.cfg.require_model {
+            return Err(format!("--require-model: {why}"));
+        }
+        engine.cfg.warnings.push(why.clone());
+    }
     for w in &engine.cfg.warnings {
         eprintln!("greenlight: warning: {w}");
     }

@@ -532,11 +532,11 @@ fn require_model_fails_without_a_fresh_model() {
     std::fs::write(dir.join(MODEL_FILE), text).unwrap();
     let lenient = go(&[]);
     assert_eq!(code(&lenient), 1, "{}", stderr(&lenient));
-    assert!(stderr(&lenient).contains("warning: .greenlight/model is incomplete (Gradle could not resolve 1 thing when it was made)"), "{}", stderr(&lenient));
+    assert!(stderr(&lenient).contains("warning: .greenlight/model is incomplete (Gradle could not resolve 1 thing for :app when it was made)"), "{}", stderr(&lenient));
     let strict = go(&["--require-model", "--exit-zero"]);
     assert_eq!(code(&strict), 2, "{}", stderr(&strict));
     assert!(
-        stderr(&strict).contains("--require-model: .greenlight/model is incomplete (Gradle could not resolve 1 thing when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :app debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0."),
+        stderr(&strict).contains("--require-model: .greenlight/model is incomplete (Gradle could not resolve 1 thing for :app when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :app debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0."),
         "{}",
         stderr(&strict)
     );
@@ -883,7 +883,7 @@ fn parity_loads_model_before_engine_and_honors_require_model() {
     write_file(&dir.join(MODEL_FILE), &format!("{}failed\t:app debugCompileClasspath\tnot found\n", model.write()));
     let incomplete = run(&["parity", s(&dir), "--require-model", "--lint-report", s(&lint_report)]);
     assert_eq!(code(&incomplete), 2, "stdout:\n{}\nstderr:\n{}", stdout(&incomplete), stderr(&incomplete));
-    assert!(stderr(&incomplete).contains("Gradle could not resolve 1 thing") && stderr(&incomplete).contains(":app debugCompileClasspath: not found"), "{}", stderr(&incomplete));
+    assert!(stderr(&incomplete).contains("Gradle could not resolve 1 thing for :app when it was made") && stderr(&incomplete).contains(":app debugCompileClasspath: not found"), "{}", stderr(&incomplete));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -979,7 +979,8 @@ fn parity_accepts_repeatable_and_glob_reports() {
 }
 
 /// A Gradle wrapper that records its arguments and writes what the init script would (and the
-/// records of `extra.tsv` beside it, when there is one).
+/// records of `extra.tsv` beside it, when there is one, and `projects.txt` as the projects it
+/// expects a module record of).
 #[cfg(unix)]
 fn fake_gradle(dir: &Path) {
     let script = r#"#!/bin/sh
@@ -990,6 +991,7 @@ done
 mkdir -p "$out"
 printf 'jdk\t/no/jdk\nmodule\t:app\t%s/app\nconfig\t:app\tdebugCompileClasspath\ntiming\tresolve\t1000\t3000\n' "$(pwd)" > "$out/app.tsv"
 if [ -f "$(dirname "$0")/extra.tsv" ]; then cat "$(dirname "$0")/extra.tsv" >> "$out/app.tsv"; fi
+if [ -f "$(dirname "$0")/projects.txt" ]; then cp "$(dirname "$0")/projects.txt" "$out/_projects.txt"; fi
 printf 'init\t500\nhook\t800\t900\n' > "$out/_timing.txt"
 "#;
     write_file(&dir.join("gradlew"), script);
@@ -1067,6 +1069,81 @@ fn model_lint_jars_lists_a_local_lint_checks_jar() {
     let o = run(&["model", s(&dir), "--lint-jars"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert_eq!(stdout(&o), entry(&format!(":app\tlintChecks\tfile:checks.jar\t{}\n  not readable; its issues are unknown\n", canonical.display())));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #187: what one configuration could not resolve, with its causes, and a module whose task
+/// wrote nothing (named in `_projects.txt`, absent from the output) are `failed` records; `model`
+/// sums them up by module and exits 1; `check --require-model` and the lint hand-off name the
+/// modules, and the hand-off keeps the checks that need types or the model with lint.
+#[cfg(unix)]
+#[test]
+fn model_names_the_modules_it_could_not_resolve_and_the_hand_off_says_so() {
+    let dir = temp_dir("model-incomplete-modules");
+    write_file(&dir.join("settings.gradle.kts"), "include(\":app\")\nincludeBuild(\"inc\")\n");
+    write_file(&dir.join("app/build.gradle.kts"), "plugins { id(\"com.android.application\") }\n");
+    write_file(&dir.join("A.kt"), "package p\n\nabstract class A { fun f() = 1 }\n");
+    fake_gradle(&dir);
+    write_file(
+        &dir.join("extra.tsv"),
+        "kind\t:app\tapp\n\
+         sdk\t:app\t24\t35\n\
+         error\t:app\tdebugRuntimeClasspath\tCould not resolve all dependencies for configuration ':app:debugRuntimeClasspath'.; caused by: Problems writing to Binary store in /t/gradle1.bin (exist: true); caused by: java.nio.channels.ClosedByInterruptException\n",
+    );
+    write_file(&dir.join("projects.txt"), ":app\n:inc:lib\n");
+    let o = run(&["model", s(&dir)]);
+    assert_eq!(code(&o), 1, "{}", stderr(&o));
+    let err = stderr(&o);
+    assert!(
+        err.contains(
+            "greenlight: warning: 2 of 2 modules are incomplete (what Gradle could not resolve, or nothing at all):\n  \
+             :app\n    \
+             debugRuntimeClasspath: Could not resolve all dependencies for configuration ':app:debugRuntimeClasspath'. … caused by: java.nio.channels.ClosedByInterruptException\n  \
+             :inc:lib\n    \
+             greenlightModel: the task did not run, or wrote nothing; Gradle's output says why\n  \
+             no lint.jars recorded for 2 of them: :app, :inc:lib\n\
+             greenlight: warning: 1 thing could not be resolved for the build as a whole:\n  \
+             java.base: no jmods/java.base.jmod or rt.jar in the JDK /no/jdk\n\
+             greenlight: the model is incomplete;"
+        ),
+        "{err}"
+    );
+    // The model has it all, the cause chain whole.
+    let text = std::fs::read_to_string(dir.join(MODEL_FILE)).unwrap();
+    assert!(text.contains("\nfailed\t:app debugRuntimeClasspath\tCould not resolve all dependencies for configuration ':app:debugRuntimeClasspath'.; caused by: Problems writing to Binary store in /t/gradle1.bin (exist: true); caused by: java.nio.channels.ClosedByInterruptException\n"), "{text}");
+    assert!(text.contains("\nfailed\t:inc:lib greenlightModel\tthe task did not run, or wrote nothing; Gradle's output says why\n"), "{text}");
+    // `--if-stale` does not take it for complete.
+    assert!(!stderr(&run(&["model", s(&dir), "--if-stale"])).contains("is up to date"));
+
+    // `check --require-model` fails, naming the modules.
+    let o = run(&["check", s(&dir), "--only", TYPED_RULE, "--no-baseline", "--require-model"]);
+    assert_eq!(code(&o), 2, "{}", stderr(&o));
+    assert!(stderr(&o).contains("--require-model: .greenlight/model is incomplete (Gradle could not resolve 3 things for :app, :inc:lib when it was made)"), "{}", stderr(&o));
+    let o = run(&["check", s(&dir), "--only", TYPED_RULE, "--no-baseline"]);
+    assert!(stderr(&o).contains("warning: .greenlight/model is incomplete (Gradle could not resolve 3 things for :app, :inc:lib when it was made)"), "{}", stderr(&o));
+
+    // The lint hand-off: a warning, a note naming the modules, and the typed checks kept.
+    let typed = ["CommitPrefEdits", "DefaultLocale"];
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--format", "ids", "--only", &typed.join(",")]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(stdout(&o), "DefaultLocale\n");
+    assert!(stderr(&o).contains("greenlight: warning: .greenlight/model is incomplete (Gradle could not resolve 3 things for :app, :inc:lib when it was made)"), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("greenlight: note: .greenlight/model is incomplete: Gradle could not resolve everything for 2 modules (:app, :inc:lib) when it was made. greenlight finds less there: the 1 active checks that need types or read the model stay with lint."),
+        "{}",
+        stderr(&o)
+    );
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--only", &typed.join(",")]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert!(stdout(&o).contains("// Note: .greenlight/model is incomplete: Gradle could not resolve everything for 2 modules (:app,\n// :inc:lib) when it was made."), "{}", stdout(&o));
+    assert!(stderr(&o).contains("greenlight: warning: .greenlight/model is incomplete"), "{}", stderr(&o));
+    // With --require-model (or `[types] require-model = true`) it fails as `check` does.
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--require-model"]);
+    assert_eq!(code(&o), 2, "{}", stderr(&o));
+    assert!(stderr(&o).contains("--require-model: .greenlight/model is incomplete (Gradle could not resolve 3 things for :app, :inc:lib when it was made)"), "{}", stderr(&o));
+    write_file(&dir.join("greenlight.toml"), "[types]\nrequire-model = true\n");
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--format", "ids"]);
+    assert_eq!(code(&o), 2, "{}", stderr(&o));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

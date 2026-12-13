@@ -38,13 +38,24 @@
 //                   (`file`: one file of a lintChecks / lintPublish `files(...)` dependency, named as
 //                   its lint-checks-jar record names it)
 //   lint-checks-jar <project path> <lintChecks|lintPublish> <group:name:version or file:<file name>> <file>
-//   error           <project path> <what> <message>
+//   error           <project path> <what> <message, and each cause's down to the root>
+//                   (<what>: a configuration that could not be resolved, `<configuration>: <g:n:v>`
+//                   for one of its dependencies, `android.jar`, ...)
 //   timing          resolve <start epoch ms> <end epoch ms>          (the task's own run)
+//
+// A configuration's records come out together or not at all: one that throws while it is resolved
+// has an `error` record instead, and costs the module nothing else. The task never fails the build
+// for it, so that the other modules' tasks run.
 //
 // And to `_timing.txt` under `-Dgreenlight.outDir`, for `model`'s timing line:
 //
 //   init            <epoch ms the init script ran>
 //   hook            <start epoch ms> <end epoch ms>                   (projectsEvaluated, per build)
+//
+// And to `_projects.txt` there, one line per project whose task is to write a `module` record, so
+// that `model` can tell a module whose task never ran (or wrote nothing) from one with nothing to
+// say. Every build of a composite appends to both; under a configuration cache hit neither is
+// written.
 //
 // Only external artifacts are asked for, so no project code is compiled.
 // All project/extension/configuration access happens at configuration time and is wired into
@@ -63,6 +74,7 @@ import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.specs.Spec
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
@@ -70,6 +82,46 @@ import org.gradle.api.tasks.TaskAction
 class GreenlightUtil {
     static String clean(Object s) {
         String.valueOf(s).replaceAll("[\t\r\n]+", " ").trim()
+    }
+
+    /** At most this many characters of an `error` record's message. */
+    static final int MAX_CAUSES = 2000
+
+    /**
+     * `t`'s message and each of its causes' (all of them, for Gradle's multi-cause exceptions),
+     * down to the root cause, on one line: "A; caused by: B; caused by: java.io.IOException: C".
+     * A message already said is not said again; an exception's class is named where it says
+     * something (no message, or not one of Gradle's or a bare RuntimeException).
+     */
+    static String causes(Throwable t) {
+        def parts = new ArrayList<String>()
+        collectCauses(t, parts, Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>()))
+        def text = parts.join("; caused by: ")
+        text.length() > MAX_CAUSES ? text.substring(0, MAX_CAUSES) + "…" : text
+    }
+
+    private static void collectCauses(Throwable t, List<String> parts, Set<Throwable> seen) {
+        if (t == null || !seen.add(t) || parts.size() >= 30) {
+            return
+        }
+        def msg = t.message == null ? "" : clean(t.message)
+        def cls = t.class.name
+        def named = msg.isEmpty() || !(cls.startsWith("org.gradle.") || cls == "java.lang.RuntimeException" || cls == "java.lang.Exception")
+        def part = msg.isEmpty() ? cls : (named ? cls + ": " + msg : msg)
+        if (!parts.any { it.contains(msg.isEmpty() ? part : msg) }) {
+            parts.add(part)
+        }
+        def more = null
+        try {
+            if (t.metaClass.respondsTo(t, "getCauses")) {
+                more = t.getCauses()
+            }
+        } catch (Throwable ignored) {}
+        if (more instanceof Collection && !more.isEmpty()) {
+            more.each { collectCauses(it as Throwable, parts, seen) }
+        } else {
+            collectCauses(t.cause, parts, seen)
+        }
     }
 
     static String line(Object... fields) {
@@ -148,9 +200,7 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
             def cur = queue.poll()
             for (def d : cur.dependencies) {
                 if (d instanceof UnresolvedDependencyResult) {
-                    def f = d.failure
-                    def msg = f.cause == null ? f.message : "${f.message} ${f.cause.message}"
-                    out.add(GreenlightUtil.line("error", projPath, configName + ": " + d.attempted.displayName, msg))
+                    out.add(GreenlightUtil.line("error", projPath, configName + ": " + d.attempted.displayName, GreenlightUtil.causes(d.failure)))
                 } else if (d instanceof ResolvedDependencyResult) {
                     def sel = d.selected
                     if (visited.add(sel.id)) {
@@ -177,7 +227,42 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
     }
 }
 
+/**
+ * What one configuration resolves to: `head` (its `config` record) and the records of `lines`, all
+ * of them or, when one throws, an `error` record naming `what`. The providers stay apart from every
+ * other configuration's and are read one by one in the task's action, so that a throw is caught
+ * there and costs only this configuration. Under the configuration cache Gradle computes them when
+ * it stores the entry, and one that throws fails the store as a whole (nothing is cached, and
+ * `model` runs Gradle again without the cache), so no caught failure is ever cached.
+ */
+class GreenlightPart {
+    final String projPath
+    final String what
+    final List<String> head
+    final List<Provider<List<String>>> lines = new ArrayList<>()
+
+    GreenlightPart(String projPath, String what, List<String> head) {
+        this.projPath = projPath
+        this.what = what
+        this.head = head
+    }
+
+    List<String> read() {
+        def out = new ArrayList<String>(head)
+        try {
+            for (Provider<List<String>> p : lines) {
+                out.addAll(p.get())
+            }
+        } catch (Exception e) {
+            return [GreenlightUtil.line("error", projPath, what, GreenlightUtil.causes(e))]
+        }
+        return out
+    }
+}
+
 abstract class GreenlightModelTask extends DefaultTask {
+    private final List<GreenlightPart> parts = new ArrayList<>()
+
     @Internal
     abstract Property<File> getOutFile()
 
@@ -187,15 +272,20 @@ abstract class GreenlightModelTask extends DefaultTask {
     @Internal
     abstract ListProperty<String> getStaticLines()
 
+    /** Each configuration's records, apart. */
     @Internal
-    abstract ListProperty<String> getResolvedLines()
+    List<GreenlightPart> getParts() {
+        parts
+    }
 
     @TaskAction
     void writeModelLines() {
         def start = System.currentTimeMillis()
         def lines = new ArrayList<String>()
-        lines.addAll(getStaticLines().get())
-        lines.addAll(getResolvedLines().get())
+        lines.addAll(getStaticLines().getOrElse([]))
+        for (GreenlightPart part : parts) {
+            lines.addAll(part.read())
+        }
         if (lines.isEmpty()) {
             return
         }
@@ -315,6 +405,8 @@ gradle.projectsEvaluated { g ->
         }
     } catch (Throwable ignored) {}
 
+    // The project paths whose task is to write a `module` record (`_projects.txt`).
+    def expected = new ArrayList<String>()
     def artifactType = Attribute.of("artifactType", String)
     def externalOnly = new GreenlightExternalOnlySpec()
     def fallbackCombiner = new GreenlightFallbackCombiner()
@@ -439,6 +531,7 @@ gradle.projectsEvaluated { g ->
         if (!wanted.isEmpty() || android != null || detektExt != null || !detektTasks.isEmpty()) {
             emit("jdk", System.getProperty("java.home"))
             emit("module", projPath, p.projectDir.absolutePath)
+            expected.add(projPath)
         }
 
         if (isAndroid && (!wanted.isEmpty() || android != null)) {
@@ -596,13 +689,13 @@ gradle.projectsEvaluated { g ->
                 try {
                     boot = components.sdkComponents.bootClasspath.get().collect { it.asFile }
                 } catch (Throwable t) {
-                    why = t.message
+                    why = GreenlightUtil.causes(t)
                 }
                 if (boot == null) {
                     try {
                         boot = android.bootClasspath.collect { it }
                     } catch (Throwable t) {
-                        why = t.message
+                        why = GreenlightUtil.causes(t)
                     }
                 }
                 if (boot == null || boot.isEmpty()) {
@@ -701,24 +794,26 @@ gradle.projectsEvaluated { g ->
                     }
                 }
                 if (!noManifests && cn != "detektPlugins" && dc.canBeResolved) {
-                    task.resolvedLines.addAll(
+                    def part = new GreenlightPart(projPath, cn, [])
+                    part.lines.add(
                         artifactLines(dc, "lint-checks-jar", cn) { v ->
                             v.lenient(true)
                             v.componentFilter(externalOnly)
                         }
                     )
+                    task.parts.add(part)
                 }
             } catch (Throwable t) {
-                emit("error", projPath, cn, t.message)
+                emit("error", projPath, cn, GreenlightUtil.causes(t))
             }
         }
 
         wanted.each { c ->
             def n = c.name
             try {
-                emit("config", projPath, n)
+                def part = new GreenlightPart(projPath, n, [GreenlightUtil.line("config", projPath, n)])
                 def depRecord = n.toLowerCase(Locale.ROOT).contains("test") ? "test-project-dep" : "project-dep"
-                task.resolvedLines.addAll(
+                part.lines.add(
                     c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord))
                 )
                 def makeView = { String type ->
@@ -731,12 +826,13 @@ gradle.projectsEvaluated { g ->
                 if (isAndroid) {
                     def aarJars = makeView("android-classes-jar")
                     def plainJars = makeView("jar")
-                    task.resolvedLines.addAll(aarJars.zip(plainJars, fallbackCombiner))
+                    part.lines.add(aarJars.zip(plainJars, fallbackCombiner))
                 } else {
-                    task.resolvedLines.addAll(makeView("jar"))
+                    part.lines.add(makeView("jar"))
                 }
+                task.parts.add(part)
             } catch (Throwable t) {
-                emit("error", projPath, n, t.message)
+                emit("error", projPath, n, GreenlightUtil.causes(t))
             }
         }
 
@@ -751,26 +847,27 @@ gradle.projectsEvaluated { g ->
             runtimeWanted.each { c ->
                 def n = c.name
                 try {
-                    emit("manifest-config", projPath, n)
-                    task.resolvedLines.addAll(
+                    def part = new GreenlightPart(projPath, n, [GreenlightUtil.line("manifest-config", projPath, n)])
+                    part.lines.add(
                         c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, "project-dep"))
                     )
-                    task.resolvedLines.addAll(
+                    part.lines.add(
                         artifactLines(c, "manifest", n) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-manifest") }
                             v.componentFilter(externalOnly)
                         }
                     )
-                    task.resolvedLines.addAll(
+                    part.lines.add(
                         artifactLines(c, "lint-jar", n) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-lint") }
                             v.componentFilter(externalOnly)
                         }
                     )
+                    task.parts.add(part)
                 } catch (Throwable t) {
-                    emit("error", projPath, n, t.message)
+                    emit("error", projPath, n, GreenlightUtil.causes(t))
                 }
             }
         }
@@ -787,6 +884,7 @@ gradle.projectsEvaluated { g ->
                         GreenlightUtil.line("hook", hookStartMs, System.currentTimeMillis()) + "\n",
                     "UTF-8"
                 )
+                new File(outDir, "_projects.txt").append(expected.collect { GreenlightUtil.clean(it) + "\n" }.join(""), "UTF-8")
             }
         } catch (Throwable ignored) {}
     }

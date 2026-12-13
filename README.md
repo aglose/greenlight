@@ -452,6 +452,13 @@ concerns (that module, the modules under it and those that depend on it) and mer
 model on disk. When a file every module depends on changed, the model is older than per-file hashes,
 or a changed directory has no module in the model, it resolves every module and says why; on a model
 that is not out of date it exits 0 and does nothing.
+When Gradle cannot resolve something, `model` still writes what it could and exits 1: a
+configuration that fails costs only that configuration's records (the module's other classpaths,
+lint options and source sets are kept), a module whose task never ran or wrote nothing is named as
+missing, and the summary lists the incomplete modules with what failed and the root cause of each
+(the model's `failed` records keep the whole chain of causes), and which of them have no lint.jars
+recorded. `check`, `parity` and `rules --lint-handoff` then name those modules in their warning, and
+`--require-model` fails on such a model.
 What `check` does with a model older than the build files is `--stale-model` (`[model] stale`;
 `[types] stale-model` and the names `partial` and `ignore` are still read; `hold`, `drop`, `fail` and
 the `[model]` table are the 0.3.0 spelling):

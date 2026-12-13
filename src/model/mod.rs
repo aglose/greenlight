@@ -40,7 +40,13 @@
 //!                                             is on (`compileOptions.isCoreLibraryDesugaringEnabled`)
 //!                                             and its `coreLibraryDesugaring` dependencies
 //!                                             (`group:name:version`, space-separated; may be absent)
-//! failed        <project path and what> <why> something Gradle could not resolve
+//! failed        <project path and what> <why> something Gradle could not resolve: a configuration
+//!                                             (`:app debugRuntimeClasspath`), one of its
+//!                                             dependencies (`:app debugCompileClasspath: g:n:v`),
+//!                                             a module whose task wrote nothing (`:app
+//!                                             greenlightModel`), or the build's (`Gradle`,
+//!                                             `java.base`); <why> is the message and its causes',
+//!                                             down to the root, joined by "; caused by: "
 //! ```
 //!
 //! The `<scope>` of `placeholder`, `res-value` and `build-config-field` is where the build sets
@@ -813,6 +819,62 @@ impl Model {
         jdk_differs(Some(want), self.jdk.as_deref()?).then(|| (want.to_string(), have))
     }
 
+    /// The `failed` records by module: each project path, in order, with the (what, why) of its
+    /// records, `what` without the path (`debugRuntimeClasspath`, `compileClasspath: g:n:v`,
+    /// `greenlightModel` for a module whose task wrote nothing); and apart, those of the build as
+    /// a whole (`Gradle`, `java.base`).
+    pub fn failed_by_module(&self) -> FailedByModule<'_> {
+        let mut modules: Vec<(&str, Vec<(&str, &str)>)> = Vec::new();
+        let mut build = Vec::new();
+        for (what, why) in &self.failed {
+            if !what.starts_with(':') {
+                build.push((what.as_str(), why.as_str()));
+                continue;
+            }
+            let (path, rest) = what.split_once(' ').unwrap_or((what.as_str(), ""));
+            match modules.iter_mut().find(|(p, _)| *p == path) {
+                Some((_, list)) => list.push((rest, why.as_str())),
+                None => modules.push((path, vec![(rest, why.as_str())])),
+            }
+        }
+        modules.sort_by(|a, b| a.0.cmp(b.0));
+        FailedByModule { modules, build }
+    }
+
+    /// The project paths of the modules with `failed` records, in order.
+    pub fn incomplete_modules(&self) -> Vec<&str> {
+        self.failed_by_module().modules.into_iter().map(|(p, _)| p).collect()
+    }
+}
+
+/// [`Model::failed_by_module`].
+#[derive(Debug, Default, PartialEq)]
+pub struct FailedByModule<'a> {
+    /// Each module's project path and the (what, why) of its `failed` records.
+    pub modules: Vec<(&'a str, Vec<(&'a str, &'a str)>)>,
+    /// The `failed` records of the build as a whole.
+    pub build: Vec<(&'a str, &'a str)>,
+}
+
+/// `names` joined by commas, the first `cap` of them: ":a, :b, :c and 4 more".
+pub fn some_names(names: &[&str], cap: usize) -> String {
+    let shown = names.iter().take(cap).copied().collect::<Vec<_>>().join(", ");
+    if names.len() > cap { format!("{shown} and {} more", names.len() - cap) } else { shown }
+}
+
+/// One `failed` record's why, short: its first message and its root cause, when it has causes
+/// (`model` records the chain as "A; caused by: B; caused by: C").
+pub fn brief_why(why: &str) -> String {
+    match (why.split_once("; caused by: "), why.rsplit_once("; caused by: ")) {
+        (Some((first, _)), Some((_, root))) if why.matches("; caused by: ").count() > 1 => {
+            format!("{} … caused by: {}", gradle::shorten(first, 120), gradle::shorten(root, 120))
+        }
+        _ => gradle::shorten(why, 200),
+    }
+}
+
+impl Model {
+
     /// The model file's text, its paths under this process's Gradle user home, Android SDK and
     /// JDK written with placeholders.
     pub fn write(&self) -> String {
@@ -1467,7 +1529,13 @@ fn read_staleness(root: &Path, libraries: Option<&Path>) -> (Read, Option<Stalen
     // `greenlight model` exited 1 for it: making it again changes nothing until the build is fixed.
     let failed = model.failed.len();
     if failed > 0 {
-        missing.push(format!("Gradle could not resolve {failed} {} when it was made", if failed == 1 { "thing" } else { "things" }));
+        let modules = model.incomplete_modules();
+        let at = match modules.len() {
+            0 => String::new(),
+            1..=5 => format!(" for {}", some_names(&modules, 5)),
+            n => format!(" for {n} modules ({})", some_names(&modules, 5)),
+        };
+        missing.push(format!("Gradle could not resolve {failed} {}{at} when it was made", if failed == 1 { "thing" } else { "things" }));
     }
     let mut fix = match libraries {
         Some(dir) => format!("make the bundle again: `greenlight model --bundle {}`", dir.display()),
@@ -1476,7 +1544,7 @@ fn read_staleness(root: &Path, libraries: Option<&Path>) -> (Read, Option<Stalen
     if failed > 0 {
         fix = format!("fix the build's dependencies or repositories, then {fix}");
         for (what, why) in model.failed.iter().take(3) {
-            fix.push_str(&format!("\n  {what}: {}", gradle::shorten(why, 200)));
+            fix.push_str(&format!("\n  {what}: {}", brief_why(why)));
         }
         if failed > 3 {
             fix.push_str(&format!("\n  … and {} more (the `failed` lines of {MODEL_FILE})", failed - 3));
@@ -2262,7 +2330,7 @@ classpath\tdebugCompileClasspath\t1
         let (why, warnings) = incomplete(&model, None);
         assert_eq!(
             why.as_deref(),
-            Some(".greenlight/model is incomplete (Gradle could not resolve 1 thing when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :lib debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0.")
+            Some(".greenlight/model is incomplete (Gradle could not resolve 1 thing for :lib when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :lib debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0.")
         );
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("some library types are unknown; fix the build's dependencies"), "{}", warnings[0]);
@@ -2278,7 +2346,7 @@ classpath\tdebugCompileClasspath\t1
         model.artifacts = vec![Artifact { coordinates: "g:lib:1".into(), path: dir.join("gone.jar") }];
         let bundle = dir.join("no-bundle");
         let why = incomplete(&model, Some(&bundle)).0.unwrap();
-        assert!(why.starts_with(&format!(".greenlight/model is incomplete (its library bundle {} does not exist; 1 of its 1 libraries are not in the library bundle {}; Gradle could not resolve 5 things when it was made): fix the build's dependencies or repositories, then make the bundle again: `greenlight model --bundle {}`\n  Gradle: failed", bundle.display(), bundle.display(), bundle.display())), "{why}");
+        assert!(why.starts_with(&format!(".greenlight/model is incomplete (its library bundle {} does not exist; 1 of its 1 libraries are not in the library bundle {}; Gradle could not resolve 5 things for :a, :b, :c when it was made): fix the build's dependencies or repositories, then make the bundle again: `greenlight model --bundle {}`\n  Gradle: failed", bundle.display(), bundle.display(), bundle.display())), "{why}");
         assert!(why.contains("\n  java.base: no jmods") && why.contains(&format!("\n  :a x: {}…\n", "y".repeat(200))) && !why.contains(":b x"), "{why}");
         assert!(why.ends_with("\n  … and 2 more (the `failed` lines of .greenlight/model)"), "{why}");
         // `--require-model` fails on it.
@@ -2286,6 +2354,45 @@ classpath\tdebugCompileClasspath\t1
         cfg.require_model = true;
         read_for(&mut cfg);
         assert!(cfg.model_incomplete.is_some_and(|w| w.contains("Gradle could not resolve 5 things")));
+        // Past five modules, a count.
+        model.failed = (0..7).map(|i| (format!(":m{i} debugRuntimeClasspath"), "boom".to_string())).collect();
+        model.artifacts.clear();
+        let why = incomplete(&model, None).0.unwrap();
+        assert!(why.contains("(Gradle could not resolve 7 things for 7 modules (:m0, :m1, :m2, :m3, :m4 and 2 more) when it was made)"), "{why}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn failed_records_are_grouped_by_module() {
+        let model = Model {
+            failed: vec![
+                (":app debugCompileClasspath: g:absent:1".into(), "Could not find g:absent:1.".into()),
+                (":b:lib debugRuntimeClasspath".into(), "Could not resolve all dependencies; caused by: Problems writing to Binary store in /t/gradle1.bin (exist: true); caused by: java.lang.IllegalStateException: Edge has no target nodes.".into()),
+                ("Gradle".into(), "failed (exit status: 1) before every module was read".into()),
+                (":app releaseCompileClasspath".into(), "boom".into()),
+                (":b:gone greenlightModel".into(), "the task did not run".into()),
+                ("java.base".into(), "no jmods".into()),
+                (":bare".into(), "x".into()),
+            ],
+            ..Model::default()
+        };
+        let by = model.failed_by_module();
+        assert_eq!(
+            by.modules,
+            vec![
+                (":app", vec![("debugCompileClasspath: g:absent:1", "Could not find g:absent:1."), ("releaseCompileClasspath", "boom")]),
+                (":b:gone", vec![("greenlightModel", "the task did not run")]),
+                (":b:lib", vec![("debugRuntimeClasspath", model.failed[1].1.as_str())]),
+                (":bare", vec![("", "x")]),
+            ]
+        );
+        assert_eq!(by.build, vec![("Gradle", "failed (exit status: 1) before every module was read"), ("java.base", "no jmods")]);
+        assert_eq!(model.incomplete_modules(), [":app", ":b:gone", ":b:lib", ":bare"]);
+        assert_eq!(Model::default().failed_by_module(), FailedByModule::default());
+        assert_eq!(some_names(&[":a", ":b", ":c"], 2), ":a, :b and 1 more");
+        assert_eq!(some_names(&[":a", ":b"], 2), ":a, :b");
+        // A chain is told by its first message and its root cause.
+        assert_eq!(brief_why(&model.failed[1].1), "Could not resolve all dependencies … caused by: java.lang.IllegalStateException: Edge has no target nodes.");
+        assert_eq!(brief_why("a; caused by: b"), "a; caused by: b");
     }
 }

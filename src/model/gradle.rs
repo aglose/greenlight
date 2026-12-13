@@ -30,7 +30,8 @@ Usage: greenlight model [ROOT] [options] [-- GRADLE_ARGS…]
 Runs ROOT's Gradle wrapper and writes ROOT/.greenlight/model: each module's compile classpaths,
 android.jar, the JDK, lint/detekt configuration, library lint.jars, and source sets, for `check`.
 Run it again when the build files change (`check` says when). No project code is compiled; Gradle
-may download what the build's dependencies need.
+may download what the build's dependencies need. When Gradle cannot resolve something, what it could
+is written and the exit status is 1; the summary names the incomplete modules and why.
 
   --build-type NAME         Only resolve Android configurations for this build type (e.g. debug; may repeat or comma-separate)
   --variant NAME            Only resolve Android configurations for this variant (e.g. freeDebug; may repeat or comma-separate)
@@ -411,6 +412,9 @@ fn generate(a: &Args) -> Result<i32, String> {
         timing = Timing::read(&out_dir, &raw);
         (model, java_home) = read_raw(&raw, &root);
     }
+    // A module whose task never ran, or wrote nothing (a task it depends on failed, or Gradle
+    // stopped first): not in the model, and said to be missing.
+    note_missing(&mut model, &out_dir);
     let took = t.elapsed().as_secs_f64();
     let ended = std::time::SystemTime::now();
 
@@ -484,19 +488,89 @@ fn generate(a: &Args) -> Result<i32, String> {
         if !status.success() {
             eprintln!("greenlight: warning: Gradle failed ({status}); its messages are above");
         }
-        if !model.failed.is_empty() {
-            eprintln!("greenlight: warning: {} things could not be resolved:", model.failed.len());
-            for (what, why) in model.failed.iter().take(10) {
-                eprintln!("  {what}: {}", shorten(why, 200));
-            }
-            if model.failed.len() > 10 {
-                eprintln!("  … and {} more (the `failed` lines of the model)", model.failed.len() - 10);
-            }
-        }
+        eprint!("{}", incomplete_summary(&model, !a.no_manifests));
         eprintln!("greenlight: the model is incomplete; the libraries it lacks are unknown to `check`. To run Gradle again by hand:\n  {}", rerun());
         return Ok(1);
     }
     Ok(0)
+}
+
+/// The `why` of a module whose `greenlightModel` task wrote nothing.
+const MISSING: &str = "the task did not run, or wrote nothing; Gradle's output says why";
+
+/// A `failed` record for each project the init script expected a module record of
+/// (`_projects.txt` in `out_dir`) that the model lacks. Without the file (a configuration cache
+/// hit), nothing is known of them and nothing is said.
+fn note_missing(model: &mut Model, out_dir: &Path) {
+    let Ok(text) = std::fs::read_to_string(out_dir.join("_projects.txt")) else { return };
+    let have: std::collections::HashSet<&str> = model.modules.iter().map(|m| m.path.as_str()).collect();
+    let mut missing: Vec<(String, String)> =
+        text.lines().map(str::trim).filter(|p| !p.is_empty() && !have.contains(p)).map(|p| (format!("{p} {TASK}"), MISSING.to_string())).collect();
+    if missing.is_empty() {
+        return;
+    }
+    model.failed.append(&mut missing);
+    model.failed.sort();
+    model.failed.dedup();
+}
+
+/// How many modules a summary lists, and how many records of each.
+const LIST_MODULES: usize = 10;
+const LIST_PER_MODULE: usize = 3;
+
+/// What `model` says of a model with `failed` records: which of its modules are incomplete, and
+/// for each what failed and why (shortened, at most `LIST_MODULES` of them), which of them have
+/// no lint.jars recorded as a result (`lint_jars_asked`: runtime classpaths were asked for), and
+/// what failed for the build as a whole. Empty for a complete model.
+fn incomplete_summary(model: &Model, lint_jars_asked: bool) -> String {
+    use super::{brief_why, some_names};
+    let by = model.failed_by_module();
+    let mut out = String::new();
+    if !by.modules.is_empty() {
+        let absent = by.modules.iter().filter(|(p, _)| !model.modules.iter().any(|m| m.path == *p)).count();
+        out.push_str(&format!(
+            "greenlight: warning: {} of {} modules are incomplete (what Gradle could not resolve, or nothing at all):\n",
+            by.modules.len(),
+            model.modules.len() + absent
+        ));
+        for (path, records) in by.modules.iter().take(LIST_MODULES) {
+            out.push_str(&format!("  {path}\n"));
+            for (what, why) in records.iter().take(LIST_PER_MODULE) {
+                let what = if what.is_empty() { String::new() } else { format!("{what}: ") };
+                out.push_str(&format!("    {what}{}\n", brief_why(why)));
+            }
+            if records.len() > LIST_PER_MODULE {
+                out.push_str(&format!("    … and {} more\n", records.len() - LIST_PER_MODULE));
+            }
+        }
+        if by.modules.len() > LIST_MODULES {
+            out.push_str(&format!("  … and {} more modules\n", by.modules.len() - LIST_MODULES));
+        }
+        // An Android module that lost its runtime classpaths, or one not in the model at all: no
+        // lint.jar of its libraries is known (`check` and the lint hand-off then cannot tell
+        // which libraries' lint checks it has).
+        let android = model.modules.iter().any(|m| m.kind.is_some());
+        let unknown: Vec<&str> = by
+            .modules
+            .iter()
+            .map(|(p, _)| *p)
+            .filter(|p| model.modules.iter().find(|m| m.path == *p).is_none_or(|m| m.kind.is_some() && m.lint_jars.is_none()))
+            .collect();
+        if lint_jars_asked && android && !unknown.is_empty() {
+            out.push_str(&format!("  no lint.jars recorded for {} of them: {}\n", unknown.len(), some_names(&unknown, LIST_MODULES)));
+        }
+    }
+    if !by.build.is_empty() {
+        let n = by.build.len();
+        out.push_str(&format!("greenlight: warning: {n} {} could not be resolved for the build as a whole:\n", if n == 1 { "thing" } else { "things" }));
+        for (what, why) in &by.build {
+            out.push_str(&format!("  {what}: {}\n", brief_why(why)));
+        }
+    }
+    if model.failed.len() > by.modules.iter().take(LIST_MODULES).map(|(_, r)| r.len().min(LIST_PER_MODULE)).sum::<usize>() + by.build.len() {
+        out.push_str("  (all of it, in full: the `failed` lines of the model)\n");
+    }
+    out
 }
 
 /// What `model --only-stale` is to do.
@@ -1165,6 +1239,79 @@ mod tests {
         merged.key = "0123456789abcdef0123456789abcdef".into();
         // The model written and read back is the same.
         assert_eq!(super::Model::parse(&merged.write()).unwrap().modules, merged.modules);
+    }
+
+    /// #187: a module whose task wrote nothing is a `failed` record; the summary groups what
+    /// failed by module, with the root cause of each, and says which have no lint.jars recorded.
+    #[test]
+    fn missing_and_failed_modules_are_summed_up_by_module() {
+        use super::{incomplete_summary, note_missing, read_raw};
+        let dir = std::env::temp_dir().join(format!("greenlight-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = "module\t:app\t/p/app\n\
+                   kind\t:app\tapp\n\
+                   config\t:app\tdebugCompileClasspath\n\
+                   manifest-config\t:app\tdebugRuntimeClasspath\n\
+                   module\t:inc:bad\t/p/inc/bad\n\
+                   kind\t:inc:bad\tlib\n\
+                   config\t:inc:bad\tdebugCompileClasspath\n\
+                   error\t:inc:bad\tdebugRuntimeClasspath\tCould not resolve all dependencies for configuration ':inc:bad:debugRuntimeClasspath'.; caused by: Problems writing to Binary store in /t/gradle1.bin (exist: true); caused by: java.nio.channels.ClosedByInterruptException\n\
+                   error\t:inc:bad\tdebugCompileClasspath: g:absent:1\tCould not find g:absent:1.\n";
+        let root = Path::new("/p");
+        let (mut model, _) = read_raw(raw, root);
+        // No `_projects.txt` (a configuration cache hit): nothing known, nothing said.
+        note_missing(&mut model, &dir);
+        assert_eq!(model.failed.len(), 2);
+        std::fs::write(dir.join("_projects.txt"), ":inc:bad\n:app\n:inc:lib\n:inc:lib\n").unwrap();
+        note_missing(&mut model, &dir);
+        assert_eq!(model.failed[2], (":inc:lib greenlightModel".to_string(), super::MISSING.to_string()));
+        assert_eq!(model.failed.len(), 3);
+        assert_eq!(model.incomplete_modules(), [":inc:bad", ":inc:lib"]);
+        assert_eq!(
+            incomplete_summary(&model, true),
+            "greenlight: warning: 2 of 3 modules are incomplete (what Gradle could not resolve, or nothing at all):\n  \
+             :inc:bad\n    \
+             debugCompileClasspath: g:absent:1: Could not find g:absent:1.\n    \
+             debugRuntimeClasspath: Could not resolve all dependencies for configuration ':inc:bad:debugRuntimeClasspath'. … caused by: java.nio.channels.ClosedByInterruptException\n  \
+             :inc:lib\n    \
+             greenlightModel: the task did not run, or wrote nothing; Gradle's output says why\n  \
+             no lint.jars recorded for 2 of them: :inc:bad, :inc:lib\n"
+        );
+        // --no-manifests: no lint.jar is recorded anywhere, and that is not said.
+        assert!(!incomplete_summary(&model, false).contains("lint.jars"));
+        // The build's own failures apart; past the caps, counts and where the rest is.
+        model.failed.push(("java.base".into(), "no jmods/java.base.jmod or rt.jar in the JDK /no/jdk".into()));
+        for i in 0..12 {
+            model.failed.push((format!(":m{i:02} compileClasspath"), "boom".into()));
+            model.failed.push((format!(":m{i:02} testCompileClasspath"), "boom".into()));
+        }
+        for c in ["a", "b", "c"] {
+            model.failed.push((format!(":inc:lib {c}CompileClasspath"), "boom".into()));
+        }
+        model.failed.sort();
+        let s = incomplete_summary(&model, true);
+        assert!(s.starts_with("greenlight: warning: 14 of 15 modules are incomplete"), "{s}");
+        assert!(s.contains("    … and 1 more\n") && s.contains("  … and 4 more modules\n"), "{s}");
+        assert!(s.contains("greenlight: warning: 1 thing could not be resolved for the build as a whole:\n  java.base: no jmods"), "{s}");
+        assert!(s.ends_with("  (all of it, in full: the `failed` lines of the model)\n"), "{s}");
+        assert_eq!(incomplete_summary(&Model::default(), true), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `--only-stale`: a module resolved again whose task now writes nothing is said to be
+    /// missing, and its old part is gone; what failed in it before is not said again.
+    #[test]
+    fn a_module_missing_when_resolved_again_is_said_to_be() {
+        use super::{merge, read_raw};
+        let root = Path::new("/p");
+        let old = "module\t:app\t/p/app\nconfig\t:app\tcompileClasspath\n\
+                   module\t:lib\t/p/lib\nconfig\t:lib\tcompileClasspath\nerror\t:lib\tcompileClasspath\tboom\n";
+        let mut new = read_raw("", root).0;
+        new.failed.push((":lib greenlightModel".into(), super::MISSING.into()));
+        let merged = merge(read_raw(old, root).0, new, &[":lib".to_string()]);
+        assert_eq!(merged.modules.iter().map(|m| m.path.as_str()).collect::<Vec<_>>(), [":app"]);
+        assert_eq!(merged.failed, [(":lib greenlightModel".to_string(), super::MISSING.to_string())]);
     }
 
     #[test]

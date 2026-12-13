@@ -998,7 +998,7 @@ points, against what the row says.
 | `implementation(platform(libs.example.images))`, `implementation(enforcedPlatform(libs.example.images))`, `implementation(testFixtures(libs.example.images))` | no | | |
 | `implementation(project(":core"))`, `implementation(files("a.jar"))`, `implementation(fileTree("libs"))` | no | | |
 | `implementation(myDep)`, `implementation(group + ":a:1.0")` (a variable or property, a `+`) | no | | |
-| `add("implementation", libs.example.images)`, `implementation(dependencyNotation = libs.example.images)`, `implementation(group = "g", name = "a", version = "1")`, `implementation("g", "a", "1")` (named arguments, three strings) | no | | |
+| `add("implementation", libs.example.images)`, `implementation(dependencyNotation = libs.example.images)`, `implementation(group = "g", name = "a", version = "1")`, `implementation("g", "a", "1")`, `implementation(dependencyNotation = @Suppress("X") libs.example.images)` (named arguments, three strings; lint hands the last one over, its annotated argument unnamed: docs/KNOWN-GAPS.md) | no | | |
 | `implementation(libs.example.images) { isTransitive = false }` (a trailing lambda) | no | | |
 | `dependencies { constraints { api(libs.example.images) } }`, `dependencies { add { api(libs.example.images) } }` (another configuration than `implementation` in a block inside `dependencies { }`) | no | | |
 | `project.dependencies.add("implementation", libs.example.images)`, `project.dependencies.implementation(libs.example.images)`, `"implementation"(libs.example.images)` (a qualified call, a string callee) | no | | |
@@ -1101,7 +1101,10 @@ as written and never evaluated: a string with its quotes, templates and escapes 
 (`platform(libs.example.images)`, `libs.x.get()`), a variable's name, a binary expression
 (`group + ":a"`), a parenthesised one with its parentheses, comments inside the expression
 included. Not part of the text: `name =` (the name is the key), a `*` before a spread argument,
-and comments or line breaks between the parenthesis or `=` and the expression. The trailing lambda
+and comments or line breaks between the parenthesis or `=` and the expression. An annotation on
+the expression (`group = @Suppress("X") "g"`) is not part of it either, and makes the argument
+unnamed, even with `name =`: lint reads the name from the expression's parent, which is then the
+annotated expression. The trailing lambda
 is its whole text, braces and label included (`{ isTransitive = false }`, `l@{ … }`). Line ends are
 `\n`. A call whose trailing lambda carries an annotation is not handed over.
 
@@ -1128,6 +1131,11 @@ reads the table and checks every example through both entry points.
 | `buildscript { dependencies { classpath(group = "com.example", name = "core") } }` | `classpath` | parent's parent `buildscript` |
 | `declarativeDependencies { api(dependency = libs.example.images) }` | `api` | parent `declarativeDependencies` |
 | `subprojects { dependencies { add("implementation", "com.example:core:1.0") } }` | `add` | parent's parent `subprojects` |
+| `implementation(group = @Suppress("X") "com.example", name = "images")` | `implementation` | named `name`, unnamed `"com.example"`: an annotated argument is unnamed, its text without the annotation |
+| `implementation(pick(@Suppress("X") a("x")))` | `implementation`, `pick`, `a` | `pick`'s unnamed `a("x")` |
+| `run { return@run dependencies { implementation(a("x")) } }` | `implementation`, `a` | parent's parent `run`: lint steps over the `return` from the block's call too |
+| `dependencies { return@dependencies constraints { implementation("com.example:core:1.0") } }` | `constraints`, `implementation` | `implementation`: parent `constraints`, parent's parent `dependencies` |
+| `dependencies { null ?: constraints { implementation("com.example:core:1.0") } }` | none | lint names no block for `constraints` (after `?:`), so `implementation` has no parent's parent |
 | `implementation((a("x")))`, `implementation("${a("x")}")`, `implementation(null ?: a("x"))`, `implementation(a("x") as Any)`, `implementation(!a(true))`, `implementation(a("x")!!)` | `implementation` | not `a`: lint names no block for it (parentheses, a template, `?:`, `as`, `!`, `!!`) |
 | `implementation(pick l@{ a("x") })` | `implementation`, `pick` | `pick`'s unnamed `l@{ a("x") }`; not `a` (a labelled lambda) |
 | `listOf(1).forEach { implementation(a("x")) }` | none | lint's parent is `forEach`, not a dependency block |

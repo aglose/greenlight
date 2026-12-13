@@ -97,6 +97,12 @@ never more), and Android Lint's own run still has them.
   `GradleScanner.checkMethodCall`, so a port of `checkDslPropertyAssignment` has the same events
   (`undelivered/` in the reference fixture, lines 30 to 32). A check ported from
   `checkMethodCall` has its own callback since #211 (next section).
+- **A named argument whose expression is annotated**: `implementation(dependencyNotation =
+  @Suppress("X") libs.example.images)`. lint reads an argument's name from its expression's PSI
+  parent, here the annotated expression, so it takes the argument as unnamed and hands the call to
+  `checkDslPropertyAssignment` too (`calls/`, `mySet(dependencyNotation = @Suppress("X") …)`).
+  greenlight does not hand it to the declarations callback: a miss. The method-call callback
+  hands it over as lint does, unnamed and without the annotation.
 - **Not a gap, for the record:** a `//noinspection Id` comment before the *first* statement of a
   `dependencies { }` block silences `Id` for the whole block in lint (the block starts at that
   statement), so the later statements of `suppress/` are quiet too; greenlight agrees (the same
@@ -120,8 +126,13 @@ below is a miss, and Android Lint's own run still has them.
 - **Not gaps, for the record:** lint names no block for a call inside parentheses, a string
   template, `?:`, `as`, `is`, `!`, `!!`, `[…]`, `if`, or in a labelled lambda, so neither tool hands
   those over; and a string literal passed by name is in lint's `namedArguments`, as any other
-  expression is (`calls/`, line 41), although `UastGradleVisitor` reads the name through the
-  argument's PSI parent, which a string's UAST element could in principle not have.
+  expression is (`calls/`, line 42), although `UastGradleVisitor` reads the name through the
+  argument's PSI parent, which a string's UAST element could in principle not have. That PSI
+  parent is why an argument whose expression carries an annotation (`group = @Suppress("X") "g"`)
+  is unnamed in lint, its text without the annotation; greenlight hands it over the same way.
+  `parentParent` is found by the same walk as `parent`, from the block's call: over a `return`
+  (`run { return@run dependencies { … } }` has `run`), not over `?:` (`null ?: constraints { … }`
+  inside `dependencies { }` has none), in both tools (`calls/`, the last blocks).
 
 ## A module that other modules check as a dependency (v0.2.4)
 

@@ -184,7 +184,15 @@ pub fn matches_the_lint_reference(run: Runner) {
     let ours_calls: Vec<&Found> = ours.iter().filter(|f| f.file.starts_with(CALLS) && DECLARATION_PROBES.contains(&f.rule.as_str())).collect();
     assert!(ours_calls.iter().all(|f| lint.contains(f)), "greenlight reports where lint does not: {ours_calls:#?}");
     let values: Vec<String> = ours_calls.iter().filter(|f| f.rule == VALUE).map(|f| format!("{} {}", f.line, f.msg)).collect();
-    assert_eq!(values, ["55 value mySet libs.example.images dependencies/-", "62 value mySet \"com.example:images:1.0.0\" dependencies/-"]);
+    assert_eq!(
+        values,
+        [
+            "56 value mySet libs.example.images dependencies/-",
+            "63 value mySet \"com.example:images:1.0.0\" dependencies/-",
+            // `return@dependencies constraints { }`: lint's `parentParent` steps over the `return`.
+            "137 value implementation \"com.example:images:1.0.0\" constraints/dependencies",
+        ]
+    );
     assert!(lint.iter().filter(|f| f.file.starts_with(CALLS) && f.rule == CALL).count() > 80);
 }
 

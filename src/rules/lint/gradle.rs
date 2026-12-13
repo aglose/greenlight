@@ -561,10 +561,11 @@ pub fn declared_dependency<'a>(f: &KtFile<'a>, n: u32) -> Option<DeclaredDepende
 /// those in the parentheses, then the trailing lambda.
 #[derive(Clone, Copy, Debug)]
 pub struct CallArgument<'a> {
-    /// The name of a named argument (`group` of `group = "g"`, without backticks), else `None`.
+    /// The name of a named argument (`group` of `group = "g"`, without backticks), else `None`
+    /// (also for `group = @Suppress("X") "g"`, as lint has it).
     pub name: Option<&'a [u8]>,
-    /// The argument's expression (after `name =` and a `*`), or the trailing lambda (its label
-    /// included): its text is lint's.
+    /// The argument's expression (after `name =`, a `*` and any annotations on it), or the
+    /// trailing lambda (its label included): its text is lint's.
     pub value: u32,
 }
 
@@ -612,11 +613,19 @@ pub fn method_call<'a>(f: &KtFile<'a>, n: u32) -> Option<MethodCall<'a>> {
     }
     let mut arguments = Vec::new();
     for arg in value_args(f, n) {
-        let name = tree.child(arg, K::ValueArgumentName).and_then(|v| tree.first_child(v)).map(|r| {
+        let mut name = tree.child(arg, K::ValueArgumentName).and_then(|v| tree.first_child(v)).map(|r| {
             let t = f.text(r);
             t.strip_prefix(b"`").and_then(|t| t.strip_suffix(b"`")).unwrap_or(t)
         });
-        arguments.push(CallArgument { name, value: arg_expression(f, arg)? });
+        let mut value = arg_expression(f, arg)?;
+        // `group = @Suppress("X") "g"`: UAST has the expression without its annotations, and lint
+        // reads the name from that expression's parent (`sourcePsi.parent as? KtValueArgument`),
+        // the annotated expression, so the argument is unnamed.
+        while tree.k(value) == K::Annotated {
+            value = tree.last_child(value)?;
+            name = None;
+        }
+        arguments.push(CallArgument { name, value });
     }
     // The trailing lambda, a label on it included; not one with annotations.
     for la in tree.children(n).filter(|&c| tree.k(c) == K::LambdaArgument) {
@@ -1010,17 +1019,11 @@ fn parent_call_parent(f: &KtFile, parent_call: u32) -> Option<Vec<u8>> {
         }
         return Some(f.text(recv).to_vec());
     }
-    // `getSurroundingNamedBlock` skips binary expressions and calls between; an annotation on the
-    // block's call (`@Suppress("X") dependencies { }`) wraps it as one on a statement does.
-    let mut x = parent_call;
-    while let Some(p) = tree.parent_of(x) {
-        if matches!(tree.k(p), K::Binary | K::Call | K::ValueArgument | K::ValueArgumentList | K::LambdaArgument) || tree.k(p) == K::Annotated && tree.last_child(p) == Some(x) {
-            x = p;
-        } else {
-            break;
-        }
-    }
-    let block = tree.parent_of(x).filter(|&b| tree.k(b) == K::Block)?;
+    // lint's `getParentN(call, 2)`: `getSurroundingNamedBlock` again, from the block's call, by the
+    // same walk as from the call (`return@x dependencies { }` steps over the `return`; `null ?:
+    // dependencies { }` names no block). An annotation on the block's call (`@Suppress("X")
+    // dependencies { }`) wraps it as one on a statement does.
+    let block = surrounding_block(f, parent_call)?;
     let outer = block_call(f, block)?;
     callee_name(f, outer).map(|n| n.to_vec())
 }
@@ -1490,6 +1493,82 @@ implementation(libs.a.b)
         for path in ["build.gradle", "settings.gradle.kts", "gradle/deps.gradle.kts"] {
             with_script(path, src, |f| assert!(calls(f).is_empty(), "{path}"));
         }
+    }
+
+    /// An annotation on an argument's expression: lint has the expression without it, and the
+    /// argument unnamed, as it reads the name from the expression's parent, the annotated
+    /// expression (the real lint's report of `tests/fixtures/ported-gradle-lint/calls/`). A label
+    /// stays, name and all.
+    #[test]
+    fn an_annotated_argument_is_unnamed_and_without_its_annotation() {
+        let src = r#"dependencies {
+    implementation(group = @Suppress("X") "g", name = "a")
+    mySet(dependencyNotation = @Suppress("X") use("d"))
+    mySet(use(@Suppress("X") use("c")))
+    mySet(dependencyNotation = l@ use("l"))
+}
+"#;
+        with_script("app/build.gradle.kts", src, |f| {
+            assert_eq!(
+                calls(f),
+                [
+                    "2:5 implementation dependencies/- \"g\" | name=\"a\"",
+                    "3:5 mySet dependencies/- use(\"d\")",
+                    "3:47 use dependencies/- \"d\"",
+                    "4:5 mySet dependencies/- use(@Suppress(\"X\") use(\"c\"))",
+                    "4:11 use dependencies/- use(\"c\")",
+                    "4:30 use dependencies/- \"c\"",
+                    // Not `use("l")`: lint names no block for a call in a labelled expression.
+                    "5:5 mySet dependencies/- dependencyNotation=l@ use(\"l\")",
+                ]
+            );
+        });
+    }
+
+    /// The block's call as the value of a `return`: lint's `parentParent` steps over it, as its
+    /// `parent` does; after `?:` it names no block (the real lint's report of
+    /// `tests/fixtures/ported-gradle-lint/calls/`).
+    #[test]
+    fn a_returned_block_keeps_the_block_around_it() {
+        let src = r#"run {
+    return@run dependencies {
+        mySet(use("x"))
+    }
+}
+subprojects {
+    return@subprojects dependencies { add("mySet", use("w")) }
+}
+dependencies {
+    return@dependencies constraints {
+        implementation(libs.a.b)
+    }
+}
+dependencies {
+    null ?: constraints {
+        implementation(libs.c.d)
+    }
+}
+"#;
+        with_script("app/build.gradle.kts", src, |f| {
+            assert_eq!(
+                calls(f),
+                [
+                    "3:9 mySet dependencies/run use(\"x\")",
+                    "3:15 use dependencies/run \"x\"",
+                    "7:39 add dependencies/subprojects \"mySet\" | use(\"w\")",
+                    "7:52 use dependencies/subprojects \"w\"",
+                    "10:25 constraints dependencies/- {\\n        implementation(libs.a.b)\\n    }",
+                    "11:9 implementation constraints/dependencies libs.a.b",
+                ]
+            );
+            // The declarations, which take the same `parentParent`.
+            assert_eq!(
+                events(f),
+                [
+                    "11:9 implementation value=11:24 libs.a.b catalog libs.a.b in constraints/dependencies property@11:9 value@11:24",
+                ]
+            );
+        });
     }
 
     /// lint calls `checkMethodCall` for every call it hands to `checkDslPropertyAssignment`, with

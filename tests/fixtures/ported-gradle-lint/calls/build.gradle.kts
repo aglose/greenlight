@@ -18,6 +18,7 @@ android {
 // `mySet`, so any notation will do.
 val mySet = configurations.maybeCreate("mySet")
 fun artifact(name: String) = "com.example:$name:1.0.0"
+fun coordinates(group: String, name: String) = "$group:$name:1.0.0"
 fun DependencyHandlerScope.nothing() {}
 fun <T> pick(vararg values: T): String = "com.example:images:1.0.0"
 fun pick(block: () -> Any): String = "com.example:images:1.0.0"
@@ -88,6 +89,13 @@ dependencies {
     mySet(pick { return@pick artifact("ae") })
     mySet(pick l@{ artifact("af") })
     mySet(pick(artifact(`name` = "ag")))
+    // An annotation on an argument's expression: lint has the expression without it, unnamed.
+    implementation(group = @Suppress("X") "com.example", name = "core")
+    mySet(coordinates(group = @Suppress("X") "com.example", name = "images"))
+    mySet(dependencyNotation = @Suppress("X") artifact("ah"))
+    mySet(pick(@Suppress("X") artifact("ai")))
+    mySet(pick(artifact("aj"), @Suppress("X") artifact("ak")))
+    mySet(dependencyNotation = l@ artifact("al"))
     constraints {
         implementation("com.example:core:1.0.0") { because("pinned") }
         api(libs.example.images)
@@ -107,5 +115,31 @@ declarativeDependencies {
 subprojects {
     dependencies {
         add("implementation", "com.example:core:1.0.0")
+    }
+}
+
+// A block's call as the value of a `return`, and after `?:`: lint's `parentParent` steps over the
+// first, not the second.
+run {
+    return@run dependencies {
+        mySet(artifact("am"))
+    }
+}
+
+subprojects {
+    return@subprojects dependencies {
+        add("implementation", "com.example:core:1.0.0")
+    }
+}
+
+dependencies {
+    return@dependencies constraints {
+        implementation("com.example:images:1.0.0")
+    }
+}
+
+dependencies {
+    null ?: constraints {
+        implementation("com.example:core:1.0.0")
     }
 }

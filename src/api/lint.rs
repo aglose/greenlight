@@ -577,7 +577,9 @@ pub struct GradleMethodCall<'a> {
     pub parent_parent: Option<&'a str>,
     /// lint's `namedArguments`: each `name = value` argument, its name without backticks and its
     /// expression as written, in the order written (a name given twice keeps its first place and
-    /// takes the last value, as lint's map does).
+    /// takes the last value, as lint's map does). An argument whose expression is annotated
+    /// (`group = @Suppress("X") "g"`) is not here but in `unnamed_arguments`, without the
+    /// annotation, as in lint.
     pub named_arguments: Vec<(&'a str, &'a str)>,
     /// lint's `unnamedArguments`: the other arguments as written, in order (without a `*`), then the
     /// trailing lambda, braces and label included.

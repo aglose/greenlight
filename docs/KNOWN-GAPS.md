@@ -581,6 +581,20 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
   those tasks, and `--require-imports` does not notice a module that wrote no report.
 - **`greenlight init`** does not print the hand-off command when it finds lint set up.
 
+## Ported detectors (`greenlight::api::lint`)
+
+- **Member calls on classes declared in the sources.** A `Detector`'s `visit_method_call` is called
+  only for a call greenlight's resolver resolves (`cx.resolve(n)` in `src/api/lint.rs`): a
+  top-level function, or a call on a library class. A member call on a class of the project's own
+  sources (`Toolbox().Text("x")`, `Kit.Button("x")`, `toolkit.Button("x")`, with the class in
+  `androidx.compose.material3`) is not resolved, so the detector is never called for it, though
+  lint reports it (probe: three such calls beside a top-level `Text`; the ported design-system
+  detector reports only the top-level one). A port of a detector that reports member calls of
+  source classes misses them. Consequence for the lint-tests export (docs/CUSTOM-RULES.md section
+  5): a positive member-call case would fail for every port, and the clean case
+  `testSameNamedMemberMethodsAreClean` passes for every port, so it checks nothing; the cases that
+  tell a right port from a wrong one are the top-level ones (`testDesignSystemButtonIsClean`).
+
 ## Code to consolidate
 
 Not wrong, but copied: three private Compose helper modules; `uast_visits` vs `uast_times`

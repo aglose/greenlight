@@ -1096,4 +1096,273 @@ keep its report, and compare.
    ported ids.
 
 The two reports in `tests/fixtures/ported` are written by hand from the original code (there is no
-jar of it to run); with a real detector, use the real tool's report.
+jar of it to run); with a real detector, use the real tool's report. A lint detector with a
+`LintDetectorTest` suite has better fixtures already: its test cases, exported as below.
+
+### Exporting lint-tests cases: parity from a detector's own tests
+
+A detector's `LintDetectorTest` suite (`com.android.tools.lint:lint-tests`:
+`lint().files(kotlin(…), xml(…)).run().expect(…)`) holds its regression cases: the positives,
+the clean neighbours, the suppressions. An adapter in `tools/lint/test-export/adapter/` exports
+each case as a directory `greenlight parity --custom` can run on, and
+`tools/lint/parity-cases.sh` runs parity over them. Nothing is recreated by hand, and the
+expected findings stay those of the original test run.
+
+**How a case is captured.** The adapter's task is lint-tests' own `TestLintTask` with `run()`
+extended; every DSL method behaves as before. When the export is on, a run:
+
+- copies the projects lint analyses in the default test mode (`TestMode.DEFAULT`), through lint's
+  own `listener(…)` hook, while lint-tests still has them on disk: exactly the files lint saw,
+  with their relative paths, one directory per module, including what lint-tests adds (a default
+  `AndroidManifest.xml`, `project.properties` for dependencies);
+- writes lint's report of that run: `TestLintResult.checkXmlReport`, lint's own XmlReporter over
+  the default mode's incidents, which are the ones `expect(…)` compares. Findings are never read
+  from the `expect("…")` text, and a test's other assertions are unchanged;
+- records whether the test then passed: for a `LintDetectorTest`, the outcome of the whole test
+  (`runBare`: `setUp`, the test, `tearDown`), so a failing `tearDown` makes it `failed`. A case
+  whose test failed, or did not finish, is exported but never compared.
+
+Without the system property `greenlight.lintExport` the adapter does nothing: no copy, no report,
+no file written, and the suite runs as lint-tests' own.
+
+**Using it in a suite.** Add the two files of `tools/lint/test-export/adapter/greenlight/lintexport/`
+to the test sources of the module holding the detectors (they need only lint-tests and JUnit 4,
+both already there), then make one change:
+
+- a `LintDetectorTest`: extend `greenlight.lintexport.GreenlightLintDetectorTest` instead (one
+  line, or once in the suite's own base class). Its `lint()` is `LintDetectorTest.lint()` on the
+  exporting task, and a `super.lint()` chain in an override keeps working.
+- a JUnit 4 test that calls `TestLintTask.lint()` itself: call `GreenlightLintExport.lint()`
+  instead, and add `@get:Rule val export = GreenlightLintExport.rule()`, which names the cases
+  and records the outcome. Without the rule, cases are exported under `unknown/` with
+  `"test": "unknown"` and never compared.
+
+Then pass the export directory to the test task, only when asked for:
+
+```kotlin
+// build.gradle.kts of the module with the lint tests
+tasks.test {
+    val export = providers.gradleProperty("greenlightLintExport").orNull
+    if (export != null) {
+        val dir = file(export)
+        systemProperty("greenlight.lintExport", dir.absolutePath)
+        outputs.upToDateWhen { false }
+        doFirst { delete(dir) } // an export is a whole run: no case of an earlier one lingers
+    }
+}
+```
+
+```bash
+./gradlew :lint-checks:test -PgreenlightLintExport=build/greenlight-lint-export
+```
+
+Export when preparing or refreshing a port's fixtures, not on every build. Keep the export where
+nothing scans it as source: under `build/` (greenlight skips `build/` directories) or outside the
+project. Commit it only if the port's own tests are to run on it, as fixtures under
+`tests/fixtures/` (a fixture is then a copy, refreshed by exporting again). Normal `greenlight
+check` runs never read it.
+
+**Layout.** One directory per run of a lint task:
+
+```
+EXPORT_DIR/
+  <test class, qualified>/<test method>[-<n>]/   -2, -3, … for a test's second and later runs;
+                                                 a character outside A-Za-z0-9._$- in a name is ~<hex>~
+    case.json          the manifest
+    tree/              what lint analysed: one directory per module, by lint-tests' names
+      app/             (a single files(…) project is named "app")
+        AndroidManifest.xml
+        src/test/pkg/test.kt
+        …
+    lint-results.xml   lint's XML report of the run; for a clean case, an <issues> with none
+```
+
+**Manifest** (`case.json`, written one key per line in this order):
+
+| key | value |
+| --- | --- |
+| `format` | `1`, the version of this layout |
+| `case` | the directory's name under `EXPORT_DIR`: `<class>/<method>[-<n>]` |
+| `lintTests` | the lint-tests version that ran the case (from its jar's name), or `null` |
+| `status` | `findings`, `clean` or `unsupported` (below) |
+| `test` | `passed`, `failed`, `pending` (the test did not finish) or `unknown` (no outcome recorded) |
+| `reasons` | why the case is `unsupported`, each `code: detail`; empty otherwise |
+| `issues` | the ids the task checked (its `issues(…)` / `getIssues()`): what the case can verify |
+| `findings` | lint's findings by id, `{"Id": count}`; `{}` when clean |
+| `root` | the directory to run greenlight on, relative to the case: `tree/<module>` |
+| `report` | `lint-results.xml`, or `null` when lint wrote none |
+| `modules` | the module directories under `tree/` |
+| `files` | every file under `tree/`, relative to it |
+
+A case's statuses:
+
+- `findings`: supported; lint reported at least one finding. `lint-results.xml` lists them.
+- `clean`: supported; lint reported nothing. The report is there and empty, so a clean case is
+  compared like any other (an extra finding fails it), and a case that was never exported has no
+  directory at all: the two cannot be confused.
+- `unsupported`: kept, with its tree and report when there are any, and never compared. `reasons`
+  says why, one or more of:
+
+| code | the case |
+| --- | --- |
+| `java-source` | has a `.java` file: greenlight does not parse Java, and will not |
+| `groovy` | has a `.gradle` or `.groovy` file: greenlight does not parse Groovy, and will not |
+| `gradle-model` | has a Gradle build file (`gradle(…)`, `kts(…)` build scripts): lint-tests builds a mocked Gradle model from it that greenlight does not have |
+| `compiled` | has compiled or binary-library input: `compiled(…)`, `bytecode(…)`, `jar(…)`, `klib(…)`, a Maven library, `.class`/`.jar`/`.aar`/`.dex` files |
+| `generated-stub` | has class stubs lint-tests generates |
+| `binary`, `file-type` | has a binary file (`image(…)`, …) or a file of a type greenlight is not known to read as lint does |
+| `classpath` | has a `.classpath` file |
+| `multi-module` | has more than one project (`projects(…)` with dependencies): the tree keeps them, but greenlight's lint command-line layout is one module |
+| `test-mode` | does not run `TestMode.DEFAULT` (`testModes(…)` without it, `skipTestModes(DEFAULT)`): the default mode's results are the ones exported |
+| `incremental` | runs `incremental(…)` / `isolated(…)`: lint analysed one file, greenlight analyses the tree |
+| `lint-config` | configures lint beyond the files: `baseline(…)`, `overrideConfig(…)`, `configureOption(…)`/`configureOptions(…)`, `customScope(…)`, `configureDriver(…)`, `variant(…)`, `vital(true)`; and every other setting that can change what lint reports, found by comparing the task with a fresh `TestLintTask` field by field: `allowCompilationErrors()`, `forceSymbolResolutionErrors()`, `sdkHome(…)`, `requireCompileSdk()`, `allowMissingSdk()`, `javaLanguageLevel(…)`, `kotlinLanguageLevel(…)`, `platforms(…)`, `desugaring(…)`, `customRules(…)`, `allowExceptions(…)`, `allowDuplicates()`, `allowKotlinClassStubs(…)`, `ignoreUnknownGradleConstructs()`, `useTestProjectImplementation(…)`, … (only settings that change what is checked or reported count: not `checkMessage(…)`, `textFormat(…)` and the like, which concern the test's own output) |
+| `custom-client` | uses `clientFactory(…)` / `client(…)`: a client of the test's own may report differently |
+| `multi-run` | uses `multi()`, whose runs are copies of the task the export does not see |
+| `path-outside-root` | the report names a file outside `root` |
+| `lint-error`, `no-capture`, `export-error` | lint threw, did not run in the default mode, or the export itself failed |
+
+A `lint.xml` among a test's files is part of the tree, and greenlight reads it as lint did.
+
+**Paths.** lint-tests writes a report's paths relative to the project it reports from; with one
+module that is `tree/<module>`, the `root` greenlight runs on, so the report's file, line and
+column are those greenlight reports on the tree, and the adapter checks that every path names a
+file there. lint-tests' default project is lint's command-line layout (an `AndroidManifest.xml` at
+the module's root, sources under `src/`): greenlight treats it as such, so `src/test/pkg/…` is an
+ordinary source folder, as it is for lint. A finding the test suppresses (`@SuppressLint`,
+`tools:ignore`, `//noinspection`) is in neither lint's report nor, if the port honours the same
+suppression, greenlight's: the case checks the suppression by passing.
+
+**Comparing.** With the greenlight that has the port (the binary your rule crate builds, a
+`greenlight` with a plugin, or `cargo run` of an example):
+
+```bash
+tools/lint/parity-cases.sh EXPORT_DIR -- ./target/release/my_greenlight
+# a plugin: options for greenlight go after --with, and are put after each subcommand it runs
+tools/lint/parity-cases.sh EXPORT_DIR -- greenlight --with --plugin target/release/libmy_rules.so
+# one migrated issue: only the cases whose test checks it, compared for it alone
+tools/lint/parity-cases.sh --issue DesignSystemComposable EXPORT_DIR -- ./target/release/my_greenlight
+# one case
+tools/lint/parity-cases.sh --case '*DesignSystemDetectorTest/testMaterialButton' EXPORT_DIR -- ./target/release/my_greenlight
+```
+
+(`greenlight --plugin LIB parity …` is not a command: greenlight takes `--plugin` and `--rules`
+after the subcommand, so the driver cannot put them in front. A `GREENLIGHT` with them in front
+exits 2 with that hint.)
+
+The script does not take parity's exit status on trust: parity compares only the rules the port
+has, so for a port that lacks an issue it reports "0 rules compared" and exits 0. For each selected
+case that is supported and whose test passed, it checks the export, then runs `greenlight` and reads
+what it printed. A case is `PASS` only if **all** of this holds:
+
+1. the manifest is whole: `root` (`tree/<module>`) and `report` are set and exist, no path leaves
+   the case, and every file of `files` exists under `tree/`;
+2. lint's report agrees with the manifest: it ends with its closing `</issues>`, its `<issue>`
+   elements per id are exactly the manifest's `findings` counts, and a `clean` case has none;
+3. the port has every issue id the case checks (the manifest's `issues` and `findings` ids; with
+   `--issue`, that id alone) as an implemented rule (`GREENLIGHT rules --json`);
+4. `GREENLIGHT check <root> --only IDS --stats` analysed at least as many files of the tree as the
+   manifest lists under that root (`.kt`, `.kts`, `.xml`), with those rules on: a wrong or empty
+   `root` cannot give a clean case a vacuous pass;
+5. `GREENLIGHT parity <root> --custom --only IDS --lint-report <report> --json` reproduced every
+   finding of the manifest: `matched` equals the manifest's total for those ids, with nothing
+   missed and nothing extra, and each id with findings is in parity's table, implemented, and
+   exact, so its columns, messages and severities equal lint's too (parity's own exit status
+   ignores those).
+
+The others are listed, never counted as passed:
+
+| word | the case |
+| --- | --- |
+| `FAIL` | was compared and is not the same (with the reasons, and parity's table) |
+| `NOT-PORTED` | the port has no rule for an id the case checks (a migrated detector run on the whole export, a misspelled id): nothing is compared |
+| `UNSUPPORTED` | the export says greenlight cannot take it, with its reasons |
+| `UNVERIFIED` | its test did not pass, so lint's findings are not the suite's |
+| `ERROR` | the export is inconsistent (items 1 and 2 above) or greenlight's output cannot be read: nothing was compared |
+
+Exit status: **0** when at least one case was compared and passed and no selected case is `FAIL`,
+`NOT-PORTED` or `UNVERIFIED` (nor, with `--strict`, `UNSUPPORTED`); **1** when a selected case is
+one of those, or none was compared (an `--issue` that no case checks, or that the port lacks, is
+"no case compared"); **2** on a usage error (an unknown or empty option value, no `EXPORT_DIR`, no
+greenlight command), an `ERROR` case, or when greenlight itself fails (`rules --json` too) or prints
+what the script cannot read. Restrict a run to the ids the port has with `--issue ID`; there is no
+other way to leave a case out.
+
+**The demonstration.** `tools/lint/test-export/demo/` holds two detectors, the originals of
+`examples/ported/design_system.rs` and `examples/ported/semantic_colors.rs`, with their lint-tests
+suites. Together they have a case of each kind the issue asks for:
+
+| case | what it shows |
+| --- | --- |
+| `DesignSystemDetectorTest/testMaterialButton`, `Junit4StyleTest/…` | Kotlin findings (the latter through `GreenlightLintExport.lint()` and `.rule()`, the JUnit 4 path) |
+| `SemanticColorDetectorTest/testPaletteColours` | XML findings: `xml(…)` resources, a layout attribute and a `values` item |
+| `…/testSuppressLint`, `…/testToolsIgnore` | a suppressed finding (`@SuppressLint`, `tools:ignore`): clean in both tools only if the port honours it. Each has a twin (`…TwinReports`) that suppresses another id, so the same code is reported: the port does report what the suppression hides |
+| `…/testDesignSystemButtonIsClean`, `…/testDesignSystemTextIsClean` | a same-named unrelated method: the design system's own top-level `Button` and `Text`, the names and arguments of Material's, in another package. The broken port reports the `Button` call and fails the case; the `Text` twin is the same check for `Text`, which the broken port does not report at all, so only the `Button` case catches it |
+| `…/testSemanticTokensAreClean`, `…/testSameNamedMemberMethodsAreClean` | clean cases. The member-method one (`toolkit.Button(…)` on a class of the sources) **does not tell a right port from a wrong one**: greenlight does not resolve member calls on classes declared in the sources, so no port is asked about them and every port passes it (docs/KNOWN-GAPS.md); a positive member-call case would fail for every port. It is kept as the record of that gap, not as a check |
+| `…/testJavaCaller` and `UnsupportedCasesTest/…` | exported, listed as unsupported, never compared (below) |
+
+Two calls greenlight's resolver does not resolve yet are not cases, because a case on them would
+fail for every port, not for the port's fault: a call written with its full package name
+(`androidx.compose.material3.Button(…)`), and a member call on a class declared in the sources
+(`Toolbox().Text(…)`; docs/KNOWN-GAPS.md, "Ported detectors").
+
+`tools/lint/test-export/export.sh` exports the demo (Gradle 8, a JDK 17, `ANDROID_HOME`;
+lint-tests 32.6.0-alpha02, lint 9.6, the version of greenlight's lint oracles, fetched by Gradle
+and checked against the sha256 sums of its `gradle/verification-metadata.xml`):
+
+```bash
+ANDROID_HOME=~/Library/Android/sdk tools/lint/test-export/export.sh
+cargo build --release --example ported_greenlight
+tools/lint/parity-cases.sh tools/lint/test-export/demo/build/greenlight-lint-export \
+    -- ./target/release/examples/ported_greenlight
+# one migrated issue id: only the cases whose test checks it, compared for it alone
+tools/lint/parity-cases.sh --issue SemanticColorToken tools/lint/test-export/demo/build/greenlight-lint-export \
+    -- ./target/release/examples/ported_greenlight
+```
+
+```
+PASS         com.example.lint.DesignSystemDetectorTest/testDesignSystemButtonIsClean (clean)
+…
+UNSUPPORTED  com.example.lint.DesignSystemDetectorTest/testJavaCaller: ["java-source: app/src/test/pkg/Screen.java (greenlight does not parse Java)"]
+…
+20 cases: 11 compared, 11 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors
+```
+
+**A broken port fails.** `examples/broken_ported_greenlight.rs` is a greenlight whose design-system
+port is deliberately wrong (it does not report `Text`, and does not check that a called `Button`
+is Material's). It carries both of the detector's issues, so its cases are compared. Run through
+the same driver it fails the positive case on the missed `Text` finding and the clean case calling
+the design system's own `Button` on the extra one, and lists the four semantic-colour cases, whose
+issue it does not have, as `NOT-PORTED`, not as passes: the script exits 1. It exists for the test
+below: do not load or copy it.
+
+**Keeping the comparison covered without the JVM.** `tests/fixtures/lint-tests-export` is a
+committed export of the demo, and `tests/lint_tests_export.rs` runs the real driver over it in
+`cargo test` for both ports: the good one passes every compared case, the broken one fails on a
+missed and on an extra finding, a port that lacks an issue (the broken one has no
+`SemanticColorToken`; an id misspelled in a copy of the export) is `NOT-PORTED`, never a pass, an
+unsupported case is never counted as passed (alone it exits 1; `--strict` fails on it), `--issue`
+selects one id's cases, `--with --plugin` runs the example plugin through the driver, and damaged
+copies of the export (a cut, emptied or inconsistent report, a missing or wrong `root`, a missing
+file, a changed message) are an `ERROR` or a `FAIL`, never a pass. Nothing there starts a JVM, and
+`greenlight check` never reads the directory. The expected results are not written by hand:
+refresh the directory from a real lint-tests run, on demand, with
+
+```bash
+ANDROID_HOME=~/Library/Android/sdk tools/lint/test-export/refresh-fixtures.sh
+git diff tests/fixtures/lint-tests-export   # review, then cargo test --test lint_tests_export
+```
+
+**What the adapter itself guarantees** (`demo/src/test/kotlin/com/example/lint/AdapterTest.kt`, run by the demo's ordinary `gradle test`, which needs no export directory): the recorded outcome is the test's real one, a failing `tearDown` included; each setting of the task that changes lint's results makes the case `unsupported`, a fresh task none; no two cases share a directory: characters outside `A-Za-z0-9._$-` in a test name are encoded (`~hex~`), so `test[a b]` and `test[a_b]` differ, and a case whose directory another case (or a name differing only by case, or the second run of a test named like a first, `foo-2`) already holds throws an `IllegalStateException` that fails the test, rather than overwrite.
+
+**What is unsupported.** Detection exists for each code of the table above; the demo exercises
+these (`UnsupportedCasesTest` and the Java case: each is exported with its reason, and listed as
+`UNSUPPORTED`, never as passed, by the driver):
+
+| tested | not tested (detection written, no case triggers it) |
+| --- | --- |
+| `java-source`, `multi-module` (its tree keeps `tree/app` and `tree/lib`, and `modules` lists both), `compiled` (`jar(…)`), `binary` (`image(…)`; the file also gets `file-type`), `test-mode` (a suite without `TestMode.DEFAULT`; lint-tests then runs no default mode, so `no-capture` comes with it), `lint-config` (`overrideConfig`, and the settings found by comparing the task: `allowCompilationErrors`, `kotlinLanguageLevel`, `allowDuplicates`) | `groovy`, `gradle-model`, `generated-stub`, `classpath`, `incremental`, `custom-client`, `multi-run`, `path-outside-root`, `lint-error`, `export-error`; the other `lint-config` calls (`baseline`, `configureOption`, …, and the remaining settings of the table) and `compiled` forms (`bytecode`, Maven libraries) |
+
+Several modules are kept, not compared: comparing needs a root greenlight reads as several modules,
+and the report's `../<module>/…` paths rewritten to it. Gradle-model cases and compiled inputs are
+not supported either. Greenlight does not parse Java or Groovy, and a case with either stays
+`unsupported`.

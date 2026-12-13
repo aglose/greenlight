@@ -26,11 +26,13 @@
 //! lint-jar-set  <lint.jars>                   of the module above: indices into lint-jar (the
 //!                                             library lint.jars of its runtime classpaths; absent:
 //!                                             not known, as in models of greenlight 0.2.3 and before)
-//! declared-dep  <configuration>  <project|module>  <path or group:name:version>
+//! declared-dep  <configuration>  <project|module|file>  <path, group:name:version or file:<name>>
 //!                                             of the module above: a dependency it declares on
-//!                                             detektPlugins, lintChecks or lintPublish
-//! lint-checks-jar  <group:name:version>  <path>  of the module above: an external lintChecks /
-//!                                             lintPublish jar
+//!                                             detektPlugins, lintChecks or lintPublish (`file`: one
+//!                                             file of a lintChecks / lintPublish `files(…)`, by its
+//!                                             file name, as its lint-checks-jar names it)
+//! lint-checks-jar  <group:name:version or file:<name>>  <path>  of the module above: a jar of its
+//!                                             lintChecks / lintPublish, external or a local file
 //! placeholder   <scope>  <name>  <value>      of the module above: a `manifestPlaceholders` entry
 //! res-value     <scope>  <type>  <name>  <value>   of the module above: a `resValue(type, name, value)`
 //! build-config-field  <scope>  <type>  <name>  <value>   of the module above: a `buildConfigField`
@@ -245,9 +247,11 @@ pub struct Module {
     /// for a module whose runtime classpaths were not asked for).
     pub lint_jars: Option<Vec<usize>>,
     /// Dependencies its build declares on `detektPlugins`, `lintChecks` and `lintPublish`:
-    /// (configuration, `project` or `module`, the project path or `group:name:version`).
+    /// (configuration, `project`, `module` or `file`, the project path, `group:name:version` or
+    /// `file:<file name>`).
     pub declared: Vec<(String, String, String)>,
-    /// The external jars of its `lintChecks` / `lintPublish`, as Gradle resolved them.
+    /// The jars of its `lintChecks` / `lintPublish` (external, or local files named
+    /// `file:<file name>`), as Gradle resolved them.
     pub lint_check_jars: Vec<Artifact>,
 }
 
@@ -1513,7 +1517,7 @@ fn is_gradle_build(root: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn sample() -> Model {
@@ -1923,8 +1927,8 @@ classpath\tdebugCompileClasspath\t1
         assert!(parsed.source_dir_for_file("app/custom-res2/values/strings.xml").is_none());
     }
 
-    /// Minimal uncompressed ZIP builder for testing `lint_jar_registries`.
-    fn make_stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    /// Minimal uncompressed ZIP builder for testing `lint_jar_registries` (and `lintjars`).
+    pub(crate) fn make_stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = Vec::new();
         let mut cd = Vec::new();
         for &(name, data) in entries {

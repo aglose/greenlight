@@ -34,8 +34,10 @@
 //   manifest-config <project path> <configuration>
 //   manifest        <project path> <configuration> <group:name:version> <file>
 //   lint-jar        <project path> <configuration> <group:name:version> <file>
-//   declared-dep    <project path> <detektPlugins|lintChecks|lintPublish> <project|module> <path or g:n:v>
-//   lint-checks-jar <project path> <lintChecks|lintPublish> <group:name:version> <file>
+//   declared-dep    <project path> <detektPlugins|lintChecks|lintPublish> <project|module|file> <path, g:n:v or file:<file name>>
+//                   (`file`: one file of a lintChecks / lintPublish `files(...)` dependency, named as
+//                   its lint-checks-jar record names it)
+//   lint-checks-jar <project path> <lintChecks|lintPublish> <group:name:version or file:<file name>> <file>
 //   error           <project path> <what> <message>
 //   timing          resolve <start epoch ms> <end epoch ms>          (the task's own run)
 //
@@ -686,6 +688,14 @@ gradle.projectsEvaluated { g ->
                             try { dp = d.dependencyProject.path } catch (Throwable ignored2) {}
                         }
                         if (dp != null) { emit("declared-dep", projPath, cn, "project", dp) }
+                    } else if (d instanceof org.gradle.api.artifacts.FileCollectionDependency) {
+                        // A local jar (`lintChecks files('libs/checks.jar')`): each file, named as
+                        // GreenlightArtifactMapper names it. Never fails the export.
+                        if (cn != "detektPlugins") {
+                            try {
+                                d.files.files.each { File f -> emit("declared-dep", projPath, cn, "file", "file:${f.name}") }
+                            } catch (Throwable ignored) {}
+                        }
                     } else if (d.group != null && d.version != null) {
                         emit("declared-dep", projPath, cn, "module", "${d.group}:${d.name}:${d.version}")
                     }

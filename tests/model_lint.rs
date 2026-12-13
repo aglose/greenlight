@@ -209,6 +209,9 @@ fn the_builds_own_lint_checks_are_listed_and_noted() {
     write_file(&dir, "lint-rules/src/main/java/x/Ours.kt", "val ISSUE = Issue.create(\n    id = \"OurOwnIssue\",\n    briefDescription = \"Ours\",\n)\n");
     let slack = write_file(&dir, "jars/slack-lint-checks.jar", "");
     std::fs::write(&slack, jar(&[("slack/Detector.class", detector_class("DoNotMockAnything"))])).unwrap();
+    // `lintChecks files('libs/checks.jar')`, as a model of greenlight 0.4.0 has it: no declared record.
+    let local = write_file(&dir, "app/libs/checks.jar", "");
+    std::fs::write(&local, jar(&[("x/Detector.class", detector_class("OurLocalIssue"))])).unwrap();
     let model = Model {
         key: key::staleness_key(&dir),
         modules: vec![
@@ -221,7 +224,10 @@ fn the_builds_own_lint_checks_are_listed_and_noted() {
                     ("lintChecks".into(), "module".into(), "com.slack.lint:slack-lint-checks:0.9.0".into()),
                     ("detektPlugins".into(), "module".into(), "io.nlopez.compose.rules:detekt:0.6.2".into()),
                 ],
-                lint_check_jars: vec![Artifact { coordinates: "com.slack.lint:slack-lint-checks:0.9.0".into(), path: slack.clone() }],
+                lint_check_jars: vec![
+                    Artifact { coordinates: "com.slack.lint:slack-lint-checks:0.9.0".into(), path: slack.clone() },
+                    Artifact { coordinates: "file:checks.jar".into(), path: local.clone() },
+                ],
                 ..Module::default()
             },
             Module { path: ":lint-rules".into(), dir: "lint-rules".into(), ..Module::default() },
@@ -231,6 +237,7 @@ fn the_builds_own_lint_checks_are_listed_and_noted() {
     let inventory = greenlight::lintjars::print_inventory(&model, &dir);
     assert!(inventory.contains(":app\tlintChecks\t:lint-rules\tlint-rules\n  not ported 1: OurOwnIssue\n"), "{inventory}");
     assert!(inventory.contains(&format!(":app\tlintChecks\tcom.slack.lint:slack-lint-checks:0.9.0\t{}\n  not ported 1: DoNotMockAnything\n", slack.display())), "{inventory}");
+    assert!(inventory.contains(&format!(":app\tlintChecks/lintPublish\tfile:checks.jar\t{}\n  not ported 1: OurLocalIssue\n", local.display())), "{inventory}");
     assert!(!inventory.contains("detektPlugins"), "{inventory}");
 
     let mut cfg = Config::new(dir.clone());
@@ -243,7 +250,7 @@ fn the_builds_own_lint_checks_are_listed_and_noted() {
     let notes = engine.notes.lock().unwrap().clone();
     assert_eq!(
         notes,
-        vec!["the build adds lint checks of its own (lintChecks/lintPublish: :lint-rules (1 issues), com.slack.lint:slack-lint-checks:0.9.0 (1 issues)); greenlight does not run them, so their issues are reported only through `[import] lint` (`greenlight model --lint-jars` lists their ids)".to_string()]
+        vec!["the build adds lint checks of its own (lintChecks/lintPublish: :lint-rules (1 issues), com.slack.lint:slack-lint-checks:0.9.0 (1 issues), file:checks.jar (1 issues)); greenlight does not run them, so their issues are reported only through `[import] lint` (`greenlight model --lint-jars` lists their ids)".to_string()]
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -143,43 +143,96 @@ pub fn coverage_lines(ids: &[String], coverage: &HashMap<&'static str, Coverage>
 }
 
 /// The project's own lint checks, as its model says: per module, what `lintChecks` /
-/// `lintPublish` adds, and the issue ids found for it (from an external jar's classes, or from a
-/// project's Kotlin sources).
+/// `lintPublish` adds, and the issue ids found for it (from a jar's classes, or from a project's
+/// Kotlin sources).
 pub struct OwnChecks {
     pub module: String,
+    /// `lintChecks` or `lintPublish`; `lintChecks/lintPublish` for a jar the model has no
+    /// declared dependency for (a `files(…)` jar in a model of greenlight 0.4.0 and before, or a
+    /// jar a declared dependency brings).
     pub configuration: String,
-    /// `:lint-rules` or `group:name:version`.
+    /// `:lint-rules`, `group:name:version`, or `file:<file name>`.
     pub what: String,
     pub ids: Vec<String>,
-    /// Where the ids were read: the jar, or the project's directory.
-    pub from: Option<String>,
+    /// Where the ids were read from.
+    pub from: OwnFrom,
+}
+
+/// Where an `OwnChecks`'s ids were read from.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum OwnFrom {
+    /// A lint check project's directory, as the model has it.
+    Project(String),
+    /// A jar; `readable` is false when it is missing or no jar.
+    Jar { path: PathBuf, readable: bool },
+    /// Nothing: a project the model does not have, or a dependency it recorded no jar for.
+    Nothing,
 }
 
 pub fn own_checks(model: &Model, root: &Path, jars: &mut Jars) -> Vec<OwnChecks> {
     let mut out = Vec::new();
+    let mut jar = |path: &Path| {
+        let j = jars.get(path);
+        (j.map(|j| j.issues.clone()).unwrap_or_default(), OwnFrom::Jar { path: path.to_path_buf(), readable: j.is_some() })
+    };
     for md in &model.modules {
+        // The module's jars a declared dependency names.
+        let mut listed: Vec<&Path> = Vec::new();
         for (conf, kind, dep) in &md.declared {
-            if conf == "detektPlugins" {
+            if conf == "detektPlugins" || out.iter().any(|o: &OwnChecks| o.module == md.path && o.configuration == *conf && o.what == *dep) {
                 continue;
             }
             let (ids, from) = if kind == "project" {
                 match model.modules.iter().find(|m| &m.path == dep) {
                     Some(m) => {
                         let dir = if Path::new(&m.dir).is_absolute() { PathBuf::from(&m.dir) } else { root.join(&m.dir) };
-                        (source_issue_ids(&dir), Some(m.dir.clone()))
+                        (source_issue_ids(&dir), OwnFrom::Project(m.dir.clone()))
                     }
-                    None => (Vec::new(), None),
+                    None => (Vec::new(), OwnFrom::Nothing),
                 }
             } else {
                 match md.lint_check_jars.iter().find(|a| &a.coordinates == dep) {
-                    Some(a) => (jars.get(&a.path).map(|j| j.issues.clone()).unwrap_or_default(), Some(a.path.display().to_string())),
-                    None => (Vec::new(), None),
+                    Some(a) => {
+                        listed.push(&a.path);
+                        jar(&a.path)
+                    }
+                    None => (Vec::new(), OwnFrom::Nothing),
                 }
             };
             out.push(OwnChecks { module: md.path.clone(), configuration: conf.clone(), what: dep.clone(), ids, from });
         }
+        // Jars no declared dependency names: a `files(…)` jar in a model that has no declared
+        // record for it, or a jar a declared dependency brings with it.
+        for a in &md.lint_check_jars {
+            if listed.contains(&a.path.as_path()) {
+                continue;
+            }
+            listed.push(&a.path);
+            let (ids, from) = jar(&a.path);
+            out.push(OwnChecks { module: md.path.clone(), configuration: "lintChecks/lintPublish".into(), what: a.coordinates.clone(), ids, from });
+        }
     }
     out
+}
+
+/// The lint check jars the build adds itself (`lintChecks`, `lintPublish`), each file once.
+pub fn own_jar_count(model: &Model) -> usize {
+    let mut paths: Vec<&Path> = model.modules.iter().flat_map(|m| &m.lint_check_jars).map(|a| a.path.as_path()).collect();
+    paths.sort();
+    paths.dedup();
+    paths.len()
+}
+
+/// `N library lint.jars`, and the build's own lint check jars when it has any: for the summaries
+/// `model` prints.
+pub fn jar_counts(model: &Model) -> String {
+    let mut s = format!("{} library lint.jars", model.lint_jars.len());
+    match own_jar_count(model) {
+        0 => {}
+        1 => s.push_str(", 1 lint check jar of the build's own"),
+        n => s.push_str(&format!(", {n} lint check jars of the build's own")),
+    }
+    s
 }
 
 /// The issue ids a lint check project's Kotlin sources create: the `id = "…"` argument of an
@@ -308,19 +361,39 @@ pub fn print_inventory(model: &Model, root: &Path) -> String {
     }
     let own = own_checks(model, root, &mut jars);
     if !own.is_empty() {
-        out.push_str("\nLint checks the build adds itself (greenlight does not run them; `[import] lint` takes their findings):\n");
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str("Lint checks the build adds itself (greenlight does not run them; `[import] lint` takes their findings):\n");
         for o in &own {
             out.push_str(&format!("{}\t{}\t{}", o.module, o.configuration, o.what));
-            if let Some(from) = &o.from {
-                out.push_str(&format!("\t{from}"));
+            let mut regs = Vec::new();
+            match &o.from {
+                OwnFrom::Project(dir) => out.push_str(&format!("\t{dir}")),
+                OwnFrom::Jar { path, readable } => {
+                    if *readable {
+                        regs = crate::model::lint_jar_registries(path);
+                    }
+                    if !regs.is_empty() {
+                        out.push_str(&format!("\t{}", regs.join(",")));
+                    }
+                    out.push_str(&format!("\t{}", path.display()));
+                }
+                OwnFrom::Nothing => {}
             }
             out.push('\n');
-            if o.ids.is_empty() {
-                out.push_str("  no issue ids found\n");
-            } else {
+            if !o.ids.is_empty() {
                 for line in coverage_lines(&o.ids, &coverage) {
                     out.push_str(&format!("  {line}\n"));
                 }
+                continue;
+            }
+            match &o.from {
+                OwnFrom::Jar { readable: false, .. } => out.push_str("  not readable; its issues are unknown\n"),
+                OwnFrom::Jar { .. } if regs.is_empty() => out.push_str("  no issue ids found in its classes; its issues are unknown\n"),
+                OwnFrom::Jar { .. } => out.push_str(&format!("  no issue ids found in its classes; the issues of {} are unknown\n", regs.join(", "))),
+                OwnFrom::Project(_) => out.push_str("  no issue ids found in its sources\n"),
+                OwnFrom::Nothing => out.push_str("  no jar or project recorded for it; its issues are unknown\n"),
             }
         }
     }
@@ -366,6 +439,84 @@ mod tests {
         )
         .unwrap();
         assert_eq!(source_issue_ids(&dir), vec!["NamedId".to_string(), "PlainId".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn app(declared: &[(&str, &str, &str)], jars: &[(&str, &PathBuf)]) -> Model {
+        Model {
+            modules: vec![Module {
+                path: ":app".into(),
+                dir: "app".into(),
+                declared: declared.iter().map(|(c, k, d)| (c.to_string(), k.to_string(), d.to_string())).collect(),
+                lint_check_jars: jars.iter().map(|(c, p)| crate::model::Artifact { coordinates: c.to_string(), path: (*p).clone() }).collect(),
+                ..Module::default()
+            }],
+            ..Model::default()
+        }
+    }
+
+    #[test]
+    fn a_local_lint_checks_jar_with_no_declared_record_is_listed() {
+        // As greenlight 0.4.0 wrote it for `lintChecks files('libs/checks.jar')`: the jar, and no
+        // declared record for it; no library lint.jars (#188).
+        let dir = std::env::temp_dir().join(format!("greenlight-own-file-jar-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let checks = dir.join("checks.jar");
+        let service: &[u8] = b"dagger.lint.DaggerIssueRegistry\n";
+        std::fs::write(&checks, crate::model::tests::make_stored_zip(&[("META-INF/services/com.android.tools.lint.client.api.IssueRegistry", service)])).unwrap();
+        let model = app(&[], &[("file:checks.jar", &checks)]);
+        assert_eq!(own_jar_count(&model), 1);
+        assert_eq!(jar_counts(&model), "0 library lint.jars, 1 lint check jar of the build's own");
+        let own = own_checks(&model, &dir, &mut Jars::default());
+        assert_eq!(own.len(), 1);
+        assert_eq!((own[0].configuration.as_str(), own[0].what.as_str()), ("lintChecks/lintPublish", "file:checks.jar"));
+        assert_eq!(own[0].from, OwnFrom::Jar { path: checks.clone(), readable: true });
+        let inventory = print_inventory(&model, &dir);
+        assert_eq!(
+            inventory,
+            format!(
+                "Lint checks the build adds itself (greenlight does not run them; `[import] lint` takes their findings):\n\
+                 :app\tlintChecks/lintPublish\tfile:checks.jar\tdagger.lint.DaggerIssueRegistry\t{}\n  \
+                 no issue ids found in its classes; the issues of dagger.lint.DaggerIssueRegistry are unknown\n",
+                checks.display()
+            )
+        );
+        assert!(own_checks_note(&own).unwrap().contains("lintChecks/lintPublish: file:checks.jar)"));
+
+        // With the declared record `model` now writes: listed once, under its configuration.
+        let model = app(&[("lintChecks", "file", "file:checks.jar")], &[("file:checks.jar", &checks)]);
+        let own = own_checks(&model, &dir, &mut Jars::default());
+        assert_eq!(own.len(), 1);
+        assert_eq!((own[0].configuration.as_str(), own[0].what.as_str()), ("lintChecks", "file:checks.jar"));
+        assert!(print_inventory(&model, &dir).contains(&format!(":app\tlintChecks\tfile:checks.jar\tdagger.lint.DaggerIssueRegistry\t{}\n", checks.display())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn own_lint_check_jars_say_what_is_not_known() {
+        let dir = std::env::temp_dir().join(format!("greenlight-own-jars-unknown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("gone.jar");
+        let plain = dir.join("plain.jar");
+        std::fs::write(&plain, crate::model::tests::make_stored_zip(&[("a.txt", b"x")])).unwrap();
+        let model = app(
+            &[("lintChecks", "module", "com.x:checks:1"), ("lintPublish", "module", "com.x:unresolved:1"), ("detektPlugins", "module", "com.x:detekt:1")],
+            // The declared library's jar, a jar it brings, and the same jar again (both configurations).
+            &[("com.x:checks:1", &missing), ("com.x:dep:1", &plain), ("com.x:dep:1", &plain)],
+        );
+        let inventory = print_inventory(&model, &dir);
+        assert!(inventory.contains(&format!(":app\tlintChecks\tcom.x:checks:1\t{}\n  not readable; its issues are unknown\n", missing.display())), "{inventory}");
+        assert!(inventory.contains(":app\tlintPublish\tcom.x:unresolved:1\n  no jar or project recorded for it; its issues are unknown\n"), "{inventory}");
+        assert!(
+            inventory.contains(&format!(":app\tlintChecks/lintPublish\tcom.x:dep:1\t{}\n  no issue ids found in its classes; its issues are unknown\n", plain.display())),
+            "{inventory}"
+        );
+        assert_eq!(inventory.matches("com.x:dep:1").count(), 1, "{inventory}");
+        assert!(!inventory.contains("detekt"), "{inventory}");
+        assert_eq!(jar_counts(&model), "0 library lint.jars, 2 lint check jars of the build's own");
+        assert_eq!(jar_counts(&Model::default()), "0 library lint.jars");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

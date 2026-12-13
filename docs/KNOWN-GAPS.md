@@ -35,7 +35,8 @@ tools, run off the pull request path) still catches.
   lint; greenlight goes by the dependency module's own (a miss, not an over-report, where the two
   resolve different releases). Whether a jar has an issue is whether its classes hold the id as a
   string; the ids `model --lint-jars` lists are read from `Issue.create` calls in the bytecode and
-  can miss an issue created through a helper (listed then as nothing, not as a wrong id).
+  can miss an issue created through a helper (listed then as nothing, not as a wrong id; a jar of
+  the build's own in which no id is found is listed with its issues as unknown).
 - **app_links_valid.rs** could report a split that lint drops when lint's manifest merger
   crashes (not modelled).
 - **ExifInterface** (lint-kt-08): shadowed local/same-file `ExifInterface` declarations and

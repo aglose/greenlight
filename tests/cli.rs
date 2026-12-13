@@ -978,7 +978,8 @@ fn parity_accepts_repeatable_and_glob_reports() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A Gradle wrapper that records its arguments and writes what the init script would.
+/// A Gradle wrapper that records its arguments and writes what the init script would (and the
+/// records of `extra.tsv` beside it, when there is one).
 #[cfg(unix)]
 fn fake_gradle(dir: &Path) {
     let script = r#"#!/bin/sh
@@ -988,6 +989,7 @@ for a in "$@"; do
 done
 mkdir -p "$out"
 printf 'jdk\t/no/jdk\nmodule\t:app\t%s/app\nconfig\t:app\tdebugCompileClasspath\ntiming\tresolve\t1000\t3000\n' "$(pwd)" > "$out/app.tsv"
+if [ -f "$(dirname "$0")/extra.tsv" ]; then cat "$(dirname "$0")/extra.tsv" >> "$out/app.tsv"; fi
 printf 'init\t500\nhook\t800\t900\n' > "$out/_timing.txt"
 "#;
     write_file(&dir.join("gradlew"), script);
@@ -1017,6 +1019,54 @@ fn model_passes_its_options_to_gradle_and_says_how_long_each_phase_took() {
     assert!(!stderr(&o).contains("Gradle started"), "{}", stderr(&o));
     let help = stdout(&run(&["model", "--help"]));
     assert!(help.contains("--no-tests"), "{help}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #188: a jar the build adds with `lintChecks files('libs/checks.jar')` is listed by
+/// `--lint-jars` and counted, with no library lint.jar in the model.
+#[cfg(unix)]
+#[test]
+fn model_lint_jars_lists_a_local_lint_checks_jar() {
+    let dir = temp_dir("model-local-lint-checks");
+    write_file(&dir.join("settings.gradle.kts"), "include(\":app\")\n");
+    write_file(&dir.join("app/build.gradle.kts"), "plugins { id(\"com.android.application\") }\n");
+    let checks = dir.join("app/libs/checks.jar");
+    write_file(&checks, "not a zip");
+    let entry = |out: &str| format!("Lint checks the build adds itself (greenlight does not run them; `[import] lint` takes their findings):\n{out}");
+
+    // As greenlight 0.4.0 wrote it: the jar, and no declared record for it.
+    let model = Model {
+        key: key::staleness_key(&dir),
+        modules: vec![greenlight::model::Module {
+            path: ":app".into(),
+            dir: "app".into(),
+            lint_check_jars: vec![greenlight::model::Artifact { coordinates: "file:checks.jar".into(), path: checks.clone() }],
+            ..Default::default()
+        }],
+        ..Model::default()
+    };
+    let text = model.write();
+    assert!(text.contains("\nlint-checks-jar\tfile:checks.jar\t") && !text.contains("declared-dep"), "{text}");
+    write_file(&dir.join(MODEL_FILE), &text);
+    let o = run(&["model", s(&dir), "--lint-jars"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let canonical = dir.canonicalize().unwrap().join("app/libs/checks.jar");
+    assert_eq!(stdout(&o), entry(&format!(":app\tlintChecks/lintPublish\tfile:checks.jar\t{}\n  not readable; its issues are unknown\n", checks.display())));
+    assert!(stderr(&o).contains("greenlight: 0 library lint.jars, 1 lint check jar of the build's own in "), "{}", stderr(&o));
+
+    // As `model` writes it now: with the declared record, under its configuration.
+    fake_gradle(&dir);
+    write_file(
+        &dir.join("extra.tsv"),
+        &format!("declared-dep\t:app\tlintChecks\tfile\tfile:checks.jar\nlint-checks-jar\t:app\tlintChecks\tfile:checks.jar\t{}\n", canonical.display()),
+    );
+    let o = run(&["model", s(&dir)]);
+    // The JDK the fake names has no java.base: a model with a part missing.
+    assert_eq!(code(&o), 1, "{}", stderr(&o));
+    assert!(stderr(&o).contains(" library files, 0 library lint.jars, 1 lint check jar of the build's own, in "), "{}", stderr(&o));
+    let o = run(&["model", s(&dir), "--lint-jars"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(stdout(&o), entry(&format!(":app\tlintChecks\tfile:checks.jar\t{}\n  not readable; its issues are unknown\n", canonical.display())));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

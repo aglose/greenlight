@@ -1177,27 +1177,71 @@ unverified; `--strict` also fails on an unsupported case. An `--issue` that no e
 checks exits 1 ("no case compared"), not 0. It exits 2 on a usage error or when greenlight itself
 fails.
 
-**The demonstration.** `tools/lint/test-export/demo/` is a detector, the original of
-`examples/ported/design_system.rs`, with its `LintDetectorTest` suite: a positive Kotlin case, a
-clean one, and a Java one that is exported as unsupported. `tools/lint/test-export/export.sh`
-exports it (Gradle 8, a JDK 17, `ANDROID_HOME`; lint-tests 32.6.0-alpha02, lint 9.6, the version
-of greenlight's lint oracles, fetched by Gradle and checked against the sha256 sums of its
-`gradle/verification-metadata.xml`):
+**The demonstration.** `tools/lint/test-export/demo/` holds two detectors, the originals of
+`examples/ported/design_system.rs` and `examples/ported/semantic_colors.rs`, with their lint-tests
+suites. Together they have a case of each kind the issue asks for:
+
+| case | what it shows |
+| --- | --- |
+| `DesignSystemDetectorTest/testMaterialButton`, `Junit4StyleTest/…` | Kotlin findings (the latter through `GreenlightLintExport.lint()` and `.rule()`, the JUnit 4 path) |
+| `SemanticColorDetectorTest/testPaletteColours` | XML findings: `xml(…)` resources, a layout attribute and a `values` item |
+| `…/testSuppressLint`, `…/testToolsIgnore` | a suppressed finding (`@SuppressLint`, `tools:ignore`): clean in both tools only if the port honours it. Each has a twin (`…TwinReports`) that suppresses another id, so the same code is reported: the port does report what the suppression hides |
+| `…/testDesignSystemTextIsClean`, `…/testDesignSystemButtonIsClean`, `…/testSameNamedMemberMethodsAreClean`, `…/testSemanticTokensAreClean` | clean cases, among them same-named methods that are not Material's |
+| `…/testJavaCaller` and `UnsupportedCasesTest/…` | exported, listed as unsupported, never compared (below) |
+
+A call written with its full package name (`androidx.compose.material3.Button(…)`) is not a case:
+greenlight's resolver does not resolve such a call yet, so a case on it would fail for that reason, not the port's.
+
+`tools/lint/test-export/export.sh` exports the demo (Gradle 8, a JDK 17, `ANDROID_HOME`;
+lint-tests 32.6.0-alpha02, lint 9.6, the version of greenlight's lint oracles, fetched by Gradle
+and checked against the sha256 sums of its `gradle/verification-metadata.xml`):
 
 ```bash
 ANDROID_HOME=~/Library/Android/sdk tools/lint/test-export/export.sh
 cargo build --release --example ported_greenlight
 tools/lint/parity-cases.sh tools/lint/test-export/demo/build/greenlight-lint-export \
     -- ./target/release/examples/ported_greenlight
+# one migrated issue id: only the cases whose test checks it, compared for it alone
+tools/lint/parity-cases.sh --issue SemanticColorToken tools/lint/test-export/demo/build/greenlight-lint-export \
+    -- ./target/release/examples/ported_greenlight
 ```
 
 ```
-PASS         com.example.lint.DesignSystemDetectorTest/testDesignSystemTextIsClean (clean)
+PASS         com.example.lint.DesignSystemDetectorTest/testDesignSystemButtonIsClean (clean)
+…
 UNSUPPORTED  com.example.lint.DesignSystemDetectorTest/testJavaCaller: ["java-source: app/src/test/pkg/Screen.java (greenlight does not parse Java)"]
-PASS         com.example.lint.DesignSystemDetectorTest/testMaterialButton (findings)
-3 cases: 2 compared, 2 passed, 0 failed, 1 unsupported, 0 unverified, 0 errors
+…
+17 cases: 11 compared, 11 passed, 0 failed, 6 unsupported, 0 unverified, 0 errors
 ```
 
-Not supported yet, each marked as above rather than guessed: several modules (the tree keeps
-them; comparing needs a root greenlight reads as several modules, and the report's
-`../<module>/…` paths rewritten to it), Gradle-model cases, and compiled inputs.
+**A broken port fails.** `examples/broken_ported_greenlight.rs` is a greenlight whose design-system
+port is deliberately wrong (it does not report `Text`, and does not check that a called `Button`
+is Material's). Run through the same driver it fails the positive case on the missed `Text`
+finding and the clean case calling the design system's own `Button` on the extra one, and the
+script exits 1. It exists for the test below: do not load or copy it.
+
+**Keeping the comparison covered without the JVM.** `tests/fixtures/lint-tests-export` is a
+committed export of the demo, and `tests/lint_tests_export.rs` runs the real driver over it in
+`cargo test` for both ports: the good one passes every compared case, the broken one fails on a
+missed and on an extra finding, an unsupported case is never counted as passed (alone it exits 1;
+`--strict` fails on it), and `--issue` selects one id's cases. Nothing there starts a JVM, and
+`greenlight check` never reads the directory. The expected results are not written by hand:
+refresh the directory from a real lint-tests run, on demand, with
+
+```bash
+ANDROID_HOME=~/Library/Android/sdk tools/lint/test-export/refresh-fixtures.sh
+git diff tests/fixtures/lint-tests-export   # review, then cargo test --test lint_tests_export
+```
+
+**What is unsupported.** Detection exists for each code of the table above; the demo exercises
+these (`UnsupportedCasesTest` and the Java case: each is exported with its reason, and listed as
+`UNSUPPORTED`, never as passed, by the driver):
+
+| tested | not tested (detection written, no case triggers it) |
+| --- | --- |
+| `java-source`, `multi-module` (its tree keeps `tree/app` and `tree/lib`, and `modules` lists both), `compiled` (`jar(…)`), `binary` (`image(…)`; the file also gets `file-type`), `test-mode` (a suite without `TestMode.DEFAULT`; lint-tests then runs no default mode, so `no-capture` comes with it), `lint-config` (`overrideConfig`) | `groovy`, `gradle-model`, `generated-stub`, `classpath`, `incremental`, `custom-client`, `multi-run`, `path-outside-root`, `lint-error`, `export-error`; the other `lint-config` calls (`baseline`, `configureOption`, …) and `compiled` forms (`bytecode`, Maven libraries) |
+
+Several modules are kept, not compared: comparing needs a root greenlight reads as several modules,
+and the report's `../<module>/…` paths rewritten to it. Gradle-model cases and compiled inputs are
+not supported either. Greenlight does not parse Java or Groovy, and a case with either stays
+`unsupported`.

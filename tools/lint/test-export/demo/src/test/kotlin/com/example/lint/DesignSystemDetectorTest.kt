@@ -15,16 +15,6 @@ class DesignSystemDetectorTest : GreenlightLintDetectorTest() {
 
     override fun getIssues(): List<Issue> = listOf(DesignSystemDetector.COMPOSABLE, DesignSystemDetector.DIALOG)
 
-    private val material = kotlin(
-        "src/androidx/compose/material3/Material.kt",
-        """
-        package androidx.compose.material3
-
-        fun Button(onClick: () -> Unit, content: () -> Unit) {}
-        fun Text(text: String) {}
-        """
-    ).indented()
-
     fun testMaterialButton() {
         lint().files(
             material,
@@ -64,6 +54,98 @@ class DesignSystemDetectorTest : GreenlightLintDetectorTest() {
 
                 fun Screen() {
                     Text("ok")
+                }
+                """
+            ).indented()
+        ).run().expectClean()
+    }
+
+    /** A call the suppression silences: not in lint's report, and not in the port's. */
+    fun testSuppressLint() {
+        lint().files(
+            material,
+            kotlin(
+                """
+                package test.pkg
+
+                import android.annotation.SuppressLint
+                import androidx.compose.material3.Button
+                import androidx.compose.material3.Text
+
+                @SuppressLint("DesignSystemComposable")
+                fun Screen() {
+                    Button(onClick = {}) { Text("ok") }
+                }
+                """
+            ).indented()
+        ).run().expectClean()
+    }
+
+    /** The unsuppressed twin of testSuppressLint (another id suppressed): the findings it hides. */
+    fun testSuppressLintTwinReports() {
+        lint().files(
+            material,
+            kotlin(
+                """
+                package test.pkg
+
+                import android.annotation.SuppressLint
+                import androidx.compose.material3.Button
+                import androidx.compose.material3.Text
+
+                @SuppressLint("DesignSystemDialog")
+                fun Screen() {
+                    Button(onClick = {}) { Text("ok") }
+                }
+                """
+            ).indented()
+        ).run().expect(
+            """
+            src/test/pkg/test.kt:9: Warning: Use DsButton from the design system instead of Material's Button [DesignSystemComposable]
+                Button(onClick = {}) { Text("ok") }
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            src/test/pkg/test.kt:9: Warning: Use DsText from the design system instead of Material's Text [DesignSystemComposable]
+                Button(onClick = {}) { Text("ok") }
+                                       ~~~~~~~~~~
+            0 errors, 2 warnings
+            """
+        )
+    }
+
+    /** The design system's own `Button`, called with Material's name and arguments: not Material's. */
+    fun testDesignSystemButtonIsClean() {
+        lint().files(
+            material,
+            kotlin(
+                """
+                package test.pkg
+
+                fun Button(onClick: () -> Unit, content: () -> Unit) {}
+
+                fun Screen() {
+                    Button(onClick = {}) {}
+                }
+                """
+            ).indented()
+        ).run().expectClean()
+    }
+
+    /** Same names as Material's, a different class: a member `Button`, a member `Text`. */
+    fun testSameNamedMemberMethodsAreClean() {
+        lint().files(
+            material,
+            kotlin(
+                """
+                package test.pkg
+
+                class Toolkit {
+                    fun Button(label: String) {}
+                    fun Text(text: String) {}
+                }
+
+                fun Screen(toolkit: Toolkit) {
+                    toolkit.Button("go")
+                    toolkit.Text("ok")
                 }
                 """
             ).indented()

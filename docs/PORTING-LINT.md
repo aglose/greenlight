@@ -345,6 +345,14 @@ Gradle build file: for a check of the build scripts, write a small Android proje
 `./gradlew lint` on it (`checkOnly` the issues, `xmlReport = true`), and merge the modules'
 reports into `expected.xml` with paths relative to the project.
 
+A check of Kotlin build scripts (a `GradleScanner` of your own) cannot be run that way, and the
+command line refuses it. `tools/lint/gradle-deps/` is the pattern: the original Kotlin detectors
+in a small Gradle module (`checks/`, `compileOnly` lint-api 32.6.0-alpha02, `Lint-Registry-v2` in
+the jar), an init script that puts the jar on every module's `lintChecks` and writes one XML
+report per module, and `regenerate.sh`, which runs `gradle lint` on a copy of
+`tests/fixtures/ported-gradle-lint` and merges the reports into its `expected.xml`
+(`ANDROID_HOME=… GRADLE=<a Gradle 9> tools/lint/gradle-deps/regenerate.sh`). On demand only.
+
 A case whose lint run needed options keeps them in its own `greenlight.toml` beside `expected.xml`
 (`[lint] check-test-sources = true`, `config = "lint.xml"`, `min-sdk`, `target-sdk`); the fixture
 test reads it. One `expected.xml` per case: a second configuration is a second case.

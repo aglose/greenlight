@@ -6,7 +6,7 @@
 //! finding says the host called it, its origin says what the host read of the extension. What the
 //! host must never call aborts the process, so that calling it fails the test that loads it.
 
-use greenlight::plugin::{PluginFactV1, PluginFileV1, PluginV1, QueryFn, ReportFn, ReportProjectFn, RuleInfoV1, ABI};
+use greenlight::plugin::{GradleDependencyV1, PluginFactV1, PluginFileV1, PluginV1, QueryFn, ReportFn, ReportProjectFn, RuleInfoV1, ABI};
 use std::ffi::c_void;
 
 pub static RULES: [RuleInfoV1; 1] = [RuleInfoV1 { id: c"AbiProbe".as_ptr(), set: c"abi-probe".as_ptr(), severity: 1, default_active: 1 }];
@@ -57,6 +57,10 @@ pub extern "C" fn never_check_xml(_: *const u8, _: usize, _: *const u8, _: usize
 
 pub extern "C" fn never_finish_project(_: *const PluginFileV1, _: usize, _: u32, _: *const PluginFactV1, _: usize, _: *const u8, _: ReportProjectFn, _: *mut c_void) {
     never("finish_project")
+}
+
+pub extern "C" fn never_check_gradle_dependency(_: *const GradleDependencyV1, _: *const u8, _: ReportFn, _: *mut c_void) {
+    never("check_gradle_dependency")
 }
 
 /// A version other than this greenlight's.

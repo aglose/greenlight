@@ -29,6 +29,7 @@ static EXT: PluginExtV1 = PluginExtV1 {
     check_xml_v2: None,
     finish_project: None,
     issue_caps: NO_PHASES.as_ptr(),
+    check_gradle_dependency: Some(never_check_gradle_dependency),
 };
 
 #[no_mangle]

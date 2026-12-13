@@ -45,6 +45,8 @@ static EXT: ExtNewer = ExtNewer {
         check_xml_v2: None,
         finish_project: None,
         issue_caps: CAPS.as_ptr(),
+        // A hook this greenlight knows, which serves no rule of the plugin: never called.
+        check_gradle_dependency: Some(never_check_gradle_dependency),
     },
     later_flags: u64::MAX,
     later_hook,

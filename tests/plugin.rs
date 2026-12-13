@@ -346,8 +346,8 @@ fn a_plugin_with_issue_caps_enters_only_the_phases_of_the_rules_on() {
 
 /// A project for the `phases_*` plugins (examples/phases/): one finding of each family in main
 /// sources, more in a test source (which lint's issues skip), and files of other XML kinds.
-fn phases_project() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("greenlight-plugin-phases-{}", std::process::id()));
+fn phases_project(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("greenlight-plugin-phases-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let files: [(&str, &str); 7] = [
         ("app/src/main/res/drawable/icon.xml", "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <path android:fillColor=\"#FF0000\" />\n    <path android:fillColor=\"@color/ok\" />\n</vector>\n"),
@@ -370,8 +370,14 @@ fn phases_project() -> PathBuf {
 /// before `issue_caps`, `GREENLIGHT_PHASES_LEGACY`): its findings, sorted, and each plugin's hook
 /// counts (`GREENLIGHT_PHASE_COUNTS`), by plugin name.
 fn phases_run(dir: &Path, plugins: &[&Path], only: &str, legacy: bool) -> (Vec<String>, std::collections::BTreeMap<String, std::collections::BTreeMap<String, u64>>) {
+    phases_check(&[dir.as_os_str(), "--only".as_ref(), only.as_ref()], plugins, legacy)
+}
+
+/// What `greenlight check --no-cache ARGS` printed with the plugins loaded, as `phases_run` says.
+fn phases_check(args: &[&std::ffi::OsStr], plugins: &[&Path], legacy: bool) -> (Vec<String>, std::collections::BTreeMap<String, std::collections::BTreeMap<String, u64>>) {
+    let only = args.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
     let mut cmd = Command::new(BIN);
-    cmd.arg("check").arg(dir).args(["--no-cache", "--only", only]).env("GREENLIGHT_PHASE_COUNTS", "1").env_remove("GREENLIGHT_PHASES_LEGACY");
+    cmd.arg("check").args(args).arg("--no-cache").env("GREENLIGHT_PHASE_COUNTS", "1").env_remove("GREENLIGHT_PHASES_LEGACY");
     for p in plugins {
         cmd.arg("--plugin").arg(p);
     }
@@ -408,7 +414,7 @@ fn a_mixed_plugin_enters_only_the_phases_of_the_rules_on() {
     let libs: Vec<Option<PathBuf>> = ["phases_mixed", "phases_xml", "phases_kotlin", "phases_typed", "phases_project"].iter().map(|n| example_library(n, test)).collect();
     let Some(libs) = libs.into_iter().collect::<Option<Vec<PathBuf>>>() else { return };
     let (mixed, dedicated) = (&libs[0], &libs[1..]);
-    let dir = phases_project();
+    let dir = phases_project("families");
 
     let (found, counts) = phases_run(&dir, &[mixed], "PhasesXmlColor", false);
     assert_eq!(found, ["app/src/main/res/drawable/icon.xml:2:30: warning: Use a colour resource, not a literal fillColor [PhasesXmlColor]"]);
@@ -443,6 +449,103 @@ fn a_mixed_plugin_enters_only_the_phases_of_the_rules_on() {
         assert_eq!(now, alone, "{only}: the mixed plugin finds what the dedicated ones find");
         if let Some(name) = name {
             assert_eq!(now_counts["phases-mixed"], alone_counts[name], "{only}: the mixed plugin is entered as {name} is");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The mixed plugin's per-rule phases against what the engine itself narrows a run by, with the
+/// findings written out (not taken from another run of the same host): a rule off in a file
+/// (`lint.xml`'s `ignore`, a targeted run's other files, a detekt-style `excludes`) whose project
+/// rule is on in the run still has its facts recorded there, as the project rule's `finish` reads
+/// them from every file; and a phase of a rule off in a file is not entered there.
+#[test]
+fn a_mixed_plugin_still_records_facts_where_its_project_rule_is_off() {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let test = "a_mixed_plugin_still_records_facts_where_its_project_rule_is_off";
+    let Some(mixed) = example_library("phases_mixed", test) else { return };
+    let Some(xml_facts) = example_library("phases_xml_facts", test) else { return };
+    let dir = phases_project("facts");
+    let os = |s: &str| std::ffi::OsString::from(s);
+    let arg = |p: &Path| p.as_os_str().to_os_string();
+    let run = |args: &[std::ffi::OsString]| phases_check(&args.iter().map(|a| a.as_os_str()).collect::<Vec<_>>(), &[&mixed], false);
+    let dupe = |rel: &str| format!("{rel}:3:7: warning: Duplicate class `Dup`. [PhasesProjectDupe]");
+    let (a, b) = ("app/src/main/java/a/A.kt", "app/src/main/java/b/B.kt");
+
+    // The whole project: the two main sources' classes (the test source's is lint's to skip).
+    let (found, _) = run(&[arg(&dir), os("--only"), os("PhasesProjectDupe")]);
+    assert_eq!(found, [dupe(a), dupe(b)]);
+
+    // lint.xml ignores the project rule in `b/`: B.kt's finding goes, but its class is still a fact
+    // that makes A.kt's a duplicate.
+    std::fs::write(dir.join("lint.xml"), "<lint>\n    <issue id=\"PhasesProjectDupe\">\n        <ignore path=\"app/src/main/java/b/**\" />\n    </issue>\n</lint>\n").unwrap();
+    let (found, _) = run(&[arg(&dir), os("--only"), os("PhasesProjectDupe"), os("--lint-config"), arg(&dir.join("lint.xml"))]);
+    assert_eq!(found, [dupe(a)], "a file the project rule is ignored in still records its facts");
+
+    // A run targeting A.kt: every other file is quiet, but still feeds the project rule (whose
+    // facts come from the typed pass, which a quiet file enters with its rules on).
+    let (found, counts) = run(&[os("--root"), arg(&dir), arg(&dir.join(a)), os("--only"), os("PhasesProjectDupe")]);
+    assert_eq!(found, [dupe(a)], "a file a targeted run does not report on still records its facts");
+    assert_eq!(counts["phases-mixed"]["finish_project"], 1);
+    // Likewise a project rule whose facts come from the XML pass, where a quiet file has every rule
+    // off: a second drawable of the same literal colour, not targeted, still makes the targeted
+    // one's a repeat.
+    let drawable = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <path android:fillColor=\"#FF0000\" />\n</vector>\n";
+    std::fs::write(dir.join("app/src/main/res/drawable/other.xml"), drawable).unwrap();
+    let icon = "app/src/main/res/drawable/icon.xml";
+    let (found, counts) = phases_check(&[os("--root").as_os_str(), dir.as_os_str(), dir.join(icon).as_os_str(), os("--only").as_os_str(), os("PhasesXmlColorTwice").as_os_str()], &[&xml_facts], false);
+    assert_eq!(found, [format!("{icon}:2:30: warning: Fill colour `#FF0000` is also used in another file. [PhasesXmlColorTwice]")], "a quiet file's XML facts");
+    let c = &counts["phases-xml-facts"];
+    assert_eq!((c["check_xml_v2"], c["check_kt_parsed"], c["check_typed_parsed"], c["finish_project"]), (2, 0, 0, 1), "{c:?}");
+    std::fs::remove_file(dir.join("app/src/main/res/drawable/other.xml")).unwrap();
+
+    // A detekt-style `excludes` of the Kotlin rule (not a lint rule): with the project rule on too,
+    // the Kotlin hook is entered only in the three Kotlin files the Kotlin rule is on in, and the
+    // typed hook (where the project rule records its facts) in all five.
+    std::fs::write(dir.join("detekt.yml"), "phases:\n  PhasesKotlinPrintln:\n    excludes: [\"**/a/**\"]\n").unwrap();
+    let (found, counts) = run(&[arg(&dir), os("--only"), os("PhasesKotlinPrintln,PhasesProjectDupe"), os("--detekt-config"), arg(&dir.join("detekt.yml"))]);
+    assert_eq!(found, [dupe(a), dupe(b), "app/src/test/java/t/T.kt:9:5: warning: Do not use println [PhasesKotlinPrintln]".to_string()]);
+    let c = &counts["phases-mixed"];
+    assert_eq!((c["check_kt_parsed"], c["check_typed_parsed"], c["finish_project"]), (3, 5, 1), "{c:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// lint analyses only Android modules: two modules and no settings or root build script, `app`
+/// applying the Android plugin and `lib` Kotlin JVM, each with a drawable the mixed plugin's XML
+/// rule reports. The XML rule reports in `app` alone, whether or not the plugin's project rule (the
+/// only project check here) is on: the plugins each module applies come from the build scripts,
+/// which are read for any lint rule. And its Kotlin rule (not lint's) reports in both build scripts
+/// (`.kts`), which are then parsed with every Kotlin file.
+#[test]
+fn a_mixed_plugin_reports_lint_findings_in_android_modules_alone() {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let test = "a_mixed_plugin_reports_lint_findings_in_android_modules_alone";
+    let Some(mixed) = example_library("phases_mixed", test) else { return };
+    let dir = std::env::temp_dir().join(format!("greenlight-plugin-phases-modules-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let drawable = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <path android:fillColor=\"#FF0000\" />\n</vector>\n";
+    for (rel, text) in [
+        ("app/build.gradle.kts", "plugins { id(\"com.android.application\") }\n\nprintln(\"app\")\n"),
+        ("lib/build.gradle.kts", "plugins { kotlin(\"jvm\") }\n\nprintln(\"lib\")\n"),
+        ("app/src/main/res/drawable/icon.xml", drawable),
+        ("lib/src/main/res/drawable/icon.xml", drawable),
+    ] {
+        let path = dir.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let xml = "app/src/main/res/drawable/icon.xml:2:30: warning: Use a colour resource, not a literal fillColor [PhasesXmlColor]";
+    let println = |m: &str| format!("{m}/build.gradle.kts:3:1: warning: Do not use println [PhasesKotlinPrintln]");
+    for legacy in [false, true] {
+        for only in ["PhasesXmlColor", "PhasesXmlColor,PhasesProjectDupe"] {
+            let (found, _) = phases_run(&dir, &[&mixed], only, legacy);
+            assert_eq!(found, [xml], "{only}, legacy {legacy}");
+        }
+        let (found, counts) = phases_run(&dir, &[&mixed], "PhasesXmlColor,PhasesKotlinPrintln", legacy);
+        assert_eq!(found, [println("app"), xml.to_string(), println("lib")], "legacy {legacy}");
+        if !legacy {
+            let c = &counts["phases-mixed"];
+            assert_eq!((c["check_kt_parsed"], c["check_xml_v2"], c["check_typed_parsed"], c["finish_project"]), (2, 2, 0, 0), "{c:?}");
         }
     }
     let _ = std::fs::remove_dir_all(&dir);

@@ -231,6 +231,56 @@ impl Detector for ProjectDupeDetector {
     }
 }
 
+static XML_TWICE: Issue = Issue::create("PhasesXmlColorTwice", "Literal fill colour repeated", "The same literal fillColor in drawables of two files (project-wide, from facts the XML pass records).", Category::CORRECTNESS, 5, Severity::Warning);
+static XML_TWICE_ISSUES: &[&Issue] = &[&XML_TWICE];
+
+/// A project rule whose facts come from the XML pass (`ProjectDupeDetector`'s come from the typed
+/// pass): each literal fillColor of a drawable, reported where it is in more than one file. Not part
+/// of the benchmark: `phases_xml_facts.rs` only, for `tests/plugin.rs`.
+pub struct XmlColorTwiceDetector;
+
+impl Detector for XmlColorTwiceDetector {
+    fn issues(&self) -> &'static [&'static Issue] {
+        XML_TWICE_ISSUES
+    }
+    fn applies_to(&self) -> &'static [XmlKind] {
+        &[XmlKind::Drawable]
+    }
+    fn applicable_attributes(&self) -> &'static [&'static str] {
+        &["fillColor"]
+    }
+    fn visit_attribute(&self, cx: &mut XmlContext, element: u32, attribute: &greenlight::api::lint::Attr) {
+        let value = cx.file().value(attribute).to_vec();
+        if value.first() == Some(&b'#') {
+            bump(FACTS_RECORDED, 1);
+            cx.record_fact(0, element, attribute.value_start, &value, b"", b"", 0);
+        }
+    }
+    fn wants_project(&self) -> bool {
+        true
+    }
+    fn after_check_project(&self, cx: &mut ProjectContext) {
+        let facts = cx.facts(0);
+        let mut by_colour: std::collections::HashMap<&str, Vec<_>> = std::collections::HashMap::new();
+        for f in &facts {
+            by_colour.entry(f.a_str()).or_default().push(f);
+        }
+        for (colour, group) in by_colour {
+            if group.iter().any(|f| f.rel != group[0].rel) {
+                for f in group {
+                    bump(FINDINGS_PROJECT, 1);
+                    cx.report_fact(&XML_TWICE, f, format!("Fill colour `{colour}` is also used in another file."));
+                }
+            }
+        }
+    }
+}
+
+pub fn register_xml_facts(r: &mut Registry) {
+    register_all(r);
+    r.checks.push(detector(XmlColorTwiceDetector));
+}
+
 pub fn register_xml(r: &mut Registry) {
     r.checks.push(detector(XmlColorDetector));
 }

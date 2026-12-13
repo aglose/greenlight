@@ -29,7 +29,10 @@
 //! incomplete (Gradle could not resolve everything when it was made), the minSdk checks while
 //! minSdk is not known, the checks of Kotlin sources when the project has `.java` files lint
 //! checks (in a module's source directories), and those of build scripts when it has a Groovy
-//! `build.gradle`.
+//! `build.gradle`; and the checks of the classes XML names ([`CLASS_LOOKUP`]) unless every
+//! Android module is decided by `missing_class::undecidable`, the predicate `check` reports by
+//! (#186: lint reports a class it does not find whatever its package, greenlight only where it
+//! knows what lint finds).
 
 use crate::engine::{Engine, MIN_SDK_CHECKS};
 use crate::rules::{Origin, RuleMeta};
@@ -236,6 +239,10 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     // need types or read the model stay with lint, wherever they would report.
     let incomplete = cfg.model.as_deref().filter(|m| !m.failed.is_empty());
     let mut kept_incomplete = 0usize;
+    // The checks of the classes XML names (#186): greenlight reports a missing class lint reports
+    // only where the model says all that lint's lookup sees; asked once, if one is on.
+    let mut class_lookup: Option<Option<String>> = None;
+    let mut kept_class: Vec<&'static str> = Vec::new();
     for (i, &m) in engine.metas.iter().enumerate() {
         if m.origin != Origin::Lint || !engine.states[i].active {
             continue;
@@ -262,6 +269,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             stale += 1;
         } else if min_sdk_unknown && MIN_SDK_CHECKS.contains(&m.id) {
             min_sdk.push(m.id);
+        } else if CLASS_LOOKUP.contains(&m.id) && class_lookup.get_or_insert_with(|| class_lookup_undecidable(cfg)).is_some() {
+            kept_class.push(m.id);
         } else if library.contains(m.id) {
             handed_typed += usize::from(t || model);
             lib.insert(m.id, m);
@@ -317,6 +326,12 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     }
     if !min_sdk.is_empty() {
         notes.push(format!("minSdk is not known for every Android module (from [lint] min-sdk or the model): {} stay with lint.", min_sdk.join(", ")));
+    }
+    if let (false, Some(Some(why))) = (kept_class.is_empty(), &class_lookup) {
+        notes.push(format!(
+            "{} stay with lint: greenlight decides whether a class an XML file names exists only where the model says all that lint's lookup sees, and {why}.",
+            kept_class.join(", ")
+        ));
     }
     if !cfg.lint_include.is_empty() || !cfg.lint_exclude.is_empty() || !cfg.include.is_empty() || !cfg.exclude.is_empty() {
         notes.push("greenlight.toml or the command line narrows the files greenlight checks (include / exclude): lint skips these issues in the files left out too.".into());
@@ -425,6 +440,44 @@ pub fn version_notes(h: &Handoff, format: Format) -> Vec<String> {
         None => {}
     }
     notes
+}
+
+/// The issues of lint's `MissingClassDetector`: whether a class an XML file names exists, and
+/// what lint checks of one it finds. greenlight's answer is lint's only where the model says all
+/// that lint's lookup sees (`missing_class::undecidable`); elsewhere it is silent on a class it
+/// cannot see, which lint may report missing or check.
+pub const CLASS_LOOKUP: [&str; 3] = ["MissingClass", "Instantiatable", "InnerclassSeparator"];
+
+/// Why greenlight's answer to [`CLASS_LOOKUP`] may not be the lint run's somewhere in the project
+/// (`None`: it is lint's everywhere): `missing_class::undecidable`, the predicate `check` decides
+/// by, for some Android module. That predicate judges each module by its debug variants, so the
+/// hand-off is for a debug lint run (`lintDebug`, `lint<Flavor>Debug`); XML of a source set no
+/// debug variant builds (`src/release/res/layout`), which `check` leaves alone, keeps them with
+/// lint too (`missing_class::unjudged_xml`).
+fn class_lookup_undecidable(cfg: &crate::config::Config) -> Option<String> {
+    let Some(model) = cfg.model.as_deref() else {
+        return Some("there is no .greenlight/model".into());
+    };
+    let narrowed = cfg.narrows_walk();
+    let scope = crate::rules::lint::missing_class::RunScope::new(&cfg.root, narrowed.as_deref());
+    let android = |m: &crate::model::Module| m.kind.is_some() || !m.boot.is_empty() || m.source_dirs.iter().any(|d| d.kind == "res" || d.kind == "manifest");
+    let mut why: Vec<String> = Vec::new();
+    for m in model.modules.iter().filter(|m| android(m)) {
+        let w = crate::rules::lint::missing_class::undecidable(model, m, &scope).or_else(|| crate::rules::lint::missing_class::unjudged_xml(m, &cfg.root));
+        if let Some(w) = w {
+            if !why.contains(&w) {
+                why.push(w);
+            }
+            if narrowed.is_some() {
+                break;
+            }
+        }
+    }
+    match why.len() {
+        0 => None,
+        1 => why.pop(),
+        n => Some(format!("{} (and {} more such reasons)", why[0], n - 1)),
+    }
 }
 
 /// What the project has that greenlight does not read and lint does: the first `.java` file
@@ -766,6 +819,7 @@ if (gradle.metaClass.respondsTo(gradle, 'getLifecycle') || gradle.hasProperty('l
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     fn sample() -> Handoff {

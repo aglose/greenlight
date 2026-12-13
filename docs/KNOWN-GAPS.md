@@ -535,6 +535,91 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
 - `#pending` entries match findings imported from a deep-tier report (`[import]`), and
   unmatched entries for rules only covered by an imported report stay pending rather than stale.
 
+## The classes XML names (`MissingClass`, `Instantiatable`, `InnerclassSeparator`, #186)
+
+lint 9.6 reports a class an XML file names that its lookup does not find in the project or the
+lint variant's compile classpath, whatever its package. greenlight does so only for a module the
+model *decides* (`missing_class::undecidable`, one predicate for `check` and the hand-off);
+elsewhere it reports only project-package classes, as before #186. The hand-off skips the three
+ids only where every Android module is decided, so lint keeps them otherwise.
+
+- **Which lint run.** greenlight judges a module by its debug variants (`debug`, `freeDebug`):
+  what `lintDebug` and `lint<Flavor>Debug` check, the run the hand-off is for. A class only a
+  release variant has (a `releaseImplementation` library, a file under `src/release`) is reported
+  missing, as `lintDebug` reports it; `lintRelease` or `lint` (every variant) may report
+  differently. Where the debug variants disagree (flavors with different libraries, project
+  modules or source sets with sources), or the model has none (a model made with
+  `--build-type release` or `--variant`), the module is undecided.
+- **Undecided, with a model too (the ids stay with lint):**
+  - the run does not read every file: `include` / `exclude` (greenlight.toml or the command line)
+    or `[[detekt.sets]]` files-within. `[lint]` include/exclude and a targeted run narrow what is
+    reported, not what is read, while the project check is on, so they do not;
+  - a model made by 0.4.2 or before (no `classpath-projects`, `namespace` or `codegen` records:
+    run `greenlight model`), an incomplete one (Gradle could not resolve the graph, or download or
+    transform an artifact: `error` records), a module out of date in it;
+  - a module whose libraries or boot classpath are not on disk; a project module on a judged
+    classpath that the model lacks, that is outside the project (an included build), that has no
+    build script of its own (greenlight would take its files for another module's), or that has sources outside `main` and whose variant the
+    depending variant uses is not known (a JVM or KMP module with extra source sets; an Android
+    one where no single variant's words are all in the depending variant's);
+  - a module, or one on its classpath, whose class lookup has classes greenlight does not read:
+    KSP, kapt, an annotation processor (a non-test `*annotationProcessor`, `kapt*`, `ksp*`
+    configuration with dependencies), data or view binding, AIDL, RenderScript, a plugin applied
+    from this list: Safe Args (`androidx.navigation.safeargs`, `.kotlin`), SQLDelight
+    (`app.cash.sqldelight`, `com.squareup.sqldelight`), Wire, protobuf (`com.google.protobuf`),
+    Apollo (`com.apollographql.apollo`, `apollo3`), BuildConfig (`com.github.gmazzo.buildconfig`),
+    BuildKonfig, OpenAPI Generator, moko-resources, Compose Multiplatform (`org.jetbrains.compose`,
+    for its resource accessors); test fixtures of a project module (`testFixtures(project(..))`)
+    or a directory of classes (`files("classes")`) on a main classpath; a Java or Kotlin source
+    directory under `build` or `generated`;
+  - a source directory greenlight does not read as the module's: absolute, outside the project,
+    under a directory the walk skips (`build`, hidden ones), or named by another module too; or a
+    Java or Kotlin source directory (not a test one) that has, at any depth, a directory the walk
+    skips (a package `com.example.build`, a hidden directory): lint reads the classes there,
+    greenlight does not. The model records a module's Java and Kotlin directories whether or not
+    they exist, so a directory created after `greenlight model` is still known;
+  - a manifest that names a class through a placeholder (`${applicationId}.Main`): lint resolves
+    it per variant, greenlight does not.
+- **Generators greenlight does not detect:** a plugin not on the list above that adds generated
+  sources through the variant API (`variant.sources.java.addGeneratedSourceDirectory`), which
+  leaves no trace in the DSL's source sets, and an annotation processor added to a configuration
+  in `withDependencies` or at resolution time (the init script reads declared dependencies only,
+  resolving nothing). A class such a generator makes, named from XML, would be reported missing
+  by greenlight and not by lint after a build; none was found in the projects measured. A project
+  that has one should `--keep MissingClass` and say so in an issue.
+- **Silent per reference:** a name a `.java` file of the module may declare; `R`, `BuildConfig`
+  and `Manifest` (and classes nested in them); XML in a test source set. XML in a source set no
+  debug variant builds (`src/release/res/layout`) is not checked at all, as `lintDebug` does not
+  check it, and the hand-off keeps the three ids with lint wherever a module has XML there that
+  can name a class (a manifest; a file in `layout`, `menu`, `xml` or `transition`; a drawable
+  with a `class` attribute or a class-name tag; `values/analytics.xml`:
+  `missing_class::unjudged_xml`), for a lint run of another variant. A Kotlin file in a directory the model does not place in a source set is
+  taken as seen by every variant.
+- **Directories the walk skips inside source directories.** Where any Java or Kotlin source
+  directory of the project (the model's; without a model, `<module>/src/<set>/java` and
+  `kotlin`) has such a directory, undecided modules report no class missing: a class there may
+  be declared in a package greenlight reads elsewhere. The walk itself still skips them (detekt,
+  ktlint and the other checks do not read those files either).
+- **Without a model** greenlight knows no variants, so XML in `src/release` (or any source set)
+  is checked like `main`'s and a project-package class missing there is reported, though
+  `lintDebug` does not check that file (as before #186). The hand-off keeps the ids with lint in
+  any run without a model.
+- **`Instantiatable` and `InnerclassSeparator`** check a class where it was found, reading its
+  details from that classpath. In an undecided module, with a model, a library class is checked
+  only where it is on one of that module's own debug compile classpaths (none where the model has
+  no debug variant of it: such a class is taken to exist and not checked), and a project class
+  only where it is declared in `main` or a source set a debug variant of its module builds (a
+  class only in `src/release` is taken to exist and not checked; `lintDebug` reports it
+  missing, and the ids stay with lint). With `--classpath` and no model, that one classpath is
+  every module's, as before #186.
+- **Before #186**, `check` attached the model's classpath after configuring the checks, so with a
+  model and no `--classpath` `MissingClass` ignored the libraries and `Instantiatable` and
+  `InnerclassSeparator` did not run at all. They now read the run's classpath. These checks keep
+  the configured one and so still see none in such runs (a miss, not an over-report; not changed
+  here): `sdk_int`, `androidx_work`, `androidx_uiautomator`, `view_binding_type`, `recycler_view`,
+  `slices`, `wrong_thread_interprocedural`, `registered`, `work_manager`, `view_type`, and
+  `UnusedAttribute`'s API table (`api.rs`).
+
 ## Two jobs, one baseline (`--imported-only`, `rules --lint-handoff`)
 
 Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.

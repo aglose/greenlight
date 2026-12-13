@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<checkstyle version="4.3">
+<file name="typed-symbol-broken-src/Broken.kt">
+	<error line="5" column="12" severity="error" message="Avoid input" source="detekt.ParameterCheck" />
+	<error line="3" column="9" severity="error" message="parameter symbol value" source="detekt.ProbeParameterName" />
+	<error line="5" column="12" severity="error" message="parameter symbol input" source="detekt.ProbeParameterName" />
+	<error line="5" column="28" severity="error" message="parameter symbol ok" source="detekt.ProbeParameterName" />
+	<error line="6" column="9" severity="error" message="argument input is a parameter of broken" source="detekt.ProbeArgumentIsParameter" />
+	<error line="8" column="20" severity="error" message="argument input is a parameter of broken" source="detekt.ProbeArgumentIsParameter" />
+	<error line="9" column="9" severity="error" message="argument ok is a parameter of broken" source="detekt.ProbeArgumentIsParameter" />
+	<error line="6" column="9" severity="error" message="argument input is a parameter of broken (depth 0)" source="detekt.ProbeArgumentOwner" />
+	<error line="8" column="20" severity="error" message="argument input is a parameter of broken (depth 0)" source="detekt.ProbeArgumentOwner" />
+	<error line="9" column="9" severity="error" message="argument ok is a parameter of broken (depth 0)" source="detekt.ProbeArgumentOwner" />
+	<error line="6" column="9" severity="error" message="argument input resolves to the parameter at offset 57" source="detekt.ProbeArgumentDeclaration" />
+	<error line="7" column="9" severity="error" message="argument missingName resolves to no parameter" source="detekt.ProbeArgumentDeclaration" />
+	<error line="8" column="20" severity="error" message="argument input resolves to the parameter at offset 57" source="detekt.ProbeArgumentDeclaration" />
+	<error line="9" column="9" severity="error" message="argument ok resolves to the parameter at offset 73" source="detekt.ProbeArgumentDeclaration" />
+</file>
+</checkstyle>

@@ -61,13 +61,14 @@
 
 use super::admit;
 use super::allow::{Args, BuiltinClass, Host, HostClass, MemberKind, Owner, Row, RowId, RowStatus, Table};
+use super::detekt::analysis::KaSymbolVal;
 use super::ir::{
     Arg, AugMode, BinOp, Binding, Body, Callee, ClassId, ClassKind, ClassRef, Expr, ExprId, Factory, FunId, FunKind, GlobalId, InitStep, LValue, Lit, LoopRef, Param, Pos, Program, Recv, RecvSlot, RefTarget, ReturnTarget, RuleEntry, SuperRef, Sym, TemplatePart, ThisRef, Ty, UnOp, When, WhenCond,
 };
 use super::psi::{visit, FileCx, PsiId, VisitMethod, VisitorHost};
 use super::shared::{self, Root, Snapshot};
 use super::spec::{ApiGen, Budget, Budgets, Stop, StopKind, BUDGETS};
-use super::types::{KaTy, Types};
+use super::types::{KaSym, KaTy, Types};
 use super::value::{check_size, host_as, HostValue, java_double_to_string, java_string_hash, Closure, EntryVal, Env, Frame, FunVal, IndexedVal, IntRange, KStr, LazyVal, MapVal, Obj, Res, SeqIter, SetVal, ThrowableVal, Unwind, Value};
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -103,10 +104,11 @@ fn positional(args: &[Value]) -> CallArgs {
     args.iter().map(|v| (None, v.clone())).collect()
 }
 
-/// A `KaType` or `KaSession` (`detekt/analysis.rs`): what the compiler's `equals` and
-/// `hashCode` say of them is not modelled.
+/// A `KaType`, `KaSession`, `KaSymbol` or `KtReference` (`detekt/analysis.rs`): what the
+/// compiler's `equals` and `hashCode` say of them is not modelled (two symbols are compared by
+/// the declaration they stand for, `equals_inner`).
 fn ka_unmodelled(h: &Rc<dyn HostValue>) -> bool {
-    matches!(h.class(), ClassRef::Host(HostClass::KaType | HostClass::KaSession))
+    matches!(h.class(), ClassRef::Host(HostClass::KaType | HostClass::KaSession | HostClass::KaSymbol | HostClass::KaVariableSymbol | HostClass::KtReference))
 }
 
 /// An assignable place, its receiver and indices evaluated once.
@@ -2642,6 +2644,20 @@ impl<'a> Interp<'a> {
 
     /// `hashCode()` as Java computes it, and whether that is Java's exactly (`false`: an
     /// identity hash, consistent with identity `equals` but not the JVM's number).
+    /// `==` where a side is an Analysis API value (`ka_unmodelled`): two symbols are equal when
+    /// they stand for the same declaration (never by name), each in a session still open; any
+    /// other comparison stops. Out of line: `equals_inner` recurses through nested values.
+    #[inline(never)]
+    fn ka_equals(&self, a: &Value, b: &Value) -> Res<bool> {
+        if let (Some(s), Some(t)) = (host_as::<KaSymbolVal>(a), host_as::<KaSymbolVal>(b)) {
+            if !self.session_live(s.session) || !self.session_live(t.session) {
+                return Err(self.stop(Stop::unsupported("a symbol used after its analysis session ended")));
+            }
+            return Ok(s.node == t.node);
+        }
+        Err(self.stop(Stop::unsupported(format!("== of a {} and a {}", self.class_name(self.class_of(a)), self.class_name(self.class_of(b))))))
+    }
+
     fn java_hash(&mut self, v: &Value) -> Res<(i32, bool)> {
         self.nested()?;
         let r = self.java_hash_inner(v);
@@ -2914,7 +2930,7 @@ impl<'a> Interp<'a> {
             (Fun(x), Fun(y)) => Rc::ptr_eq(x, y),
             (Host(x), Host(y)) => {
                 if ka_unmodelled(x) || ka_unmodelled(y) {
-                    return Err(self.stop(Stop::unsupported("== of a KaType or KaSession")));
+                    return self.ka_equals(a, b);
                 }
                 if Rc::ptr_eq(x, y) {
                     return Ok(true);
@@ -3305,6 +3321,7 @@ fn host_supers_of(h: HostClass, gen: ApiGen) -> &'static [HostClass] {
         (BaseRule, _) => &[Visitor],
         (CodeSmell, _) => &[Finding],
         (CorrectableCodeSmell | ThresholdedCodeSmell, _) => &[CodeSmell],
+        (KaVariableSymbol, _) => &[KaSymbol],
         _ => &[],
     }
 }
@@ -3329,6 +3346,24 @@ impl Host for Interp<'_> {
 
     fn package_of(&mut self, fq: &str) -> Option<String> {
         self.types.as_deref_mut()?.package_of(fq)
+    }
+
+    fn parameter_symbol(&mut self, node: PsiId) -> Option<KaSym> {
+        let k = self.file.and_then(|cx| cx.view.k_node(node));
+        let types = self.types.as_deref_mut()?;
+        Some(match k {
+            Some(k) => types.parameter_symbol(k),
+            None => KaSym::Unknown("an element with no node in greenlight's tree".into()),
+        })
+    }
+
+    fn reference_symbol(&mut self, node: PsiId) -> Option<KaSym> {
+        let k = self.file.and_then(|cx| cx.view.k_node(node));
+        let types = self.types.as_deref_mut()?;
+        Some(match k {
+            Some(k) => types.reference_symbol(k),
+            None => KaSym::Unknown("an element with no node in greenlight's tree".into()),
+        })
     }
 
     fn session_enter(&mut self) -> u32 {

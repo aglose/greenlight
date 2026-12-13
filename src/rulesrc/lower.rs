@@ -3639,7 +3639,11 @@ impl Lw<'_> {
                 }
                 if let Some(row) = self.session_member(cx, sel, sty, &name, false, 0)? {
                     let e = self.emit(cx, sel, Expr::Call { callee: Callee::Builtin(row), recv, safe, args: Box::new([]), type_args: Box::new([]) });
-                    let t = if name == "returnType" { ClassRef::Host(HostClass::KaType) } else { ClassRef::Builtin(BuiltinClass::Boolean) };
+                    let t = match name.as_str() {
+                        "returnType" => ClassRef::Host(HostClass::KaType),
+                        "symbol" => ClassRef::Host(HostClass::KaVariableSymbol),
+                        _ => ClassRef::Builtin(BuiltinClass::Boolean),
+                    };
                     self.set_ty(e, ETy::of(t));
                     return Ok(e);
                 }
@@ -3837,6 +3841,11 @@ impl Lw<'_> {
                 ("asString", Some(0)) | ("identifier", None) => ETy::of(ClassRef::Builtin(BuiltinClass::String)),
                 _ => ETy::default(),
             },
+            // `KaNamedSymbol.name` (`detekt/analysis.rs`).
+            ClassRef::Host(HostClass::KaVariableSymbol) => match (name, argc) {
+                ("name", None) => ETy::of(ClassRef::Host(HostClass::Name)),
+                _ => ETy::default(),
+            },
             ClassRef::Builtin(b) => builtin_ret(b, rt.elem, name, argc, ta),
             ClassRef::Host(_) => ETy::default(),
         }
@@ -3853,6 +3862,8 @@ impl Lw<'_> {
             ("containingClass", Some(0)) => return psi("KtClass"),
             ("getCallNameExpression", Some(0)) => return psi("KtSimpleNameExpression"),
             ("getQualifiedExpressionForSelector", Some(0)) => return psi("KtQualifiedExpression"),
+            // `org.jetbrains.kotlin.idea.references.mainReference` (`detekt/analysis.rs`).
+            ("mainReference", None) if self.gen == ApiGen::V2 => return ETy::of(ClassRef::Host(HostClass::KtReference)),
             _ => {}
         }
         if argc.unwrap_or(0) != 0 {

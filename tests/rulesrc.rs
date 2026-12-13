@@ -11,7 +11,8 @@
 //!
 //! A case is a directory with a rule module (`rules/`, the key `rules` of `case.txt` says
 //! otherwise), the input (`src/`), `detekt.yml` and `case.txt` (`version = 1.23.8 |
-//! 2.0.0-alpha.7`, `also = 2.0.0-alpha.5`, `flags = --build-upon-default-config`, `config = ...`).
+//! 2.0.0-alpha.7`, `also = 2.0.0-alpha.5`, `flags = --build-upon-default-config`, `flags =
+//! --analysis-mode full`, `config = ...`).
 //! A `greenlight.toml` in the case is the project's own (the case of two detekt runs has one);
 //! otherwise one is written from `case.txt`.
 
@@ -62,6 +63,7 @@ fn project(case: &Path, version: &str) -> PathBuf {
         let rules = key(case, "rules").unwrap_or_else(|| "rules".into());
         let config = key(case, "config").unwrap_or_else(|| "detekt.yml".into());
         let upon = key(case, "flags").is_some_and(|f| f.contains("--build-upon-default-config"));
+        let full = full_analysis(case);
         // The module is a directory of its own, or (the template's layout) the case itself: then
         // its `src/main` is the rule sources, not an input.
         let module = if rules == "." { "src/main".to_string() } else { rules.clone() };
@@ -69,9 +71,19 @@ fn project(case: &Path, version: &str) -> PathBuf {
         if version.starts_with("2.0.0-alpha") {
             toml.push_str(&format!("config-version = \"{version}\"\n"));
         }
+        if full {
+            toml.push_str("type-resolution = \"full\"\n");
+        }
         std::fs::write(root.join("greenlight.toml"), toml).unwrap();
     }
     root
+}
+
+/// Whether detekt ran the case in full analysis (`flags = --analysis-mode full`): greenlight then
+/// runs it with `type-resolution = "full"`, and with the libraries of `GREENLIGHT_TEST_CLASSPATH`
+/// (oracle.sh's default classpath) where that is set.
+fn full_analysis(case: &Path) -> bool {
+    key(case, "flags").is_some_and(|f| f.contains("--analysis-mode full"))
 }
 
 fn engine(root: &Path) -> Engine {
@@ -143,7 +155,19 @@ fn check_case(case: &Path) -> Vec<String> {
             }
         }
         expected.retain(|e| !stops.contains(&e.rule));
-        let engine = engine(&root);
+        let engine = match std::env::var_os("GREENLIGHT_TEST_CLASSPATH").filter(|_| full_analysis(case)) {
+            Some(cp) => {
+                let mut cfg = Config::load(root.clone(), &root.join("greenlight.toml")).unwrap();
+                cfg.lint_enabled = false;
+                cfg.ktlint_enabled = false;
+                cfg.read_classpath_file(Path::new(&cp));
+                cfg.lib_cache = None;
+                let engine = Engine::new(cfg);
+                assert!(engine.config_errors.is_empty(), "{:?}", engine.config_errors);
+                engine
+            }
+            None => engine(&root),
+        };
         let run = engine.run();
         failures.extend(differences(&run, &expected, &label));
         let warnings = engine.cfg.rulesrc_session.warnings();
@@ -175,7 +199,14 @@ fn case(name: &str) {
 #[test]
 fn the_cases_are_all_listed_here() {
     let names: Vec<String> = case_dirs().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["actual-modifier", "autocorrect-guarded", "aws-toolkit-jetbrains", "bundled-config", "bundled-config-v1", "detekt-custom-rule-template", "detekt-sets", "diff2-bom", "diff2-ext-report", "diff2-null-let", "diff2-psi-names", "element-x-style", "gdiff-overload", "helper-module", "is-public-local", "is-public-local-v1", "kts-scripts", "sets-same-id", "shared-state", "shared-state-v1", "string-let", "suppress-config", "v1-module", "v2-module"]);
+    assert_eq!(names, ["actual-modifier", "autocorrect-guarded", "aws-toolkit-jetbrains", "bundled-config", "bundled-config-v1", "detekt-custom-rule-template", "detekt-sets", "diff2-bom", "diff2-ext-report", "diff2-null-let", "diff2-psi-names", "element-x-style", "gdiff-overload", "helper-module", "is-public-local", "is-public-local-v1", "kts-scripts", "parameter-symbol", "sets-same-id", "shared-state", "shared-state-v1", "string-let", "suppress-config", "v1-module", "v2-module"]);
+}
+
+#[test]
+fn a_parameter_symbol_name_matches_detekt_full_analysis() {
+    // Issue 172: `parameter.symbol.name.asString()` in `analyze(parameter) { }`, detekt's full
+    // analysis with the stdlib on the classpath: `input` at 3:10, nothing on `value`.
+    case("parameter-symbol");
 }
 
 #[test]
@@ -1017,6 +1048,115 @@ fn typed_baseline_failures(root: &Path, engine: &Engine, run: &Run, baseline: &P
     }).collect()
 }
 
+/// The symbol probe (`probe/typed2-symbol` over `probe/typed-symbol-src`, `PROBE-FINDINGS.md`
+/// 11.9): `KtParameter.symbol` and `mainReference.resolveToSymbol()`. Every greenlight finding is
+/// one of detekt's, exact where nothing is withheld; the findings that need the identity of a
+/// declaration (same-named parameters, a local `val`, a lambda and a `for` variable in nested
+/// scopes) are reported, so the test cannot pass by withholding everything.
+fn check_symbol_probe(version: &str) -> Vec<String> {
+    let golden = base().join("_probe").join(version).join("typed");
+    let mut failures = Vec::new();
+    let must = [
+        // The issue: the parameter named `input`, not the one named `value`.
+        ("typed-symbol-src/Issue.kt", 3, 10, "ParameterCheck", "Avoid input"),
+        ("typed-symbol-src/Kinds.kt", 3, 11, "ParameterCheck", "Avoid input"),
+        ("typed-symbol-src/Kinds.kt", 21, 25, "ProbeParameterName", "parameter symbol <unused var>"),
+        ("typed-symbol-src/Kinds.kt", 20, 31, "ProbeParameterName", "parameter symbol <destruct>"),
+        ("typed-symbol-src/Kinds.kt", 43, 19, "ProbeParameterName", "parameter symbol in put"),
+        // A parameter used before a local `val` of the same name shadows it (the use after it
+        // resolves to the `val`: no finding there, `References.kt:10:9`).
+        ("typed-symbol-src/References.kt", 8, 9, "ProbeArgumentIsParameter", "argument name is a parameter of shadowLocal"),
+        ("typed-symbol-src/References.kt", 10, 9, "ProbeArgumentDeclaration", "argument name resolves to no parameter"),
+        // A lambda parameter shadows the function's in the lambda, not after it.
+        ("typed-symbol-src/References.kt", 15, 39, "ProbeArgumentDeclaration", "argument name resolves to the parameter at offset 219"),
+        ("typed-symbol-src/References.kt", 17, 31, "ProbeArgumentIsParameter", "argument name is a parameter of shadowLambda"),
+        // Nested functions, each with a parameter `name`: the inner one's in it (and not the
+        // outer's), the outer's outside it.
+        ("typed-symbol-src/References.kt", 22, 13, "ProbeArgumentOwner", "argument name is a parameter of inner (depth 0)"),
+        ("typed-symbol-src/References.kt", 24, 9, "ProbeArgumentOwner", "argument name is a parameter of outer (depth 0)"),
+        ("typed-symbol-src/References.kt", 25, 11, "ProbeArgumentIsParameter", "argument name is a parameter of outer"),
+        // A `for` variable and a `catch` parameter shadow the function's in their bodies.
+        ("typed-symbol-src/References.kt", 29, 33, "ProbeArgumentDeclaration", "argument name resolves to the parameter at offset 464"),
+        ("typed-symbol-src/References.kt", 30, 9, "ProbeArgumentIsParameter", "argument name is a parameter of loops"),
+        ("typed-symbol-src/References.kt", 37, 13, "ProbeArgumentDeclaration", "argument error resolves to the parameter at offset 581"),
+        ("typed-symbol-src/References.kt", 42, 20, "ProbeArgumentDeclaration", "argument plain resolves to the parameter at offset 660"),
+        ("typed-symbol-src/References.kt", 49, 36, "ProbeArgumentIsParameter", "argument held is a parameter of member"),
+    ];
+    let has = |run: &Run, (file, line, col, rule, msg): (&str, u32, u32, &str, &str)| run.findings.iter().any(|f| run.files[f.file as usize].rel == file && f.line == line && f.col == col && run.metas[f.rule as usize].id == rule && f.msg == msg);
+    let mut runs = vec![("typed-symbol", "typed-symbol-src", "expected-symbol-no-classpath.xml", None), ("typed-symbol-broken", "typed-symbol-broken-src", "expected-symbol-broken.xml", None)];
+    match std::env::var_os("GREENLIGHT_TEST_CLASSPATH") {
+        Some(cp) => runs.push(("typed-symbol-cp", "typed-symbol-src", "expected-symbol.xml", Some(PathBuf::from(cp)))),
+        None if std::env::var_os("GREENLIGHT_REQUIRE_CLASSPATH").is_some() => failures.push(format!("_probe typed-symbol ({version}): GREENLIGHT_TEST_CLASSPATH is not set")),
+        None => eprintln!("_probe typed-symbol ({version}): the classpath run skipped (GREENLIGHT_TEST_CLASSPATH is not set)"),
+    }
+    for (label, src, expected, classpath) in runs {
+        let name = format!("_probe {label} ({version})");
+        let (root, engine, run) = match &classpath {
+            Some(cp) => typed_probe_run_with_rules_and_classpath(version, label, "typed2-symbol", src, "typed2-symbol.yml", cp),
+            None => typed_probe_run_with(version, label, "typed2-symbol", src, "typed2-symbol.yml", "full"),
+        };
+        let expected = oracle::read_detekt(&golden.join(expected), &root).unwrap();
+        failures.extend(typed_differences(&engine, &run, &expected, &name).0);
+        let warnings = engine.cfg.rulesrc_session.warnings();
+        if !warnings.is_empty() {
+            failures.push(format!("{name}: a source rule stopped: {warnings:?}"));
+        }
+        if src == "typed-symbol-src" {
+            for m in must {
+                if !has(&run, m) {
+                    failures.push(format!("{name}: does not report {}:{}:{} {}: {}", m.0, m.1, m.2, m.3, m.4));
+                }
+            }
+            // An `it`, a property and a library or top-level name are withheld, never answered.
+            if engine.cfg.rulesrc_session.notes().is_empty() {
+                failures.push(format!("{name}: nothing withheld, though the probe has `it`, properties and library names"));
+            }
+        } else {
+            // An unresolved name (`missingName`, detekt: no symbol) is withheld: nothing on it.
+            if run.findings.iter().any(|f| f.msg.contains("missingName")) {
+                failures.push(format!("{name}: reports on an unresolved name"));
+            }
+            if !engine.cfg.rulesrc_session.withheld_on("typed-symbol-broken-src/Broken.kt", "ProbeArgumentDeclaration") || engine.cfg.rulesrc_session.notes().is_empty() {
+                failures.push(format!("{name}: the unresolved name is not withheld, or no note says so"));
+            }
+            if !has(&run, ("typed-symbol-broken-src/Broken.kt", 5, 12, "ParameterCheck", "Avoid input")) {
+                failures.push(format!("{name}: no finding on a parameter of an unresolved type"));
+            }
+        }
+    }
+    failures
+}
+
+/// `typed_probe_run_with`, full mode, with the libraries of the list `classpath`.
+fn typed_probe_run_with_rules_and_classpath(version: &str, label: &str, rules: &str, src: &str, config: &str, classpath: &Path) -> (PathBuf, Engine, Run) {
+    let root = probe_project(version, label, rules, src, Some(config), false, false);
+    let toml = std::fs::read_to_string(root.join("greenlight.toml")).unwrap();
+    std::fs::write(root.join("greenlight.toml"), toml.replace("[detekt]\n", "[detekt]\ntype-resolution = \"full\"\n")).unwrap();
+    let mut cfg = Config::load(root.clone(), &root.join("greenlight.toml")).unwrap();
+    cfg.lint_enabled = false;
+    cfg.ktlint_enabled = false;
+    cfg.read_classpath_file(classpath);
+    cfg.lib_cache = None;
+    let mut engine = Engine::new(cfg);
+    assert!(engine.config_errors.is_empty(), "{:?}", engine.config_errors);
+    for (m, st) in engine.metas.iter().zip(engine.states.iter_mut()) {
+        if !greenlight::rulesrc::run::is_source_meta(m) {
+            st.active = false;
+        }
+    }
+    let run = engine.run();
+    (root, engine, run)
+}
+
+#[test]
+fn symbol_rules_report_what_detekt_reports_where_greenlight_knows_the_declaration() {
+    let mut failures = Vec::new();
+    for version in ["2.0.0-alpha.7", "2.0.0-alpha.5"] {
+        failures.extend(check_symbol_probe(version));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn typed_rules_report_what_detekt_reports_where_greenlight_knows_the_type() {
     let mut failures = Vec::new();
@@ -1261,4 +1401,83 @@ class ViaHelper(config: Config) : Rule(config, "Integer declarations"), Requires
     let (found, warnings) = run_with("class", true);
     assert!(found.is_empty(), "{found:?}");
     assert!(warnings.iter().any(|w| w.contains("ViaHelper") && w.contains("ClassCastException")), "{warnings:?}");
+}
+
+/// Issue 172's rule where detekt does not answer as the rule needs (`PROBE-FINDINGS.md` 11.9): a
+/// function type's parameter, whose `symbol` throws in detekt (the run fails: greenlight's rule
+/// stops, nothing reported), and a symbol kept past its session (detekt still answers its `name`;
+/// greenlight stops rather than guess what an ended session may give).
+#[test]
+fn a_parameter_symbol_stops_where_detekt_throws_and_after_its_session() {
+    let rules = r#"package ps
+
+import dev.detekt.api.Config
+import dev.detekt.api.Entity
+import dev.detekt.api.Finding
+import dev.detekt.api.RequiresAnalysisApi
+import dev.detekt.api.Rule
+import dev.detekt.api.RuleSet
+import dev.detekt.api.RuleSetId
+import dev.detekt.api.RuleSetProvider
+import org.jetbrains.kotlin.analysis.api.analyze
+import org.jetbrains.kotlin.psi.KtParameter
+
+class PsProvider : RuleSetProvider {
+    override val ruleSetId = RuleSetId("Ps")
+    override fun instance(): RuleSet = RuleSet(ruleSetId, listOf(::ParameterCheck, ::KeptSymbol))
+}
+
+class ParameterCheck(config: Config) : Rule(config, "Parameter check"), RequiresAnalysisApi {
+    override fun visitParameter(parameter: KtParameter) {
+        super.visitParameter(parameter)
+        val flagged = analyze(parameter) { parameter.symbol.name.asString() == "input" }
+        if (flagged) report(Finding(Entity.atName(parameter), "Avoid input"))
+    }
+}
+
+class KeptSymbol(config: Config) : Rule(config, "A symbol after its session"), RequiresAnalysisApi {
+    override fun visitParameter(parameter: KtParameter) {
+        super.visitParameter(parameter)
+        val kept = analyze(parameter) { parameter.symbol }
+        if (kept.name.asString() == "input") report(Finding(Entity.atName(parameter), "kept input"))
+    }
+}
+"#;
+    let run_with = |label: &str, source: &str, active: &str| {
+        let root = std::env::temp_dir().join(format!("greenlight-rulesrc-parameter-symbol-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let module = root.join("rules/src/main");
+        std::fs::create_dir_all(module.join("kotlin/ps")).unwrap();
+        std::fs::create_dir_all(module.join("resources/META-INF/services")).unwrap();
+        std::fs::write(module.join("kotlin/ps/Rules.kt"), rules).unwrap();
+        std::fs::write(module.join("resources/META-INF/services/dev.detekt.api.RuleSetProvider"), "ps.PsProvider\n").unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/Sample.kt"), source).unwrap();
+        std::fs::write(root.join("detekt.yml"), format!("Ps:\n  active: true\n  {active}:\n    active: true\n")).unwrap();
+        std::fs::write(root.join("greenlight.toml"), "exclude = [\"rules/**\", \"*.xml\", \"*.yml\"]\n\n[detekt]\nconfig = \"detekt.yml\"\ntype-resolution = \"full\"\nbuild-upon-default-config = false\nrule-sources = [\"rules\"]\nconfig-version = \"2.0.0-alpha.7\"\n").unwrap();
+        let mut engine = engine(&root);
+        for (m, st) in engine.metas.iter().zip(engine.states.iter_mut()) {
+            if !greenlight::rulesrc::run::is_source_meta(m) {
+                st.active = false;
+            }
+        }
+        let run = engine.run();
+        let found: Vec<String> = run.findings.iter().map(|f| format!("{}:{}:{} {}", run.files[f.file as usize].rel, f.line, f.col, f.msg)).collect();
+        let warnings = engine.cfg.rulesrc_session.warnings();
+        let _ = std::fs::remove_dir_all(&root);
+        (found, warnings)
+    };
+    let issue = "package sample\n\nfun echo(input: String) = input\nfun other(value: String) = value\n";
+    // The issue's rule and input: one finding, no warning.
+    let (found, warnings) = run_with("issue", issue, "ParameterCheck");
+    assert_eq!(found, ["src/Sample.kt:3:10 Avoid input"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    // A function type's parameter: detekt throws and its run fails; the rule stops.
+    let (found, warnings) = run_with("function-type", &format!("{issue}val callback: (input: Int) -> Unit = {{}}\n"), "ParameterCheck");
+    assert!(found.is_empty(), "{found:?}");
+    assert!(warnings.iter().any(|w| w.contains("ParameterCheck") && w.contains("KotlinIllegalArgumentExceptionWithAttachments")), "{warnings:?}");
+    // A symbol read after `analyze` returned: a stop, never a guess.
+    let (found, warnings) = run_with("kept", issue, "KeptSymbol");
+    assert!(found.is_empty(), "{found:?}");
+    assert!(warnings.iter().any(|w| w.contains("KeptSymbol") && w.contains("after its analysis session ended")), "{warnings:?}");
 }

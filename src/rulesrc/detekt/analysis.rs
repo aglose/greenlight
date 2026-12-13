@@ -1,10 +1,11 @@
 //! The Analysis API subset a 2.x rule that implements `RequiresAnalysisApi` may use: `analyze(element)
 //! { … }`, in it `KtDeclarationWithReturnType.returnType` and the type predicates
 //! `isBooleanType`, `isStringType`, `isIntType`, `isUnitType`, `isMarkedNullable` and
-//! `isClassType(ClassId)`, and the `ClassId` constructors (`ClassId(FqName, Name)`,
-//! `ClassId.topLevel`, `ClassId.fromString`). Proven by the typed probe (`tools/rulesrc/probe/typed2`,
-//! `PROBE-FINDINGS.md` section 11). Every other member of the session is refused by lowering
-//! (`ka_names.rs`).
+//! `isClassType(ClassId)`, `KtParameter.symbol` and its `name`, `KtReference.resolveToSymbol()`
+//! on the `mainReference` of a name expression, and the `ClassId` constructors (`ClassId(FqName,
+//! Name)`, `ClassId.topLevel`, `ClassId.fromString`). Proven by the typed probe
+//! (`tools/rulesrc/probe/typed2`, `typed2-symbol`, `PROBE-FINDINGS.md` section 11). Every other
+//! member of the session is refused by lowering (`ka_names.rs`).
 //!
 //! The session's rows are member extensions of `KaSession` (`Row::implicit`): lowering binds them
 //! statically where a session is an implicit receiver, and nothing else sees them. The type is
@@ -15,9 +16,11 @@ use super::ka_names::KA_SESSION_NAMES;
 use crate::rulesrc::allow::{Args, Arity, Evidence, Gens, Host, HostClass, MemberKind, Owner, Row, RowStatus, Source, Table};
 use crate::rulesrc::ir::ClassRef;
 use crate::rulesrc::psi::classes as psic;
+use crate::rulesrc::psi::names::NameValue;
+use crate::rulesrc::psi::PsiId;
 use crate::rulesrc::spec::{ApiGen, Stop};
-use crate::rulesrc::types::{KaTy, TyOrigin};
-use crate::rulesrc::value::{HostValue, Unwind, Value};
+use crate::rulesrc::types::{KaSym, KaTy, TyOrigin};
+use crate::rulesrc::value::{host_as, HostValue, Unwind, Value};
 use std::any::Any;
 use std::rc::Rc;
 
@@ -124,6 +127,46 @@ impl HostValue for ClassIdVal {
     }
 }
 
+/// `KaVariableSymbol` (what `KtParameter.symbol` gives) or a `KaSymbol` (what `resolveToSymbol()`
+/// gives; every symbol greenlight answers is a variable's): the declaration node of the file it
+/// stands for, valid in the session that made it. Two are `==` exactly when they stand for the
+/// same declaration, never by name (`eval`'s `equals_inner`); not printed or hashed (each stops).
+pub struct KaSymbolVal {
+    pub session: u32,
+    pub node: u32,
+    /// `name.asString()`, where the probe shows it.
+    pub name: Option<String>,
+}
+
+impl HostValue for KaSymbolVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::KaVariableSymbol)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// `KtSimpleNameReference`: the `mainReference` of a name expression (the element it is of).
+/// Not compared, hashed or printed.
+pub struct KtReferenceVal {
+    pub node: PsiId,
+}
+
+impl HostValue for KtReferenceVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::KtReference)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// The package of `mainReference`.
+pub const REFERENCES_PKG: &str = "org.jetbrains.kotlin.idea.references";
+
 fn bad(h: &dyn Host, what: &str) -> Unwind {
     h.stop(Stop::unsupported(format!("{what} of an argument greenlight does not model")))
 }
@@ -159,6 +202,61 @@ fn declaration_return_type(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwin
         return Err(h.stop(Stop::exception("ClassCastException", format!("returnType of a KtDeclaration: {} cannot be cast to KtDeclarationWithReturnType", h.class_name(class)))));
     }
     return_type(h, a)
+}
+
+/// A symbol `KaSym` answers, made in `session`; `what` names the question for a stop.
+fn symbol_value(h: &mut dyn Host, session: u32, s: KaSym, what: &str) -> Result<Value, Unwind> {
+    match s {
+        KaSym::Decl { node, name } => Ok(Value::Host(Rc::new(KaSymbolVal { session, node, name }))),
+        KaSym::Throws(class, why) => Err(h.stop(Stop::exception(class, why))),
+        KaSym::Unknown(why) => Err(h.stop(Stop::type_unknown(format!("{what} of {why}")))),
+    }
+}
+
+/// `KtParameter.symbol`.
+fn parameter_symbol(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let Some(session) = h.session_current() else { return Err(h.stop(Stop::unsupported("symbol outside an analysis session"))) };
+    let Value::Psi(p) = a.this() else { return Err(bad(h, "symbol")) };
+    let Some(s) = h.parameter_symbol(p) else { return Err(h.stop(Stop::unsupported("symbol with no type resolver (a rule run without types)"))) };
+    symbol_value(h, session, s, "symbol")
+}
+
+/// `KaNamedSymbol.name` of a symbol.
+fn symbol_name(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(s) = host_as::<KaSymbolVal>(&this) else { return Err(bad(h, "name")) };
+    if !h.session_live(s.session) {
+        return Err(h.stop(Stop::unsupported("a symbol used after its analysis session ended")));
+    }
+    match &s.name {
+        Some(n) => Ok(Value::Host(Rc::new(NameValue { fq: false, s: n.clone() }))),
+        None => Err(h.stop(Stop::type_unknown("name of a symbol whose name the probe does not show"))),
+    }
+}
+
+/// `mainReference` (each overload, `KtSimpleNameExpression`, `KtReferenceExpression` and
+/// `KtElement`, takes a simple name expression's `KtSimpleNameReference`: javap, both pinned
+/// releases) of a name expression; any other element's is not modelled.
+fn main_reference(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Value::Psi(p) = this else { return Err(bad(h, "mainReference")) };
+    let class = h.class_of(&this);
+    match psic::by_name("KtNameReferenceExpression") {
+        Some(name_ref) if h.is_subclass(class, ClassRef::Psi(name_ref)) => Ok(Value::Host(Rc::new(KtReferenceVal { node: p }))),
+        _ => Err(h.stop(Stop::type_unknown(format!("mainReference of a {} (only a name expression's is modelled)", h.class_name(class))))),
+    }
+}
+
+/// `KtReference.resolveToSymbol()`: the symbol of the declaration the name resolves to. A name
+/// greenlight cannot resolve for certain (where detekt may give `null`) stops here, so a rule's
+/// `?: return` never runs on a guess.
+fn resolve_to_symbol(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let Some(session) = h.session_current() else { return Err(h.stop(Stop::unsupported("resolveToSymbol() outside an analysis session"))) };
+    let this = a.this();
+    let Some(r) = host_as::<KtReferenceVal>(&this) else { return Err(bad(h, "resolveToSymbol()")) };
+    let node = r.node;
+    let Some(s) = h.reference_symbol(node) else { return Err(h.stop(Stop::unsupported("resolveToSymbol() with no type resolver (a rule run without types)"))) };
+    symbol_value(h, session, s, "resolveToSymbol()")
 }
 
 const PREDICATES: [&str; 6] = ["isBooleanType", "isStringType", "isIntType", "isUnitType", "isMarkedNullable", "isClassType"];
@@ -295,6 +393,17 @@ pub fn register(t: &mut Table) {
     // statically a `KtDeclarationWithReturnType` binds to it, and only a wider one to this.
     if let Some(decl) = psic::by_name("KtDeclaration") {
         t.add(Row { implicit: Some(HostClass::KaSession), ..row(Owner::Class(ClassRef::Psi(decl)), "returnType", Property, 0, declaration_return_type, 0, "the deprecated KtDeclaration overload: casts to KtDeclarationWithReturnType (javap, both pinned releases), then as that row; any other declaration throws ClassCastException (a stop)") });
+    }
+    // `KaSymbolProvider` (javap, alpha.5 and alpha.7) declares a `symbol` per declaration class:
+    // only `KtParameter`'s has a row, so a receiver statically wider (a `KtDeclaration`) or of
+    // another class is refused, as Kotlin would bind it to another overload.
+    if let Some(param) = psic::by_name("KtParameter") {
+        t.add(Row { implicit: Some(HostClass::KaSession), ..row(Owner::Class(ClassRef::Psi(param)), "symbol", Property, 0, parameter_symbol, 0, "the parameter's own symbol (a value parameter's, a for or catch variable's, a context parameter's): == only to a symbol of the same parameter; a function type's parameter throws (a stop); in a script, unknown (the rule reports nothing for the node)") });
+    }
+    t.add(row(host(HostClass::KaVariableSymbol), "name", Property, 0, symbol_name, 0, "as written without backticks; a lambda's `_` is `<unused var>`, a destructuring lambda or for parameter `<destruct>`; any other unnamed one is unknown"));
+    t.add(Row { implicit: Some(HostClass::KaSession), ..row(host(HostClass::KtReference), "resolveToSymbol", Method, 0, resolve_to_symbol, 0, "a parameter, local val / var or destructuring entry of the file a name in a value position resolves to (Kotlin's scopes: the innermost wins); anything else, a null included, is unknown (the rule reports nothing for the node)") });
+    if let Some(element) = psic::by_name("KtElement") {
+        t.add(Row { extension: true, import: Some(REFERENCES_PKG), ..row(Owner::Class(ClassRef::Psi(element)), "mainReference", Property, 0, main_reference, 0, "a name expression's KtSimpleNameReference (every overload, javap); another element's is unknown") });
     }
     let docs = [
         "kotlin.Boolean (aliases expanded, nullable or not); false for java.lang.Boolean, a platform Boolean!, a type parameter or a function type",

@@ -48,6 +48,7 @@
 //! simple name and the file's imports (an aliased import too: `import …mutableStateOf as msf`
 //! makes `msf(0)` that call, and lint reports it at `msf`), or a call qualified with the package.
 
+use super::types::Typed;
 use crate::rules::prelude::*;
 
 pub const IMPLEMENTED: bool = true;
@@ -234,16 +235,51 @@ impl LintCheck for Check {
     fn kt_file(&self, f: &KtFile, out: &mut Sink) {
         for_aliased_calls(f, &[Callee::MutableStateOf, Callee::Remember, Callee::Retain], |f, n, name, out| call(f, n, name, out), out);
     }
+
+    fn sem_kinds(&self) -> &'static [K] {
+        &[K::Call]
+    }
+
+    fn typed_issues(&self) -> Option<&'static [&'static RuleMeta]> {
+        static TYPED: [&RuleMeta; 3] = [&AUTOBOXING_STATE_CREATION, &REMEMBER_RETURN_TYPE, &RETAIN_UNIT_TYPE];
+        Some(&TYPED)
+    }
+
+    fn sem_node(&self, cx: &mut Typed, n: u32, out: &mut Sink) {
+        if let Some(name @ (b"mutableStateOf" | b"remember" | b"retain")) = callee_name(cx.f, n) {
+            typed_call(cx, n, name, out);
+        }
+    }
 }
 
 fn call(f: &KtFile, n: u32, name: &[u8], out: &mut Sink) {
     match resolve_call(f, n, name) {
-        Some(Callee::MutableStateOf) => autoboxing(f, n, out),
-        Some(Callee::Remember) => remembers_unit(f, n, name, &REMEMBER_RETURN_TYPE, out),
-        Some(Callee::Retain) => remembers_unit(f, n, name, &RETAIN_UNIT_TYPE, out),
+        Some(Callee::MutableStateOf) => autoboxing(f, n, None, out),
+        Some(Callee::Remember) => remembers_unit(f, n, name, &REMEMBER_RETURN_TYPE, None, out),
+        Some(Callee::Retain) => remembers_unit(f, n, name, &RETAIN_UNIT_TYPE, None, out),
         _ => {}
     }
 }
+
+/// The typed pass: what `call` leaves to types (a value that is no literal, a lambda that ends
+/// in a call), with the expression types the resolver finds.
+fn typed_call(cx: &mut Typed, n: u32, name: &[u8], out: &mut Sink) {
+    let f = cx.f;
+    let which = resolve_call(f, n, name);
+    if which.is_none() {
+        return;
+    }
+    let mut type_of = |e: u32| cx.sem.type_of(e);
+    match which {
+        Some(Callee::MutableStateOf) => autoboxing(f, n, Some(&mut type_of), out),
+        Some(Callee::Remember) => remembers_unit(f, n, name, &REMEMBER_RETURN_TYPE, Some(&mut type_of), out),
+        Some(Callee::Retain) => remembers_unit(f, n, name, &RETAIN_UNIT_TYPE, Some(&mut type_of), out),
+        _ => {}
+    }
+}
+
+/// An expression's type from the resolver, for the typed pass.
+type TypeOf<'t> = Option<&'t mut dyn FnMut(u32) -> crate::sem::ty::Ty>;
 
 // --- resolving calls by the file's imports ------------------------------------------------------
 
@@ -813,7 +849,9 @@ fn has_backing_field(f: &KtFile, prop: u32) -> bool {
 //   of a call, or the result of a `remember { }` / `retain { }` / `rememberSaveable { }` (without a
 //   type argument or a saver) that is itself in one of those places. Elsewhere (`val s:
 //   MutableState<Long> = mutableStateOf(0)`, an argument, a branch of an `if`) the expected type
-//   may make `T` another type: not reported (the gap, with every non-literal value).
+//   may make `T` another type: not reported (the gap).
+// - on the typed pass, a value that is no literal, in the same places: its type as the resolver
+//   finds it (`maybe() ?: a`, `count()`), a non-null `Int`, `Long`, `Float` or `Double`.
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Prim {
@@ -845,7 +883,7 @@ impl Prim {
     }
 }
 
-fn autoboxing(f: &KtFile, call: u32, out: &mut Sink) {
+fn autoboxing(f: &KtFile, call: u32, mut typed: TypeOf, out: &mut Sink) {
     // `usesStructuralEqualityPolicy` takes the second of `valueArguments`, which are in source
     // order: `mutableStateOf(policy = structuralEqualityPolicy(), value = 0)` looks at `0`, which
     // is no call of the policy, and nothing is reported (a quirk).
@@ -885,6 +923,7 @@ fn autoboxing(f: &KtFile, call: u32, out: &mut Sink) {
         }
     }
     let prim = match type_argument(f, call) {
+        _ if typed.is_some() && type_argument(f, call).is_some() => return,
         Some(Some(ty)) => match type_names(f, ty, PRIMS, false) {
             Some(fq) => Prim::of(fq),
             None => return,
@@ -892,7 +931,17 @@ fn autoboxing(f: &KtFile, call: u32, out: &mut Sink) {
         Some(None) => return,
         None => {
             let Some(e) = value.and_then(|v| arg_expr(f, v)) else { return };
-            let Some((prim, _)) = literal_type(f, e) else { return };
+            let prim = match (literal_type(f, e), typed.as_mut()) {
+                (Some((prim, _)), None) => prim,
+                // A literal is the syntactic pass's.
+                (Some(_), Some(_)) | (None, None) => return,
+                // `T` is the value's type where nothing outside the call constrains it: a
+                // non-null `Int`, `Long`, `Float` or `Double` (not a platform type).
+                (None, Some(type_of)) => match type_of(e) {
+                    crate::sem::ty::Ty::Class { fq, args, null: crate::classpath::Null::NotNull, .. } if args.is_empty() && PRIMS.contains(&&*fq) => Prim::of(&fq),
+                    _ => return,
+                },
+            };
             if !unconstrained(f, call_expression(f, call)) {
                 return;
             }
@@ -1056,7 +1105,9 @@ pub(super) fn lambda_result_of(f: &KtFile, block: u32) -> Option<u32> {
 // lambda whose result is a statement or of type `Unit` as written: no statement, an assignment,
 // a loop, a declaration, an `if` without `else`, an `if` or `when` whose branches all are such, `Unit`.
 // The compiler then infers `Unit` for the call wherever it stands (measured: also as the
-// initializer of a property typed `Any`). A lambda that ends in a call, or a name, is the gap.
+// initializer of a property typed `Any`). On the typed pass, a lambda that ends in a call whose
+// type the resolver finds is `Unit` too (`remember(a) { start(a) }`); one that ends in a name,
+// or in a call the resolver cannot type, is the gap.
 //
 // `isReallyRememberingUnit` then looks at the lambda's last statement and asks that its UAST type
 // equal the call's, unless the argument for the method's last parameter is no lambda. Measured
@@ -1079,10 +1130,11 @@ enum LambdaResult {
     Untyped,
 }
 
-fn remembers_unit(f: &KtFile, call: u32, name: &[u8], issue: &'static RuleMeta, out: &mut Sink) {
+fn remembers_unit(f: &KtFile, call: u32, name: &[u8], issue: &'static RuleMeta, mut typed: TypeOf, out: &mut Sink) {
     let retain = std::ptr::eq(issue, &RETAIN_UNIT_TYPE);
     let message = if retain { "`retain` calls must not return `Unit`." } else { "`remember` calls must not return `Unit`" };
     match type_argument(f, call) {
+        Some(_) if typed.is_some() => return,
         Some(Some(ty)) => {
             // `Unit?` too: lint compares the canonical text, `kotlin.Unit` for both.
             if type_names(f, ty, UNIT, true).is_some() && !shadowed(f, call, name) {
@@ -1105,7 +1157,23 @@ fn remembers_unit(f: &KtFile, call: u32, name: &[u8], issue: &'static RuleMeta, 
     // Parentheses are not measured: only what both answers agree on is reported then.
     let wrapped = f.tree.k(expr) == K::Labeled && f.tree.last_child(expr) == Some(lambda);
     let Some(block) = f.tree.child(lambda, K::FunctionLiteral).and_then(|l| f.tree.child(l, K::Block)) else { return };
-    let Some(result) = lambda_result(f, block, name) else { return };
+    let result = match (lambda_result(f, block, name), typed.as_mut()) {
+        (Some(r), None) => r,
+        (Some(_), Some(_)) | (None, None) => return,
+        // A lambda that ends in a call: its type, which the compiler infers for the call.
+        (None, Some(type_of)) => {
+            let Some(last) = f.tree.last_child(block) else { return };
+            let is_call = match f.tree.k(last) {
+                K::Call => true,
+                K::DotQualified | K::SafeQualified => f.tree.last_child(last).is_some_and(|s| f.tree.k(s) == K::Call),
+                _ => false,
+            };
+            if !is_call || crate::sem::ty::fq_of(&type_of(last)) != Some("kotlin.Unit") {
+                return;
+            }
+            LambdaResult::Typed
+        }
+    };
     if retain && !wrapped && result != LambdaResult::Typed {
         return;
     }

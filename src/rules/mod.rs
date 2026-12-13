@@ -224,6 +224,12 @@ pub trait LintCheck: Send + Sync {
     fn sem_kinds(&self) -> &'static [K] {
         &[]
     }
+    /// Which of `issues` the second pass reports, where not all of them are: the others are
+    /// decided without types, and count as such (`Registry::typed`). `None`: all of them, when
+    /// the check has a second pass.
+    fn typed_issues(&self) -> Option<&'static [&'static RuleMeta]> {
+        None
+    }
     fn sem_node(&self, _cx: &mut lint::types::Typed, _n: u32, _out: &mut Sink) {}
     /// Whether `sem_file` should be called, once per `.kt` file before its nodes.
     fn wants_sem_file(&self) -> bool {
@@ -710,7 +716,8 @@ impl Registry {
         let kt = self.kt.iter().map(|r| !r.sem_kinds().is_empty() || r.wants_sem_file());
         let checks = self.checks.iter().flat_map(|c| {
             let typed = !c.sem_kinds().is_empty() || c.wants_sem_file();
-            std::iter::repeat_n(typed, c.issues().len())
+            let only = c.typed_issues();
+            c.issues().iter().map(move |m| typed && only.is_none_or(|o| o.iter().any(|x| std::ptr::eq(*x, *m))))
         });
         kt.chain(checks).collect()
     }

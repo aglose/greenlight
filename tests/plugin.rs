@@ -580,3 +580,209 @@ fn a_mixed_plugin_lists_java_files_whichever_of_its_rules_are_on() {
     assert!(!listed(Vec::new(), "HardcodedText"), "no check with a project hook");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `greenlight CMD DIR ARGS` with the plugins loaded (`legacy`: as plugins built before
+/// `issue_caps`), as under GitHub Actions (so `--format text` is asked for where a report is
+/// read): stdout's lines, sorted, and stderr.
+fn phases_cmd(cmd: &str, dir: &Path, args: &[&str], plugins: &[&Path], legacy: bool) -> (Vec<String>, String) {
+    let mut c = Command::new(BIN);
+    c.arg(cmd).arg(dir).args(args).arg("--no-cache").env("GITHUB_ACTIONS", "true").env_remove("GREENLIGHT_PHASES_LEGACY").env_remove("GREENLIGHT_PHASE_COUNTS");
+    for p in plugins {
+        c.arg("--plugin").arg(p);
+    }
+    if legacy {
+        c.env("GREENLIGHT_PHASES_LEGACY", "1");
+    }
+    let out = c.output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(matches!(out.status.code(), Some(0 | 1)), "{cmd} {args:?}: {stderr}");
+    let mut lines: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
+    lines.sort();
+    (lines, stderr)
+}
+
+/// The ids of the `phases_*` plugins' rules among `lines` (text findings, or a hand-off's ids),
+/// sorted, once each.
+fn phases_ids(lines: &[String]) -> Vec<String> {
+    const IDS: [&str; 4] = ["PhasesXmlColor", "PhasesKotlinPrintln", "PhasesTypedLambdaError", "PhasesProjectDupe"];
+    let mut ids: Vec<String> = lines.iter().filter_map(|l| IDS.into_iter().find(|id| l == id || l.ends_with(&format!("[{id}]")))).map(str::to_string).collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// Issue #206: a plugin's rules are typed one by one (`issue_caps`), not as the plugin. With
+/// `--no-types` the mixed plugin's XML and syntax rules run and find what the dedicated plugins
+/// find, while its typed rule and its project rule (whose facts come from the typed pass) are off,
+/// as the dedicated plugins' are. Built before `issue_caps` (legacy), the mixed plugin is typed as
+/// a whole and finds nothing, as before. The lint hand-off hands off exactly the lint rules `check`
+/// runs (the XML rule; the Kotlin rule is not lint's), of the mixed plugin as of the dedicated
+/// one; and `baseline` rewrites a baseline of the untyped rules without types.
+#[test]
+fn a_mixed_plugins_untyped_rules_run_without_types() {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let test = "a_mixed_plugins_untyped_rules_run_without_types";
+    let libs: Vec<Option<PathBuf>> = ["phases_mixed", "phases_xml", "phases_kotlin", "phases_typed", "phases_project"].iter().map(|n| example_library(n, test)).collect();
+    let Some(libs) = libs.into_iter().collect::<Option<Vec<PathBuf>>>() else { return };
+    let mixed: &[&Path] = &[&libs[0]];
+    let dedicated: Vec<&Path> = libs[1..].iter().map(PathBuf::as_path).collect();
+    let dir = phases_project("no-types");
+    let all = "PhasesXmlColor,PhasesKotlinPrintln,PhasesTypedLambdaError,PhasesProjectDupe";
+    let check = |only: &str, plugins: &[&Path], legacy: bool| phases_cmd("check", &dir, &["--only", only, "--no-types", "--format", "text", "--no-baseline"], plugins, legacy).0;
+
+    let untyped = [
+        "app/src/main/java/a/A.kt:6:5: warning: Do not use println [PhasesKotlinPrintln]",
+        "app/src/main/java/a/Caller.kt:7:5: warning: Do not use println [PhasesKotlinPrintln]",
+        "app/src/main/res/drawable/icon.xml:2:30: warning: Use a colour resource, not a literal fillColor [PhasesXmlColor]",
+        "app/src/test/java/t/T.kt:9:5: warning: Do not use println [PhasesKotlinPrintln]",
+    ];
+    for only in ["PhasesXmlColor,PhasesKotlinPrintln", all] {
+        assert_eq!(check(only, mixed, false), untyped, "{only}: the mixed plugin without types");
+        assert_eq!(check(only, &dedicated, false), untyped, "{only}: the dedicated plugins without types");
+        assert_eq!(check(only, mixed, true), Vec::<String>::new(), "{only}: the mixed plugin built before issue_caps is typed whole");
+    }
+    // With types, all four, the same either way.
+    let typed = |plugins: &[&Path], legacy: bool| phases_cmd("check", &dir, &["--only", all, "--format", "text", "--no-baseline"], plugins, legacy).0;
+    let with_types = typed(mixed, false);
+    assert_eq!(phases_ids(&with_types), ["PhasesKotlinPrintln", "PhasesProjectDupe", "PhasesTypedLambdaError", "PhasesXmlColor"]);
+    assert_eq!(with_types, typed(&dedicated, false));
+    assert_eq!(with_types, typed(mixed, true));
+
+    // The hand-off without types: the lint rules `check` runs are handed off, the others stay.
+    let handoff = |plugins: &[&Path], legacy: bool| phases_ids(&phases_cmd("rules", &dir, &["--lint-handoff", "--format", "ids", "--no-types"], plugins, legacy).0);
+    assert_eq!(handoff(mixed, false), ["PhasesXmlColor"]);
+    assert_eq!(handoff(&dedicated, false), ["PhasesXmlColor"]);
+    assert_eq!(handoff(mixed, true), Vec::<String>::new());
+
+    // A baseline of the untyped rules' findings is rewritten without types, as with the dedicated
+    // plugins (before, it held findings of rules that were off, and `baseline` refused), and a run
+    // without types matches its entries.
+    let baseline = dir.join("baseline.txt");
+    let b = baseline.to_str().unwrap();
+    for plugins in [mixed, &dedicated[..]] {
+        let _ = std::fs::remove_file(&baseline);
+        phases_cmd("baseline", &dir, &["--only", "PhasesXmlColor,PhasesKotlinPrintln", "--baseline", b], plugins, false);
+        let (_, err) = phases_cmd("baseline", &dir, &["--only", all, "--no-types", "--baseline", b], plugins, false);
+        assert!(err.contains("wrote 4 findings"), "{err}");
+        let (found, err) = phases_cmd("check", &dir, &["--only", all, "--no-types", "--format", "text", "--baseline", b], plugins, false);
+        assert!(found.is_empty() && err.contains("0 new findings (0 errors), 4 in the baseline"), "{found:?} {err}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Issue #206, a model out of date for one module (`stale-model = "hold"`, the default), made as
+/// `greenlight model` makes one and then outdated by a change to the module's build script: there,
+/// the mixed plugin's XML and syntax rules report and their baseline entries are judged, and its
+/// typed rule and project rule (facts from the typed pass) are held, as the dedicated plugins'.
+/// Built before `issue_caps` (legacy), the mixed plugin had every rule held there.
+#[test]
+fn a_mixed_plugins_untyped_rules_are_not_held_in_a_stale_module() {
+    use greenlight::model::{key, Model, Module, MODEL_FILE};
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let test = "a_mixed_plugins_untyped_rules_are_not_held_in_a_stale_module";
+    let libs: Vec<Option<PathBuf>> = ["phases_mixed", "phases_xml", "phases_kotlin", "phases_typed", "phases_project"].iter().map(|n| example_library(n, test)).collect();
+    let Some(libs) = libs.into_iter().collect::<Option<Vec<PathBuf>>>() else { return };
+    let mixed: &[&Path] = &[&libs[0]];
+    let dedicated: Vec<&Path> = libs[1..].iter().map(PathBuf::as_path).collect();
+    let dir = std::env::temp_dir().join(format!("greenlight-plugin-phases-stale-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let write = |rel: &str, text: &str| {
+        let path = dir.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("settings.gradle.kts", "rootProject.name = \"p\"\ninclude(\":app\", \":lib\")\n");
+    write("build.gradle.kts", "");
+    write("app/src/main/java/io/element/android/tests/testutils/lambda/Lambda.kt", "package io.element.android.tests.testutils.lambda\n\nfun lambdaError(): Nothing = throw IllegalStateException()\n");
+    let source = "\n\nimport io.element.android.tests.testutils.lambda.lambdaError\n\nclass Dup\n\nfun f() {\n    println(\"x\")\n    lambdaError()\n}\n";
+    for m in ["app", "lib"] {
+        write(&format!("{m}/build.gradle.kts"), "plugins { id(\"com.android.library\") }\n");
+        write(&format!("{m}/src/main/res/drawable/icon.xml"), "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <path android:fillColor=\"#FF0000\" />\n</vector>\n");
+        write(&format!("{m}/src/main/java/{m}/A.kt"), &format!("package {m}{source}"));
+    }
+    let snapshot = key::Snapshot::of(&dir);
+    let module = |path: &str, dir: &str| Module { path: path.into(), dir: dir.into(), ..Module::default() };
+    let model = Model { key: snapshot.key(), key_files: snapshot.hashes, modules: vec![module(":app", "app"), module(":lib", "lib")], ..Model::default() };
+    write(MODEL_FILE, &model.write());
+    let all = "PhasesXmlColor,PhasesKotlinPrintln,PhasesTypedLambdaError,PhasesProjectDupe";
+    let check = |plugins: &[&Path], legacy: bool, baseline: &[&str]| {
+        let args = [&["--only", all, "--format", "text"][..], if baseline.is_empty() { &["--no-baseline"] } else { baseline }].concat();
+        phases_cmd("check", &dir, &args, plugins, legacy)
+    };
+    let finding = |m: &str, at: &str, what: &str| format!("{m}/src/main/{at}: warning: {what}");
+    let xml = |m: &str| finding(m, "res/drawable/icon.xml:2:30", "Use a colour resource, not a literal fillColor [PhasesXmlColor]");
+    let println = |m: &str| finding(m, &format!("java/{m}/A.kt:8:5"), "Do not use println [PhasesKotlinPrintln]");
+    let typed = |m: &str| finding(m, &format!("java/{m}/A.kt:9:5"), "lambdaError() call [PhasesTypedLambdaError]");
+    let dupe = |m: &str| finding(m, &format!("java/{m}/A.kt:5:7"), "Duplicate class `Dup`. [PhasesProjectDupe]");
+    let sorted = |mut v: Vec<String>| {
+        v.sort();
+        v
+    };
+
+    // Fresh: every rule in both modules, whichever plugins.
+    let fresh = sorted(["app", "lib"].iter().flat_map(|m| [xml(m), println(m), typed(m), dupe(m)]).collect());
+    for (plugins, legacy) in [(mixed, false), (mixed, true), (&dedicated[..], false)] {
+        let (found, err) = check(plugins, legacy, &[]);
+        assert_eq!(found, fresh, "legacy {legacy}: {err}");
+        assert!(!err.contains("out of date"), "{err}");
+    }
+    let baseline = dir.join("baseline.txt");
+    let b = baseline.to_str().unwrap();
+    phases_cmd("baseline", &dir, &["--only", all, "--baseline", b], mixed, false);
+
+    // `lib`'s script changes: the model is out of date for `lib`.
+    write("lib/build.gradle.kts", "plugins { id(\"com.android.library\") }\ndependencies { implementation(\"a:b:1\") }\n");
+    let held = sorted([xml("app"), println("app"), typed("app"), dupe("app"), xml("lib"), println("lib")].into());
+    for plugins in [mixed, &dedicated[..]] {
+        let (found, err) = check(plugins, false, &[]);
+        assert_eq!(found, held, "{err}");
+        assert!(err.contains(".greenlight/model is out of date for 1 module (lib)"), "{err}");
+    }
+    // Before `issue_caps`, everything of the mixed plugin was held in `lib`.
+    let (found, _) = check(mixed, true, &[]);
+    assert_eq!(found, sorted([xml("app"), println("app"), typed("app"), dupe("app")].into()));
+    // The hand-off keeps with lint the lint rules held in `lib`, and hands off the one `check`
+    // reports everywhere (the XML rule), of the mixed plugin as of the dedicated ones.
+    let handoff = |plugins: &[&Path], legacy: bool| phases_ids(&phases_cmd("rules", &dir, &["--lint-handoff", "--format", "ids"], plugins, legacy).0);
+    assert_eq!(handoff(mixed, false), ["PhasesXmlColor"]);
+    assert_eq!(handoff(&dedicated, false), ["PhasesXmlColor"]);
+    assert_eq!(handoff(mixed, true), Vec::<String>::new());
+
+    // `lib`'s XML, syntax and typed findings go (its class stays, a duplicate of `app`'s). Its XML
+    // and syntax rules' baseline entries are judged gone, its typed and project rules' are held;
+    // `baseline --prune` drops the first and keeps the second.
+    write("lib/src/main/res/drawable/icon.xml", "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <path android:fillColor=\"@color/ok\" />\n</vector>\n");
+    write("lib/src/main/java/lib/A.kt", "package lib\n\nclass Dup\n");
+    // A baseline's (file, rule) entries.
+    let entries = |path: &Path| {
+        let mut file = String::new();
+        let mut out = Vec::new();
+        for l in std::fs::read_to_string(path).unwrap().lines().filter(|l| !l.starts_with('#')) {
+            match l.strip_prefix("  ") {
+                Some(rest) => out.push(format!("{file} {}", rest.split_whitespace().next().unwrap())),
+                None => file = l.to_string(),
+            }
+        }
+        out
+    };
+    let mut pruned = Vec::new();
+    for (plugins, legacy) in [(mixed, false), (&dedicated[..], false), (mixed, true)] {
+        let copy = dir.join(format!("baseline-{}-{legacy}.txt", plugins.len()));
+        std::fs::copy(&baseline, &copy).unwrap();
+        let c = copy.to_str().unwrap();
+        let (found, err) = check(plugins, legacy, &["--baseline", c]);
+        assert!(found.is_empty(), "{found:?}");
+        let gone = if legacy { "0 new findings (0 errors), 4 in the baseline\n" } else { "0 new findings (0 errors), 4 in the baseline, 2 baseline entries no longer found" };
+        assert!(err.contains(gone), "legacy {legacy}: {err}");
+        phases_cmd("baseline", &dir, &["--only", all, "--prune", "--baseline", c], plugins, legacy);
+        pruned.push((legacy, std::fs::read_to_string(&copy).unwrap(), entries(&copy)));
+    }
+    assert_eq!(pruned[0].1, pruned[1].1, "the mixed plugin prunes what the dedicated plugins prune");
+    let app = ["app/src/main/java/app/A.kt PhasesKotlinPrintln", "app/src/main/java/app/A.kt PhasesProjectDupe", "app/src/main/java/app/A.kt PhasesTypedLambdaError", "app/src/main/res/drawable/icon.xml PhasesXmlColor"];
+    let lib_held = ["lib/src/main/java/lib/A.kt PhasesProjectDupe", "lib/src/main/java/lib/A.kt PhasesTypedLambdaError"];
+    assert_eq!(sorted(pruned[0].2.clone()), sorted(app.iter().chain(&lib_held).map(|s| s.to_string()).collect()), "{}", pruned[0].1);
+    // Before `issue_caps`, every entry of `lib` was held.
+    assert_eq!(pruned[2].2, entries(&baseline), "legacy");
+    assert_eq!(pruned[2].2.len(), 8);
+    let _ = std::fs::remove_dir_all(&dir);
+}

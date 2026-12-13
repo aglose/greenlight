@@ -488,7 +488,8 @@ libraries, for a fast syntax-only gate (`--stats` then says `type rules: off`). 
 types is decided under its configuration (`ForbiddenMethodCall` does with methods to forbid, as it
 has by default; `ForbiddenSuperclass` only with parent classes to forbid), in `[[detekt.sets]]` runs
 too. A lint check with a part that needs types (or that reads the `--classpath` libraries) is off
-whole, so nothing reports from half its evidence; the baseline entries of those rules are held, not
+whole, so nothing reports from half its evidence (a plugin that says which phases serve each of its
+rules is judged rule by rule: docs/CUSTOM-RULES.md, "Per-rule phases"); the baseline entries of those rules are held, not
 reported gone, and `baseline` refuses to rewrite a baseline that holds some (in a `[[detekt.sets]]`
 run's files, as that run decides). `greenlight explain RULE` says whether a rule needs types under
 its default configuration (a check reading the `--classpath` libraries among them).

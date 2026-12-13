@@ -48,7 +48,9 @@
 //!   off.
 //!
 //! What the engine does with `issue_caps`: `LintCheck::issue_phases`, intersected with the issues
-//! on, once in `Engine::new` (which phases the run enters at all) and per file (`Engine::gate_open`).
+//! on, once in `Engine::new` (which phases the run enters at all) and per file (`Engine::gate_open`);
+//! and `LintCheck::typed_issues`, the rules the typed phase serves, which are all `Registry::typed`
+//! counts as needing types (`--no-types`, a module whose model is out of date, the lint hand-off).
 
 use crate::api::{ClassProperty, Method, MethodKind, ResolvedType, Resolver, SemResolver};
 use crate::editorconfig::Props;
@@ -496,6 +498,8 @@ pub struct Plugin {
     xml_kinds: &'static [XmlKind],
     /// Per rule, the phases that serve it, from `issue_caps`: `None` for a plugin without it.
     phases: Option<&'static [IssuePhases]>,
+    /// The rules the second pass serves (`typed_issues`), from `phases`: `None` without them.
+    typed_metas: Option<&'static [&'static RuleMeta]>,
     pub name: String,
     pub version: String,
 }
@@ -686,8 +690,14 @@ unsafe fn from_entries(what: &str, entry: &dyn Fn() -> *const PluginV1, ext_entr
         })
         .collect();
     let xml_kinds: &'static [XmlKind] = Box::leak(xml_kinds_of(ext.map_or(0, |e| e.xml_kinds)).into_boxed_slice());
+    let metas: &'static [&'static RuleMeta] = Box::leak(metas.into_boxed_slice());
     let phases = ext.and_then(issue_phases).map(|p| &*Box::leak(p.into_boxed_slice()));
-    Ok(Plugin { api, ext, metas: Box::leak(metas.into_boxed_slice()), xml_kinds, phases, version: cstr(api.version), name })
+    // A rule no typed hook serves is decided without types (`Registry::typed`): `--no-types`, a
+    // module whose model is out of date and the lint hand-off treat it as the syntax, XML or
+    // project rule it is, not as the rest of the plugin. `phases[i].typed` is already masked by
+    // the plugin-wide `typed` flag (and its hook being there).
+    let typed_metas = phases.map(|p| &*Box::leak(metas.iter().zip(p).filter(|(_, ph)| ph.typed).map(|(&m, _)| m).collect::<Vec<_>>().into_boxed_slice()));
+    Ok(Plugin { api, ext, metas, xml_kinds, phases, typed_metas, version: cstr(api.version), name })
 }
 
 /// What the host makes of a plugin's `issue_caps`: per rule, the phases it knows that serve it,
@@ -1030,6 +1040,11 @@ impl LintCheck for Plugin {
 
     fn wants_sem_file(&self) -> bool {
         self.ext.is_some_and(|e| e.typed)
+    }
+
+    /// With `issue_caps`, the rules a typed hook serves; without, every rule (`None`), as before.
+    fn typed_issues(&self) -> Option<&'static [&'static RuleMeta]> {
+        self.typed_metas
     }
 
     fn sem_needs_classpath(&self) -> bool {
@@ -2496,6 +2511,31 @@ mod tests {
         assert_eq!(phases_of(&load_with(ABI, None).unwrap()), None);
     }
 
+    /// What `Registry::typed` (`--no-types`, a module whose model is out of date, baselines, the
+    /// lint hand-off) says of a plugin's rules, issue #206: with `issue_caps`, a rule is typed when
+    /// the typed phase serves it (`full`'s first, typed and project, and not its second); without,
+    /// every rule of a plugin with a typed hook, as before; with the typed hook off, none, whatever
+    /// `issue_caps` says.
+    #[test]
+    fn a_plugins_rules_are_typed_by_their_phases() {
+        let typed = |ext: Option<Mirror>| {
+            let mut r = Registry { kt: Vec::new(), checks: Vec::new() };
+            r.checks.push(Box::new(load_with(ABI, ext).unwrap()));
+            r.typed()
+        };
+        assert_eq!(typed(Some(full())), [true, false]);
+        let p = load_with(ABI, Some(full())).unwrap();
+        assert_eq!(p.typed_issues().map(|t| t.iter().map(|m| m.id).collect::<Vec<_>>()), Some(vec![p.issues()[0].id]));
+        // A plugin built before `issue_caps` (or with a null one): the plugin as a whole.
+        assert_eq!(typed(Some(Mirror { issue_caps: std::ptr::null(), ..full() })), [true, true]);
+        assert_eq!(typed(Some(sized(offset_of!(PluginExtV1, issue_caps)))), [true, true]);
+        // No typed hook: nothing is typed, the rule whose `issue_caps` says `CAP_TYPED` included.
+        assert_eq!(typed(Some(Mirror { typed: 0, ..full() })), [false, false]);
+        assert_eq!(typed(Some(Mirror { check_typed: None, check_typed_parsed: None, ..full() })), [false, false]);
+        assert_eq!(typed(Some(Mirror { typed: 0, issue_caps: std::ptr::null(), ..full() })), [false, false]);
+        assert_eq!(typed(None), [false, false]);
+    }
+
     /// The phases of several issues together (the engine's fold over the issues on): each phase
     /// any of them has.
     #[test]
@@ -2624,5 +2664,10 @@ mod tests {
                 IssuePhases { typed: true, project: true, ..none },
             ])
         );
+        // So the syntax and XML rules are decided without types; the typed rule and the project
+        // check whose facts come from the typed pass are not (issue #206).
+        let mut r = Registry { kt: Vec::new(), checks: Vec::new() };
+        r.checks.push(Box::new(p));
+        assert_eq!(r.typed(), [false, false, true, true, true]);
     }
 }

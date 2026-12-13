@@ -341,7 +341,10 @@ fn a_plugin_with_issue_caps_enters_only_the_phases_of_the_rules_on() {
     let dir = probe_project("caps");
     std::fs::create_dir_all(dir.join("src/main/res/layout")).unwrap();
     std::fs::write(dir.join("src/main/res/layout/main.xml"), "<LinearLayout/>\n").unwrap();
-    assert_eq!(probe(&dir, &plugin), [(1, 1, Origin::Custom)]);
+    // A dependency declaration `AbiGradle`'s hook would be handed (were it, the process aborts).
+    std::fs::write(dir.join("build.gradle.kts"), "plugins { id(\"com.android.application\") }\n\ndependencies {\n    implementation(\"com.example:a:1.0\")\n}\n").unwrap();
+    // `AbiProbe` (a custom rule) reports the start of each Kotlin file, the build script included.
+    assert_eq!(probe(&dir, &plugin), [(1, 1, Origin::Custom), (1, 1, Origin::Custom)]);
 }
 
 /// A project for the `phases_*` plugins (examples/phases/): one finding of each family in main
@@ -579,4 +582,167 @@ fn a_mixed_plugin_lists_java_files_whichever_of_its_rules_are_on() {
     assert!(listed(vec![mixed.clone()], "PhasesProjectDupe"), "the plugin's project rule on");
     assert!(!listed(Vec::new(), "HardcodedText"), "no check with a project hook");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Issue #192: the port of a lint `GradleScanner` (`examples/ported/sample_only_dependency.rs`) in
+/// the example plugin reports what the same rule built into a `greenlight` reports
+/// (`tests/ported_rules.rs`): the forbidden module's two declarations at their values, nothing
+/// under `samples/`, nothing suppressed, nothing in the Groovy script; a lint issue.
+#[test]
+fn a_gradle_scanner_port_runs_in_a_plugin() {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(plugin) = example_library("example_plugin", "a_gradle_scanner_port_runs_in_a_plugin") else { return };
+    let mut cfg = Config::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ported-gradle"));
+    cfg.plugins = vec![plugin];
+    cfg.only = vec!["SampleOnlyDependency".into()];
+    let run = Engine::new(cfg).run();
+    let found: Vec<String> = run
+        .findings
+        .iter()
+        .map(|f| format!("{}:{}:{} {:?} {}", run.files[f.file as usize].rel, f.line, f.col, run.metas[f.rule as usize].origin, f.msg))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            "app/build.gradle.kts:12:20 Lint `libs.example.images` is for the samples only: declare it in a module under `samples/`",
+            "app/build.gradle.kts:13:45 Lint `libs.example.images` is for the samples only: declare it in a module under `samples/`",
+        ]
+    );
+}
+
+/// Two Android modules whose build scripts declare dependencies, and a drawable.
+fn gradle_phases_project(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("greenlight-plugin-gradle-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let drawable = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <path android:fillColor=\"#FF0000\" />\n</vector>\n";
+    for (rel, text) in [
+        ("settings.gradle.kts", "include(\":app\", \":lib\")\n"),
+        ("app/build.gradle.kts", "plugins { id(\"com.android.application\") }\n\ndependencies {\n    implementation(\"com.example:a:1.0\")\n    implementation(libs.example.b)\n    api(\"com.example:c:1.0\")\n}\n"),
+        ("lib/build.gradle.kts", "plugins { id(\"com.android.library\") }\n\ndependencies {\n    implementation(\"com.example:d:1.0\")\n}\n"),
+        ("legacy/build.gradle", "dependencies {\n    implementation(\"com.example:e:1.0\")\n}\n"),
+        ("app/src/main/res/drawable/icon.xml", drawable),
+    ] {
+        let path = dir.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    dir
+}
+
+/// Pay only when used: the mixed plugin bundles a rule served by the dependency declarations
+/// (`PhasesGradleCoordinate`). With it off, the plugin is never handed a declaration, whichever of
+/// its other rules are on (the Kotlin one sees the build scripts); with it on, once per
+/// declaration of the Kotlin build scripts (none of the Groovy one) and nothing of its Kotlin
+/// pass; with it off in a module (`lint.xml`), not for that module's.
+#[test]
+fn a_plugin_is_handed_dependency_declarations_only_where_its_rule_is_on() {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mixed) = example_library("phases_mixed", "a_plugin_is_handed_dependency_declarations_only_where_its_rule_is_on") else { return };
+    let dir = gradle_phases_project("calls");
+    let coordinate = |file: &str, line: u32, ga: &str| format!("{file}:{line}:20: warning: Declare `{ga}` in the version catalog [PhasesGradleCoordinate]");
+    let (app, lib) = ("app/build.gradle.kts", "lib/build.gradle.kts");
+
+    for only in ["PhasesXmlColor", "PhasesKotlinPrintln", "PhasesXmlColor,PhasesKotlinPrintln,PhasesTypedLambdaError,PhasesProjectDupe"] {
+        let (_, counts) = phases_run(&dir, &[&mixed], only, false);
+        assert_eq!(counts["phases-mixed"]["check_gradle_dependency"], 0, "{only}: {:?}", counts["phases-mixed"]);
+    }
+
+    let (found, counts) = phases_run(&dir, &[&mixed], "PhasesGradleCoordinate", false);
+    let mut expected = vec![coordinate(app, 4, "com.example:a"), coordinate(app, 6, "com.example:c").replace(":6:20:", ":6:9:"), coordinate(lib, 4, "com.example:d")];
+    expected.sort();
+    assert_eq!(found, expected);
+    let c = &counts["phases-mixed"];
+    assert_eq!(c["check_gradle_dependency"], 4, "{c:?}");
+    for hook in ["check", "check_kt_parsed", "check_typed", "check_typed_parsed", "check_xml", "check_xml_v2", "finish_project"] {
+        assert_eq!(c[hook], 0, "{hook} entered with only the dependency rule on: {c:?}");
+    }
+
+    std::fs::write(dir.join("lint.xml"), "<lint>\n    <issue id=\"PhasesGradleCoordinate\">\n        <ignore path=\"app/**\" />\n    </issue>\n</lint>\n").unwrap();
+    let (found, counts) = phases_check(&[dir.as_os_str(), "--only".as_ref(), "PhasesGradleCoordinate".as_ref(), "--lint-config".as_ref(), dir.join("lint.xml").as_os_str()], &[&mixed], false);
+    assert_eq!(found, [coordinate(lib, 4, "com.example:d")]);
+    assert_eq!(counts["phases-mixed"]["check_gradle_dependency"], 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- Issue #192: the reference suite, through the example plugin ----------------------------------
+
+#[path = "gradle_reference/mod.rs"]
+mod gradle_reference;
+
+/// Run `body` with a runner and a command line that load the example plugin (the ports of
+/// `examples/ported/`, built into it).
+fn with_gradle_plugin(test: &str, body: impl FnOnce(gradle_reference::Runner, gradle_reference::Cli)) {
+    with_gradle_plugin_and_model(test, |run, _, cli| body(run, cli));
+}
+
+/// The same, with a runner that takes a project model too.
+fn with_gradle_plugin_and_model(test: &str, body: impl FnOnce(gradle_reference::Runner, gradle_reference::ModelRunner, gradle_reference::Cli)) {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(plugin) = example_library("example_plugin", test) else { return };
+    let run_model = |root: &Path, only: &[&str], model: Option<&str>| -> Vec<gradle_reference::Found> {
+        let mut cfg = Config::new(root.to_path_buf());
+        cfg.plugins = vec![plugin.clone()];
+        cfg.only = only.iter().map(|s| s.to_string()).collect();
+        cfg.model = model.map(|m| std::sync::Arc::new(greenlight::model::Model::parse(m).unwrap()));
+        let run = Engine::new(cfg).run();
+        let mut found: Vec<gradle_reference::Found> = run
+            .findings
+            .iter()
+            .map(|f| gradle_reference::Found { file: run.files[f.file as usize].rel.to_string(), line: f.line, col: f.col, rule: run.metas[f.rule as usize].id.to_string(), msg: f.msg.to_string() })
+            .collect();
+        found.sort();
+        found
+    };
+    let run = |root: &Path, only: &[&str]| run_model(root, only, None);
+    let with_model = |root: &Path, only: &[&str], model: &str| run_model(root, only, Some(model));
+    let cli = |args: &[String]| -> i32 {
+        let out = Command::new(BIN).args(args).arg("--plugin").arg(&plugin).output().unwrap();
+        out.status.code().unwrap_or(-1)
+    };
+    body(&run, &with_model, &cli);
+}
+
+#[test]
+fn the_plugin_matches_the_real_lint_on_the_reference_fixture() {
+    with_gradle_plugin("the_plugin_matches_the_real_lint_on_the_reference_fixture", |run, _| gradle_reference::matches_the_lint_reference(run));
+}
+
+#[test]
+fn the_plugins_parity_with_the_real_lints_report_is_exact() {
+    with_gradle_plugin("the_plugins_parity_with_the_real_lints_report_is_exact", |_, cli| gradle_reference::parity_with_the_report_is_exact(cli));
+}
+
+#[test]
+fn the_plugin_applies_the_directory_condition_to_each_variant_alias_and_comment() {
+    with_gradle_plugin("the_plugin_applies_the_directory_condition_to_each_variant_alias_and_comment", |run, _| {
+        gradle_reference::allowed_and_forbidden_paths(run);
+        gradle_reference::variant_configurations(run);
+        gradle_reference::aliases(run);
+        gradle_reference::comments(run);
+        gradle_reference::report_locations(run);
+    });
+}
+
+#[test]
+fn the_plugin_suppresses_in_a_build_script_as_lint_does() {
+    with_gradle_plugin("the_plugin_suppresses_in_a_build_script_as_lint_does", |run, cli| {
+        gradle_reference::suppression(run, cli);
+        gradle_reference::lint_baseline_import(cli);
+    });
+}
+
+#[test]
+fn the_plugin_is_handed_only_the_scripts_of_modules_lint_analyses() {
+    with_gradle_plugin_and_model("the_plugin_is_handed_only_the_scripts_of_modules_lint_analyses", |run, with_model, _| {
+        gradle_reference::the_convention_plugin_layout(run);
+        gradle_reference::the_convention_plugin_layout_with_a_model(with_model);
+    });
+}
+
+#[test]
+fn the_plugin_is_handed_the_forms_of_the_table_and_no_groovy() {
+    with_gradle_plugin("the_plugin_is_handed_the_forms_of_the_table_and_no_groovy", |run, _| {
+        gradle_reference::the_forms_of_the_table(run);
+        gradle_reference::groovy_scripts_have_no_events(run);
+    });
 }

@@ -153,6 +153,23 @@ struct Visit<'a, 'f> {
     found: Vec<(u32, Out)>,
 }
 
+/// Whether a build script says by itself that lint analyses its module: what [`script`] returns,
+/// without its checks (`ANDROID_SCRIPT`). It reads the calls named `android`, `id` and `apply`
+/// only, and stops at the first that says so.
+pub fn says_android(f: &KtFile) -> bool {
+    let v = Visit { f, state: State::default(), found: Vec::new() };
+    let tree = f.tree;
+    (0..tree.len()).any(|n| {
+        if tree.k(n) != K::Call {
+            return false;
+        }
+        match v.method_name(n) {
+            Some(name @ (b"android" | b"id" | b"apply")) => v.says_android(n, name, v.first_parent(n)),
+            _ => false,
+        }
+    })
+}
+
 /// The checks of one build script; whether it is one lint analyses by what it says itself.
 pub fn script(f: &KtFile, out: &mut Sink) -> bool {
     let mut v = Visit { f, state: State::default(), found: Vec::new() };
@@ -198,7 +215,8 @@ impl Visit<'_, '_> {
     // --- the visitor ------------------------------------------------------------------------
 
     /// `getSurroundingNamedBlock`: the call whose lambda this node is a statement of, looking
-    /// past the binary expressions and calls around it.
+    /// past the binary expressions and calls around it, and an annotation on the statement
+    /// (`@Suppress("X") implementation(…)`, which lint's visitor reaches all the same).
     fn surrounding_call(&self, n: u32) -> Option<u32> {
         let tree = self.f.tree;
         let mut x = n;
@@ -206,6 +224,7 @@ impl Visit<'_, '_> {
             let p = tree.parent_of(x)?;
             match tree.k(p) {
                 K::Binary | K::Call | K::ValueArgument | K::ValueArgumentList | K::LambdaArgument => x = p,
+                K::Annotated if tree.last_child(p) == Some(x) => x = p,
                 K::Block => return self.lambda_call(p),
                 _ => return None,
             }
@@ -239,11 +258,11 @@ impl Visit<'_, '_> {
     }
 
     /// `isMethodCallInClosure`: the call is a statement of a lambda, alone or inside a binary
-    /// expression that is one.
+    /// expression that is one, annotated or not.
     fn is_statement_of_lambda(&self, call: u32) -> bool {
         let tree = self.f.tree;
         let mut x = call;
-        while let Some(p) = tree.parent_of(x).filter(|&p| tree.k(p) == K::Binary) {
+        while let Some(p) = tree.parent_of(x).filter(|&p| tree.k(p) == K::Binary || tree.k(p) == K::Annotated && tree.last_child(p) == Some(x)) {
             x = p;
         }
         tree.parent_of(x).is_some_and(|b| tree.k(b) == K::Block && self.lambda_call(b).is_some())
@@ -295,6 +314,31 @@ impl Visit<'_, '_> {
         }
     }
 
+    /// Whether this call (named `name`, its first parent `parent`) makes the script one lint
+    /// analyses: `android { }` at the top level, or an Android plugin (`com.android.*`, so
+    /// `com.android.lint` too) applied by its id, in `plugins { }` or with a top-level `apply(…)`.
+    fn says_android(&self, call: u32, name: &[u8], parent: Option<&[u8]>) -> bool {
+        let f = self.f;
+        let tree = f.tree;
+        if name == b"android" {
+            return tree.parent_of(call).is_some_and(|p| tree.k(p) == K::ScriptInitializer) && tree.child(call, K::LambdaArgument).is_some();
+        }
+        if name == b"id" && parent == Some(b"plugins") || name == b"apply" && parent.is_none() {
+            let first = value_args(f, call).next().and_then(|a| arg_expression(f, a));
+            return first.and_then(|a| literal(f, a)).is_some_and(|id| id.starts_with(b"com.android.")) && !self.is_not_applied(call);
+        }
+        false
+    }
+
+    /// The first of a call's parents (`call`'s `parents[0]`).
+    fn first_parent<'s>(&'s self, call: u32) -> Option<&'s [u8]> {
+        let mut parents = Vec::new();
+        self.call_hierarchy(call, &mut parents);
+        parents.remove(0);
+        self.parents_n(call, 1, &mut parents);
+        parents.first().copied().flatten()
+    }
+
     fn call(&mut self, call: u32) {
         let f = self.f;
         let tree = f.tree;
@@ -309,14 +353,8 @@ impl Visit<'_, '_> {
         let parent_parent: Option<Vec<u8>> = parents.get(1).copied().flatten().map(<[u8]>::to_vec);
 
         // What makes this a module lint analyses.
-        if name == b"android" && tree.parent_of(call).is_some_and(|p| tree.k(p) == K::ScriptInitializer) && tree.child(call, K::LambdaArgument).is_some() {
+        if self.says_android(call, name, parent.as_deref()) {
             self.state.linted = true;
-        }
-        if name == b"id" && parent.as_deref() == Some(b"plugins") || name == b"apply" && parent.is_none() {
-            let first = value_args(f, call).next().and_then(|a| arg_expression(f, a));
-            if first.and_then(|a| literal(f, a)).is_some_and(|id| id.starts_with(b"com.android.")) && !self.is_not_applied(call) {
-                self.state.linted = true;
-            }
         }
 
         let args: Vec<u32> = value_args(f, call).collect();
@@ -342,8 +380,11 @@ impl Visit<'_, '_> {
             return;
         }
         let (Some(left), Some(right)) = (f.tree.first_child(n), f.tree.last_child(n)) else { return };
+        // `@Suppress("X") versionCode = 1`: the annotation is on the assignment's left side. The
+        // property is the name under it; its location (lint's) starts at the annotation.
+        let named = if f.tree.k(left) == K::Annotated { f.tree.last_child(left).unwrap_or(left) } else { left };
         let mut hierarchy = Vec::new();
-        self.property_hierarchy(left, &mut hierarchy);
+        self.property_hierarchy(named, &mut hierarchy);
         let mut hierarchy: Vec<Option<&[u8]>> = hierarchy.into_iter().map(Some).collect();
         self.parents_n(n, 1, &mut hierarchy);
         self.parents_n(n, 2, &mut hierarchy);

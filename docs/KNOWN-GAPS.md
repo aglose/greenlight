@@ -129,6 +129,25 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
 - **FragmentLiveDataObserve** with the receiver lint 9.6 names `null.onViewCreated`
   (`androidx_activity_fragment/unsafe_observer`: 1 missed).
 
+## UnsafeOptInUsage (annotation-experimental's `ExperimentalDetector`)
+
+Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
+`androidx_annotation_experimental/media3_usages` (90 of 90).
+
+- **A finding with no line.** With `core-lambda-stubs.jar` on its classpath (Gradle's lint has
+  it for Android modules), lint reports one `UnsafeOptInUsageError` in HomeSafe's
+  `LivePlayerPool.android.kt` at no line or column. Cutting the file down makes it go away
+  (each half alone gives none), so the construct is not found; greenlight does not report it. A
+  baseline that holds it matches nothing, which is not a new finding.
+- **Markers inherited from two supertypes at one level** (two overridden methods, or two
+  supertypes, each with a different marker of the same kind): lint visits only the nearest, in
+  an order greenlight does not model, so it reports neither.
+- **A compound assignment to a Java synthetic property** (`player.volume += 1f`, calling both
+  accessors) and **an unqualified Java field as a property's initializer** (`val x = FIELD`,
+  lint's `ASSIGNMENT_LHS` on the variable) are not reported; neither is measured.
+- **A Java getter through an implicit receiver** (`with(player) { videoFormat }`) is reported
+  only where the name resolves to nothing else in scope.
+
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 
 Each was ported fixtures-first against lint 9.6 and adversarially reviewed; none reports a finding

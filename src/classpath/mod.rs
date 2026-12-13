@@ -79,9 +79,25 @@ pub fn lint_jar_ids(path: &Path) -> Option<(Vec<String>, HashSet<String>)> {
         }
         names.extend(ids.names);
     }
+    for (stem, built) in RUNTIME_ISSUE_IDS {
+        if names.contains(*stem) {
+            for id in *built {
+                if !issues.iter().any(|i| i == id) {
+                    issues.push(id.to_string());
+                }
+                names.insert(id.to_string());
+            }
+        }
+    }
     issues.sort();
     Some((issues, names))
 }
+
+/// Issue ids a library's lint checks build at run time, so no class holds them whole: the
+/// constant a jar does hold, and the ids it makes of it. annotation-experimental's
+/// `ExperimentalDetector` creates `"UnsafeOptInUsage" + level` for the levels `Error` and
+/// `Warning` (every release since 1.0).
+pub const RUNTIME_ISSUE_IDS: &[(&str, &[&str])] = &[("UnsafeOptInUsage", &["UnsafeOptInUsageError", "UnsafeOptInUsageWarning"])];
 
 /// What goes wrong reading an archive or a declaration says what, and no more.
 pub(crate) type Res<T> = Result<T, &'static str>;

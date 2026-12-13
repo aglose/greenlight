@@ -1016,7 +1016,7 @@ impl<'a> Sem<'a> {
                 // `a[i]` of a Kotlin class whose type is the compiler's: what its `get` says.
                 let Some(recv) = f.tree.first_child(e) else { return FlowTy::unknown() };
                 let kotlin = match ty::fq_of(&self.type_of(recv)) {
-                    Some(fq) => fq.starts_with("kotlin.") || self.w.classifier(fq).is_some(),
+                    Some(fq) => fq.starts_with("kotlin.") || self.classifier(fq).is_some(),
                     None => false,
                 };
                 if kotlin && nulls.is_empty() && self.reliable(recv, 0) {
@@ -3210,7 +3210,7 @@ impl<'a> Sem<'a> {
             let open = fl & (flag::OPEN | flag::ABSTRACT) != 0 || pd.kind == DeclKind::Interface || (fl & flag::OVERRIDE != 0 && fl & flag::FINAL == 0 && !class_final);
             if open {
                 // Stable only through a receiver whose class is final.
-                s = match recv.and_then(ty::fq_of).and_then(|fq| self.w.classifier(fq)) {
+                s = match recv.and_then(ty::fq_of).and_then(|fq| self.classifier(fq)) {
                     Some(cid) => {
                         let cd = self.w.decl(cid);
                         if cd.kind == DeclKind::Interface || cd.flags & (flag::OPEN | flag::ABSTRACT | flag::SEALED) != 0 {

@@ -183,6 +183,23 @@ fn a_library_check_runs_where_a_modules_lint_jar_has_the_issue() {
 }
 
 #[test]
+fn issue_ids_a_jar_builds_at_run_time_are_read_from_their_stem() {
+    // annotation-experimental creates `"UnsafeOptInUsage" + level`: no class holds the ids whole,
+    // and the lint.jar gate turned both checks off in every module (HomeSafe: 0 of lint's 96).
+    let dir = temp_dir("runtime-ids");
+    let ae = write_file(&dir, "jars/annotation-experimental-1.5.0/lint.jar", "");
+    // As Kotlin compiles `"UnsafeOptInUsage$level"`: a `makeConcatWithConstants` recipe.
+    std::fs::write(&ae, jar(&[("androidx/annotation/experimental/lint/ExperimentalDetector.class", detector_class("UnsafeOptInUsage\u{1}"))])).unwrap();
+    let (issues, names) = greenlight::classpath::lint_jar_ids(&ae).unwrap();
+    assert_eq!(issues, vec!["UnsafeOptInUsageError".to_string(), "UnsafeOptInUsageWarning".to_string()]);
+    assert!(names.contains("UnsafeOptInUsageError") && names.contains("UnsafeOptInUsageWarning"), "{names:?}");
+    let other = write_file(&dir, "jars/other/lint.jar", "");
+    std::fs::write(&other, jar(&[("test/FooDetector.class", detector_class("WrongRequiresOptIn"))])).unwrap();
+    assert_eq!(greenlight::classpath::lint_jar_ids(&other).unwrap().0, vec!["WrongRequiresOptIn".to_string()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_builds_own_lint_checks_are_listed_and_noted() {
     let dir = temp_dir("own-lint-checks");
     write_file(&dir, "settings.gradle.kts", "include(\":app\", \":lint-rules\")\n");

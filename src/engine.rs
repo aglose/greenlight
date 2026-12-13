@@ -1775,10 +1775,12 @@ impl Engine {
     /// that what each file declares is known.
     fn sem_pass(&self, files: &[SourceFile], modules: &[String], mut stubs: Vec<crate::sem::stub::FileStub>, parsed: &[Option<ParsedKt>], findings: &mut Vec<Finding>, fact_bufs: &mut Vec<FactBuf>, stats: &mut Stats) {
         let t0 = std::time::Instant::now();
-        if !modules.is_empty() {
-            for s in &mut stubs {
-                s.module = crate::project::module_of(modules, &files[s.file as usize].rel);
+        for s in &mut stubs {
+            let rel = &files[s.file as usize].rel;
+            if !modules.is_empty() {
+                s.module = crate::project::module_of(modules, rel);
             }
+            s.set = crate::sem::stub::source_set_of(rel).into();
         }
         let cp = crate::classpath::Classpath::open_cached(&self.cfg.classpath, self.cfg.lib_cache.as_deref());
         let t_open = t0.elapsed();

@@ -693,6 +693,8 @@ fun Screen(n: N?) {
         assert!(wrong.is_empty(), "not as lint resolves them: {wrong:?}");
         assert!(with_cp.contains(&ext(34)) && with_cp.contains(&ext(38)), "{with_cp:?}");
     }
+}
+
 // --- Dependency declarations of build scripts (issue #192) -------------------------------------
 
 static DEPENDENCY_PROBE: Issue =

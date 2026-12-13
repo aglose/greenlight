@@ -578,9 +578,9 @@ fn a_mixed_plugin_reports_lint_findings_in_android_modules_alone() {
 }
 
 /// What a run lists does not depend on which of a plugin's rules are on: the project's `.java`
-/// files (which lint's typed checks take `package-info.java` from, and which a run that does not
-/// list them looks for itself, excluded paths included) are listed whenever a check with a project
-/// hook is active, the mixed plugin's with only its XML rule on too, as before per-rule phases.
+/// files (facts for the project checks; lint's typed checks look for `package-info.java`
+/// themselves in every run) are listed whenever a check with a project hook is active, the mixed
+/// plugin's with only its XML rule on too, as before per-rule phases.
 #[test]
 fn a_mixed_plugin_lists_java_files_whichever_of_its_rules_are_on() {
     let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());

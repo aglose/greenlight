@@ -88,6 +88,13 @@ pub fn normalize(raw: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The directory an input is scanned from: the input itself for a directory, the directory that
+/// holds it for a file. Output may not go into it or below it.
+pub fn scan_root(input: &Path) -> Result<PathBuf, String> {
+    let canon = input.canonicalize().map_err(|e| format!("{}: {e}", input.display()))?;
+    Ok(if canon.is_dir() { canon } else { canon.parent().map(Path::to_path_buf).unwrap_or_default() })
+}
+
 /// Load the Kotlin sources under `inputs` (files or directories), in the order of their paths
 /// relative to the directory the inputs share.
 pub fn load(inputs: &[PathBuf]) -> Result<Inputs, String> {
@@ -95,7 +102,7 @@ pub fn load(inputs: &[PathBuf]) -> Result<Inputs, String> {
     let mut roots: Vec<PathBuf> = Vec::new();
     for input in inputs {
         let canon = input.canonicalize().map_err(|e| format!("{}: {e}", input.display()))?;
-        roots.push(if canon.is_dir() { canon.clone() } else { canon.parent().map(Path::to_path_buf).unwrap_or_default() });
+        roots.push(scan_root(input)?);
         if canon.is_dir() {
             let mut files = Vec::new();
             walk(&canon, &mut files)?;

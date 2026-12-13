@@ -16,7 +16,7 @@ reads them (`Issue.getExplanation`); greenlight's reports do not print them, so 
 - Registries: 1
 - Issues: 7 (7 listed in a registry)
 - Detectors: 5 (3 with a starter, 2 without)
-- Unresolved: 6, unsupported: 9, notes: 1
+- Unresolved: 6, unsupported: 9, notes: 2
 
 ## Inputs
 
@@ -246,4 +246,5 @@ Not read:
 
 ## Notes
 
+- src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:16:1 — **note** (ExternalConstantDetector): `appliesTo` is not overridden: the starter relies on a default that is a guess to REVIEW: lint's `Detector.appliesTo` accepts every resource folder type (lint-api 32.5.3), and greenlight's default is every resource file but the manifest
 - src/main/kotlin/com/example/lint/TaskWiringDetector.kt:17:9 — **note** (TaskWiring): scope `Scope.CLASS_FILE_SCOPE` is not one greenlight scans as such (class files, Gradle and other files are out of scope)

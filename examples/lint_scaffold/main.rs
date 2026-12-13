@@ -22,8 +22,9 @@
 //! original detector: review it, port the bodies, check it with `greenlight parity --custom`
 //! against a real Android Lint report, and register it by hand. A value that is not a literal the
 //! tool can read with certainty becomes a `compile_error!` in the starter and an **UNRESOLVED**
-//! entry in the inventory. The same input gives byte-identical output; nothing is written into the
-//! scanned paths, and `OUT_DIR` may not lie inside them.
+//! entry in the inventory. The same input gives byte-identical output. Nothing is written into the
+//! scanned sources: `OUT_DIR` may not be a scanned directory (for a file `PATH`, the directory that
+//! holds it) or lie inside one; a directory above them is allowed.
 
 mod scaffold;
 
@@ -36,7 +37,7 @@ fn main() {
     while let Some(a) = args.next() {
         match a.as_str() {
             "-h" | "--help" => {
-                println!("usage: lint_scaffold --out OUT_DIR PATH...\n\nReads Kotlin lint detectors and an IssueRegistry under PATH (files or directories) and writes\nINVENTORY.md, inventory.json and one Rust starter per supported detector into OUT_DIR.");
+                println!("usage: lint_scaffold --out OUT_DIR PATH...\n\nReads Kotlin lint detectors and an IssueRegistry under PATH (files or directories) and writes\nINVENTORY.md, inventory.json and one Rust starter per supported detector into OUT_DIR.\n\nOUT_DIR may not be a directory that is scanned (for a file PATH, the directory holding it) or lie\ninside one: nothing is written into the scanned sources, and a refused run creates nothing. A\ndirectory above the scanned ones is allowed.");
                 return;
             }
             "--out" | "-o" => match args.next() {

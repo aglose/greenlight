@@ -58,7 +58,7 @@ impl Detector for ExternalConstantDetector {
     }
 
     // `appliesTo` is not overridden, so greenlight's default (every resource folder, not the manifest)
-    // applies: REVIEW it against what lint's base class does for this detector.
+    // applies: REVIEW it against what lint's base class does for this detector (see INVENTORY.md).
 
     fn applicable_attributes(&self) -> &'static [&'static str] {
         compile_error!("lint_scaffold: getApplicableAttributes unresolved at src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:17:53: `ATTR_TEXT_SIZE` is not defined in the given sources")

@@ -133,9 +133,16 @@ pub fn markdown(model: &Model) -> String {
         string_value(&mut o, "id", &i.id);
         string_value(&mut o, "briefDescription", &i.brief);
         string_value(&mut o, "explanation", &i.explanation);
-        simple(&mut o, "category", &i.category, |c| format!("`Category.{}` → `Category::{}`", c.lint, c.rust));
-        simple(&mut o, "priority", &i.priority, |p| p.to_string());
-        simple(&mut o, "severity", &i.severity, |s| if s.lint == "FATAL" { format!("`Severity.FATAL` → `Severity::{}` (greenlight has one error severity: docs/CUSTOM-RULES.md section 5)", s.rust) } else { format!("`Severity.{}` → `Severity::{}`", s.lint, s.rust) });
+        let dflt = |what: &str| if i.defaulted.iter().any(|(n, _)| *n == what) { " (**defaulted** by lint's `Issue.create`: not written in the source)" } else { "" };
+        simple(&mut o, "category", &i.category, |c| format!("`Category.{}` → `Category::{}`{}", c.lint, c.rust, dflt("category")));
+        simple(&mut o, "priority", &i.priority, |p| format!("{p}{}", dflt("priority")));
+        simple(&mut o, "severity", &i.severity, |s| {
+            if s.lint == "FATAL" {
+                format!("`Severity.FATAL` → `Severity::{}` (greenlight has one error severity: docs/CUSTOM-RULES.md section 5)", s.rust)
+            } else {
+                format!("`Severity.{}` → `Severity::{}`{}", s.lint, s.rust, dflt("severity"))
+            }
+        });
         simple(&mut o, "enabledByDefault", &i.enabled_by_default, |b| b.to_string());
         match &i.implementation {
             Ok(imp) => {

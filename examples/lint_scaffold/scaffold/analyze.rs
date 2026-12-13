@@ -1,6 +1,6 @@
 //! From parsed sources to the inventory: issues, registries, detectors and their callbacks.
 
-use super::eval::{Evaluator, Value};
+use super::eval::{supertypes, Evaluator, Value};
 use super::model::*;
 use super::source::Inputs;
 use super::text::{one_line, snake};
@@ -169,8 +169,7 @@ pub fn analyze(inputs: &Inputs) -> Model {
     for (ii, issue) in issues.iter_mut().enumerate() {
         let Ok(imp) = &issue.implementation else { continue };
         let class = imp.class.clone();
-        let fi = by_file(inputs, &issue.loc.file);
-        let key = match ev.find_class(fi, &class) {
+        let key = match imp.class_target.clone() {
             Ok((cfi, cn)) => {
                 if let Some(&di) = detector_of.get(&(class.clone(), cfi, cn)) {
                     detectors[di].issues.push(ii);
@@ -199,6 +198,16 @@ pub fn analyze(inputs: &Inputs) -> Model {
             detector_of.insert((class, cfi, cn), di);
             issue.detector = Some(di);
             detectors.push(det);
+        }
+    }
+
+    // Whether lint visits the manifest for an attribute detector, from its issues' scopes.
+    for det in detectors.iter_mut() {
+        if det.attribute.is_some() {
+            let m = manifest_scope(&issues, det);
+            if let Some(a) = det.attribute.as_mut() {
+                a.manifest = m;
+            }
         }
     }
 
@@ -277,6 +286,16 @@ pub fn analyze(inputs: &Inputs) -> Model {
                 }
             }
         }
+        for (name, value) in &issue.defaulted {
+            diags.push(Diag {
+                kind: DiagKind::Note,
+                loc: issue.loc.clone(),
+                subject: subject.clone(),
+                message: format!("argument `{name}` is not written in the source: lint's `Issue.create` overload defaults it to `{value}`, which the starter carries"),
+                text: String::new(),
+                blocks: false,
+            });
+        }
         for a in &issue.ignored_args {
             diags.push(Diag {
                 kind: DiagKind::Note,
@@ -301,8 +320,26 @@ pub fn analyze(inputs: &Inputs) -> Model {
             if let Err(u) = &a.attributes {
                 diags.push(unresolved_diag(&det.name, Unresolved { reason: format!("getApplicableAttributes: {}", u.reason), ..u.clone() }));
             }
-            if let Some(Err(u)) = &a.applies_to {
+            if let Err(u) = &a.manifest {
+                diags.push(unresolved_diag(&det.name, Unresolved { reason: format!("manifest scope: {}", u.reason), ..u.clone() }));
+            }
+            // A manifest-only scope never reaches resource folders, so an `appliesTo` that is not read does not matter.
+            if let (Some(Err(u)), false) = (&a.applies_to, a.manifest == Ok(ManifestScope::Only)) {
                 diags.push(unresolved_diag(&det.name, Unresolved { reason: format!("appliesTo: {}", u.reason), ..u.clone() }));
+            }
+            if a.applies_to.is_none() && a.manifest != Ok(ManifestScope::Only) && det.base != Some(Base::Layout) {
+                let why = match det.base {
+                    Some(Base::ResourceXml) => "lint's `ResourceXmlDetector.appliesTo` accepts every resource folder type except `raw` (lint-api 32.5.3), and greenlight's default also takes `raw` files",
+                    _ => "lint's `Detector.appliesTo` accepts every resource folder type (lint-api 32.5.3), and greenlight's default is every resource file but the manifest",
+                };
+                diags.push(Diag {
+                    kind: DiagKind::Note,
+                    loc: det.loc.clone(),
+                    subject: det.name.clone(),
+                    message: format!("`appliesTo` is not overridden: the starter relies on a default that is a guess to REVIEW: {why}"),
+                    text: String::new(),
+                    blocks: false,
+                });
             }
         }
         for cb in &det.callbacks {
@@ -341,6 +378,64 @@ pub fn analyze(inputs: &Inputs) -> Model {
     }
 }
 
+/// Whether a `Scope` constant, or one of lint's named sets, includes the manifest: `None` for one
+/// the scaffold does not know. The sets are those of lint-api's `Scope.kt` (32.5.3, read from the jar).
+fn includes_manifest(name: &str) -> Option<bool> {
+    match name {
+        "MANIFEST" | "MANIFEST_SCOPE" | "MANIFEST_AND_RESOURCE_SCOPE" | "ALL" => Some(true),
+        "RESOURCE_FILE" | "BINARY_RESOURCE_FILE" | "RESOURCE_FOLDER" | "ALL_RESOURCE_FILES" | "JAVA_FILE" | "ALL_JAVA_FILES" | "CLASS_FILE" | "ALL_CLASS_FILES" | "PROGUARD_FILE" | "JAVA_LIBRARIES" | "GRADLE_FILE" | "PROPERTY_FILE" | "TOML_FILE" | "TEST_SOURCES" | "OTHER"
+        | "RESOURCE_FILE_SCOPE" | "RESOURCE_FOLDER_SCOPE" | "ALL_RESOURCES_SCOPE" | "JAVA_FILE_SCOPE" | "CLASS_FILE_SCOPE" | "GRADLE_SCOPE" | "TOML_SCOPE" | "GRADLE_AND_TOML_SCOPE" | "OTHER_SCOPE" | "PROGUARD_SCOPE" | "PROPERTY_SCOPE" | "JAVA_AND_RESOURCE_FILES"
+        | "CLASS_AND_ALL_RESOURCE_FILES" | "ALL_CLASSES_AND_LIBRARIES" | "JAVA_LIBRARY_SCOPE" | "BINARY_RESOURCE_FILE_SCOPE" => Some(false),
+        _ => None,
+    }
+}
+
+/// Whether lint visits the manifest for a detector: every issue's scopes (the main one and the
+/// analysis scopes) are read; an unreadable scope, an unknown name, or issues that disagree make
+/// it unresolved.
+fn manifest_scope(issues: &[IssueInfo], det: &DetectorInfo) -> Field<ManifestScope> {
+    let mut seen: Vec<(ManifestScope, &IssueInfo)> = Vec::new();
+    for &ii in &det.issues {
+        let issue = &issues[ii];
+        let Ok(imp) = &issue.implementation else { continue };
+        let at = |reason: String| Unresolved { loc: issue.loc.clone(), reason, text: format!("Implementation({}::class.java, …)", imp.class) };
+        let mut names: Vec<&str> = Vec::new();
+        for s in &imp.scopes {
+            match s {
+                Ok(list) => names.extend(list.iter().map(String::as_str)),
+                Err(u) => return Err(Unresolved { reason: format!("a scope of `{}` is not read, so whether the manifest is visited is not known ({})", issue_subject(issue), u.reason), ..u.clone() }),
+            }
+        }
+        if names.is_empty() {
+            return Err(at("the `Implementation` names no scope, so whether the manifest is visited is not known".into()));
+        }
+        let mut any = false;
+        for n in &names {
+            match includes_manifest(n) {
+                Some(b) => any |= b,
+                None => return Err(at(format!("`Scope.{n}` is not a scope the scaffold knows, so whether it includes the manifest is not known"))),
+            }
+        }
+        let m = if !any {
+            ManifestScope::No
+        } else if names.iter().all(|n| matches!(*n, "MANIFEST" | "MANIFEST_SCOPE")) {
+            ManifestScope::Only
+        } else {
+            ManifestScope::Yes
+        };
+        seen.push((m, issue));
+    }
+    let Some(&(first, _)) = seen.first() else { return Ok(ManifestScope::No) };
+    if let Some((other, issue)) = seen.iter().find(|(m, _)| *m != first) {
+        return Err(Unresolved {
+            loc: issue.loc.clone(),
+            reason: format!("the issues of `{}` disagree about the manifest scope ({first:?} for `{}`, {other:?} for `{}`): one `applies_to` cannot serve both", det.name, issue_subject(seen[0].1), issue_subject(issue)),
+            text: String::new(),
+        });
+    }
+    Ok(first)
+}
+
 const SCOPES_SCANNED: &[&str] = &[
     "JAVA_FILE",
     "JAVA_FILE_SCOPE",
@@ -354,10 +449,6 @@ const SCOPES_SCANNED: &[&str] = &[
     "MANIFEST_SCOPE",
     "JAVA_AND_RESOURCE_FILES",
 ];
-
-fn by_file(inputs: &Inputs, path: &str) -> usize {
-    inputs.kotlin.iter().position(|s| s.path == path).unwrap_or(0)
-}
 
 fn issue_subject(i: &IssueInfo) -> String {
     match (&i.id, &i.declared_as) {
@@ -461,6 +552,24 @@ fn read_issue(ev: &mut Evaluator, fi: usize, call: u32, prop: Option<u32>) -> Is
     ignored.sort();
     ignored.dedup();
 
+    // `Issue.create(id, briefDescription, explanation, implementation, …)` gives `category`,
+    // `priority` and `severity` defaults; the older seven-argument overload has none. So a call
+    // that names the four required arguments and leaves one of those out is the first overload,
+    // and gets that overload's values: read from lint-api's bytecode (`Issue.Companion.create$default`)
+    // in 31.13.0, 32.5.3 and 32.6.0-alpha06, which agree. A call with an argument of no
+    // recognised shape is not read that way: which overload it is, is not known.
+    let defaults_ok = slots.id.is_some() && slots.brief.is_some() && slots.explanation.is_some() && slots.implementation.is_some() && leftover.is_empty();
+    let defaulted: Vec<(&'static str, &'static str)> = [
+        ("category", "Category.CORRECTNESS", slots.category.is_none()),
+        ("priority", "5", slots.priority.is_none()),
+        ("severity", "Severity.WARNING", slots.severity.is_none()),
+    ]
+    .into_iter()
+    .filter(|&(_, _, absent)| defaults_ok && absent)
+    .map(|(name, value, _)| (name, value))
+    .collect();
+    let is_defaulted = |what: &str| defaulted.iter().any(|(n, _)| *n == what);
+
     let missing = |ev: &Evaluator, what: &str| ev.unres(fi, call, format!("argument `{what}` not found (named, or positional of a shape the scaffold recognises)"));
     let conflict = |ev: &Evaluator, what: &'static str| ev.unres(fi, call, format!("argument `{what}` is claimed by more than one argument"));
 
@@ -482,6 +591,9 @@ fn read_issue(ev: &mut Evaluator, fi: usize, call: u32, prop: Option<u32>) -> Is
         if slots.conflicts.contains("category") {
             return Err(conflict(ev, "category"));
         }
+        if slots.category.is_none() && is_defaulted("category") {
+            return Ok(Category { lint: "CORRECTNESS".into(), rust: category_of("CORRECTNESS").unwrap_or("CORRECTNESS") });
+        }
         let e = slots.category.ok_or_else(|| missing(ev, "category"))?;
         match ev.eval(fi, e)? {
             Value::Enum(t, n) if t == "Category" => category_of(&n).map(|rust| Category { lint: n.clone(), rust }).ok_or_else(|| ev.unres(fi, e, format!("`Category.{n}` has no greenlight equivalent"))),
@@ -491,6 +603,9 @@ fn read_issue(ev: &mut Evaluator, fi: usize, call: u32, prop: Option<u32>) -> Is
     let priority = (|| -> Field<u8> {
         if slots.conflicts.contains("priority") {
             return Err(conflict(ev, "priority"));
+        }
+        if slots.priority.is_none() && is_defaulted("priority") {
+            return Ok(5);
         }
         let e = slots.priority.ok_or_else(|| missing(ev, "priority"))?;
         match ev.eval(fi, e)? {
@@ -502,6 +617,9 @@ fn read_issue(ev: &mut Evaluator, fi: usize, call: u32, prop: Option<u32>) -> Is
     let severity = (|| -> Field<Severity> {
         if slots.conflicts.contains("severity") {
             return Err(conflict(ev, "severity"));
+        }
+        if slots.severity.is_none() && is_defaulted("severity") {
+            return Ok(Severity { lint: "WARNING".into(), rust: "Warning" });
         }
         let e = slots.severity.ok_or_else(|| missing(ev, "severity"))?;
         match ev.eval(fi, e)? {
@@ -564,6 +682,7 @@ fn read_issue(ev: &mut Evaluator, fi: usize, call: u32, prop: Option<u32>) -> Is
         enabled_by_default,
         implementation,
         ignored_args: ignored,
+        defaulted,
         registered: Vec::new(),
         detector: None,
     }
@@ -658,29 +777,6 @@ fn rust_static_name(prop: Option<&str>, id: Option<&str>) -> String {
 }
 
 // --- Detectors -----------------------------------------------------------------------------------
-
-struct Super {
-    name: String,
-    /// The entry in the supertype list.
-    node: u32,
-    /// `Name(…)`: a superclass, as opposed to an interface.
-    is_call: bool,
-}
-
-fn supertypes(f: &KtFile, class: u32) -> Vec<Super> {
-    let Some(list) = f.tree.child(class, K::SuperTypeList) else { return Vec::new() };
-    f.tree
-        .children(list)
-        .filter(|&e| matches!(f.tree.k(e), K::SuperTypeCallEntry | K::SuperTypeEntry | K::DelegatedSuperTypeEntry))
-        .filter_map(|e| {
-            let ty = f.tree.child(e, K::TypeReference)?;
-            let text = f.text_str(ty);
-            let no_generics = text.split('<').next().unwrap_or(text);
-            let last = no_generics.rsplit('.').next().unwrap_or(no_generics).trim().to_string();
-            Some(Super { name: last, node: e, is_call: f.tree.k(e) == K::SuperTypeCallEntry })
-        })
-        .collect()
-}
 
 enum Cb {
     Handled,
@@ -871,6 +967,10 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
     let super_node = f.tree.child(class, K::SuperTypeList).unwrap_or(class);
     let mut base = None;
     for s in &supers {
+        if s.is_delegated {
+            block(&mut blockers, ev, fi, &name, s.node, format!("supertype `{}` is delegated (`… by …`): the object that supplies its members may bring any callback; not followed", s.name));
+            continue;
+        }
         match s.name.as_str() {
             "Detector" if s.is_call => base = base.or(Some(Base::Detector)),
             "ResourceXmlDetector" if s.is_call => base = base.or(Some(Base::ResourceXml)),
@@ -881,7 +981,7 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
             }
             "UastScanner" | "JavaPsiScanner" | "JavaScanner" => block(&mut blockers, ev, fi, &name, s.node, format!("legacy scanner interface `{}`: not read; port by hand", s.name)),
             other => {
-                let local = ev.find_class(fi, other).is_ok();
+                let local = ev.find_class(fi, f.tree.parent_of(class).unwrap_or(0), other).is_ok();
                 let why = if local { "defined in the given sources: the callbacks it adds or inherits are not followed" } else { "not a lint class the scaffold knows" };
                 block(&mut blockers, ev, fi, &name, s.node, format!("supertype `{other}` is {why}"));
             }
@@ -912,6 +1012,10 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
                     let at = f.name_node(m).unwrap_or(m);
                     block(&mut blockers, ev, fi, &name, at, format!("`{fname}`: {why}"));
                 }
+            }
+            if funs.contains_key(&fname) {
+                let at = f.name_node(m).unwrap_or(m);
+                block(&mut blockers, ev, fi, &name, at, format!("`{fname}` is overridden more than once (an overload): the scaffold reads one definition per callback"));
             }
             funs.entry(fname.clone()).or_insert(m);
             callbacks.push(Callback { name: fname, loc: ev.loc(fi, m), status });
@@ -953,7 +1057,7 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
             }
         }
         let applies = funs.get("appliesTo").map(|&m| applies_to(ev, fi, m));
-        attribute = Some(AttrShape { attributes, applies_to: applies, visit: funs.get("visitAttribute").map(|&v| fun_ref(ev, fi, v)) });
+        attribute = Some(AttrShape { attributes, manifest: Ok(ManifestScope::No), applies_to: applies, visit: funs.get("visitAttribute").map(|&v| fun_ref(ev, fi, v)) });
     }
     if method.is_none() && attribute.is_none() && !blockers.iter().any(|d| d.blocks) {
         block(&mut blockers, ev, fi, &name, class, "no supported shape: neither a method visitor (`getApplicableMethodNames` + `visitMethodCall`) nor an attribute visitor (`getApplicableAttributes` + `visitAttribute`)".into());

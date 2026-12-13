@@ -57,15 +57,18 @@ fn resolve_new(p: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// Write the files into `out`, which must not lie inside any scanned path: the scanned project is
-/// never written to. Starters of an earlier run that this run no longer produces are removed
-/// (only files that begin with the tool's marker).
+/// Write the files into `out`. The scanned project is never written to: `out` may not be a
+/// directory the inputs are scanned from (the input itself for a directory, the directory holding
+/// it for a file: the same root `source::load` uses) or lie inside one. A directory above the
+/// scanned ones is fine: nothing lands in a scanned directory. A refusal creates nothing. Starters
+/// of an earlier run that this run no longer produces are removed (only files that begin with the
+/// tool's marker).
 pub fn write(out: &Path, inputs: &[PathBuf], files: &BTreeMap<String, String>) -> Result<(), String> {
     let target = resolve_new(out)?;
     for i in inputs {
-        let canon = i.canonicalize().map_err(|e| format!("{}: {e}", i.display()))?;
-        if target.starts_with(&canon) || canon.starts_with(&target) && canon.is_dir() && target != canon.parent().map(Path::to_path_buf).unwrap_or_default() && canon != target && canon.starts_with(&target) {
-            return Err(format!("the output directory {} overlaps the scanned path {}: nothing is written into the scanned project", out.display(), i.display()));
+        let root = source::scan_root(i)?;
+        if target.starts_with(&root) {
+            return Err(format!("the output directory {} is, or is inside, the directory scanned for {}: nothing is written into the scanned project", out.display(), i.display()));
         }
     }
     std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", out.display()))?;

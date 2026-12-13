@@ -47,6 +47,9 @@ pub struct Severity {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Implementation {
     pub class: String,
+    /// The class `Name::class.java` names, as the file's package and imports resolve it: the file
+    /// index and node in the given sources, or why that is not known.
+    pub class_target: Result<(usize, u32), String>,
     /// One entry per scope argument: the `Scope` names of that set, in source order.
     pub scopes: Vec<Field<Vec<String>>>,
 }
@@ -134,8 +137,21 @@ pub struct MethodShape {
     pub visit: Option<FunRef>,
 }
 
+/// Whether lint visits the manifest for a detector, from the scopes of its issues.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ManifestScope {
+    /// No scope includes the manifest.
+    No,
+    /// A scope includes it, with resource files or more (`Scope.MANIFEST` beside `RESOURCE_FILE`).
+    Yes,
+    /// The scopes are the manifest alone (`Scope.MANIFEST_SCOPE`).
+    Only,
+}
+
 pub struct AttrShape {
     pub attributes: Field<AttrList>,
+    /// Whether the manifest is visited: lint's `appliesTo` filters resource folders only.
+    pub manifest: Field<ManifestScope>,
     /// The XmlKind names `appliesTo` allows; `None` when the detector does not override it.
     pub applies_to: Option<Field<Vec<&'static str>>>,
     pub visit: Option<FunRef>,
@@ -190,6 +206,9 @@ pub struct IssueInfo {
     pub implementation: Field<Implementation>,
     /// Arguments of `Issue.create` the starter has no place for (`moreInfo`, `androidSpecific`, …).
     pub ignored_args: Vec<String>,
+    /// Arguments the source leaves out that lint's `Issue.create` overload defaults, with the value
+    /// each takes (`category`, `Category.CORRECTNESS`).
+    pub defaulted: Vec<(&'static str, &'static str)>,
     /// Where registries list it.
     pub registered: Vec<Loc>,
     /// Index into `Model::detectors`.

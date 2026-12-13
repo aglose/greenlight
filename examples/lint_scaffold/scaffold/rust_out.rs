@@ -29,6 +29,53 @@ fn comment_lines(out: &mut String, indent: &str, text: &str) {
     }
 }
 
+/// The kinds of resource file lint's `appliesTo` allows (a guess greenlight cannot make for a
+/// detector that does not override it, so it is spelled out only when the manifest forces a list).
+const RESOURCE_KINDS: &[&str] = &["Layout", "Values", "Drawable", "Mipmap", "Menu", "Xml", "Navigation", "Color", "Anim", "Animator", "Transition", "Font", "Raw", "Interpolator", "Other"];
+
+/// `fn applies_to`, or the comment that stands where greenlight's default is kept. lint's
+/// `appliesTo` filters resource folders only: the manifest is visited when a scope includes it.
+fn applies_to_fn(a: &AttrShape, base: Option<Base>) -> String {
+    let fun = |body: String| format!("\n    fn applies_to(&self) -> &'static [XmlKind] {{\n{body}    }}\n");
+    let list = |kinds: Vec<String>| format!("        &[{}]\n", kinds.join(", "));
+    let manifest = match &a.manifest {
+        Ok(m) => *m,
+        Err(u) => return fun(format!("        {}\n", placeholder("manifest scope", u))),
+    };
+    if manifest == ManifestScope::Only {
+        return format!("\n    // The scope is `Scope.MANIFEST_SCOPE`: lint visits the manifest alone, whatever `appliesTo` says.\n{}", fun(list(vec!["XmlKind::Manifest".into()])));
+    }
+    let with_manifest = manifest == ManifestScope::Yes;
+    let note = if with_manifest { "    // The scope includes `Scope.MANIFEST`: lint visits the manifest too, whatever `appliesTo` says.\n" } else { "" };
+    match (&a.applies_to, base) {
+        (Some(Err(u)), _) => fun(format!("        {}\n", placeholder("appliesTo", u))),
+        (Some(Ok(kinds)), _) => {
+            let mut k: Vec<String> = kinds.iter().map(|k| format!("XmlKind::{k}")).collect();
+            if with_manifest {
+                k.push("XmlKind::Manifest".into());
+            }
+            format!("\n{note}{}", fun(list(k)).trim_start_matches('\n'))
+        }
+        (None, Some(Base::Layout)) => {
+            let mut k = vec!["XmlKind::Layout".to_string()];
+            if with_manifest {
+                k.push("XmlKind::Manifest".into());
+            }
+            format!("\n{note}    // `LayoutDetector` looks at layout files only: REVIEW this against the lint version in use.{}", fun(list(k)))
+        }
+        (None, base) => {
+            // Not overridden: greenlight's default stands, unless the manifest has to be added.
+            let guess = "    // `appliesTo` is not overridden, so greenlight's default (every resource folder, not the manifest)\n    // applies: REVIEW it against what lint's base class does for this detector (see INVENTORY.md).\n";
+            if !with_manifest {
+                return format!("\n{guess}");
+            }
+            let mut k: Vec<String> = RESOURCE_KINDS.iter().filter(|k| !(base == Some(Base::ResourceXml) && **k == "Raw")).map(|k| format!("XmlKind::{k}")).collect();
+            k.push("XmlKind::Manifest".into());
+            format!("\n{note}    // Every resource folder as lint's base class has it (`ResourceXmlDetector` leaves out `raw`): REVIEW.\n{}", fun(list(k)).trim_start_matches('\n'))
+        }
+    }
+}
+
 pub fn render(model: &Model, det: &DetectorInfo) -> String {
     let mut out = String::new();
     out.push_str(MARKER);
@@ -58,6 +105,7 @@ pub fn render(model: &Model, det: &DetectorInfo) -> String {
             Some(d) => format!("`{d}`, {}", issue.loc),
             None => format!("an `Issue.create(…)` in a registry, {}", issue.loc),
         };
+        let is_default = |what: &str| issue.defaulted.iter().any(|(n, _)| *n == what);
         out.push_str(&format!("/// Kotlin {origin}.\n"));
         if let Err(u) = &issue.enabled_by_default {
             out.push_str(&format!("{};\n", placeholder("enabledByDefault", u)));
@@ -67,15 +115,18 @@ pub fn render(model: &Model, det: &DetectorInfo) -> String {
         out.push_str(&format!("    {},\n", string_arg("briefDescription", &issue.brief)));
         out.push_str(&format!("    {},\n", string_arg("explanation", &issue.explanation)));
         match &issue.category {
+            Ok(c) if is_default("category") => out.push_str(&format!("    Category::{}, // lint's default: not written in the Kotlin\n", c.rust)),
             Ok(c) => out.push_str(&format!("    Category::{},\n", c.rust)),
             Err(u) => out.push_str(&format!("    {},\n", placeholder("category", u))),
         }
         match &issue.priority {
+            Ok(p) if is_default("priority") => out.push_str(&format!("    {p}, // lint's default: not written in the Kotlin\n")),
             Ok(p) => out.push_str(&format!("    {p},\n")),
             Err(u) => out.push_str(&format!("    {},\n", placeholder("priority", u))),
         }
         match &issue.severity {
             Ok(s) if s.lint == "FATAL" => out.push_str(&format!("    Severity::{}, // lint: Severity.FATAL\n", s.rust)),
+            Ok(s) if is_default("severity") => out.push_str(&format!("    Severity::{}, // lint's default: not written in the Kotlin\n", s.rust)),
             Ok(s) => out.push_str(&format!("    Severity::{},\n", s.rust)),
             Err(u) => out.push_str(&format!("    {},\n", placeholder("severity", u))),
         }
@@ -109,24 +160,7 @@ pub fn render(model: &Model, det: &DetectorInfo) -> String {
         }
     }
     if let Some(a) = &det.attribute {
-        match (&a.applies_to, det.base) {
-            (Some(applies), _) => {
-                out.push_str("\n    fn applies_to(&self) -> &'static [XmlKind] {\n");
-                match applies {
-                    Ok(kinds) => out.push_str(&format!("        &[{}]\n", kinds.iter().map(|k| format!("XmlKind::{k}")).collect::<Vec<_>>().join(", "))),
-                    Err(u) => out.push_str(&format!("        {}\n", placeholder("appliesTo", u))),
-                }
-                out.push_str("    }\n");
-            }
-            (None, Some(Base::Layout)) => {
-                out.push_str("\n    // `LayoutDetector` looks at layout files only: REVIEW this against the lint version in use.\n");
-                out.push_str("    fn applies_to(&self) -> &'static [XmlKind] {\n        &[XmlKind::Layout]\n    }\n");
-            }
-            (None, _) => {
-                out.push_str("\n    // `appliesTo` is not overridden, so greenlight's default (every resource folder, not the manifest)\n");
-                out.push_str("    // applies: REVIEW it against what lint's base class does for this detector.\n");
-            }
-        }
+        out.push_str(&applies_to_fn(a, det.base));
         out.push_str("\n    fn applicable_attributes(&self) -> &'static [&'static str] {\n");
         match &a.attributes {
             Ok(AttrList::All) => out.push_str("        ALL\n"),

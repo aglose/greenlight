@@ -23,8 +23,8 @@ pub enum Value {
     List(Vec<Value>),
     /// `Category.CORRECTNESS`, `Severity.WARNING`, `Scope.JAVA_FILE`, `ResourceFolderType.LAYOUT`.
     Enum(String, String),
-    /// `Name::class.java`.
-    Class(String),
+    /// `Name::class.java`: the name, and the class it is in the given sources, if it is.
+    Class(String, Result<(usize, u32), String>),
     /// `Implementation(Name::class.java, scopes…)`.
     Implementation(super::model::Implementation),
 }
@@ -36,6 +36,7 @@ const LIST_FNS: &[&str] = &["listOf", "setOf", "mutableListOf", "arrayListOf", "
 
 pub struct Evaluator<'a> {
     pub files: &'a [SourceFile],
+    meta: Vec<FileMeta>,
     visiting: Vec<(usize, u32)>,
 }
 
@@ -47,7 +48,7 @@ pub struct Seg {
 
 impl<'a> Evaluator<'a> {
     pub fn new(files: &'a [SourceFile]) -> Self {
-        Evaluator { files, visiting: Vec::new() }
+        Evaluator { files, meta: files.iter().map(|sf| file_meta(&sf.file())).collect(), visiting: Vec::new() }
     }
 
     pub fn loc(&self, fi: usize, n: u32) -> Loc {
@@ -122,7 +123,11 @@ impl<'a> Evaluator<'a> {
                 K::NameRef if f.tree.k(recv) == K::ClassLiteral && f.text_str(sel) == "java" => {
                     let c = f.tree.first_child(recv).filter(|&c| f.tree.k(c) == K::NameRef);
                     return match c {
-                        Some(c) => Ok(Value::Class(f.text_str(c).to_string())),
+                        Some(c) => {
+                            let name = f.text_str(c).to_string();
+                            let target = self.find_class(fi, c, &name);
+                            Ok(Value::Class(name, target))
+                        }
                         None => Err(self.unres(fi, n, "class literal of a qualified or generic type")),
                     };
                 }
@@ -250,8 +255,8 @@ impl<'a> Evaluator<'a> {
             return Err(self.unres(fi, whole, "`Implementation` with named or no arguments"));
         }
         let first = psi::arg_expression(f, args[0]).unwrap_or(args[0]);
-        let class = match self.eval(fi, first)? {
-            Value::Class(c) => c,
+        let (class, class_target) = match self.eval(fi, first)? {
+            Value::Class(c, t) => (c, t),
             _ => return Err(self.unres(fi, first, "detector is not written `Name::class.java`")),
         };
         let mut scopes = Vec::new();
@@ -269,7 +274,7 @@ impl<'a> Evaluator<'a> {
                 _ => Err(self.unres(fi, e, "scope is not `Scope.X` or a set of them")),
             }));
         }
-        Ok(Value::Implementation(super::model::Implementation { class, scopes }))
+        Ok(Value::Implementation(super::model::Implementation { class, class_target, scopes }))
     }
 
     /// A string template as the compiler builds it.
@@ -326,97 +331,235 @@ impl<'a> Evaluator<'a> {
     }
 
     // --- Names ------------------------------------------------------------------------------
+    //
+    // Kotlin resolves a simple name from the inside out: the members of the enclosing classes
+    // (their own, then what they inherit), then the file's explicit imports, then the declarations
+    // of the file's own package, then star imports. A name is read only when that walk ends at one
+    // declaration in the given sources; a name that may be inherited, imported from somewhere that
+    // is not among the sources, or claimed by two declarations of the same rank is unresolved.
 
     /// The property a dotted name refers to, from the place it is written.
     pub fn resolve_prop(&self, fi: usize, at: u32, segs: &[Seg]) -> Result<(usize, u32), String> {
-        let files = self.files;
-        let f = files[fi].file();
-        if segs.len() == 1 {
-            let name = &segs[0].name;
-            // The enclosing classes and objects, innermost first (a class's companion too).
-            let mut cur = Some(at);
-            while let Some(n) = cur {
-                if matches!(f.tree.k(n), K::Class | K::ObjectDeclaration) {
-                    if let Some(p) = self.member_prop(fi, n, name) {
-                        return Ok((fi, p));
-                    }
-                }
-                cur = f.tree.parent_of(n);
+        let names: Vec<&str> = segs.iter().map(|s| s.name.as_str()).collect();
+        let last = names.len() - 1;
+        if last == 0 {
+            let name = names[0];
+            if let Some(p) = self.scoped_prop(fi, at, name)? {
+                return Ok(p);
             }
-            let mut found = Vec::new();
-            for (i, sf) in files.iter().enumerate() {
-                if i != fi && package_of(&sf.file()) != package_of(&f) && !imports(&f, &package_of(&sf.file()), name) {
-                    continue;
-                }
-                let g = sf.file();
-                for c in g.tree.children(0) {
-                    if g.tree.k(c) == K::Property && g.name(c) == Some(name.as_bytes()) {
-                        found.push((i, c));
-                    }
-                }
-            }
-            return match found.len() {
-                1 => Ok(found[0]),
-                0 => Err(format!("`{name}` is not defined in the given sources")),
-                _ => Err(format!("`{name}` is defined more than once in the given sources")),
-            };
+            return self.toplevel(fi, name, Want::Prop)?.ok_or_else(|| format!("`{name}` is not defined in the given sources"));
         }
         // `Owner.NAME`, `Owner.Companion.NAME`, `pkg.Owner.NAME`, `Outer.Inner.NAME`.
-        let mut i = 0;
-        while i + 1 < segs.len() - 1 && segs[i].name.chars().next().is_some_and(|c| c.is_lowercase()) {
-            i += 1;
-        }
-        let owner_name = &segs[i].name;
-        let mut owner = if owner_name == "Companion" && i == 0 { self.enclosing_companion(fi, at).ok_or("`Companion` outside a class with a companion object")? } else { self.find_class(fi, owner_name)? };
-        for s in &segs[i + 1..segs.len() - 1] {
-            if s.name == "Companion" {
-                if let Some(c) = self.companion(owner.0, owner.1) {
-                    owner = (owner.0, c);
-                    continue;
+        let first = names[0];
+        let owner = if first == "Companion" {
+            self.enclosing_companion(fi, at).ok_or("`Companion` outside a class with a companion object")?
+        } else {
+            match self.class_in_scope(fi, at, first)? {
+                Some(o) => o,
+                None => {
+                    // Not a class in scope: a package prefix, which must match a package exactly.
+                    let hits = self.lookup_path(&names[..], Want::Prop);
+                    return match hits.len() {
+                        1 => Ok(hits[0]),
+                        0 => Err(format!("`{}` is not defined in the given sources", names[..last].join("."))),
+                        _ => Err(format!("`{}` is defined more than once in the given sources", names.join("."))),
+                    };
                 }
             }
-            owner = self.nested_class(owner.0, owner.1, &s.name).ok_or_else(|| format!("`{}` has no nested `{}` in the given sources", owner_name, s.name))?;
-        }
-        let name = &segs[segs.len() - 1].name;
-        self.member_prop(owner.0, owner.1, name).map(|p| (owner.0, p)).ok_or_else(|| format!("`{}` has no property `{name}` in the given sources", segs[segs.len() - 2].name))
+        };
+        let owner = self.walk_nested(owner, first, &names[1..last])?;
+        let name = names[last];
+        self.member_prop(owner.0, owner.1, name).map(|p| (owner.0, p)).ok_or_else(|| format!("`{}` has no property `{name}` in the given sources", names[last - 1]))
     }
 
     /// The companion object of the class a node is in (or the one it is in).
     fn enclosing_companion(&self, fi: usize, at: u32) -> Option<(usize, u32)> {
         let f = self.files[fi].file();
-        let mut cur = Some(at);
-        while let Some(n) = cur {
-            if matches!(f.tree.k(n), K::Class | K::ObjectDeclaration) {
-                if f.has_modifier(n, Soft::Companion) {
-                    return Some((fi, n));
-                }
-                if let Some(c) = self.companion(fi, n) {
-                    return Some((fi, c));
-                }
+        for n in self.enclosing(fi, at) {
+            if f.has_modifier(n, Soft::Companion) {
+                return Some((fi, n));
             }
-            cur = f.tree.parent_of(n);
+            if let Some(c) = self.companion(fi, n) {
+                return Some((fi, c));
+            }
         }
         None
     }
 
-    /// A class or object by simple name: the one in this file, or the only one.
-    pub fn find_class(&self, fi: usize, name: &str) -> Result<(usize, u32), String> {
-        let mut all = Vec::new();
-        for (i, sf) in self.files.iter().enumerate() {
-            let g = sf.file();
-            for n in 0..g.tree.len() {
-                if matches!(g.tree.k(n), K::Class | K::ObjectDeclaration) && g.name(n) == Some(name.as_bytes()) {
-                    all.push((i, n));
+    /// A class or object by simple name, from the place it is written.
+    pub fn find_class(&self, fi: usize, at: u32, name: &str) -> Result<(usize, u32), String> {
+        self.class_in_scope(fi, at, name)?.ok_or_else(|| format!("`{name}` is not defined in the given sources"))
+    }
+
+    /// The classes and objects a node is inside, innermost first.
+    fn enclosing(&self, fi: usize, at: u32) -> Vec<u32> {
+        let f = self.files[fi].file();
+        let mut out = Vec::new();
+        let mut cur = Some(at);
+        while let Some(n) = cur {
+            if matches!(f.tree.k(n), K::Class | K::ObjectDeclaration) {
+                out.push(n);
+            }
+            cur = f.tree.parent_of(n);
+        }
+        out
+    }
+
+    /// The first supertype of a class that is not a lint base type, or one that is delegated to:
+    /// what it brings into scope is not followed.
+    fn foreign_super(&self, fi: usize, class: u32) -> Option<String> {
+        let f = self.files[fi].file();
+        supertypes(&f, class).into_iter().find(|s| s.is_delegated || !LINT_BASES.contains(&s.name.as_str())).map(|s| s.name)
+    }
+
+    fn inherited(&self, fi: usize, class: u32, name: &str, sup: &str) -> String {
+        let f = self.files[fi].file();
+        let owner = f.name(class).map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_else(|| "a companion object".into());
+        format!("`{name}` is not in `{owner}` itself, which has the supertype `{sup}` whose members it could be: inherited scope not followed")
+    }
+
+    /// A property by simple name in the enclosing classes (their companions too): `Ok(None)` when
+    /// no enclosing class has it and none could inherit it.
+    fn scoped_prop(&self, fi: usize, at: u32, name: &str) -> Result<Option<(usize, u32)>, String> {
+        for n in self.enclosing(fi, at) {
+            if let Some(p) = self.own_prop(fi, n, name) {
+                return Ok(Some((fi, p)));
+            }
+            if let Some(sup) = self.foreign_super(fi, n) {
+                return Err(self.inherited(fi, n, name, &sup));
+            }
+            if let Some(c) = self.companion(fi, n) {
+                if let Some(p) = self.own_prop(fi, c, name) {
+                    return Ok(Some((fi, p)));
+                }
+                if let Some(sup) = self.foreign_super(fi, c) {
+                    return Err(self.inherited(fi, c, name, &sup));
                 }
             }
         }
-        let here: Vec<_> = all.iter().copied().filter(|&(i, _)| i == fi).collect();
-        match (all.len(), here.len()) {
-            (0, _) => Err(format!("`{name}` is not defined in the given sources")),
-            (1, _) => Ok(all[0]),
-            (_, 1) => Ok(here[0]),
-            _ => Err(format!("`{name}` is defined more than once in the given sources")),
+        Ok(None)
+    }
+
+    /// A class or object by simple name: a nested one of an enclosing class, else a top-level one
+    /// by the rules for imports and packages.
+    fn class_in_scope(&self, fi: usize, at: u32, name: &str) -> Result<Option<(usize, u32)>, String> {
+        let f = self.files[fi].file();
+        let encl = self.enclosing(fi, at);
+        // The class itself is named from outside it: its own supertypes do not hide it.
+        let self_named = encl.iter().any(|&n| f.name(n) == Some(name.as_bytes()));
+        for &n in &encl {
+            if let Some(c) = self.nested_class(fi, n, name).or_else(|| self.companion(fi, n).and_then(|c| self.nested_class(fi, c, name))) {
+                return Ok(Some(c));
+            }
+            if !self_named {
+                if let Some(sup) = self.foreign_super(fi, n) {
+                    return Err(self.inherited(fi, n, name, &sup));
+                }
+            }
         }
+        self.toplevel(fi, name, Want::Class)
+    }
+
+    /// A top-level class or property by simple name, as `fi`'s imports and package see it: an
+    /// explicit import first (an `as` alias is the name, the original is not), then the file's
+    /// package, then star imports. `Ok(None)` when none of them has it.
+    fn toplevel(&self, fi: usize, name: &str, want: Want) -> Result<Option<(usize, u32)>, String> {
+        let m = &self.meta[fi];
+        let explicit: Vec<&Import> = m.imports.iter().filter(|i| !i.star && i.local() == name).collect();
+        if !explicit.is_empty() {
+            let mut hits: Vec<(usize, u32)> = Vec::new();
+            for i in &explicit {
+                hits.extend(self.lookup_path(&i.path[..], want));
+            }
+            hits.sort();
+            hits.dedup();
+            return match hits.len() {
+                1 => Ok(Some(hits[0])),
+                0 => {
+                    let path = explicit[0].path.join(".");
+                    let elsewhere = (0..self.files.len()).any(|i| !self.package_decls_named(i, name, want).is_empty());
+                    Err(if elsewhere { format!("`{name}` is imported from `{path}`, which is not in the given sources (a `{name}` in another package is not it)") } else { format!("`{name}` is not defined in the given sources") })
+                }
+                _ => Err(format!("`{name}` is imported from more than one place in the given sources")),
+            };
+        }
+        let same = self.package_decls(&m.package, name, want);
+        match same.len() {
+            1 => return Ok(Some(same[0])),
+            0 => {}
+            _ => return Err(format!("`{name}` is defined more than once in the package `{}` of the given sources", m.package)),
+        }
+        let mut stars: Vec<(usize, u32)> = Vec::new();
+        for i in m.imports.iter().filter(|i| i.star) {
+            stars.extend(self.package_decls(&i.path.join("."), name, want));
+        }
+        stars.sort();
+        stars.dedup();
+        match stars.len() {
+            0 => Ok(None),
+            1 => Ok(Some(stars[0])),
+            _ => Err(format!("`{name}` is defined in more than one package the file star-imports")),
+        }
+    }
+
+    /// Top-level declarations of `name` (classes and objects, or properties) in a package.
+    fn package_decls(&self, pkg: &str, name: &str, want: Want) -> Vec<(usize, u32)> {
+        let mut out = Vec::new();
+        for (i, m) in self.meta.iter().enumerate() {
+            if m.package == pkg {
+                out.extend(self.package_decls_named(i, name, want));
+            }
+        }
+        out
+    }
+
+    fn package_decls_named(&self, fi: usize, name: &str, want: Want) -> Vec<(usize, u32)> {
+        let m = &self.meta[fi];
+        let list = if want == Want::Class { &m.classes } else { &m.props };
+        list.iter().filter(|(n, _)| n == name).map(|&(_, node)| (fi, node)).collect()
+    }
+
+    /// What a fully written name (`pkg.Owner.Inner.NAME`, `pkg.NAME`) refers to: the package is
+    /// the leading segments exactly, then a top-level class, the nested ones, and the member.
+    fn lookup_path(&self, segs: &[impl AsRef<str>], want: Want) -> Vec<(usize, u32)> {
+        let segs: Vec<&str> = segs.iter().map(|s| s.as_ref()).collect();
+        let k = segs.len();
+        let mut out = Vec::new();
+        for j in 0..k {
+            let pkg = segs[..j].join(".");
+            if j == k - 1 {
+                out.extend(self.package_decls(&pkg, segs[j], want));
+                continue;
+            }
+            for owner in self.package_decls(&pkg, segs[j], Want::Class) {
+                let Ok(o) = self.walk_nested(owner, segs[j], &segs[j + 1..k - 1]) else { continue };
+                let hit = match want {
+                    Want::Prop => self.member_prop(o.0, o.1, segs[k - 1]).map(|p| (o.0, p)),
+                    Want::Class => self.nested_class(o.0, o.1, segs[k - 1]),
+                };
+                out.extend(hit);
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Down through nested classes and `Companion`s.
+    fn walk_nested(&self, mut owner: (usize, u32), owner_name: &str, names: &[&str]) -> Result<(usize, u32), String> {
+        let mut at_name = owner_name;
+        for &s in names {
+            if s == "Companion" {
+                if let Some(c) = self.companion(owner.0, owner.1) {
+                    owner = (owner.0, c);
+                    at_name = s;
+                    continue;
+                }
+            }
+            owner = self.nested_class(owner.0, owner.1, s).ok_or_else(|| format!("`{at_name}` has no nested `{s}` in the given sources"))?;
+            at_name = s;
+        }
+        Ok(owner)
     }
 
     fn nested_class(&self, fi: usize, owner: u32, name: &str) -> Option<(usize, u32)> {
@@ -431,28 +574,126 @@ impl<'a> Evaluator<'a> {
         f.tree.children(body).find(|&c| f.tree.k(c) == K::ObjectDeclaration && f.has_modifier(c, Soft::Companion))
     }
 
+    /// A property declared in a class or object body.
+    fn own_prop(&self, fi: usize, class: u32, name: &str) -> Option<u32> {
+        let f = self.files[fi].file();
+        let body = f.tree.child(class, K::ClassBody)?;
+        f.tree.children(body).find(|&c| f.tree.k(c) == K::Property && f.name(c) == Some(name.as_bytes()))
+    }
+
     /// A property of a class or object body, or of its companion.
     fn member_prop(&self, fi: usize, class: u32, name: &str) -> Option<u32> {
-        let f = self.files[fi].file();
-        let find = |owner: u32| {
-            let body = f.tree.child(owner, K::ClassBody)?;
-            f.tree.children(body).find(|&c| f.tree.k(c) == K::Property && f.name(c) == Some(name.as_bytes()))
-        };
-        find(class).or_else(|| self.companion(fi, class).and_then(find))
+        self.own_prop(fi, class, name).or_else(|| self.companion(fi, class).and_then(|c| self.own_prop(fi, c, name)))
     }
+}
+
+/// What a name is looked up as.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Want {
+    Class,
+    Prop,
+}
+
+/// Supertypes that bring nothing into scope that a constant could be: lint's own base classes
+/// and scanner interfaces.
+const LINT_BASES: &[&str] = &[
+    "Detector",
+    "ResourceXmlDetector",
+    "LayoutDetector",
+    "SourceCodeScanner",
+    "XmlScanner",
+    "ClassScanner",
+    "GradleScanner",
+    "OtherFileScanner",
+    "BinaryResourceScanner",
+    "ResourceFolderScanner",
+    "TomlScanner",
+    "UastScanner",
+    "JavaPsiScanner",
+    "JavaScanner",
+    "IssueRegistry",
+];
+
+/// One entry of a class's supertype list.
+pub struct Super {
+    pub name: String,
+    /// The entry in the supertype list.
+    pub node: u32,
+    /// `Name(…)`: a superclass, as opposed to an interface.
+    pub is_call: bool,
+    /// `Name by expression`: an interface whose members another object supplies.
+    pub is_delegated: bool,
+}
+
+pub fn supertypes(f: &KtFile, class: u32) -> Vec<Super> {
+    let Some(list) = f.tree.child(class, K::SuperTypeList) else { return Vec::new() };
+    f.tree
+        .children(list)
+        .filter(|&e| matches!(f.tree.k(e), K::SuperTypeCallEntry | K::SuperTypeEntry | K::DelegatedSuperTypeEntry))
+        .filter_map(|e| {
+            let ty = f.tree.child(e, K::TypeReference)?;
+            let text = f.text_str(ty);
+            let no_generics = text.split('<').next().unwrap_or(text);
+            let last = no_generics.rsplit('.').next().unwrap_or(no_generics).trim().to_string();
+            Some(Super { name: last, node: e, is_call: f.tree.k(e) == K::SuperTypeCallEntry, is_delegated: f.tree.k(e) == K::DelegatedSuperTypeEntry })
+        })
+        .collect()
+}
+
+// --- Packages and imports ----------------------------------------------------------------------
+
+struct Import {
+    /// The path, a segment each (`a.b.C` is `a`, `b`, `C`; `a.b.*` is `a`, `b`).
+    path: Vec<String>,
+    alias: Option<String>,
+    star: bool,
+}
+
+impl Import {
+    /// The name the import makes available in its file: the alias, or the last segment.
+    fn local(&self) -> &str {
+        self.alias.as_deref().unwrap_or_else(|| self.path.last().map_or("", |s| s.as_str()))
+    }
+}
+
+/// What a file declares at the top level, and the package and imports that decide what its names
+/// refer to.
+struct FileMeta {
+    package: String,
+    imports: Vec<Import>,
+    classes: Vec<(String, u32)>,
+    props: Vec<(String, u32)>,
+}
+
+fn file_meta(f: &KtFile) -> FileMeta {
+    let mut m = FileMeta { package: package_of(f), imports: Vec::new(), classes: Vec::new(), props: Vec::new() };
+    if let Some(list) = f.tree.child(0, K::ImportList) {
+        for i in f.tree.children(list) {
+            let text = f.text_str(i).trim().trim_start_matches("import").trim().trim_end_matches(';').trim().to_string();
+            let tokens: Vec<&str> = text.split_whitespace().collect();
+            let (path, alias) = match tokens.as_slice() {
+                [p] => (*p, None),
+                [p, "as", a] => (*p, Some(a.trim_matches('`').to_string())),
+                _ => continue,
+            };
+            let star = path.ends_with(".*");
+            let path = path.trim_end_matches(".*");
+            m.imports.push(Import { path: path.split('.').map(|s| s.trim_matches('`').to_string()).collect(), alias, star });
+        }
+    }
+    for c in f.tree.children(0) {
+        let Some(name) = f.name(c).map(|b| String::from_utf8_lossy(b).into_owned()) else { continue };
+        match f.tree.k(c) {
+            K::Class | K::ObjectDeclaration => m.classes.push((name, c)),
+            K::Property => m.props.push((name, c)),
+            _ => {}
+        }
+    }
+    m
 }
 
 fn package_of(f: &KtFile) -> String {
     f.tree.child(0, K::PackageDirective).map(|p| f.text_str(p).trim_start_matches("package").trim().trim_end_matches(';').trim().to_string()).unwrap_or_default()
-}
-
-/// Whether `f` has `import <pkg>.<name>` or `import <pkg>.*`.
-fn imports(f: &KtFile, pkg: &str, name: &str) -> bool {
-    let Some(list) = f.tree.child(0, K::ImportList) else { return false };
-    f.tree.children(list).any(|i| {
-        let t = f.text_str(i).trim_start_matches("import").trim().trim_end_matches(';').trim().to_string();
-        t == format!("{pkg}.{name}") || t == format!("{pkg}.*")
-    })
 }
 
 fn parse_int(text: &str) -> Option<i64> {

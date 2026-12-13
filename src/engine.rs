@@ -13,7 +13,7 @@ use crate::glob::{glob_match, GlobSet};
 use crate::kotlin::{KtFile, KtWorkspace, K};
 use crate::project::{Project, ProjectSink};
 use crate::rules::android;
-use crate::rules::{name_hash, FactBuf, IdHash, Origin, Registry, RuleMeta, Severity, Sink, Str, XmlKind, FILE_LEVEL};
+use crate::rules::{name_hash, FactBuf, IdHash, IssuePhases, Origin, Registry, RuleMeta, Severity, Sink, Str, XmlKind, FILE_LEVEL};
 use crate::xml::{XmlDoc, XmlFile};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -283,7 +283,25 @@ pub struct Engine {
     kt_file_checks: Vec<u16>,
     kt_file_checks_scripts: Vec<bool>,
     project_checks: Vec<u16>,
+    /// Per lint check: whether it is among `project_checks` (its `finish` runs, and it sees every
+    /// file for the facts it reads there).
+    check_project: Vec<bool>,
+    /// The active checks whose hooks serve only some of their issues (`LintCheck::issue_phases`:
+    /// a plugin's). Each file enters their phases only as `gate_open` says. Empty without one.
+    gated: Vec<u16>,
+    /// Per lint check: whether it is among `gated` (so the per-file passes ask no other check for
+    /// its `issue_phases`).
+    check_gated: Vec<bool>,
+    /// Whether the run lists the project's `.java` files, for `lint_types` (which otherwise looks
+    /// for `package-info.java` itself, and the two differ in excluded paths): when an active check
+    /// has a project hook, whether or not its issues on need it (`gated`), as before per-rule
+    /// phases, so that a plugin's project rule being off changes nothing of what is found.
+    list_java: bool,
     any_gradle: bool,
+    /// The checks whose Gradle hooks are the dependency-declaration callback
+    /// (`LintCheck::wants_gradle_dependencies`): run in a build script only where
+    /// `lint::gradle::lint_analyses` says lint analyses its module.
+    gradle_deps: Vec<u16>,
     /// The distinct path scopes among the rules (a rule's own excludes and includes, and which
     /// tool's paths narrow it), and each rule's. Hundreds of rules share a handful of scopes, so
     /// a file is matched against each scope once, not against each rule's globs. The first
@@ -1033,7 +1051,12 @@ impl Engine {
         let mut attr_map: HashMap<u64, Vec<u16>, IdHash> = HashMap::default();
         let (mut elem_all, mut attr_all) = (Vec::new(), Vec::new());
         let (mut xml_file_checks, mut kt_file_checks, mut kt_file_checks_scripts, mut project_checks) = (Vec::new(), Vec::new(), vec![false; registry.checks.len()], Vec::new());
+        let mut check_project = vec![false; registry.checks.len()];
+        let mut gated = Vec::new();
+        let mut check_gated = vec![false; registry.checks.len()];
+        let mut list_java = false;
         let mut any_gradle = false;
+        let mut gradle_deps = Vec::new();
         let (mut lint_sem_active, mut lint_sem_file) = (Vec::new(), Vec::new());
         // With `[[detekt.sets]]` taking Kotlin sources, the main run's world leaves out those
         // files, so lint's semantic checks stay off rather than query a world with holes. Sets
@@ -1060,7 +1083,14 @@ impl Engine {
                 }
             }
             let ci = i as u16;
-            if lint_sem_ok && (!c.sem_kinds().is_empty() || c.wants_sem_file()) {
+            // A check that says which phases serve which of its issues: only the phases that
+            // serve an issue on are entered at all (and per file, `gate_open`).
+            let served = c.issue_phases().map(|phases| {
+                gated.push(ci);
+                check_gated[i] = true;
+                phases.iter().zip(&states[base..base + c.issues().len()]).filter(|(_, st)| st.active).fold(IssuePhases::default(), |u, (&p, _)| u | p)
+            });
+            if lint_sem_ok && (!c.sem_kinds().is_empty() || c.wants_sem_file()) && served.is_none_or(|u| u.typed) {
                 let no_cp = !c.sem_needs_classpath();
                 lint_sem_no_cp[i] = no_cp;
                 any_lint_sem_no_cp |= no_cp;
@@ -1079,15 +1109,24 @@ impl Engine {
             for &k in c.kinds() {
                 dispatch[k as usize].push((kt_count + i) as u16);
             }
-            for &k in c.gradle_kinds() {
-                gradle_dispatch[k as usize].push(ci);
-                any_gradle = true;
+            // A gated check's Gradle hooks serve its dependency rules (`IssuePhases::gradle`).
+            if served.is_none_or(|u| u.gradle) {
+                for &k in c.gradle_kinds() {
+                    gradle_dispatch[k as usize].push(ci);
+                    any_gradle = true;
+                }
+                if c.wants_gradle_dependencies() && !c.gradle_kinds().is_empty() {
+                    gradle_deps.push(ci);
+                }
             }
-            if c.wants_kt_file() {
+            if c.wants_kt_file() && served.is_none_or(|u| u.kotlin) {
                 kt_file_checks.push(ci);
                 kt_file_checks_scripts[i] = has_script_origin;
             }
             for &k in c.xml_kinds() {
+                if served.is_some_and(|u| u.xml & 1 << k as u32 == 0) {
+                    continue;
+                }
                 xml_mask[i] |= 1 << k as u32;
                 // Interpolator files were `Other` before they had a kind: a check asking for
                 // `Other` still gets them.
@@ -1114,8 +1153,10 @@ impl Engine {
                     xml_file_checks.push(ci);
                 }
             }
-            if c.wants_project() {
+            list_java |= c.wants_project();
+            if c.wants_project() && served.is_none_or(|u| u.project) {
                 project_checks.push(ci);
+                check_project[i] = true;
             }
         }
         let root_str = cfg.root.to_string_lossy().into_owned();
@@ -1184,7 +1225,12 @@ impl Engine {
             kt_file_checks,
             kt_file_checks_scripts,
             project_checks,
+            check_project,
+            gated,
+            check_gated,
+            list_java,
             any_gradle,
+            gradle_deps,
             scopes,
             n_active_scopes,
             rule_scope,
@@ -1340,6 +1386,20 @@ impl Engine {
         (run_detekt, run_lint)
     }
 
+    /// Whether a file enters a phase of the gated check `ci` (`gated`): whether, of the issues the
+    /// phase serves (`serves`), one is on in the file (`on`), or is on in the run and served by
+    /// the check's `finish`, which reads facts from every file. A call the answer skips could
+    /// only have reported issues that are off here, whose findings are dropped, and recorded
+    /// facts no `finish` that runs reads. Any other check: always.
+    fn gate_open(&self, ci: usize, on: &[bool], serves: impl Fn(&IssuePhases) -> bool) -> bool {
+        if !self.check_gated[ci] {
+            return true;
+        }
+        let Some(phases) = self.registry.checks[ci].issue_phases() else { return true };
+        let base = self.issue_base[ci] as usize;
+        phases.iter().enumerate().any(|(j, p)| serves(p) && (on[base + j] || (p.project && self.states[base + j].active)))
+    }
+
     /// Keep where the run's time goes (`timings`), at the cost of a clock read around each rule
     /// of the second pass and each project check.
     pub fn time_rules(&mut self, on: bool) {
@@ -1452,7 +1512,7 @@ impl Engine {
                 }
                 if let Some(kind) = classify_for(rel, name, model) {
                     let take = match kind {
-                        FileKind::Java => want_assets && !self.excluded(rel),
+                        FileKind::Java => self.list_java && !self.excluded(rel),
                         FileKind::Asset | FileKind::Text | FileKind::Blob => want_assets && self.wanted_aux(rel),
                         FileKind::Gradle => self.wanted(rel) || self.want_gradle_meta(rel),
                         _ => self.wanted(rel),
@@ -1701,7 +1761,7 @@ impl Engine {
             }
             if let Some(kind) = classify_for(&rel, name, model) {
                 let take = match kind {
-                    FileKind::Java => want_assets && !self.excluded(&rel),
+                    FileKind::Java => self.list_java && !self.excluded(&rel),
                     FileKind::Asset | FileKind::Text | FileKind::Blob => want_assets && self.wanted_aux(&rel),
                     FileKind::Gradle => self.wanted(&rel) || self.want_gradle_meta(&rel),
                     _ => self.wanted(&rel),
@@ -1806,8 +1866,8 @@ impl Engine {
         }
         let (run_detekt_sem, run_lint_sem) = self.active_sem_passes();
         if !self.lint_sem_active.is_empty() && run_lint_sem {
-            // Java files are listed only when a project check wants them.
-            self.lint_types.begin(!self.project_checks.is_empty(), files.iter().filter(|f| f.kind == FileKind::Java).map(|f| f.rel.as_str()));
+            // Java files are listed only when a check has a project hook (`list_java`).
+            self.lint_types.begin(self.list_java, files.iter().filter(|f| f.kind == FileKind::Java).map(|f| f.rel.as_str()));
             for &ci in &self.lint_sem_active {
                 let check = &self.registry.checks[ci as usize];
                 if check.wants_sem_prepare() {
@@ -2494,11 +2554,14 @@ impl<'e> Worker<'e> {
                 }
                 let base = e.issue_base[ci as usize] as usize;
                 let check = &e.registry.checks[ci as usize];
-                let project_check = check.wants_project();
+                let project_check = e.check_project[ci as usize];
                 let mut check_on = false;
                 for i in base..base + check.issues().len() {
                     self.on[i] = e.states[i].active && self.scope_on[e.rule_scope[i] as usize];
                     check_on |= self.on[i] || (project_check && e.states[i].active);
+                }
+                if check_on && e.check_gated[ci as usize] {
+                    check_on = e.gate_open(ci as usize, &self.on, |p| p.typed);
                 }
                 self.check_on[ci as usize] = check_on;
                 any_lint |= check_on;
@@ -2661,7 +2724,10 @@ impl<'e> Worker<'e> {
         }
         // What lint does not see leaves no facts for its project checks either.
         let collect = !e.project_checks.is_empty() && !hidden;
-        let collect_gradle = !hidden && (collect || e.gradle.is_some());
+        // The build scripts' facts (the plugins each module applies) are also what keeps lint's
+        // findings to Android modules (`run_one`), whether or not a project check is on: they are
+        // collected whenever a lint rule is (`gradle` is set only then too).
+        let collect_gradle = !hidden && (collect || e.lint_on);
         if file.kind == FileKind::Gradle && !e.wanted(&file.rel) {
             if !collect_gradle {
                 return;
@@ -2748,7 +2814,7 @@ impl<'e> Worker<'e> {
             // A project check sees every file: what it reports is decided when it reports.
             self.check_on[ci] = e.check_active[ci] && {
                 let base = e.issue_base[ci] as usize;
-                check.wants_project() || self.on[base..base + check.issues().len()].iter().any(|&b| b)
+                e.check_project[ci] || self.on[base..base + check.issues().len()].iter().any(|&b| b)
             } && !(hidden && check.issues().iter().any(|m| m.origin == Origin::Lint));
         }
         // A file a targeted run does not report on: what its rules would find there is dropped,
@@ -2811,19 +2877,30 @@ impl<'e> Worker<'e> {
                     let detekt_sem = run_detekt_sem && e.sem_active.iter().any(|&r| self.on[r as usize] && (!is_script || e.sem_scripts[r as usize]));
                     let lint_sem = run_lint_sem
                         && !hidden
-                        && e.lint_sem_active.iter().any(|&ci| self.check_on[ci as usize] && (has_cp || e.lint_sem_no_cp[ci as usize]) && (!is_script || e.lint_sem_scripts[ci as usize]));
+                        && e.lint_sem_active.iter().any(|&ci| {
+                            self.check_on[ci as usize]
+                                && (has_cp || e.lint_sem_no_cp[ci as usize])
+                                && (!is_script || e.lint_sem_scripts[ci as usize])
+                                && (!e.check_gated[ci as usize] || e.gate_open(ci as usize, &self.on, |p| p.typed))
+                        });
                     retain_for_sem = detekt_sem || lint_sem;
                 }
                 if quiet {
                     self.on.iter_mut().for_each(|b| *b = false);
-                    for (ci, check) in e.registry.checks.iter().enumerate() {
-                        self.check_on[ci] = self.check_on[ci] && check.wants_project();
+                    for ci in 0..self.check_on.len() {
+                        self.check_on[ci] = self.check_on[ci] && e.check_project[ci];
                     }
                 }
                 if !e.detekt_types_only.is_empty() && !e.has_libraries() {
                     for &r in &e.detekt_types_only {
                         self.on[r as usize] = false;
                     }
+                }
+                // A build script is entered by the Kotlin pass and the dependency declarations both
+                // (each hook of a gated check then hands over only what serves a rule on).
+                for &ci in &e.gated {
+                    let ci = ci as usize;
+                    self.check_on[ci] = self.check_on[ci] && e.gate_open(ci, &self.on, |p| p.kotlin || p.gradle && file.kind == FileKind::Gradle);
                 }
                 // detekt analyses every Kotlin file, scripts (`*.kts`, Gradle's included) too.
                 for &r in &e.kt_active {
@@ -2857,6 +2934,13 @@ impl<'e> Worker<'e> {
                     }
                 }
                 let gradle = file.kind == FileKind::Gradle && e.any_gradle;
+                // The dependency declarations go only to a script of a module lint analyses, as
+                // far as greenlight can tell (asked once, and only when a check taking them is on).
+                if gradle && e.gradle_deps.iter().any(|&ci| self.check_on[ci as usize]) && !crate::rules::lint::gradle::lint_analyses(&kf, e.cfg.model.as_deref()) {
+                    for &ci in &e.gradle_deps {
+                        self.check_on[ci as usize] = false;
+                    }
+                }
                 for n in 0..kinds.len() {
                     let wanted = &e.dispatch[kinds[n] as usize];
                     for &slot in wanted {
@@ -2998,10 +3082,16 @@ impl<'e> Worker<'e> {
                 let xf = XmlFile { path: &file.rel, src: &self.buf, doc: &self.xml, kind };
                 let bit = 1u32 << kind as u32;
                 for ci in 0..self.check_on.len() {
-                    self.check_on[ci] = self.check_on[ci] && e.xml_mask[ci] & bit != 0 && (!quiet || e.registry.checks[ci].wants_project());
+                    self.check_on[ci] = self.check_on[ci] && e.xml_mask[ci] & bit != 0 && (!quiet || e.check_project[ci]);
                 }
                 if quiet {
                     self.on.iter_mut().for_each(|b| *b = false);
+                }
+                // A check asking for `Other` gets interpolators (`xml_mask`).
+                let served = if kind == XmlKind::Interpolator { bit | 1 << XmlKind::Other as u32 } else { bit };
+                for &ci in &e.gated {
+                    let ci = ci as usize;
+                    self.check_on[ci] = self.check_on[ci] && e.gate_open(ci, &self.on, |p| p.xml & served != 0);
                 }
                 // lint's parser rejects a file that is not well-formed, and lint's XML checks see
                 // nothing in it: no element, no resource. Only checks that read the raw text

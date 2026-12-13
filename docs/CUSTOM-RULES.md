@@ -326,11 +326,30 @@ uses (`PluginExtV1` in `src/plugin.rs`; an older plugin without it runs as befor
 - A lint issue stays a lint issue: configured by `lint.xml`, suppressed by `@SuppressLint`, and
   matched as lint's in `greenlight baseline --import`.
 
-A plugin's lint checks run their Kotlin syntax hooks (`kinds`, `node`, `kt_file`) as well. What a
-plugin cannot run: a `KtRule`'s or `LintCheck`'s own second-pass hooks (`sem_node`, `sem_file`:
-they need greenlight's resolver in the plugin's memory; write such a rule with `greenlight::api`
-instead), project-wide hooks (`finish`), and Gradle-script hooks. A greenlight older than the
-extension runs only the plugin's syntax rules: the others are listed but never report.
+A plugin's lint checks run their Kotlin syntax hooks (`kinds`, `node`, `kt_file`) as well, and
+their project-wide hook (`wants_project`, `finish`; a `greenlight::api` detector's
+`after_check_project`) once after every file (`finish_project`), with the facts their own hooks
+recorded in any pass (`record_fact`), the project's file list and its minSdkVersion. That `finish`
+sees only its own facts: not the facts greenlight's checks share (`p.core`: resources defined and
+used, classes declared), the model, or lint options. What a plugin cannot run: a `KtRule`'s or
+`LintCheck`'s own second-pass hooks (`sem_node`, `sem_file`: they need greenlight's resolver in
+the plugin's memory; write such a rule with `greenlight::api` instead), and Gradle-script hooks
+(`gradle_kinds`). A greenlight older than the extension runs only the plugin's syntax rules: the
+others are listed but never report.
+
+**Per-rule phases.** One plugin may bundle rules of every kind: XML, Kotlin syntax, typed, and
+project-wide. `export_plugin!` tells greenlight, per rule, which phases serve it
+(`PluginExtV1::issue_caps`, worked out from the hooks each rule and check has), and greenlight
+enters a phase of the plugin only where a rule that phase serves is on: on in the run, and in
+that file (its excludes and includes, per-module configuration, `--only`, `lint.xml`, a targeted
+run's other files). So a plugin with only its XML rule on costs what a plugin of just that rule
+does: no Kotlin file is handed to it, no second pass or library read is started for it, and no
+project file list or fact is built. A rule with a project-wide hook is served in every file by
+each phase it records facts in, since its `finish` reads them from every file. All issues of one
+lint check share the check's phases (any hook of the check may report any of them). Nothing
+changes in what is found: a skipped call could only have reported rules that are off there.
+What `--no-types`, a model out of date (`[model] stale`) and baselines judge "typed" is still
+the plugin as a whole, as before.
 
 ### Compatibility rules (the plugin ABI)
 
@@ -339,7 +358,7 @@ What a greenlight (the host) and a plugin built against another `greenlight` cra
 greenlight versions, or write the C interface by hand. `src/plugin.rs` (`cargo test --lib
 plugin::`) checks each on plugins made in memory, and `tests/plugin.rs` on real shared libraries
 built the ways `export_plugin!` never builds one (`examples/abi/`: another version, an older, a
-newer and an empty extension).
+newer and an empty extension, and per-rule phases written by hand).
 
 1. **The interface version comes first, and is all that is read of another version.** A plugin
    exports `greenlight_plugin_v1`, which returns a struct whose first field is a `u32` interface
@@ -373,15 +392,32 @@ newer and an empty extension).
      | `typed` | 0: `check_typed` is never called |
      | `xml_kinds` | 0: no XML file is handed over |
      | `check_typed`, `check_xml` | absent: their hooks are off, whatever `typed` and `xml_kinds` say |
+     | `tree_abi` | absent: `check_kt_parsed` and `check_typed_parsed` are off (so is any value but `TREE_ABI`) |
+     | `wants_project` | 0: `finish_project` is never called |
+     | `check_kt_parsed`, `check_typed_parsed`, `check_xml_v2` | absent: `check`, `check_typed`, `check_xml` are called instead |
+     | `finish_project` | absent: off, whatever `wants_project` says |
+     | `issue_caps` | absent (as is a null pointer): every rule is served by every phase the plugin has, and a phase is entered wherever any of its rules is on |
 
    - *A newer plugin* (a larger struct): the host reads the fields it knows and never looks past
      them; bits of `xml_kinds` for kinds of file it does not know are ignored too.
+   - *Per-rule data* is an array of `rule_count` elements whose own layout never changes:
+     `issue_caps` points at one `IssueCapsV1 { phases: u32, xml_kinds: u32 }` per rule, in the
+     order of `PluginV1::rules`. `phases` has a bit per phase (`CAP_KOTLIN` 1 for `check_kt_parsed`
+     / `check`, `CAP_TYPED` 2 for `check_typed_parsed` / `check_typed`, `CAP_PROJECT` 4 for
+     `finish_project`), `xml_kinds` a bit per kind of XML file as `xml_kinds` has. A rule's bits
+     must name every phase whose hook may report it or record a fact that a project hook reporting
+     it reads; greenlight then calls a hook only where a rule it serves is on, or is on in the run
+     and has `CAP_PROJECT`, and passes the same `enabled` bytes as before. Bits the host does not
+     know (a phase or a kind of file added later) are ignored, as is a bit for a phase the plugin as
+     a whole does not run (its flag 0 or its hook null). A later phase is a new bit (and its hook a
+     new field at the end of `PluginExtV1`); other per-rule data a later version needs is an array
+     of its own.
 4. **An extension that cannot be read is no extension.** A null pointer, a `size` too small to
    hold `size` and `rule_count` (0 included), or a `rule_count` other than
    `PluginV1::rule_count`: the plugin runs exactly as one that does not export the extension
    (custom rules, `check` called, nothing else). A null function pointer (`None` in
-   `PluginExtV1`'s `check_typed` and `check_xml`, which are `Option<extern "C" fn …>`) turns its
-   hook off, and a null `origins` makes every rule custom.
+   `PluginExtV1`'s hooks, which are `Option<extern "C" fn …>`) turns its hook off, a null
+   `origins` makes every rule custom, and a null `issue_caps` serves every rule by every phase.
 
 ## 4. Rules you already have as jars
 

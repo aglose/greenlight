@@ -13,7 +13,7 @@ use crate::glob::{glob_match, GlobSet};
 use crate::kotlin::{KtFile, KtWorkspace, K};
 use crate::project::{Project, ProjectSink};
 use crate::rules::android;
-use crate::rules::{name_hash, FactBuf, IdHash, Origin, Registry, RuleMeta, Severity, Sink, Str, XmlKind, FILE_LEVEL};
+use crate::rules::{name_hash, FactBuf, IdHash, IssuePhases, Origin, Registry, RuleMeta, Severity, Sink, Str, XmlKind, FILE_LEVEL};
 use crate::xml::{XmlDoc, XmlFile};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -283,6 +283,12 @@ pub struct Engine {
     kt_file_checks: Vec<u16>,
     kt_file_checks_scripts: Vec<bool>,
     project_checks: Vec<u16>,
+    /// Per lint check: whether it is among `project_checks` (its `finish` runs, and it sees every
+    /// file for the facts it reads there).
+    check_project: Vec<bool>,
+    /// The active checks whose hooks serve only some of their issues (`LintCheck::issue_phases`:
+    /// a plugin's). Each file enters their phases only as `gate_open` says. Empty without one.
+    gated: Vec<u16>,
     any_gradle: bool,
     /// The distinct path scopes among the rules (a rule's own excludes and includes, and which
     /// tool's paths narrow it), and each rule's. Hundreds of rules share a handful of scopes, so
@@ -1029,6 +1035,8 @@ impl Engine {
         let mut attr_map: HashMap<u64, Vec<u16>, IdHash> = HashMap::default();
         let (mut elem_all, mut attr_all) = (Vec::new(), Vec::new());
         let (mut xml_file_checks, mut kt_file_checks, mut kt_file_checks_scripts, mut project_checks) = (Vec::new(), Vec::new(), vec![false; registry.checks.len()], Vec::new());
+        let mut check_project = vec![false; registry.checks.len()];
+        let mut gated = Vec::new();
         let mut any_gradle = false;
         let (mut lint_sem_active, mut lint_sem_file) = (Vec::new(), Vec::new());
         // With `[[detekt.sets]]` taking Kotlin sources, the main run's world leaves out those
@@ -1056,7 +1064,18 @@ impl Engine {
                 }
             }
             let ci = i as u16;
-            if lint_sem_ok && (!c.sem_kinds().is_empty() || c.wants_sem_file()) {
+            // A check that says which phases serve which of its issues: only the phases that
+            // serve an issue on are entered at all (and per file, `gate_open`).
+            let served = c.issue_phases().map(|phases| {
+                gated.push(ci);
+                phases.iter().zip(&states[base..base + c.issues().len()]).filter(|(_, st)| st.active).fold(IssuePhases::default(), |u, (p, _)| IssuePhases {
+                    kotlin: u.kotlin || p.kotlin,
+                    typed: u.typed || p.typed,
+                    project: u.project || p.project,
+                    xml: u.xml | p.xml,
+                })
+            });
+            if lint_sem_ok && (!c.sem_kinds().is_empty() || c.wants_sem_file()) && served.is_none_or(|u| u.typed) {
                 let no_cp = !c.sem_needs_classpath();
                 lint_sem_no_cp[i] = no_cp;
                 any_lint_sem_no_cp |= no_cp;
@@ -1079,11 +1098,14 @@ impl Engine {
                 gradle_dispatch[k as usize].push(ci);
                 any_gradle = true;
             }
-            if c.wants_kt_file() {
+            if c.wants_kt_file() && served.is_none_or(|u| u.kotlin) {
                 kt_file_checks.push(ci);
                 kt_file_checks_scripts[i] = has_script_origin;
             }
             for &k in c.xml_kinds() {
+                if served.is_some_and(|u| u.xml & 1 << k as u32 == 0) {
+                    continue;
+                }
                 xml_mask[i] |= 1 << k as u32;
                 // Interpolator files were `Other` before they had a kind: a check asking for
                 // `Other` still gets them.
@@ -1110,8 +1132,9 @@ impl Engine {
                     xml_file_checks.push(ci);
                 }
             }
-            if c.wants_project() {
+            if c.wants_project() && served.is_none_or(|u| u.project) {
                 project_checks.push(ci);
+                check_project[i] = true;
             }
         }
         let root_str = cfg.root.to_string_lossy().into_owned();
@@ -1180,6 +1203,8 @@ impl Engine {
             kt_file_checks,
             kt_file_checks_scripts,
             project_checks,
+            check_project,
+            gated,
             any_gradle,
             scopes,
             n_active_scopes,
@@ -1332,6 +1357,17 @@ impl Engine {
                 });
         let run_lint = !self.lint_sem_active.is_empty() && (has_cp || self.any_lint_sem_no_cp);
         (run_detekt, run_lint)
+    }
+
+    /// Whether a file enters a phase of the gated check `ci` (`gated`): whether, of the issues the
+    /// phase serves (`serves`), one is on in the file (`on`), or is on in the run and served by
+    /// the check's `finish`, which reads facts from every file. A call the answer skips could
+    /// only have reported issues that are off here, whose findings are dropped, and recorded
+    /// facts no `finish` that runs reads. Any other check: always.
+    fn gate_open(&self, ci: usize, on: &[bool], serves: impl Fn(&IssuePhases) -> bool) -> bool {
+        let Some(phases) = self.registry.checks[ci].issue_phases() else { return true };
+        let base = self.issue_base[ci] as usize;
+        phases.iter().enumerate().any(|(j, p)| serves(p) && (on[base + j] || (p.project && self.states[base + j].active)))
     }
 
     /// Keep where the run's time goes (`timings`), at the cost of a clock read around each rule
@@ -2475,11 +2511,14 @@ impl<'e> Worker<'e> {
                 }
                 let base = e.issue_base[ci as usize] as usize;
                 let check = &e.registry.checks[ci as usize];
-                let project_check = check.wants_project();
+                let project_check = e.check_project[ci as usize];
                 let mut check_on = false;
                 for i in base..base + check.issues().len() {
                     self.on[i] = e.states[i].active && self.scope_on[e.rule_scope[i] as usize];
                     check_on |= self.on[i] || (project_check && e.states[i].active);
+                }
+                if check_on && !e.gated.is_empty() {
+                    check_on = e.gate_open(ci as usize, &self.on, |p| p.typed);
                 }
                 self.check_on[ci as usize] = check_on;
                 any_lint |= check_on;
@@ -2729,7 +2768,7 @@ impl<'e> Worker<'e> {
             // A project check sees every file: what it reports is decided when it reports.
             self.check_on[ci] = e.check_active[ci] && {
                 let base = e.issue_base[ci] as usize;
-                check.wants_project() || self.on[base..base + check.issues().len()].iter().any(|&b| b)
+                e.check_project[ci] || self.on[base..base + check.issues().len()].iter().any(|&b| b)
             } && !(hidden && check.issues().iter().any(|m| m.origin == Origin::Lint));
         }
         // A file a targeted run does not report on: what its rules would find there is dropped,
@@ -2792,19 +2831,28 @@ impl<'e> Worker<'e> {
                     let detekt_sem = run_detekt_sem && e.sem_active.iter().any(|&r| self.on[r as usize] && (!is_script || e.sem_scripts[r as usize]));
                     let lint_sem = run_lint_sem
                         && !hidden
-                        && e.lint_sem_active.iter().any(|&ci| self.check_on[ci as usize] && (has_cp || e.lint_sem_no_cp[ci as usize]) && (!is_script || e.lint_sem_scripts[ci as usize]));
+                        && e.lint_sem_active.iter().any(|&ci| {
+                            self.check_on[ci as usize]
+                                && (has_cp || e.lint_sem_no_cp[ci as usize])
+                                && (!is_script || e.lint_sem_scripts[ci as usize])
+                                && (e.gated.is_empty() || e.gate_open(ci as usize, &self.on, |p| p.typed))
+                        });
                     retain_for_sem = detekt_sem || lint_sem;
                 }
                 if quiet {
                     self.on.iter_mut().for_each(|b| *b = false);
-                    for (ci, check) in e.registry.checks.iter().enumerate() {
-                        self.check_on[ci] = self.check_on[ci] && check.wants_project();
+                    for ci in 0..self.check_on.len() {
+                        self.check_on[ci] = self.check_on[ci] && e.check_project[ci];
                     }
                 }
                 if !e.detekt_types_only.is_empty() && !e.has_libraries() {
                     for &r in &e.detekt_types_only {
                         self.on[r as usize] = false;
                     }
+                }
+                for &ci in &e.gated {
+                    let ci = ci as usize;
+                    self.check_on[ci] = self.check_on[ci] && e.gate_open(ci, &self.on, |p| p.kotlin);
                 }
                 // detekt analyses every Kotlin file, scripts (`*.kts`, Gradle's included) too.
                 for &r in &e.kt_active {
@@ -2979,10 +3027,16 @@ impl<'e> Worker<'e> {
                 let xf = XmlFile { path: &file.rel, src: &self.buf, doc: &self.xml, kind };
                 let bit = 1u32 << kind as u32;
                 for ci in 0..self.check_on.len() {
-                    self.check_on[ci] = self.check_on[ci] && e.xml_mask[ci] & bit != 0 && (!quiet || e.registry.checks[ci].wants_project());
+                    self.check_on[ci] = self.check_on[ci] && e.xml_mask[ci] & bit != 0 && (!quiet || e.check_project[ci]);
                 }
                 if quiet {
                     self.on.iter_mut().for_each(|b| *b = false);
+                }
+                // A check asking for `Other` gets interpolators (`xml_mask`).
+                let served = if kind == XmlKind::Interpolator { bit | 1 << XmlKind::Other as u32 } else { bit };
+                for &ci in &e.gated {
+                    let ci = ci as usize;
+                    self.check_on[ci] = self.check_on[ci] && e.gate_open(ci, &self.on, |p| p.xml & served != 0);
                 }
                 // lint's parser rejects a file that is not well-formed, and lint's XML checks see
                 // nothing in it: no element, no resource. Only checks that read the raw text

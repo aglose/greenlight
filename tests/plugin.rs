@@ -329,3 +329,121 @@ fn an_empty_extension_is_no_extension() {
     assert!(p.wants_kt_file() && !p.wants_sem_file() && p.xml_kinds().is_empty());
     assert_eq!(probe(&probe_project("empty"), &plugin), [(1, 1, Origin::Custom)]);
 }
+
+/// A plugin that says, per rule, which phases serve it (`issue_caps`, written by hand as a C
+/// author would): with only its Kotlin rule on, its XML, typed and project hooks are never called,
+/// though the plugin as a whole has them (each aborts the process).
+#[test]
+fn a_plugin_with_issue_caps_enters_only_the_phases_of_the_rules_on() {
+    let Some(plugin) = example_library("abi_plugin_ext_caps", "a_plugin_with_issue_caps_enters_only_the_phases_of_the_rules_on") else { return };
+    let p = greenlight::plugin::load(&plugin).unwrap();
+    assert!(p.issue_phases().is_some());
+    let dir = probe_project("caps");
+    std::fs::create_dir_all(dir.join("src/main/res/layout")).unwrap();
+    std::fs::write(dir.join("src/main/res/layout/main.xml"), "<LinearLayout/>\n").unwrap();
+    assert_eq!(probe(&dir, &plugin), [(1, 1, Origin::Custom)]);
+}
+
+/// A project for the `phases_*` plugins (examples/phases/): one finding of each family in main
+/// sources, more in a test source (which lint's issues skip), and files of other XML kinds.
+fn phases_project() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("greenlight-plugin-phases-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let files: [(&str, &str); 7] = [
+        ("app/src/main/res/drawable/icon.xml", "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <path android:fillColor=\"#FF0000\" />\n    <path android:fillColor=\"@color/ok\" />\n</vector>\n"),
+        ("app/src/main/res/layout/main.xml", "<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\" android:fillColor=\"#00FF00\" />\n"),
+        ("app/src/main/java/a/A.kt", "package a\n\nclass Dup\n\nfun f() {\n    println(\"x\")\n}\n"),
+        ("app/src/main/java/b/B.kt", "package b\n\nclass Dup\n"),
+        ("app/src/main/java/io/element/android/tests/testutils/lambda/Lambda.kt", "package io.element.android.tests.testutils.lambda\n\nfun lambdaError(): Nothing = throw IllegalStateException()\n"),
+        ("app/src/main/java/a/Caller.kt", "package a\n\nimport io.element.android.tests.testutils.lambda.lambdaError\n\nfun g() {\n    lambdaError()\n    println(\"y\")\n}\n"),
+        ("app/src/test/java/t/T.kt", "package t\n\nimport io.element.android.tests.testutils.lambda.lambdaError\n\nclass Dup\n\nfun h() {\n    lambdaError()\n    println(\"z\")\n}\n"),
+    ];
+    for (rel, text) in files {
+        let path = dir.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    dir
+}
+
+/// What `greenlight check --only ONLY` printed with the plugins loaded (`legacy`: as plugins built
+/// before `issue_caps`, `GREENLIGHT_PHASES_LEGACY`): its findings, sorted, and each plugin's hook
+/// counts (`GREENLIGHT_PHASE_COUNTS`), by plugin name.
+fn phases_run(dir: &Path, plugins: &[&Path], only: &str, legacy: bool) -> (Vec<String>, std::collections::BTreeMap<String, std::collections::BTreeMap<String, u64>>) {
+    let mut cmd = Command::new(BIN);
+    cmd.arg("check").arg(dir).args(["--no-cache", "--only", only]).env("GREENLIGHT_PHASE_COUNTS", "1").env_remove("GREENLIGHT_PHASES_LEGACY");
+    for p in plugins {
+        cmd.arg("--plugin").arg(p);
+    }
+    if legacy {
+        cmd.env("GREENLIGHT_PHASES_LEGACY", "1");
+    }
+    let out = cmd.output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(matches!(out.status.code(), Some(0 | 1)), "{only}: {stderr}");
+    let mut found: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter(|l| l.contains(": warning: ") || l.contains(": error: ")).map(str::to_string).collect();
+    found.sort();
+    let counts = stderr
+        .lines()
+        .filter_map(|l| l.strip_prefix("PHASES "))
+        .map(|l| {
+            let mut fields = l.split(' ').filter_map(|kv| kv.split_once('='));
+            let name = fields.next().map_or("", |(_, v)| v).to_string();
+            (name, fields.map(|(k, v)| (k.to_string(), v.parse().unwrap())).collect())
+        })
+        .collect();
+    (found, counts)
+}
+
+/// Issue #191: a plugin bundling rules of every phase (examples/phases_mixed.rs) with one rule on
+/// enters only that rule's phases: with only its XML rule on, no Kotlin, typed or project hook,
+/// no tree and no project file or fact handed over, as a plugin of just that rule
+/// (examples/phases_xml.rs); likewise in every other family. And in every family it finds exactly
+/// what it found before per-rule phases (the same plugin, legacy) and what the dedicated plugin
+/// finds.
+#[test]
+fn a_mixed_plugin_enters_only_the_phases_of_the_rules_on() {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let test = "a_mixed_plugin_enters_only_the_phases_of_the_rules_on";
+    let libs: Vec<Option<PathBuf>> = ["phases_mixed", "phases_xml", "phases_kotlin", "phases_typed", "phases_project"].iter().map(|n| example_library(n, test)).collect();
+    let Some(libs) = libs.into_iter().collect::<Option<Vec<PathBuf>>>() else { return };
+    let (mixed, dedicated) = (&libs[0], &libs[1..]);
+    let dir = phases_project();
+
+    let (found, counts) = phases_run(&dir, &[mixed], "PhasesXmlColor", false);
+    assert_eq!(found, ["app/src/main/res/drawable/icon.xml:2:30: warning: Use a colour resource, not a literal fillColor [PhasesXmlColor]"]);
+    let c = &counts["phases-mixed"];
+    for hook in ["check", "check_kt_parsed", "check_typed", "check_typed_parsed", "check_xml", "finish_project", "tree_nodes", "project_files", "project_facts"] {
+        assert_eq!(c[hook], 0, "{hook} entered with only the XML rule on: {c:?}");
+    }
+    // The one drawable, as the dedicated plugin.
+    assert_eq!(c["check_xml_v2"], 1, "{c:?}");
+    let (dedicated_found, dedicated_counts) = phases_run(&dir, &[&dedicated[0]], "PhasesXmlColor", false);
+    assert_eq!(found, dedicated_found);
+    assert_eq!(c, &dedicated_counts["phases-xml"]);
+    // Before per-rule phases, the same plugin entered every phase it has.
+    let (_, legacy_counts) = phases_run(&dir, &[mixed], "PhasesXmlColor", true);
+    let l = &legacy_counts["phases-mixed"];
+    assert!(l["check_kt_parsed"] > 0 && l["check_typed_parsed"] > 0 && l["finish_project"] == 1, "{l:?}");
+
+    // Findings, family by family and all together: the mixed plugin now, before, and the
+    // dedicated plugins.
+    // And with one family on, the mixed plugin is entered exactly as that family's plugin is: the
+    // same hooks, as often, handed the same trees, files and facts (the typed rule, a lint issue,
+    // skips the test source; the project rule's facts come from every file).
+    let families = [("PhasesXmlColor", "phases-xml"), ("PhasesKotlinPrintln", "phases-kotlin"), ("PhasesTypedLambdaError", "phases-typed"), ("PhasesProjectDupe", "phases-project")];
+    let all = families.iter().map(|(id, _)| *id).collect::<Vec<_>>().join(",");
+    let one_by_one = families.iter().enumerate().map(|(i, &(id, name))| (id.to_string(), vec![dedicated[i].as_path()], Some(name)));
+    for (only, plugins, name) in one_by_one.chain([(all, dedicated.iter().map(PathBuf::as_path).collect(), None)]) {
+        let (now, now_counts) = phases_run(&dir, &[mixed], &only, false);
+        let (before, _) = phases_run(&dir, &[mixed], &only, true);
+        let (alone, alone_counts) = phases_run(&dir, &plugins, &only, false);
+        assert!(!now.is_empty(), "{only}: found nothing");
+        assert_eq!(now, before, "{only}: the mixed plugin finds what it found before per-rule phases");
+        assert_eq!(now, alone, "{only}: the mixed plugin finds what the dedicated ones find");
+        if let Some(name) = name {
+            assert_eq!(now_counts["phases-mixed"], alone_counts[name], "{only}: the mixed plugin is entered as {name} is");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

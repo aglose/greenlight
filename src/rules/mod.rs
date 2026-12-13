@@ -189,6 +189,21 @@ pub trait KtRule: Send + Sync {
     }
 }
 
+/// Which phases of a check serve one of its issues: whose hooks may report it, or record a fact
+/// that `finish` reads to report it (`LintCheck::issue_phases`).
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct IssuePhases {
+    /// The first pass over Kotlin files (`kt_file`, `node`).
+    pub kotlin: bool,
+    /// The second pass (`sem_file`, `sem_node`).
+    pub typed: bool,
+    /// `finish`.
+    pub project: bool,
+    /// The kinds of XML file, as bits `1 << (XmlKind as u32)`.
+    pub xml: u32,
+}
+
 /// A lint detector: one piece of logic reporting one or more issues.
 ///
 /// It says which files it looks at by which hooks it asks for, exactly as a lint `Detector` does
@@ -198,6 +213,17 @@ pub trait LintCheck: Send + Sync {
     /// The issues this check can report. A check runs if any of them is on.
     fn issues(&self) -> &'static [&'static RuleMeta];
     fn configure(&mut self, _cfg: &RuleConfig) {}
+
+    /// For a check whose hooks each serve only some of its issues (a plugin, which bundles many
+    /// rules as one check): per issue, index for index with `issues`, the phases that serve it.
+    /// The engine then enters a phase of the check only where an issue that phase serves is on,
+    /// or is on in the run and served by `finish` too (whose facts come from every file). The
+    /// check's own hooks (`wants_kt_file`, `wants_sem_file`, `xml_kinds`, `wants_project`) still
+    /// say what it has at all. `None`: every hook may serve every issue.
+    #[doc(hidden)]
+    fn issue_phases(&self) -> Option<&[IssuePhases]> {
+        None
+    }
 
     // Kotlin sources.
     /// The node kinds `node` should be called for, in `.kt` files.

@@ -14,6 +14,10 @@
 //! `counted_plugin!` is `greenlight::export_plugin!` with a counter in each exported hook: set
 //! `GREENLIGHT_PHASE_COUNTS=1` and the plugin prints, to stderr at exit, how often each hook was
 //! entered and how much it was handed. The host is not touched.
+//!
+//! `GREENLIGHT_PHASES_LEGACY=1`: the plugin hands the host its extension as a plugin built before
+//! `PluginExtV1::issue_caps` would (its `size` ending before the field), so that the host runs it
+//! as it ran every plugin before per-rule phases: what the change is measured and checked against.
 
 #![allow(dead_code)]
 
@@ -89,6 +93,22 @@ pub fn install_exit_report(plugin: &'static str) {
     if PLUGIN.set(plugin).is_ok() {
         unsafe { atexit(report) };
     }
+}
+
+/// The extension the plugin hands the host: its own, or (`GREENLIGHT_PHASES_LEGACY`) a copy that
+/// ends before `issue_caps`, as a plugin built before the field.
+pub fn extension(ext: *const greenlight::plugin::PluginExtV1) -> *const greenlight::plugin::PluginExtV1 {
+    use greenlight::plugin::PluginExtV1;
+    if std::env::var_os("GREENLIGHT_PHASES_LEGACY").is_none() {
+        return ext;
+    }
+    static LEGACY: std::sync::OnceLock<PluginExtV1> = std::sync::OnceLock::new();
+    LEGACY.get_or_init(|| {
+        // SAFETY: `ext` is the plugin's own, alive for the process; the copy is plain data.
+        let mut legacy = unsafe { std::ptr::read(ext) };
+        legacy.size = std::mem::offset_of!(PluginExtV1, issue_caps) as u32;
+        legacy
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -432,7 +452,7 @@ macro_rules! counted_plugin {
 
         #[no_mangle]
         pub extern "C" fn greenlight_plugin_v1_ext() -> *const greenlight::plugin::PluginExtV1 {
-            __greenlight_get().ext()
+            crate::phases::extension(__greenlight_get().ext())
         }
     };
 }

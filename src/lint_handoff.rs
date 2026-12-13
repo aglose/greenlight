@@ -18,9 +18,11 @@
 //! An id stays with lint whenever greenlight would not report it everywhere lint would: a check
 //! that is off, one that needs types when they are off or there are no libraries to read (no
 //! model, no `--classpath`), one that reads the model when there is none, one held in modules
-//! whose model is out of date, the minSdk checks while minSdk is not known, the checks of Kotlin
-//! sources when the project has `.java` files lint checks (in a module's source directories),
-//! and those of build scripts when it has a Groovy `build.gradle`.
+//! whose model is out of date, the checks that need types or read the model while the model is
+//! incomplete (Gradle could not resolve everything when it was made), the minSdk checks while
+//! minSdk is not known, the checks of Kotlin sources when the project has `.java` files lint
+//! checks (in a module's source directories), and those of build scripts when it has a Groovy
+//! `build.gradle`.
 
 use crate::engine::{Engine, MIN_SDK_CHECKS};
 use crate::rules::{Origin, RuleMeta};
@@ -108,6 +110,11 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     // `getSharedPreferences(..).edit()`): they stay with lint, as with --keep-typed. Without the
     // model, the checks that read it say nothing (`MockLocation`).
     let no_libraries = cfg.classpath.is_empty() && cfg.model.is_none();
+    // A model `greenlight model` wrote with parts missing: greenlight knows less of the libraries
+    // of the modules Gradle could not resolve (or of none, without java.base), so the checks that
+    // need types or read the model stay with lint, wherever they would report.
+    let incomplete = cfg.model.as_deref().filter(|m| !m.failed.is_empty());
+    let mut kept_incomplete = 0usize;
     for (i, &m) in engine.metas.iter().enumerate() {
         if m.origin != Origin::Lint || !engine.states[i].active {
             continue;
@@ -121,6 +128,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             kept.push(m.id);
         } else if t && (opts.keep_typed || no_libraries) {
             kept_typed += 1;
+        } else if (t || model) && incomplete.is_some() {
+            kept_incomplete += 1;
         } else if model && cfg.model.is_none() {
             kept_model += 1;
         } else if java.is_some() && reads_kotlin.get(i).copied().unwrap_or(false) {
@@ -147,6 +156,20 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
         notes.push(format!("--keep-typed: the {kept_typed} active checks that need types stay with lint too."));
     } else if kept_typed > 0 {
         notes.push(format!("No .greenlight/model and no --classpath: the {kept_typed} active checks that need the libraries' types find less without them, so they stay with lint. Run `greenlight model` to hand them off too."));
+    }
+    if let Some(m) = incomplete {
+        let modules = m.incomplete_modules();
+        let at = match modules.len() {
+            0 => format!("for the build as a whole ({})", m.failed_by_module().build.iter().map(|(w, _)| *w).collect::<Vec<_>>().join(", ")),
+            1 => format!("for {}", modules[0]),
+            n => format!("for {n} modules ({})", crate::model::some_names(&modules, 10)),
+        };
+        let kept = if kept_incomplete > 0 {
+            format!(" greenlight finds less there: the {kept_incomplete} active checks that need types or read the model stay with lint.")
+        } else {
+            String::new()
+        };
+        notes.push(format!(".greenlight/model is incomplete: Gradle could not resolve everything {at} when it was made.{kept} Fix the build, then run `greenlight model` again and make this list again."));
     }
     if kept_model > 0 {
         notes.push(format!("No .greenlight/model: the {kept_model} active checks that read it find less or nothing without it, so they stay with lint. Run `greenlight model` to hand them off too."));
@@ -187,10 +210,10 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
         None => {}
         Some(model) => {
             let mut jars = crate::lintjars::Jars::default();
-            let mut unknown = 0;
+            let mut unknown = Vec::new();
             for md in &model.modules {
                 let Some(ids) = &md.lint_jars else {
-                    unknown += 1;
+                    unknown.push(md.path.as_str());
                     continue;
                 };
                 // As `lintjars::gate` keeps a finding: a lint.jar of the module has the id (or one
@@ -204,8 +227,12 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
                     by_module.push((md.path.clone(), have));
                 }
             }
-            if unknown > 0 && !lib.is_empty() {
-                notes.push(format!("The model does not say which lint.jars {unknown} modules have: the checks of libraries' lint.jars stay with lint there."));
+            if !unknown.is_empty() && !lib.is_empty() {
+                notes.push(format!(
+                    "The model does not say which lint.jars {} modules have ({}): the checks of libraries' lint.jars stay with lint there.",
+                    unknown.len(),
+                    crate::model::some_names(&unknown, 10)
+                ));
             }
         }
     }
@@ -538,6 +565,16 @@ mod tests {
     /// A model whose `:app` has a lint.jar (unreadable, so taken to have every id, as
     /// `lintjars::gate` takes it) and whose `:lib` has none.
     fn engine(root: &std::path::Path, only: &[&str], jars: bool) -> Engine {
+        engine_with(root, only, jars, |_| {})
+    }
+
+    /// [`engine`], its model with these `failed` records.
+    fn engine_failed(root: &std::path::Path, only: &[&str], jars: bool, failed: Vec<(String, String)>) -> Engine {
+        engine_with(root, only, jars, |m| m.failed = failed)
+    }
+
+    /// [`engine`], its model changed by `change` first.
+    fn engine_with(root: &std::path::Path, only: &[&str], jars: bool, change: impl FnOnce(&mut crate::model::Model)) -> Engine {
         use crate::model::{Artifact, Model, Module};
         let mut cfg = crate::config::Config::new(root.to_path_buf());
         cfg.only = only.iter().map(|s| s.to_string()).collect();
@@ -547,6 +584,8 @@ mod tests {
             modules: vec![module(":app", jars.then(|| vec![0])), module(":lib", jars.then(Vec::new))],
             ..Default::default()
         };
+        let mut model = model;
+        change(&mut model);
         cfg.model = Some(std::sync::Arc::new(model));
         Engine::new(cfg)
     }
@@ -570,6 +609,39 @@ mod tests {
         // --keep wins over the model.
         let h = plan(&engine(&root, &["DefaultLocale", lib_id], true), &Options { keep: vec![lib_id.to_string()], ..Default::default() });
         assert!(h.by_module.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #187: a model with parts missing keeps the checks that need types or read the model with
+    /// lint, and says which modules are incomplete; one that does not say which lint.jars some
+    /// modules have names them.
+    #[test]
+    fn an_incomplete_model_keeps_the_typed_checks_with_lint_and_names_its_modules() {
+        let root = std::env::temp_dir().join(format!("greenlight-lint-handoff-incomplete-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let only = ["DefaultLocale", "CommitPrefEdits", "MockLocation"];
+        let complete = plan(&engine(&root, &only, true), &Options::default());
+        assert_eq!(complete.ids, ["CommitPrefEdits", "DefaultLocale", "MockLocation"]);
+        let failed = vec![
+            (":app debugRuntimeClasspath".to_string(), "Problems writing to Binary store".to_string()),
+            (":gone greenlightModel".to_string(), "the task did not run".to_string()),
+        ];
+        let h = plan(&engine_failed(&root, &only, true, failed), &Options::default());
+        assert_eq!(h.ids, ["DefaultLocale"]);
+        let note = h.notes.iter().find(|n| n.starts_with(".greenlight/model is incomplete")).expect("a note");
+        assert_eq!(
+            note,
+            ".greenlight/model is incomplete: Gradle could not resolve everything for 2 modules (:app, :gone) when it was made. greenlight finds less there: the 2 active checks that need types or read the model stay with lint. Fix the build, then run `greenlight model` again and make this list again."
+        );
+        assert!(!h.notes.iter().any(|n| n.starts_with("Made with")), "{:?}", h.notes);
+        // Only the build's own part missing (java.base): said as such.
+        let h = plan(&engine_failed(&root, &only, true, vec![("java.base".into(), "no jmods".into())]), &Options::default());
+        assert!(h.notes.iter().any(|n| n.contains("for the build as a whole (java.base) when")), "{:?}", h.notes);
+        // A module whose lint.jars are not known is named.
+        let mut library: Vec<&str> = crate::lintjars::library_issue_ids().into_iter().collect();
+        library.sort_unstable();
+        let h = plan(&engine_with(&root, &["DefaultLocale", library[0]], true, |m| m.modules[1].lint_jars = None), &Options::default());
+        assert!(h.notes.iter().any(|n| n.starts_with("The model does not say which lint.jars 1 modules have (:lib): ")), "{:?}", h.notes);
         let _ = std::fs::remove_dir_all(&root);
     }
 

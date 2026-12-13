@@ -686,7 +686,9 @@ What each part does, as implemented:
   The list also keeps with lint what greenlight would not report everywhere lint would, each with a
   note in the output: the checks that need types or the libraries when there is no model and no
   `--classpath` (with `--no-types` or `[types] enabled = false` too), the checks that read the
-  model when there is none, `--keep-typed` and `--keep ID,...` by choice, checks held in a module
+  model when there is none, both of these when the model is incomplete (Gradle could not resolve
+  everything when it was made: the note and a warning name the modules; `--require-model` fails
+  instead), `--keep-typed` and `--keep ID,...` by choice, checks held in a module
   whose model is out of date, the minSdk checks (`NewApi`, `InlinedApi`, `UnusedAttribute`,
   `RtlCompat`) while minSdk is not known for every module, every check of Kotlin sources when the
   project has a `.java` file (lint checks Java with the same detectors; greenlight reads no Java),

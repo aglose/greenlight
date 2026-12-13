@@ -235,8 +235,10 @@ pub trait Detector: Send + Sync {
     // --- Gradle (Kotlin DSL) ---------------------------------------------------------------------
 
     /// Whether [`Detector::check_dsl_property_assignment`] is called: the detector subscribes to
-    /// the dependency declarations of the modules' `build.gradle.kts`. Default: `false`, and a run
-    /// with no detector on that says `true` hands no declaration to anyone.
+    /// the dependency declarations of the modules' `build.gradle.kts`, in the modules greenlight
+    /// can tell lint analyses (an Android module by the model's kind, else by what its script
+    /// applies or configures: `docs/CUSTOM-RULES.md`, section 5, "Which scripts"). Default: `false`,
+    /// and a run with no detector on that says `true` hands no declaration to anyone.
     fn wants_gradle_dependencies(&self) -> bool {
         false
     }
@@ -479,7 +481,8 @@ pub struct GradleDependency<'a> {
     pub notation: &'a str,
     pub kind: DependencyKind,
     /// The block the statement is in (lint's `parent`): `dependencies`, `declarativeDependencies`,
-    /// or `constraints` (for `implementation(…)` in `dependencies { constraints { } }`).
+    /// or, for `implementation(…)` in a block directly inside `dependencies { }`, that block's name
+    /// (`constraints`, …).
     pub parent: &'a str,
     /// The receiver of that block's call (`androidMain` of `androidMain.dependencies { }`), else the
     /// block around it (`buildscript`), else `None` (lint's `parentParent`).

@@ -11,6 +11,7 @@ class GradleDepsRegistry : IssueRegistry() {
         DependencyProbeDetector.AT_VALUE,
         DependencyProbeDetector.AT_PROPERTY,
         DependencyProbeDetector.AT_STATEMENT,
+        DependencyProbeDetector.NESTED,
     )
     override val api: Int = CURRENT_API
     override val minApi: Int = 8

@@ -298,6 +298,10 @@ pub struct Engine {
     /// phases, so that a plugin's project rule being off changes nothing of what is found.
     list_java: bool,
     any_gradle: bool,
+    /// The checks whose Gradle hooks are the dependency-declaration callback
+    /// (`LintCheck::wants_gradle_dependencies`): run in a build script only where
+    /// `lint::gradle::lint_analyses` says lint analyses its module.
+    gradle_deps: Vec<u16>,
     /// The distinct path scopes among the rules (a rule's own excludes and includes, and which
     /// tool's paths narrow it), and each rule's. Hundreds of rules share a handful of scopes, so
     /// a file is matched against each scope once, not against each rule's globs. The first
@@ -1048,6 +1052,7 @@ impl Engine {
         let mut check_gated = vec![false; registry.checks.len()];
         let mut list_java = false;
         let mut any_gradle = false;
+        let mut gradle_deps = Vec::new();
         let (mut lint_sem_active, mut lint_sem_file) = (Vec::new(), Vec::new());
         // With `[[detekt.sets]]` taking Kotlin sources, the main run's world leaves out those
         // files, so lint's semantic checks stay off rather than query a world with holes. Sets
@@ -1105,6 +1110,9 @@ impl Engine {
                 for &k in c.gradle_kinds() {
                     gradle_dispatch[k as usize].push(ci);
                     any_gradle = true;
+                }
+                if c.wants_gradle_dependencies() && !c.gradle_kinds().is_empty() {
+                    gradle_deps.push(ci);
                 }
             }
             if c.wants_kt_file() && served.is_none_or(|u| u.kotlin) {
@@ -1218,6 +1226,7 @@ impl Engine {
             check_gated,
             list_java,
             any_gradle,
+            gradle_deps,
             scopes,
             n_active_scopes,
             rule_scope,
@@ -2906,6 +2915,13 @@ impl<'e> Worker<'e> {
                     }
                 }
                 let gradle = file.kind == FileKind::Gradle && e.any_gradle;
+                // The dependency declarations go only to a script of a module lint analyses, as
+                // far as greenlight can tell (asked once, and only when a check taking them is on).
+                if gradle && e.gradle_deps.iter().any(|&ci| self.check_on[ci as usize]) && !crate::rules::lint::gradle::lint_analyses(&kf, e.cfg.model.as_deref()) {
+                    for &ci in &e.gradle_deps {
+                        self.check_on[ci as usize] = false;
+                    }
+                }
                 for n in 0..kinds.len() {
                     let wanted = &e.dispatch[kinds[n] as usize];
                     for &slot in wanted {

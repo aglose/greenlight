@@ -665,12 +665,18 @@ mod gradle_reference;
 /// Run `body` with a runner and a command line that load the example plugin (the ports of
 /// `examples/ported/`, built into it).
 fn with_gradle_plugin(test: &str, body: impl FnOnce(gradle_reference::Runner, gradle_reference::Cli)) {
+    with_gradle_plugin_and_model(test, |run, _, cli| body(run, cli));
+}
+
+/// The same, with a runner that takes a project model too.
+fn with_gradle_plugin_and_model(test: &str, body: impl FnOnce(gradle_reference::Runner, gradle_reference::ModelRunner, gradle_reference::Cli)) {
     let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let Some(plugin) = example_library("example_plugin", test) else { return };
-    let run = |root: &Path, only: &[&str]| -> Vec<gradle_reference::Found> {
+    let run_model = |root: &Path, only: &[&str], model: Option<&str>| -> Vec<gradle_reference::Found> {
         let mut cfg = Config::new(root.to_path_buf());
         cfg.plugins = vec![plugin.clone()];
         cfg.only = only.iter().map(|s| s.to_string()).collect();
+        cfg.model = model.map(|m| std::sync::Arc::new(greenlight::model::Model::parse(m).unwrap()));
         let run = Engine::new(cfg).run();
         let mut found: Vec<gradle_reference::Found> = run
             .findings
@@ -680,11 +686,13 @@ fn with_gradle_plugin(test: &str, body: impl FnOnce(gradle_reference::Runner, gr
         found.sort();
         found
     };
+    let run = |root: &Path, only: &[&str]| run_model(root, only, None);
+    let with_model = |root: &Path, only: &[&str], model: &str| run_model(root, only, Some(model));
     let cli = |args: &[String]| -> i32 {
         let out = Command::new(BIN).args(args).arg("--plugin").arg(&plugin).output().unwrap();
         out.status.code().unwrap_or(-1)
     };
-    body(&run, &cli);
+    body(&run, &with_model, &cli);
 }
 
 #[test]
@@ -710,7 +718,18 @@ fn the_plugin_applies_the_directory_condition_to_each_variant_alias_and_comment(
 
 #[test]
 fn the_plugin_suppresses_in_a_build_script_as_lint_does() {
-    with_gradle_plugin("the_plugin_suppresses_in_a_build_script_as_lint_does", |run, cli| gradle_reference::suppression(run, cli));
+    with_gradle_plugin("the_plugin_suppresses_in_a_build_script_as_lint_does", |run, cli| {
+        gradle_reference::suppression(run, cli);
+        gradle_reference::lint_baseline_import(cli);
+    });
+}
+
+#[test]
+fn the_plugin_is_handed_only_the_scripts_of_modules_lint_analyses() {
+    with_gradle_plugin_and_model("the_plugin_is_handed_only_the_scripts_of_modules_lint_analyses", |run, with_model, _| {
+        gradle_reference::the_convention_plugin_layout(run);
+        gradle_reference::the_convention_plugin_layout_with_a_model(with_model);
+    });
 }
 
 #[test]

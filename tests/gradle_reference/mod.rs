@@ -32,6 +32,9 @@ impl Found {
 /// Run the rules named (`--only`) on a project root.
 pub type Runner<'a> = &'a dyn Fn(&Path, &[&str]) -> Vec<Found>;
 
+/// The same with a project model (the text of a `.greenlight/model`).
+pub type ModelRunner<'a> = &'a dyn Fn(&Path, &[&str], &str) -> Vec<Found>;
+
 /// `greenlight ARGS` (argv without the program name), for what only the command line does
 /// (`parity`, `baseline`): its exit status.
 pub type Cli<'a> = &'a dyn Fn(&[String]) -> i32;
@@ -40,7 +43,8 @@ pub const SAMPLE_ONLY: &str = "SampleOnlyDependency";
 pub const VALUE: &str = "DependencyProbeValue";
 pub const PROPERTY: &str = "DependencyProbeProperty";
 pub const STATEMENT: &str = "DependencyProbeStatement";
-pub const IDS: &[&str] = &[SAMPLE_ONLY, VALUE, PROPERTY, STATEMENT];
+pub const NESTED: &str = "DependencyProbeNested";
+pub const IDS: &[&str] = &[SAMPLE_ONLY, VALUE, PROPERTY, STATEMENT, NESTED];
 
 /// The modules whose scripts lint visits and greenlight does not, or not all of: the Groovy one,
 /// and the one of the forms the documentation's table says are not delivered.
@@ -49,6 +53,15 @@ pub const LEFT_TO_LINT: &[&str] = &["undelivered/", "legacy/"];
 pub fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ported-gradle-lint")
 }
+
+/// The convention-plugin layout (docs/CUSTOM-RULES.md, "Which scripts").
+pub fn conventions() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ported-gradle-lint-conventions")
+}
+
+/// What makes a test script's module one lint analyses, as far as greenlight can tell without a
+/// model (a module that applies no Android plugin hands over nothing).
+pub const ANDROID: &str = "plugins {\n    id(\"com.android.library\")\n}\n\n";
 
 pub fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("greenlight-gradle-ref-{tag}-{}", std::process::id()));
@@ -70,7 +83,12 @@ pub fn copy_dir(from: &Path, to: &Path) {
 
 /// What the real lint reported (the committed `expected.xml`).
 pub fn lint_reference() -> Vec<Found> {
-    let root = fixture();
+    report_of(&fixture())
+}
+
+/// The real lint's report of a fixture.
+pub fn report_of(root: &Path) -> Vec<Found> {
+    let root = root.to_path_buf();
     let mut v: Vec<Found> =
         read_lint(&root.join("expected.xml"), &root, None).unwrap().into_iter().map(|e| Found { file: e.file, line: e.line, col: e.col, rule: e.rule, msg: e.msg }).collect();
     v.sort();
@@ -136,10 +154,14 @@ pub fn matches_the_lint_reference(run: Runner) {
     assert_eq!(lint_only, expected);
     assert_eq!(ours_left.iter().filter(|f| f.rule == VALUE).map(|f| f.line).collect::<Vec<_>>(), [41], "{ours_left:#?}");
     // And lint hands over none of: add("…", x), a named argument (single or not: lint routes
-    // them to checkMethodCall), three strings, a trailing lambda, a qualified call.
+    // them to checkMethodCall), three strings, a trailing lambda, a qualified call (what it hands
+    // over from inside the trailing lambda, `isTransitive = false`, is another statement).
     for line in 29..=35 {
-        assert!(!lint.iter().any(|f| f.file == "undelivered/build.gradle.kts" && f.line == line), "line {line}");
+        assert!(!lint.iter().any(|f| f.file == "undelivered/build.gradle.kts" && f.line == line && f.rule != NESTED), "line {line}");
     }
+    let nested: Vec<String> = lint_left.iter().filter(|f| f.rule == NESTED).map(|f| format!("{} {}", f.line, f.msg)).collect();
+    assert_eq!(nested, ["34 nested isTransitive false mySet/dependencies", "36 nested api libs.example.images constraints/dependencies", "37 nested mySet libs.example.images constraints/dependencies"]);
+    assert!(!ours.iter().any(|f| f.file.starts_with("undelivered/") && f.rule == NESTED), "{}", show(&ours));
 }
 
 /// Allowed and forbidden paths: the rule's directory condition, a module at the root, nested
@@ -287,13 +309,13 @@ pub fn report_locations(run: Runner) {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("build.gradle.kts"),
-        "dependencies {\n    implementation(libs.a.b)\n    api  ( \"g:a:1\" )\n    implementation((libs.a.b))\n    debugImplementation(\n        libs.a.b,\n    )\n}\n",
+        format!("{ANDROID}dependencies {{\n    implementation(libs.a.b)\n    api  ( \"g:a:1\" )\n    implementation((libs.a.b))\n    debugImplementation(\n        libs.a.b,\n    )\n}}\n"),
     )
     .unwrap();
     let found = run(&dir, &[VALUE, PROPERTY, STATEMENT]);
     let at = |rule: &str| found.iter().filter(|f| f.rule == rule).map(|f| f.at()).collect::<Vec<_>>();
-    assert_eq!(at(VALUE), ["build.gradle.kts:2:20", "build.gradle.kts:3:12", "build.gradle.kts:4:20", "build.gradle.kts:6:9"]);
-    assert_eq!(at(PROPERTY), ["build.gradle.kts:2:5", "build.gradle.kts:3:5", "build.gradle.kts:4:5", "build.gradle.kts:5:5"]);
+    assert_eq!(at(VALUE), ["build.gradle.kts:6:20", "build.gradle.kts:7:12", "build.gradle.kts:8:20", "build.gradle.kts:10:9"]);
+    assert_eq!(at(PROPERTY), ["build.gradle.kts:6:5", "build.gradle.kts:7:5", "build.gradle.kts:8:5", "build.gradle.kts:9:5"]);
     assert_eq!(at(STATEMENT), at(PROPERTY), "the call of an unqualified call starts at its name");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -316,7 +338,7 @@ pub fn suppression(run: Runner, cli: Cli) {
     let dir = temp_dir("lintxml");
     copy_dir(&fixture(), &dir);
     let all = run(&dir, &[SAMPLE_ONLY]).len();
-    assert_eq!(all, 30);
+    assert_eq!(all, 37);
     std::fs::write(dir.join("lint.xml"), "<lint>\n    <issue id=\"SampleOnlyDependency\">\n        <ignore path=\"app/**\" />\n        <ignore path=\"variants/build.gradle.kts\" />\n    </issue>\n    </lint>\n").unwrap();
     let found = run(&dir, &[SAMPLE_ONLY]);
     assert!(found.iter().all(|f| !f.file.starts_with("app/") && !f.file.starts_with("variants/")), "{}", show(&found));
@@ -343,71 +365,207 @@ pub fn suppression(run: Runner, cli: Cli) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Every form the documentation's table lists, one per line of one script: delivered or not.
-/// `doc` is the form as the table writes it (or part of its row), and must be there.
-pub fn the_forms_of_the_table(run: Runner) {
-    // (the script's line, delivered, the table's row: a substring of docs/CUSTOM-RULES.md)
-    let cases: &[(&str, bool, &str)] = &[
-        ("implementation(libs.example.images)", true, "`implementation(libs.example.images)`"),
-        ("implementation(libs.bundles.ui)", true, "`implementation(libs.bundles.ui)`"),
-        ("api(libs./* c */example.core)", true, "`api(libs./* c */example.core)`"),
-        ("implementation((libs.example.images))", true, "`implementation((libs.example.images))`"),
-        ("implementation(\"com.example:images:1.0\")", true, "`implementation(\"com.example:images:1.0\")`"),
-        ("implementation(\"com.example:images:1.0@aar\")", true, "`…:1.0@aar`"),
-        ("implementation(\"com.example:images:$version\")", true, "`implementation(\"com.example:images:$version\")`"),
-        ("\"$group:images:1.0\"", false, "`\"$group:images:1.0\"`"),
-        ("implementation(\"$group:images:1.0\")", false, "`\"$group:images:1.0\"`"),
-        ("implementation(\"${g}:a\")", false, "`\"${g}:a\"`"),
-        ("implementation(\"\"\"com.example:images:1.0\"\"\")", false, "`\"\"\"…\"\"\"`"),
-        ("implementation(\"com.example:images:\\u0031\")", false, "an escape other than"),
-        ("implementation(libs.example.images.get())", false, "`libs.example.images.get()`"),
-        ("implementation(kotlin(\"stdlib\"))", false, "`kotlin(\"stdlib\")`"),
-        ("implementation(platform(libs.example.images))", false, "`platform(…)`"),
-        ("implementation(enforcedPlatform(libs.example.images))", false, "`enforcedPlatform(…)`"),
-        ("implementation(testFixtures(libs.example.images))", false, "`testFixtures(…)`"),
-        ("implementation(project(\":core\"))", false, "`project(\":core\")`"),
-        ("implementation(files(\"a.jar\"))", false, "`files(…)`"),
-        ("implementation(fileTree(\"libs\"))", false, "`fileTree(…)`"),
-        ("implementation(myDep)", false, "`implementation(myDep)`"),
-        ("implementation(group + \":a:1.0\")", false, "`group + \":a:1.0\"`"),
-        ("add(\"implementation\", libs.example.images)", false, "`add(\"implementation\", …)`"),
-        ("implementation(dependencyNotation = libs.example.images)", false, "named arguments (`dependencyNotation = …`)"),
-        ("implementation(group = \"g\", name = \"a\", version = \"1\")", false, "`(group = …, name = …, version = …)`"),
-        ("implementation(\"g\", \"a\", \"1\")", false, "three strings"),
-        ("implementation(libs.example.images) { isTransitive = false }", false, "`implementation(libs.x) { isTransitive = false }`"),
-        ("project.dependencies.add(\"implementation\", libs.example.images)", false, "`project.dependencies.add(…)`"),
-        ("project.dependencies.implementation(libs.example.images)", false, "a qualified call"),
-        ("\"implementation\"(libs.example.images)", false, "a string callee (`\"implementation\"(…)`)"),
-    ];
-    let docs = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/CUSTOM-RULES.md")).unwrap();
-    let mut script = String::from("dependencies {\n");
-    for (code, _, _) in cases {
-        script.push_str(&format!("    {code}\n"));
+/// `greenlight baseline --import` of lint's own baseline: an entry for a finding of the port holds
+/// it as one for a lint issue does (by issue, file and message, wherever the line), and a second
+/// finding of the same kind is new. The entry is the reference report's, written as lint writes a
+/// module's `lint-baseline.xml` (its file relative to the module).
+pub fn lint_baseline_import(cli: Cli) {
+    let dir = temp_dir("import");
+    for f in ["settings.gradle.kts", "gradle/libs.versions.toml", "app/build.gradle.kts"] {
+        std::fs::create_dir_all(dir.join(f).parent().unwrap()).unwrap();
+        std::fs::copy(fixture().join(f), dir.join(f)).unwrap();
     }
-    script.push_str("    constraints {\n        implementation(libs.example.images)\n        api(libs.example.images)\n    }\n}\n");
-    let dir = temp_dir("forms");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("build.gradle.kts"), &script).unwrap();
-    let found = run(&dir, &[VALUE]);
-    let got: BTreeSet<u32> = found.iter().map(|f| f.line).collect();
-    let mut want: BTreeSet<u32> = cases.iter().enumerate().filter(|(_, c)| c.1).map(|(i, _)| i as u32 + 2).collect();
-    // `implementation` in `constraints { }` is delivered, another configuration is not.
-    want.insert(cases.len() as u32 + 3);
-    assert_eq!(got, want, "script:\n{script}");
-    for (code, delivered, row) in cases {
-        assert!(docs.contains(row), "docs/CUSTOM-RULES.md no longer has the table's row for `{code}`: {row}");
-        let _ = delivered;
-    }
-    assert!(docs.contains("`api(…)` or another configuration than `implementation` in `constraints { }` | no"));
-    // Another script than a module's: nothing, whatever it holds.
-    for name in ["settings.gradle.kts", "other.gradle.kts", "build.gradle"] {
-        let d = temp_dir("script");
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join(name), &script).unwrap();
-        assert!(run(&d, &[VALUE]).is_empty(), "{name}");
-        let _ = std::fs::remove_dir_all(&d);
-    }
+    let entry = lint_reference().into_iter().find(|f| f.file == "app/build.gradle.kts" && f.rule == SAMPLE_ONLY).unwrap();
+    assert_eq!((entry.line, entry.col), (11, 20));
+    let baseline = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<issues format=\"6\" by=\"lint 9.6.0-alpha02\" type=\"baseline\" client=\"gradle\" dependencies=\"false\" name=\"AGP (9.6.0-alpha02)\" variant=\"all\" version=\"9.6.0-alpha02\">\n\n    <issue\n        id=\"{}\"\n        message=\"{}\"\n        errorLine1=\"    implementation(libs.example.images)\"\n        errorLine2=\"                   ~~~~~~~~~~~~~~~~~~~\">\n        <location\n            file=\"build.gradle.kts\"\n            line=\"11\"\n            column=\"20\"/>\n    </issue>\n\n</issues>\n",
+        entry.rule, entry.msg
+    );
+    std::fs::write(dir.join("app/lint-baseline.xml"), baseline).unwrap();
+    let db = dir.join("baseline.txt");
+    let args = |cmd: &str, extra: &[&str]| -> Vec<String> {
+        let mut v: Vec<String> = [cmd, dir.to_str().unwrap(), "--only", SAMPLE_ONLY, "--baseline", db.to_str().unwrap(), "--quiet"].iter().map(|s| s.to_string()).collect();
+        v.extend(extra.iter().map(|s| s.to_string()));
+        v
+    };
+    assert_eq!(cli(&args("check", &[])), 1, "the finding, before the baseline");
+    assert_eq!(cli(&args("baseline", &["--import", "app/lint-baseline.xml"])), 0);
+    assert!(std::fs::read_to_string(&db).unwrap().contains(SAMPLE_ONLY));
+    assert_eq!(cli(&args("check", &[])), 0, "held by lint's entry");
+    // The line moves: still held.
+    let path = dir.join("app/build.gradle.kts");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("// moved\n{text}")).unwrap();
+    assert_eq!(cli(&args("check", &[])), 0, "held wherever the line");
+    // A second one is new: an entry holds one finding.
+    std::fs::write(&path, format!("// moved\n{text}\ndependencies {{\n    api(libs.example.images)\n}}\n")).unwrap();
+    assert_eq!(cli(&args("check", &[])), 1, "a second finding is new");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// One row of the documentation's table of forms (docs/CUSTOM-RULES.md, "Which declarations"):
+/// its examples (the code spans of the first column before any note in parentheses) and whether
+/// it says they are delivered.
+#[derive(Debug)]
+pub struct TableRow {
+    pub examples: Vec<String>,
+    pub delivered: bool,
+}
+
+/// The table's rows, read from the documentation itself.
+pub fn table_rows() -> Vec<TableRow> {
+    let docs = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/CUSTOM-RULES.md")).unwrap();
+    let section = &docs[docs.find("### Gradle dependency declarations").expect("the section")..];
+    let table = &section[section.find("| Form | Delivered |").expect("the table")..];
+    let mut rows = Vec::new();
+    for line in table.lines().skip(2) {
+        let Some(line) = line.strip_prefix("| ") else { break };
+        // The cells, split at `|` outside code spans; the code spans of the first one before a
+        // parenthesis outside them.
+        let (mut cells, mut cell, mut code, mut examples, mut span, mut noted) = (Vec::new(), String::new(), false, Vec::new(), String::new(), false);
+        for c in line.chars() {
+            match c {
+                '`' => {
+                    if code && cells.is_empty() && !noted {
+                        examples.push(std::mem::take(&mut span));
+                    }
+                    span.clear();
+                    code = !code;
+                }
+                '|' if !code => cells.push(std::mem::take(&mut cell).trim().to_string()),
+                '(' if !code && cells.is_empty() => noted = true,
+                _ if code => span.push(c),
+                _ => {}
+            }
+            if c != '|' || code {
+                cell.push(c);
+            }
+        }
+        let delivered = match cells.get(1).map(String::as_str) {
+            Some("yes") => true,
+            Some(d) if d.starts_with("no") => false,
+            other => panic!("a row of the table says neither yes nor no ({other:?}): {line}"),
+        };
+        assert!(!examples.is_empty(), "a row of the table has no example: {line}");
+        rows.push(TableRow { examples, delivered });
+    }
+    rows
+}
+
+/// The script of one example: a file name holds a module's script with one declaration that is
+/// delivered (`implementation(libs.example.images)`); a block (`{` before any `(`) stands at the
+/// top level of a module's `build.gradle.kts`; a statement stands in `dependencies { }`. Each
+/// applies an Android plugin, so that only the form decides.
+fn example_script(example: &str) -> (String, String) {
+    let is_file = !example.contains([' ', '(', '{']) && (example.ends_with(".gradle.kts") || example.ends_with(".gradle"));
+    if is_file {
+        return (example.to_string(), format!("{ANDROID}dependencies {{\n    implementation(libs.example.images)\n}}\n"));
+    }
+    let block = example.find('{').is_some_and(|b| example.find('(').is_none_or(|p| b < p));
+    let body = if block { format!("{example}\n") } else { format!("dependencies {{\n    {example}\n}}\n") };
+    ("build.gradle.kts".to_string(), format!("{ANDROID}{body}"))
+}
+
+/// Every example of every row of the documentation's table, each the only declaration of a module
+/// of its own, is delivered (seen by the probe, at its value or in a block inside
+/// `dependencies { }`) exactly when its row says so. The table is read from the documentation:
+/// a row whose yes or no changes, or a row added, is checked as it then says.
+pub fn the_forms_of_the_table(run: Runner) {
+    let rows = table_rows();
+    assert!(rows.len() >= 20 && rows.iter().any(|r| r.delivered) && rows.iter().any(|r| !r.delivered), "{rows:#?}");
+    let dir = temp_dir("forms");
+    let mut cases = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        for (j, example) in row.examples.iter().enumerate() {
+            let (name, script) = example_script(example);
+            let module = format!("form{i}x{j}");
+            std::fs::create_dir_all(dir.join(&module)).unwrap();
+            std::fs::write(dir.join(&module).join(&name), &script).unwrap();
+            cases.push((format!("{module}/{name}"), example.clone(), row.delivered, script));
+        }
+    }
+    let found = run(&dir, &[VALUE, NESTED]);
+    for (file, example, delivered, script) in &cases {
+        let seen = found.iter().filter(|f| &f.file == file).count();
+        assert_eq!(seen > 0, *delivered, "the table says `{example}` is{} delivered; greenlight {}:\n{script}", if *delivered { "" } else { " not" }, if seen > 0 { "delivers it" } else { "does not" });
+    }
+    assert!(found.iter().all(|f| cases.iter().any(|c| c.0 == f.file && c.2)), "{}", show(&found));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The convention-plugin layout against the real lint: nothing lint does not report (not in the
+/// root project, a JVM module, `buildSrc`, a build of build logic or an included build), exactly
+/// lint's findings in the modules greenlight can tell lint analyses (the plugin applied by its id;
+/// `com.android.lint` on a JVM module), and nothing in a module that is an Android one only through
+/// its convention plugin. `styled/` (a convention plugin and `android { }`) is delivered, but the
+/// engine's module filter leaves out every lint finding of a module that names no Android plugin
+/// while another module names one (`direct/`).
+pub fn the_convention_plugin_layout(run: Runner) {
+    let lint = report_of(&conventions());
+    let ours = run(&conventions(), IDS);
+    let extra: Vec<&Found> = ours.iter().filter(|f| !lint.contains(f)).collect();
+    assert!(extra.is_empty(), "extra (greenlight only): {extra:#?}");
+    for module in ["direct/", "lintjvm/"] {
+        let theirs: Vec<&Found> = lint.iter().filter(|f| f.file.starts_with(module)).collect();
+        let mine: Vec<&Found> = ours.iter().filter(|f| f.file.starts_with(module)).collect();
+        assert!(!theirs.is_empty(), "{module}");
+        assert_eq!(mine, theirs, "{module}");
+    }
+    let files: BTreeSet<&str> = lint.iter().map(|f| f.file.as_str()).collect();
+    assert_eq!(files.into_iter().collect::<Vec<_>>(), ["app/build.gradle.kts", "direct/build.gradle.kts", "lintjvm/build.gradle.kts", "styled/build.gradle.kts"], "where lint ran a GradleScanner");
+    assert!(ours.iter().all(|f| f.file.starts_with("direct/") || f.file.starts_with("lintjvm/")), "{}", show(&ours));
+
+    // Each script by itself, as the only module of a project: the root and `buildSrc` are not
+    // delivered, nor is an included build, a JVM module or a convention-plugin-only one; `styled/`
+    // (no other module naming an Android plugin) is.
+    let alone = |files: &[&str]| -> Vec<Found> {
+        let dir = temp_dir("alone");
+        for f in files {
+            let to = dir.join(f);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::copy(conventions().join(f), to).unwrap();
+        }
+        let found = run(&dir, IDS);
+        let _ = std::fs::remove_dir_all(&dir);
+        found
+    };
+    for f in ["build.gradle.kts", "app/build.gradle.kts", "jvm/build.gradle.kts", "buildSrc/build.gradle.kts", "build-logic/build.gradle.kts"] {
+        assert!(alone(&["settings.gradle.kts", "gradle/libs.versions.toml", f]).is_empty(), "{f}");
+    }
+    assert!(alone(&["settings.gradle.kts", "included/settings.gradle.kts", "included/lib/build.gradle.kts"]).is_empty(), "an included build");
+    let styled = alone(&["settings.gradle.kts", "gradle/libs.versions.toml", "styled/build.gradle.kts"]);
+    assert_eq!(styled, lint.iter().filter(|f| f.file.starts_with("styled/")).cloned().collect::<Vec<_>>());
+    // The same scripts in `buildSrc` or in a directory with a settings script are not the build's.
+    let dir = temp_dir("other-builds");
+    for at in ["buildSrc/build.gradle.kts", "other/build.gradle.kts", "other/lib/build.gradle.kts"] {
+        std::fs::create_dir_all(dir.join(at).parent().unwrap()).unwrap();
+        std::fs::copy(conventions().join("direct/build.gradle.kts"), dir.join(at)).unwrap();
+    }
+    std::fs::write(dir.join("other/settings.gradle.kts"), "include(\":lib\")\n").unwrap();
+    std::fs::create_dir_all(dir.join("gradle")).unwrap();
+    std::fs::copy(conventions().join("gradle/libs.versions.toml"), dir.join("gradle/libs.versions.toml")).unwrap();
+    assert!(run(&dir, IDS).is_empty(), "{}", show(&run(&dir, IDS)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The model of the convention-plugin layout `greenlight model` writes (its records of modules).
+pub const CONVENTIONS_MODEL: &str = "greenlight-model\t2\nkey\t00000000000000000000000000000000\nmodule\t:\t.\nmodule\t:app\tapp\nkind\tlib\nmodule\t:styled\tstyled\nkind\tlib\nmodule\t:direct\tdirect\nkind\tlib\nmodule\t:jvm\tjvm\nmodule\t:lintjvm\tlintjvm\n";
+
+/// With a model its kind of the module decides: the convention-plugin-only module and `styled/`
+/// match lint exactly; the JVM module applying `com.android.lint` (no kind) is missed; nothing lint
+/// does not report.
+pub fn the_convention_plugin_layout_with_a_model(run: ModelRunner) {
+    let lint = report_of(&conventions());
+    let ours = run(&conventions(), IDS, CONVENTIONS_MODEL);
+    let extra: Vec<&Found> = ours.iter().filter(|f| !lint.contains(f)).collect();
+    assert!(extra.is_empty(), "extra (greenlight only): {extra:#?}");
+    for module in ["app/", "styled/", "direct/"] {
+        let theirs: Vec<&Found> = lint.iter().filter(|f| f.file.starts_with(module)).collect();
+        let mine: Vec<&Found> = ours.iter().filter(|f| f.file.starts_with(module)).collect();
+        assert!(!theirs.is_empty(), "{module}");
+        assert_eq!(mine, theirs, "{module}");
+    }
+    assert!(!ours.iter().any(|f| f.file.starts_with("lintjvm/")), "{}", show(&ours));
 }
 
 /// Groovy: lint visits `build.gradle`; greenlight never parses it. A rule sees no event, reports
@@ -417,7 +575,8 @@ pub fn groovy_scripts_have_no_events(run: Runner) {
     assert!(!found.iter().any(|f| f.file.ends_with("build.gradle")), "{}", show(&found));
     assert!(lint_reference().iter().any(|f| f.file == "legacy/build.gradle"), "lint reports in the Groovy script");
     let docs = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/CUSTOM-RULES.md")).unwrap();
-    assert!(docs.contains("a Groovy `build.gradle` | no: never parsed"));
+    assert!(table_rows().iter().any(|r| r.examples == ["build.gradle"] && !r.delivered), "the table has no row for a Groovy script");
+    assert!(docs.contains("`build.gradle` (a Groovy script) | no: never parsed"));
     assert!(docs.contains("Kotlin DSL only"), "the documentation does not say that Groovy is not delivered");
 }
 

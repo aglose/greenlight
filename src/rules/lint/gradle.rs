@@ -403,6 +403,53 @@ pub fn is_module_build_script(f: &KtFile) -> bool {
     f.path.rsplit('/').next().unwrap_or(f.path) == "build.gradle.kts"
 }
 
+/// Whether greenlight can tell that lint analyses the module of this build script, so that its
+/// dependency declarations may be handed to the opt-in callback (whose findings no engine filter
+/// can tell from the built-in checks' own, which make this test per finding in `finish`). lint
+/// analyses the projects that have its task: an Android module (or a JVM module applying
+/// `com.android.lint`) of the build `gradle lint` runs in; not the root project of a build whose
+/// root applies no such plugin, not a JVM module, not `buildSrc`, not a build of build logic or
+/// any other included build. A miss is allowed here, an extra finding is not, so:
+///
+/// - with a model, the model's kind of the script's module decides (`app`, `lib` or `feature`; a
+///   module the model does not have, or of another kind, is not delivered);
+/// - without one, the script itself must say so (`gradle_dsl::says_android`: an Android plugin
+///   applied by its literal id, or `android { }` at its top level, what makes the built-in checks'
+///   `ANDROID_SCRIPT`), and it must not lie in `buildSrc` or below a directory, other than the
+///   root, with a `settings.gradle(.kts)` of its own. A module whose convention plugin alone makes
+///   it an Android module is missed.
+///
+/// Only a module's `build.gradle.kts` (`is_module_build_script`) is ever delivered. The engine
+/// asks this once per build script, and only when a check that subscribes is on in it.
+pub fn lint_analyses(f: &KtFile, model: Option<&crate::model::Model>) -> bool {
+    if !is_module_build_script(f) {
+        return false;
+    }
+    let dir = f.path.rsplit_once('/').map_or("", |(d, _)| d);
+    if let Some(model) = model {
+        return model.find_module(dir).and_then(|m| m.kind.as_deref()).is_some_and(|k| matches!(k, "app" | "lib" | "feature"));
+    }
+    !in_another_build(f.root, dir) && dsl::says_android(f)
+}
+
+/// Whether `dir` (relative to the root, `/`-separated) is `buildSrc` or lies in it, or it or a
+/// directory above it below the root has a settings script: a build other than the root's.
+fn in_another_build(root: &str, dir: &str) -> bool {
+    if dir == "buildSrc" || dir.starts_with("buildSrc/") {
+        return true;
+    }
+    let root = std::path::Path::new(root);
+    let mut d = dir;
+    while !d.is_empty() {
+        let at = root.join(d);
+        if at.join("settings.gradle.kts").is_file() || at.join("settings.gradle").is_file() {
+            return true;
+        }
+        d = d.rsplit_once('/').map_or("", |(up, _)| up);
+    }
+    false
+}
+
 /// A call lint's `UastGradleVisitor.handleMethodCall` hands to `checkDslPropertyAssignment` that
 /// greenlight takes for a dependency statement: `property(value)` as a statement of a
 /// `dependencies { }` block (or `declarativeDependencies { }`, or `implementation(…)` one block
@@ -858,10 +905,11 @@ fn parent_call_parent(f: &KtFile, parent_call: u32) -> Option<Vec<u8>> {
         }
         return Some(f.text(recv).to_vec());
     }
-    // `getSurroundingNamedBlock` skips binary expressions and calls between.
+    // `getSurroundingNamedBlock` skips binary expressions and calls between; an annotation on the
+    // block's call (`@Suppress("X") dependencies { }`) wraps it as one on a statement does.
     let mut x = parent_call;
     while let Some(p) = tree.parent_of(x) {
-        if matches!(tree.k(p), K::Binary | K::Call | K::ValueArgument | K::ValueArgumentList | K::LambdaArgument) {
+        if matches!(tree.k(p), K::Binary | K::Call | K::ValueArgument | K::ValueArgumentList | K::LambdaArgument) || tree.k(p) == K::Annotated && tree.last_child(p) == Some(x) {
             x = p;
         } else {
             break;
@@ -1135,6 +1183,58 @@ val x = listOf(1).map { implementation(libs.example.lambda) }
                 ]
             );
         });
+    }
+
+    /// An annotation on the block's call (`@Suppress("X") dependencies { }`) leaves lint's
+    /// `parentParent` as it is without one (the real lint's report of
+    /// `tests/fixtures/ported-gradle-lint/forms/`).
+    #[test]
+    fn an_annotated_block_keeps_the_block_around_it() {
+        let src = "buildscript {\n    @Suppress(\"X\") dependencies {\n        classpath(libs.a.b)\n    }\n}\ndependencies {\n    @Suppress(\"X\")\n    constraints {\n        implementation(libs.c.d)\n    }\n}\n";
+        with_script("app/build.gradle.kts", src, |f| {
+            assert_eq!(
+                events(f),
+                [
+                    "3:9 classpath value=3:19 libs.a.b catalog libs.a.b in dependencies/buildscript property@3:9 value@3:19",
+                    "9:9 implementation value=9:24 libs.c.d catalog libs.c.d in constraints/dependencies property@9:9 value@9:24",
+                ]
+            );
+            assert_eq!(declared_facts(f).len(), 2);
+        });
+    }
+
+    /// Which scripts' declarations are handed over: those of a module greenlight can tell lint
+    /// analyses (docs/CUSTOM-RULES.md, "Which scripts").
+    #[test]
+    fn declarations_are_handed_over_where_lint_analyses_the_module() {
+        let decl = "dependencies {\n    implementation(libs.a.b)\n}\n";
+        let says = |path: &str, head: &str| with_script(path, &format!("{head}{decl}"), |f| lint_analyses(f, None));
+        assert!(says("app/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(says("app/build.gradle.kts", "plugins {\n    @Suppress(\"X\") id(\"com.android.application\")\n}\n"));
+        assert!(says("app/build.gradle.kts", "plugins {\n    alias(libs.plugins.convention)\n}\nandroid {\n    namespace = \"a\"\n}\n"));
+        assert!(says("lint/build.gradle.kts", "plugins {\n    `java-library`\n    id(\"com.android.lint\")\n}\n"));
+        assert!(says("build.gradle.kts", "plugins {\n    id(\"com.android.application\")\n}\n"), "a root that is an Android module");
+        assert!(says("app/build.gradle.kts", "apply(plugin = \"com.android.library\")\n"));
+        // Not: nothing Android in the script, an alias only, a plugin not applied, a convention
+        // plugin, a JVM module, `android { }` not at the top level, another script.
+        assert!(!says("app/build.gradle.kts", ""));
+        assert!(!says("app/build.gradle.kts", "plugins {\n    alias(libs.plugins.android.library)\n}\n"));
+        assert!(!says("build.gradle.kts", "plugins {\n    id(\"com.android.library\") version \"9.0\" apply false\n}\n"));
+        assert!(!says("app/build.gradle.kts", "plugins {\n    id(\"example.android.library\")\n}\n"));
+        assert!(!says("jvm/build.gradle.kts", "plugins {\n    `java-library`\n}\n"));
+        assert!(!says("app/build.gradle.kts", "subprojects {\n    android {\n    }\n}\n"));
+        assert!(!says("app/deps.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(!says("buildSrc/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(!says("buildSrc/lib/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        // With a model, its kind of the module decides, whatever the script says.
+        let model = crate::model::Model::parse("greenlight-model\t2\nkey\t0\nmodule\t:\t.\nmodule\t:app\tapp\nkind\tlib\nmodule\t:jvm\tjvm\nmodule\t:t\tt\nkind\ttest\n").unwrap();
+        let with = |path: &str, head: &str| with_script(path, &format!("{head}{decl}"), |f| lint_analyses(f, Some(&model)));
+        assert!(with("app/build.gradle.kts", "plugins {\n    id(\"example.android.library\")\n}\n"));
+        assert!(!with("jvm/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(!with("build.gradle.kts", ""));
+        assert!(!with("t/build.gradle.kts", ""));
+        assert!(!with("gone/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(!with("app/settings.gradle.kts", ""));
     }
 
     /// The callback and the built-in check take the same statements for dependency declarations,

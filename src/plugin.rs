@@ -352,6 +352,30 @@ pub struct GradleDependencyV1 {
     pub kind: u32,
 }
 
+// `GradleDependencyV1` is frozen: an edit that moves a field or changes the size fails to build.
+// Six strings of two words each, then seven `u32`s; padded to a word.
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+    const S: usize = size_of::<PluginStrV1>();
+    assert!(S == 2 * size_of::<usize>() && align_of::<PluginStrV1>() == align_of::<usize>());
+    assert!(offset_of!(PluginStrV1, p) == 0 && offset_of!(PluginStrV1, len) == size_of::<usize>());
+    assert!(offset_of!(GradleDependencyV1, path) == 0);
+    assert!(offset_of!(GradleDependencyV1, property) == S);
+    assert!(offset_of!(GradleDependencyV1, value) == 2 * S);
+    assert!(offset_of!(GradleDependencyV1, notation) == 3 * S);
+    assert!(offset_of!(GradleDependencyV1, parent) == 4 * S);
+    assert!(offset_of!(GradleDependencyV1, parent_parent) == 5 * S);
+    assert!(offset_of!(GradleDependencyV1, statement_start) == 6 * S);
+    assert!(offset_of!(GradleDependencyV1, statement_end) == 6 * S + 4);
+    assert!(offset_of!(GradleDependencyV1, property_start) == 6 * S + 8);
+    assert!(offset_of!(GradleDependencyV1, property_end) == 6 * S + 12);
+    assert!(offset_of!(GradleDependencyV1, value_start) == 6 * S + 16);
+    assert!(offset_of!(GradleDependencyV1, value_end) == 6 * S + 20);
+    assert!(offset_of!(GradleDependencyV1, kind) == 6 * S + 24);
+    assert!(size_of::<GradleDependencyV1>() == (6 * S + 28).next_multiple_of(align_of::<usize>()));
+    assert!(align_of::<GradleDependencyV1>() == align_of::<usize>());
+};
+
 /// [`GradleDependencyV1::kind`]: a version-catalog accessor.
 pub const DEP_CATALOG: u32 = 1;
 /// [`GradleDependencyV1::kind`]: a string coordinate.
@@ -1201,6 +1225,12 @@ impl LintCheck for Plugin {
         } else {
             &[]
         }
+    }
+
+    // Its Gradle hook is the dependency declarations: the engine runs it only in a script of a
+    // module lint analyses (`lint::gradle::lint_analyses`).
+    fn wants_gradle_dependencies(&self) -> bool {
+        self.ext.is_some_and(|e| e.check_gradle_dependency.is_some())
     }
 
     fn gradle_node(&self, f: &KtFile, n: u32, out: &mut Sink) {

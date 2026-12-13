@@ -69,8 +69,8 @@ tools, run off the pull request path) still catches.
 
 ## Dependency declarations handed to rules (`check_dsl_property_assignment`, #192)
 
-Measured against the real lint 9.6 on `tests/fixtures/ported-gradle-lint` (docs/CUSTOM-RULES.md,
-section 5); every one is a miss (a port of a `GradleScanner` reports less than its original,
+Measured against the real lint 9.6 on `tests/fixtures/ported-gradle-lint` and
+`tests/fixtures/ported-gradle-lint-conventions` (docs/CUSTOM-RULES.md, section 5); every one is a miss (a port of a `GradleScanner` reports less than its original,
 never more), and Android Lint's own run still has them.
 
 - **Declarations lint hands over that greenlight does not** (it cannot tell them without evaluating
@@ -78,10 +78,19 @@ never more), and Android Lint's own run still has them.
   `"""…"""` string or an escape other than `\$ \" \\ \'`, `libs.x.get()`, `kotlin("stdlib")`,
   `platform(…)`, `enforcedPlatform(…)`, `testFixtures(…)`, `project(…)`, `files(…)`,
   `fileTree(…)`, a variable or `group + ":a:1.0"`, `api(…)` or another configuration than
-  `implementation` in `constraints { }`, and a string callee (`"implementation"(…)`). A port
+  `implementation` in a block inside `dependencies { }` (`constraints { }`, `add { }`), and a string callee (`"implementation"(…)`). A port
   that needs one stays with lint.
 - **Groovy `build.gradle`** has no declaration events: lint visits the script, greenlight never
   parses Groovy.
+- **Modules greenlight cannot tell lint analyses** (`tests/fixtures/ported-gradle-lint-conventions`):
+  without a model, a module that is an Android one only through a convention plugin
+  (`id("example.android.library")`, no `android { }` in its script) or only through a catalog
+  alias (`alias(libs.plugins.android.library)`, no `android { }`); with a model, a JVM module
+  applying `com.android.lint` (lint runs a `GradleScanner` on its script; the model gives it no
+  kind). And, as for every lint finding, a module whose script names no Android plugin while
+  another module's does (`styled/` there, a convention plugin and `android { }`) is left out by
+  the engine's module filter. Declarations are handed over only where greenlight can tell (the
+  model's kind, or the script itself: docs/CUSTOM-RULES.md, "Which scripts"), so these are misses.
 - **Named arguments are not a gap.** The brief for #192 assumed lint hands
   `implementation(dependencyNotation = …)` to `checkDslPropertyAssignment` and greenlight does
   not. The real lint does not: it routes a call with named arguments, one or several, to

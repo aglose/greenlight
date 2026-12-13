@@ -907,70 +907,112 @@ only under `samples/`"). A detector that says `wants_gradle_dependencies()` is h
 module's `build.gradle.kts` recognises. The declarations come out of the walk greenlight already
 makes of each build script for its built-in Gradle checks (`UseTomlInstead`,
 `KaptUsageInsteadOfKsp`, …), through the same recognition (`lint::gradle::declared_dependency`,
-whose unit tests hold the two to the same statements). Nothing else runs for it: no other pass
-over the script, no second parse, no Gradle process, no classpath, no evaluation of the script.
-A run with no such detector on is not changed at all. With one on, each call of a build script
-is tested once per subscribing detector (in a plugin, the host tests it and makes one call per
-declaration into the plugin). A plugin is handed nothing unless such a rule is on in that script
-(section 3).
+whose unit tests hold the two to the same statements). No second parse, no Gradle process, no
+classpath, no evaluation of the script. A run with no such detector on hands no declaration to
+anyone and makes no test for one. With one on, each call of a build script is tested once per
+subscribing detector (in a plugin, the host tests it and makes one call per declaration into the
+plugin), and each build script is asked once whether lint analyses its module (below): without
+a model, a look at its calls named `android`, `id` and `apply`, the test greenlight's built-in
+Gradle checks make of every script they read. A plugin is handed nothing unless such a rule is on
+in that script (section 3).
 
 **Kotlin DSL only.** greenlight does not parse Groovy, and never will: a Groovy `build.gradle` has no
 declaration events, whatever it holds, and a check of such scripts stays with Android Lint.
 
-**Which declarations.** A call `configuration(value)` in a module's `build.gradle.kts` (the file
-named so, at the root or in any directory; not `settings.gradle.kts` or another `*.gradle.kts`):
+**Which scripts.** lint runs a `GradleScanner` on the build script of each module it analyses:
+an Android module, or a JVM module that applies `com.android.lint`, of the build `gradle lint`
+runs in. It does not run one on the root project's script when the root applies no such plugin,
+on a JVM module's, on `buildSrc`'s, on a build of build logic's (`pluginManagement {
+includeBuild(…) }`) or on any other included build's, and never on `settings.gradle.kts` or a
+script applied with `apply(from = …)`. greenlight hands over the declarations of a
+`build.gradle.kts` only where it can tell that lint analyses the module; where it cannot, a port
+reports less than the original, never more:
+
+- with a model (`greenlight model`), where the model has the script's directory as a module of
+  kind `app`, `lib` or `feature`;
+- without one, where the script itself applies an Android plugin (`com.android.*`, so
+  `com.android.lint` too) by its literal id, in `plugins { }` or with a top-level `apply(plugin =
+  …)`, or configures `android { }` at its top level, and does not lie in `buildSrc` or below a
+  directory other than the root that has a `settings.gradle(.kts)` of its own. A module that is an
+  Android module only through a convention plugin (`id("example.android.library")`, no
+  `android { }` in the script) is missed; so is one whose Android plugin is applied through a
+  catalog alias only (`alias(libs.plugins.android.library)`, no `android { }`), and a JVM module
+  applying `com.android.lint` when there is a model.
+
+Then, as for every lint finding, greenlight leaves out what is found in a module whose script
+names no `com.android.*` plugin (nor the model gives it one) when another module's script names
+one: in a build that applies the Android plugin by id in some modules and through a convention
+plugin in others, the second ones are missed even with `android { }` in their scripts.
+
+**Which declarations.** A call `configuration(value)` in such a script:
 
 - unqualified, with exactly one argument, unnamed and not a lambda, and no trailing lambda;
-- a statement of a `dependencies { }` block (`dep.parent` `dependencies`, also in
-  `buildscript { }` or `androidMain.dependencies { }`, as `dep.parent_parent` says), of
-  `declarativeDependencies { }`, or `implementation(…)` in `dependencies { constraints { } }`
-  (`dep.parent` `constraints`): check `dep.parent` as the original checks `parent`;
+- a statement (annotated or not) of a `dependencies { }` block (`dep.parent` `dependencies`, also
+  in `buildscript { }` or `androidMain.dependencies { }`, as `dep.parent_parent` says), of
+  `declarativeDependencies { }`, or `implementation(…)` in any block directly inside
+  `dependencies { }` (`constraints { }`, `add { }`, …: `dep.parent` is that block's name), so
+  check `dep.parent` as the original checks `parent`;
 - whose value is one of the two forms below, inside any parentheses.
+
+The first column of the table holds complete examples, one per code span before any note in
+parentheses: a statement of `dependencies { }`, a top-level block, or a file name.
+`tests/gradle_reference/mod.rs` reads this table and checks every example, through both entry
+points, against what the row says.
 
 | Form | Delivered | `dep.value` (lint's `value`) | `dep.notation`, `dep.kind` |
 | --- | --- | --- | --- |
 | `implementation(libs.example.images)` | yes | `libs.example.images` | `libs.example.images`, `Catalog` |
-| `implementation(libs.bundles.ui)`, any dotted chain of names | yes | as written | as written, `Catalog` |
+| `implementation(libs.bundles.ui)`, `implementation(libs.example.ui.compose.material)` (any dotted chain of names) | yes | as written | as written, `Catalog` |
 | `api(libs./* c */example.core)` | yes | with the comment, as lint's | with the comment, `Catalog` |
 | `@Suppress("X") implementation(libs.example.images)` (an annotated statement) | yes | as written | as written, `Catalog` |
 | `implementation((libs.example.images))` | yes | `(libs.example.images)` | `libs.example.images`, `Catalog` |
-| `implementation("com.example:images:1.0")`, `…:1.0@aar` | yes | `"com.example:images:1.0"` with its quotes | `com.example:images`, `Coordinate` |
+| `implementation("com.example:images:1.0")`, `implementation("com.example:images:1.0@aar")` | yes | `"com.example:images:1.0"` with its quotes | `com.example:images`, `Coordinate` |
 | `implementation("com.example:images:$version")` (a template in the version only) | yes | as written | `com.example:images`, `Coordinate` |
-| `classpath("…")` in `buildscript { dependencies { } }` | yes | as above | as above (`dep.parent_parent` `buildscript`) |
-| `implementation("…")` in `dependencies { constraints { } }` | yes | as above | as above (`dep.parent` `constraints`) |
-| `"$group:images:1.0"`, `"${g}:a"` (a template in group or artifact), `"""…"""`, an escape other than `\$ \" \\ \'` | no | | |
-| `libs.example.images.get()`, `kotlin("stdlib")`, any other call | no | | |
-| `platform(…)`, `enforcedPlatform(…)`, `testFixtures(…)` | no | | |
-| `project(":core")`, `files(…)`, `fileTree(…)` | no | | |
-| a variable or property (`implementation(myDep)`), `group + ":a:1.0"` | no | | |
-| `add("implementation", …)`, named arguments (`dependencyNotation = …`), `(group = …, name = …, version = …)`, three strings | no | | |
-| a trailing lambda (`implementation(libs.x) { isTransitive = false }`) | no | | |
-| `api(…)` or another configuration than `implementation` in `constraints { }` | no | | |
-| a qualified call (`project.dependencies.add(…)`), a string callee (`"implementation"(…)`) | no | | |
-| `settings.gradle.kts`, a script applied with `apply(from = …)`, any `*.gradle.kts` not named `build.gradle.kts` | no | | |
-| a Groovy `build.gradle` | no: never parsed | | |
+| `buildscript { dependencies { classpath("com.example:images:1.0") } }`, `buildscript { @Suppress("X") dependencies { classpath(libs.example.images) } }` | yes | as above | as above (`dep.parent_parent` `buildscript`) |
+| `dependencies { constraints { implementation("com.example:images:1.0") } }`, `dependencies { add { implementation(libs.example.images) } }`, `dependencies { @Suppress("X") constraints { implementation(libs.example.images) } }` (`implementation(…)` in any block directly inside `dependencies { }`) | yes | as above | as above (`dep.parent` the block, `constraints`, `add`) |
+| `androidMain.dependencies { implementation(libs.example.images) }` | yes | as above | as above (`dep.parent_parent` `androidMain`) |
+| `declarativeDependencies { implementation(libs.example.images) }` | yes | as above | as above (`dep.parent` `declarativeDependencies`) |
+| `implementation("$group:images:1.0")`, `implementation("${g}:a")`, `implementation("""com.example:images:1.0""")`, `implementation("com.example:images:\u0031.0")` (a template in group or artifact, a raw string, an escape other than `\$ \" \\ \'`) | no | | |
+| `implementation(libs.example.images.get())`, `implementation(kotlin("stdlib"))` (any other call) | no | | |
+| `implementation(platform(libs.example.images))`, `implementation(enforcedPlatform(libs.example.images))`, `implementation(testFixtures(libs.example.images))` | no | | |
+| `implementation(project(":core"))`, `implementation(files("a.jar"))`, `implementation(fileTree("libs"))` | no | | |
+| `implementation(myDep)`, `implementation(group + ":a:1.0")` (a variable or property, a `+`) | no | | |
+| `add("implementation", libs.example.images)`, `implementation(dependencyNotation = libs.example.images)`, `implementation(group = "g", name = "a", version = "1")`, `implementation("g", "a", "1")` (named arguments, three strings) | no | | |
+| `implementation(libs.example.images) { isTransitive = false }` (a trailing lambda) | no | | |
+| `dependencies { constraints { api(libs.example.images) } }`, `dependencies { add { api(libs.example.images) } }` (another configuration than `implementation` in a block inside `dependencies { }`) | no | | |
+| `project.dependencies.add("implementation", libs.example.images)`, `project.dependencies.implementation(libs.example.images)`, `"implementation"(libs.example.images)` (a qualified call, a string callee) | no | | |
+| `settings.gradle.kts`, `deps.gradle.kts` (a script applied with `apply(from = …)`, any `*.gradle.kts` not named `build.gradle.kts`) | no | | |
+| `build.gradle` (a Groovy script) | no: never parsed | | |
 
 What is not delivered is what the analysis cannot tell without evaluating the script; a check that
 needs those forms, or Groovy scripts, stays with Android Lint. Where lint hands a form over and
 greenlight does not, a port reports less than the original, never more.
 
 **Against the real lint.** `tests/fixtures/ported-gradle-lint` is a Gradle project whose build
-scripts hold every form above (the module `undelivered/` the ones not delivered, `legacy/` a
-Groovy script), and its `expected.xml` is what the real Android lint 9.6 reported for the original
+scripts hold the forms above (the module `undelivered/` the ones not delivered, `forms/` the
+blocks, tabs, non-ASCII text and annotated blocks, `crlf/` CRLF line ends, `legacy/` a Groovy
+script), and its `expected.xml` is what the real Android lint 9.6 reported for the original
 Kotlin detectors on it (`tools/lint/gradle-deps/`: the `SampleOnlyDependency` original of
 `examples/ported/sample_only_dependency.rs`, and a probe reporting every call lint hands to
-`checkDslPropertyAssignment` at its three cookies). `cargo test` compares the ports with that
-report (`tests/ported_gradle_lint.rs`, and through the example plugin `tests/plugin.rs`): on every
-module whose declarations are delivered, no finding missed, none extra, the same columns and
-messages; on the others, no finding lint does not have, and the forms lint hands over and
-greenlight does not are exactly those the table says `no` (`"$group:…"`, `"""…"""`, an escape,
-`.get()`, `kotlin(…)`, `platform(…)`, `project(…)`, `files(…)`, a variable, `+`, `api(…)` in
-`constraints { }`, a string callee, and every declaration of a Groovy script). Lint hands over
-none of `add("implementation", …)`, a named argument (it routes those to `checkMethodCall`, which
-a port of `checkDslPropertyAssignment` never has), three strings, a trailing lambda, or a
-qualified call: for those the table's `no` is also lint's. Running lint is on demand only, never in
-`cargo test` or CI; to regenerate the report (a JDK 17, Gradle 9 and the Android SDK; it
-fetches lint's artifacts):
+`checkDslPropertyAssignment` in a declaration block at its three cookies, and what it hands over
+for `implementation(…)` in any block inside `dependencies { }`).
+`tests/fixtures/ported-gradle-lint-conventions` is the layout of the section on scripts: a root
+that applies no plugin and declares a `buildscript` classpath, a build of build logic with a
+convention plugin, `buildSrc`, an included Android build, a module that is an Android library by
+its convention plugin only, one with `android { }` besides, one by the plugin's id, a JVM module
+and a JVM module applying `com.android.lint` (lint analyses it, and runs a `GradleScanner` on its
+script). `cargo test` compares the ports with both reports (`tests/ported_gradle_lint.rs`, and
+through the example plugin `tests/plugin.rs`): on every module whose declarations are delivered,
+no finding missed, none extra, the same columns and messages; on the others, no finding lint does
+not have, and the forms lint hands over and greenlight does not are exactly those the table says
+`no` (`"$group:…"`, `"""…"""`, an escape, `.get()`, `kotlin(…)`, `platform(…)`, `project(…)`,
+`files(…)`, a variable, `+`, `api(…)` in `constraints { }`, a string callee, and every
+declaration of a Groovy script). Lint hands over none of `add("implementation", …)`, a named
+argument (it routes those to `checkMethodCall`, which a port of `checkDslPropertyAssignment`
+never has), three strings, a trailing lambda, or a qualified call: for those the table's `no` is
+also lint's. Running lint is on demand only, never in `cargo test` or CI; to regenerate both
+reports (a JDK 17, Gradle 9 and the Android SDK; it fetches lint's artifacts, and fails rather
+than write a report some module's lint did not run for):
 
 ```bash
 ANDROID_HOME=$HOME/Library/Android/sdk GRADLE=/path/to/gradle-9/bin/gradle \

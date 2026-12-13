@@ -1,7 +1,7 @@
 //! Issue #192, through a rule crate's own `greenlight` (`examples/ported_greenlight.rs`): the
 //! ports of a lint `GradleScanner` (`examples/ported/`) handed the dependency declarations of
 //! Kotlin build scripts, against the report the real Android lint made of the original Kotlin
-//! detectors on `tests/fixtures/ported-gradle-lint` (regenerate it with
+//! detectors on `tests/fixtures/ported-gradle-lint` and `tests/fixtures/ported-gradle-lint-conventions` (regenerate them with
 //! `tools/lint/gradle-deps/regenerate.sh`, on demand only: nothing here runs a JVM). The suite
 //! is `tests/gradle_reference/mod.rs`; `tests/plugin.rs` runs the same through the example plugin.
 
@@ -17,9 +17,18 @@ use greenlight::engine::Engine;
 use std::path::Path;
 
 fn run(root: &Path, only: &[&str]) -> Vec<Found> {
+    run_with(root, only, None)
+}
+
+fn run_with_model(root: &Path, only: &[&str], model: &str) -> Vec<Found> {
+    run_with(root, only, Some(model))
+}
+
+fn run_with(root: &Path, only: &[&str], model: Option<&str>) -> Vec<Found> {
     greenlight::rules::extend_registry(ported::register);
     let mut cfg = Config::new(root.to_path_buf());
     cfg.only = only.iter().map(|s| s.to_string()).collect();
+    cfg.model = model.map(|m| std::sync::Arc::new(greenlight::model::Model::parse(m).unwrap()));
     let run = Engine::new(cfg).run();
     let mut found: Vec<Found> =
         run.findings.iter().map(|f| Found { file: run.files[f.file as usize].rel.to_string(), line: f.line, col: f.col, rule: run.metas[f.rule as usize].id.to_string(), msg: f.msg.to_string() }).collect();
@@ -76,6 +85,21 @@ fn suppression_in_a_build_script_is_lints() {
 #[test]
 fn the_forms_of_the_documentation_table_are_delivered_or_not_as_it_says() {
     the_forms_of_the_table(&run);
+}
+
+#[test]
+fn only_scripts_of_modules_lint_analyses_have_declarations() {
+    the_convention_plugin_layout(&run);
+}
+
+#[test]
+fn with_a_model_its_module_kinds_decide_which_scripts_have_declarations() {
+    the_convention_plugin_layout_with_a_model(&run_with_model);
+}
+
+#[test]
+fn a_lint_baseline_entry_holds_the_ports_finding() {
+    lint_baseline_import(&cli);
 }
 
 #[test]

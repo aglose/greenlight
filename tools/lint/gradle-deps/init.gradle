@@ -1,24 +1,55 @@
 // An init script for regenerate.sh: puts the reference detectors (the jar named by
-// -Dgreenlight.checksJar) on every Android module's lint, turns on only their issues, writes one
-// XML report per module (merged by regenerate.sh), and adds the stub repository of
-// -Dgreenlight.stubRepo, whose empty artifacts let the fixture's dependencies resolve.
+// -Dgreenlight.checksJar) on the lint of every module that has one (an Android module, or a JVM
+// module applying com.android.lint), turns on only their issues, writes one XML report per module
+// (merged by regenerate.sh), and adds the stub repository of -Dgreenlight.stubRepo, whose empty
+// artifacts let the fixture's dependencies resolve (a build script's classpath too).
+//
+// For each module it sets up it writes a marker, build/lint-expected/<module>, so that
+// regenerate.sh can tell a module whose lint did not run from one with nothing to report.
+def stubRepo = System.getProperty("greenlight.stubRepo")
+def checksJar = System.getProperty("greenlight.checksJar")
+def ids = ["SampleOnlyDependency", "DependencyProbeValue", "DependencyProbeProperty", "DependencyProbeStatement", "DependencyProbeNested"]
+
 settingsEvaluated { settings ->
     settings.dependencyResolutionManagement.repositories {
-        maven { url = uri(System.getProperty("greenlight.stubRepo")) }
+        maven { url = uri(stubRepo) }
     }
 }
+
+def reportOf = { project ->
+    def name = project.path == ":" ? "_" : project.path.replace(':', '_')
+    def marker = new File(project.rootProject.projectDir, "build/lint-expected/${name}")
+    marker.parentFile.mkdirs()
+    marker.text = project.path + "\n"
+    new File(project.rootProject.projectDir, "build/lint-reports/${name}.xml")
+}
+
+def configure = { lint, project ->
+    lint.checkOnly.addAll(ids)
+    lint.abortOnError = false
+    lint.xmlReport = true
+    lint.xmlOutput = reportOf(project)
+    lint.textReport = false
+    lint.htmlReport = false
+    lint.sarifReport = false
+    lint.checkDependencies = false
+}
+
 allprojects {
-    plugins.withId("com.android.library") {
-        dependencies.add("lintChecks", files(System.getProperty("greenlight.checksJar")))
-        extensions.getByName("android").lint {
-            checkOnly.addAll(["SampleOnlyDependency", "DependencyProbeValue", "DependencyProbeProperty", "DependencyProbeStatement"])
-            abortOnError = false
-            xmlReport = true
-            xmlOutput = file("${rootProject.projectDir}/build/lint-reports/${project.path.replace(':', '_')}.xml")
-            textReport = false
-            htmlReport = false
-            sarifReport = false
-            checkDependencies = false
+    buildscript.repositories {
+        maven { url = uri(stubRepo) }
+    }
+    ["com.android.library", "com.android.application"].each { id ->
+        plugins.withId(id) {
+            dependencies.add("lintChecks", files(checksJar))
+            configure(extensions.getByName("android").lint, project)
+        }
+    }
+    // A JVM module with lint of its own: its `lint { }` is a top-level extension.
+    afterEvaluate {
+        if (plugins.hasPlugin("com.android.lint") && !plugins.hasPlugin("com.android.library") && !plugins.hasPlugin("com.android.application")) {
+            dependencies.add("lintChecks", files(checksJar))
+            configure(extensions.getByName("lint"), project)
         }
     }
 }

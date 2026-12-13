@@ -303,6 +303,8 @@ public final class GreenlightLintExport {
             Case k = Case.next(this);
             Capture capture = new Capture(k.dir.toPath().resolve("tree"));
             listener(capture);
+            // Before the run: lint-tests sets some of these fields itself while it runs.
+            reasons.addAll(changedSettings(this));
             TestLintResult result = super.run();
             try {
                 k.reasons.addAll(reasons);
@@ -396,6 +398,63 @@ public final class GreenlightLintExport {
             }
             return report;
         }
+    }
+
+    /**
+     * Fields of {@link TestLintTask} that do not change what lint reports, or that the task's
+     * own overrides above already note: the files and issues under test, the assertions on the
+     * output, how the output is written, lint-tests' own bookkeeping.
+     */
+    private static final java.util.Set<String> NEUTRAL_SETTINGS = new TreeSet<>(Arrays.asList(
+            "projectMocks", "dirToProjectDescription", "runner", "checkedIssues", "projects",
+            "issues", "issueIds", "detector", "listeners", "messageChecker", "projectInspector",
+            "tempDir", "baselineFile", "overrideConfigFile", "testName", "testModesIdenticalOutput",
+            "stripRoot", "allowAbsolutePathsInMessages", "allowNonAlphabeticalFixOrder",
+            "verifyFixedFileSyntax", "showSecondaryLintContent", "textFormat",
+            // handled by the overrides of Task, which say more
+            "testModes", "ignoredTestModes", "incrementalFileName", "baseline", "overrideConfig",
+            "configuredOptions", "optionSetter", "customScope", "driverConfigurator", "variantName",
+            "vital", "clientFactory"));
+
+    /**
+     * What of the task's configuration differs from a fresh {@link TestLintTask}, apart from
+     * {@link #NEUTRAL_SETTINGS}, as {@code lint-config} reasons. Every setting that is not known
+     * to leave lint's findings alone counts, so a setting a later lint-tests adds is caught, not
+     * skipped: {@code allowCompilationErrors()}, {@code forceSymbolResolutionErrors()}, {@code
+     * sdkHome(…)}, {@code requireCompileSdk()}, {@code javaLanguageLevel(…)}, {@code
+     * kotlinLanguageLevel(…)}, {@code platforms(…)}, {@code desugaring(…)}, {@code customRules(…)},
+     * {@code allowExceptions(…)}, {@code allowDuplicates()}, … (public fields, which no override
+     * can see, included). The fields are read by reflection; when that fails the case is
+     * {@code unsupported} ({@code export-error}), never exported as comparable.
+     */
+    public static List<String> changedSettings(TestLintTask task) {
+        List<String> out = new ArrayList<>();
+        try {
+            TestLintTask fresh = new TestLintTask();
+            for (java.lang.reflect.Field f : TestLintTask.class.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.isSynthetic() || NEUTRAL_SETTINGS.contains(f.getName())) {
+                    continue;
+                }
+                f.setAccessible(true);
+                if (!sameSetting(f.get(task), f.get(fresh))) {
+                    out.add("lint-config: " + f.getName() + " is set (lint-tests' default differs)");
+                }
+            }
+        } catch (Throwable t) {
+            out.add("export-error: the task's settings could not be compared: " + firstLine(t));
+        }
+        return out;
+    }
+
+    /** Equal settings: both unset, or both set and equal (an empty set is not an unset one). */
+    private static boolean sameSetting(Object a, Object b) {
+        if (a == null || b == null) {
+            return a == b;
+        }
+        if (a.getClass().isArray() && b.getClass().isArray()) {
+            return java.util.Objects.deepEquals(a, b);
+        }
+        return a.equals(b);
     }
 
     private static final Pattern ISSUE_ID = Pattern.compile("<issue\\s+id=\"([^\"]+)\"");
@@ -546,11 +605,25 @@ public final class GreenlightLintExport {
                 c.runs++;
                 String n = safe(c.className) + "/" + safe(c.method) + (c.runs > 1 ? "-" + c.runs : "");
                 k = new Case(n, "pending");
-                c.cases.add(k);
             } else {
                 // No rule and no GreenlightLintDetectorTest: the test's outcome is not known.
                 String n = "unknown/" + safe(task.testName != null ? task.testName : "task") + "-" + UNNAMED.incrementAndGet();
                 k = new Case(n, "unknown");
+            }
+            // Two cases in one directory would silently replace each other: never. ({@code safe}
+            // is injective, but a test named {@code foo-2} still meets the second run of {@code foo},
+            // and a case-insensitive file system folds {@code testA} and {@code testa}.)
+            String claim = k.dir.getAbsolutePath().toLowerCase(java.util.Locale.ROOT);
+            String owner = c != null ? c.className + "#" + c.method + "#" + c.runs : "unnamed#" + UNNAMED.get();
+            synchronized (CLAIMED) {
+                // The same test run again in this JVM (a retry) reclaims its own directory.
+                String earlier = CLAIMED.putIfAbsent(claim, owner);
+                if (earlier != null && !earlier.equals(owner)) {
+                    throw new IllegalStateException("greenlight export: the case directory " + k.dir + " is claimed by two cases (test names that differ only by case, or a test named like another's second run); rename one");
+                }
+            }
+            if (c != null) {
+                c.cases.add(k); // only now: a refused case must not write over its namesake's manifest
             }
             try {
                 delete(k.dir.toPath());
@@ -618,9 +691,25 @@ public final class GreenlightLintExport {
         }
     }
 
-    private static String safe(String s) {
-        return s.replaceAll("[^A-Za-z0-9._$-]", "_");
+    /**
+     * A name as a directory name, injectively: a character outside {@code [A-Za-z0-9._$-]} (and
+     * {@code ~} itself) becomes {@code ~<hex code point>~}, so no two test names (parameterized
+     * ones, {@code test[a b]} and {@code test[a_b]}) share a directory.
+     */
+    static String safe(String s) {
+        StringBuilder out = new StringBuilder();
+        s.codePoints().forEach(c -> {
+            if (c < 128 && (Character.isLetterOrDigit(c) || c == '.' || c == '_' || c == '$' || c == '-')) {
+                out.append((char) c);
+            } else {
+                out.append('~').append(Integer.toHexString(c)).append('~');
+            }
+        });
+        return out.toString();
     }
+
+    /** The case directories this JVM has written, lower-cased (a file system may ignore case). */
+    private static final Map<String, String> CLAIMED = new java.util.HashMap<>();
 
     private static String json(List<String> list) {
         StringBuilder s = new StringBuilder("[");

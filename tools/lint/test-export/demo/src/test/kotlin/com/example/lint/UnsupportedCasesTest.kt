@@ -65,4 +65,19 @@ class UnsupportedCasesTest : GreenlightLintDetectorTest() {
             xml("lint.xml", "<lint><issue id=\"DesignSystemComposable\" severity=\"error\"/></lint>")
         ).run().expectClean()
     }
+
+    /** lint-config: a setting that changes what lint reports (compilation errors tolerated). */
+    fun testAllowCompilationErrors() {
+        lint().files(plain).allowCompilationErrors().run().expectClean()
+    }
+
+    /** lint-config: the language level lint analyses the Kotlin sources at. */
+    fun testKotlinLanguageLevel() {
+        lint().files(plain).kotlinLanguageLevel("1.9").run().expectClean()
+    }
+
+    /** lint-config: duplicate reports kept. */
+    fun testAllowDuplicates() {
+        lint().files(plain).allowDuplicates().run().expectClean()
+    }
 }

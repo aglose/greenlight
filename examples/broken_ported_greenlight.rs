@@ -25,7 +25,18 @@ static COMPOSABLE: Issue = Issue::create(
     Severity::Warning,
 );
 
-static ISSUES: &[&Issue] = &[&COMPOSABLE];
+// The dialog issue is ported as the good port does: the demonstration's detector checks both ids
+// (`getIssues()`), and a port that lacks one is reported NOT-PORTED, not compared.
+static DIALOG: Issue = Issue::create(
+    "DesignSystemDialog",
+    "Use the design system's dialog",
+    "Dialogs built with `AlertDialog.Builder` do not follow the design system; use `DsDialog`.",
+    Category::CORRECTNESS,
+    6,
+    Severity::Error,
+);
+
+static ISSUES: &[&Issue] = &[&COMPOSABLE, &DIALOG];
 
 /// BUG 1: `("Text", "DsText")` is missing.
 const REPLACEMENTS: &[(&str, &str)] = &[("Button", "DsButton"), ("OutlinedButton", "DsOutlinedButton")];
@@ -46,6 +57,15 @@ impl Detector for BrokenDesignSystemDetector {
         let Some((_, ds)) = REPLACEMENTS.iter().find(|(m, _)| *m == method.name) else { return };
         let at = cx.location(call);
         cx.report(&COMPOSABLE, at, format!("Use `{ds}` from the design system instead of Material's `{}`", method.name));
+    }
+
+    fn applicable_constructor_types(&self) -> &'static [&'static str] {
+        &["android.app.AlertDialog.Builder", "androidx.appcompat.app.AlertDialog.Builder"]
+    }
+
+    fn visit_constructor(&self, cx: &mut JavaContext, call: u32, _constructor: &Method) {
+        let at = cx.call_location(call, true);
+        cx.report(&DIALOG, at, "Use `DsDialog` instead of `AlertDialog.Builder`");
     }
 }
 

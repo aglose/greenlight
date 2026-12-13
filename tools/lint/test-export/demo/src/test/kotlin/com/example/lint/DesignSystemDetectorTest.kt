@@ -130,7 +130,15 @@ class DesignSystemDetectorTest : GreenlightLintDetectorTest() {
         ).run().expectClean()
     }
 
-    /** Same names as Material's, a different class: a member `Button`, a member `Text`. */
+    /**
+     * Same names as Material's, a different class: a member `Button`, a member `Text`.
+     *
+     * Not a case that tells a right port from a wrong one: greenlight's resolver does not resolve a
+     * member call on a class declared in the sources, so no port's `visit_method_call` is ever
+     * called for these (docs/KNOWN-GAPS.md, "Ported detectors"), and the case passes for every
+     * port. The cases that do are the two top-level ones above, a design system's own `Button`
+     * and `Text` (functions of another package).
+     */
     fun testSameNamedMemberMethodsAreClean() {
         lint().files(
             material,

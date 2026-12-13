@@ -20,12 +20,17 @@ public abstract class GreenlightLintDetectorTest extends LintDetectorTest {
         return task;
     }
 
+    /**
+     * The whole of a JUnit 3 test: setUp, the test, tearDown. The outcome recorded is the test's
+     * real one, so a tearDown that fails (or a setUp) makes it {@code failed}; wrapping
+     * {@code runTest()} alone would call such a test passed.
+     */
     @Override
-    protected void runTest() throws Throwable {
+    public void runBare() throws Throwable {
         GreenlightLintExport.begin(getClass().getName(), getName());
         boolean passed = false;
         try {
-            super.runTest();
+            super.runBare();
             passed = true;
         } finally {
             GreenlightLintExport.end(passed);

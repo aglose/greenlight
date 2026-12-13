@@ -180,6 +180,114 @@ fn lint_type_fixtures_never_over_report() {
     assert!(failures.is_empty(), "lint type fixtures differ:\n{}", failures.join("\n"));
 }
 
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        if src.is_dir() {
+            copy_tree(&src, &dst);
+        } else if !matches!(e.file_name().to_str(), Some("expected.xml" | "missed.txt" | "requires.txt")) {
+            std::fs::copy(&src, &dst).unwrap();
+        }
+    }
+}
+
+/// #209: `check` with `.greenlight/model` and no `--classpath` (the normal run) must find what it
+/// finds with the same libraries given as `--classpath`. A check that keeps the classpath it is
+/// configured with saw none in the first run while `check` attached the model's after configuring
+/// the checks, and `rules --lint-handoff` handed its ids off all the same: lint stopped reporting
+/// them and greenlight found nothing (the false pass of #186). Runs the binary, as a user does.
+#[test]
+fn lint_type_fixtures_find_the_same_from_the_model_as_from_the_classpath() {
+    let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {
+        println!("lint type fixtures from the model: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
+        return;
+    };
+    let cp_text = std::fs::read_to_string(&cp).unwrap_or_default();
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-types");
+    let modules = greenlight::rules::lint::modules();
+    let tmp = std::env::temp_dir().join(format!("greenlight-test-{}-lint-types-model", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let mut work: Vec<(String, PathBuf, String, Vec<PathBuf>)> = Vec::new();
+    for module_dir in dirs(&base) {
+        let module = module_dir.file_name().unwrap().to_string_lossy().to_string();
+        let Some((_, issues, true)) = modules.iter().find(|(m, _, _)| *m == module) else { continue };
+        let only = issues.iter().map(|m| m.id).collect::<Vec<_>>().join(",");
+        for case in dirs(&module_dir).into_iter().filter(|c| c.join("expected.xml").is_file()) {
+            let requires = std::fs::read_to_string(case.join("requires.txt")).unwrap_or_default();
+            let reqs: Vec<&str> = requires.lines().map(str::trim).filter(|r| !r.is_empty()).collect();
+            if reqs.iter().any(|r| !cp_text.lines().any(|l| Path::new(l.trim()).file_name().is_some_and(|n| n.to_string_lossy().starts_with(r)))) {
+                continue;
+            }
+            let name = format!("{module}/{}", case.file_name().unwrap().to_string_lossy());
+            work.push((name, case, only.clone(), classpath_for_case(&cp_text, &reqs)));
+        }
+    }
+    let bin = env!("CARGO_BIN_EXE_greenlight");
+    let out = |args: &[&str]| {
+        let o = std::process::Command::new(bin).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", "").output().unwrap();
+        // A run that fails finds nothing either way: that is no agreement.
+        assert!(o.status.success(), "greenlight {args:?}: {}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    // One finding per line in `--format json`.
+    let run = |args: &[&str]| {
+        let mut lines: Vec<String> = out(args).lines().filter(|l| l.contains("\"rule\"")).map(|l| l.trim_end_matches(',').to_string()).collect();
+        lines.sort();
+        lines
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let found_any = std::sync::atomic::AtomicUsize::new(0);
+    let failures = std::sync::Mutex::new(Vec::<String>::new());
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(work.len().max(1));
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((name, case, only, case_cp)) = work.get(idx) else { break };
+                let dir = tmp.join(format!("case-{idx}"));
+                copy_tree(case, &dir);
+                let model = greenlight::model::Model {
+                    key: greenlight::model::key::staleness_key(&dir),
+                    artifacts: case_cp.iter().enumerate().map(|(i, p)| greenlight::model::Artifact { coordinates: format!("g:a{i:03}:1"), path: p.clone() }).collect(),
+                    ..Default::default()
+                };
+                std::fs::create_dir_all(dir.join(".greenlight")).unwrap();
+                std::fs::write(dir.join(greenlight::model::MODEL_FILE), model.write()).unwrap();
+                let list = tmp.join(format!("case-{idx}.classpath"));
+                std::fs::write(&list, case_cp.iter().map(|p| format!("{}\n", p.display())).collect::<String>()).unwrap();
+                let d = dir.to_str().unwrap();
+                let check = ["check", d, "--only", only.as_str(), "--format", "json", "--exit-zero", "--no-baseline"];
+                let from_model = run(&check);
+                let mut with = check.to_vec();
+                with.extend(["--classpath", list.to_str().unwrap()]);
+                let from_classpath = run(&with);
+                if !from_classpath.is_empty() {
+                    found_any.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+                if from_model != from_classpath {
+                    let ids = out(&["rules", "--lint-handoff", d, "--format", "ids"]);
+                    let handed: Vec<&str> = only.split(',').filter(|id| ids.lines().any(|l| l == *id)).collect();
+                    let missing: Vec<&String> = from_classpath.iter().filter(|f| !from_model.contains(f)).collect();
+                    let extra: Vec<&String> = from_model.iter().filter(|f| !from_classpath.contains(f)).collect();
+                    failures.lock().unwrap().push(format!(
+                        "{name}: {} findings from the model, {} with the same libraries as --classpath; the hand-off from the model gives lint's {handed:?} to greenlight\n  only with --classpath: {missing:?}\n  only from the model: {extra:?}",
+                        from_model.len(),
+                        from_classpath.len(),
+                    ));
+                }
+            });
+        }
+    });
+    let _ = std::fs::remove_dir_all(&tmp);
+    let failures = failures.into_inner().unwrap();
+    let found_any = found_any.into_inner();
+    println!("lint type fixtures from the model: {} run, {found_any} with findings", work.len());
+    assert!(failures.is_empty(), "lint type fixtures differ:\n{}", failures.join("\n"));
+    // The comparison means something only if the runs find what the cases are made to show.
+    assert!(work.is_empty() || found_any * 2 > work.len(), "only {found_any} of {} cases found anything", work.len());
+}
+
 #[test]
 fn lint_classpath_opens_and_caches_cleanly() {
     let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {

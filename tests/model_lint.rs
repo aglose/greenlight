@@ -4074,12 +4074,12 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
         if row == Row::Stale {
             cfg.stale_modules = vec!["app".into()];
         }
-        let mut engine = Engine::new(cfg);
-        // The model's classpath, attached after the checks are configured (`check` with a model
-        // and no `--classpath`).
+        // The model's classpath, as `check` gives it with a model and no `--classpath`: before
+        // the checks are configured (`model::attach_for_run`, #209).
         if row != Row::NoModel {
-            engine.cfg.classpath = std::iter::once(boot.clone()).chain(has_lib.then(|| appcompat.clone())).collect();
+            cfg.classpath = std::iter::once(boot.clone()).chain(has_lib.then(|| appcompat.clone())).collect();
         }
+        let engine = Engine::new(cfg);
         let r = engine.run();
         let mut found: Vec<(String, String)> = r.findings.iter().map(|f| (engine.metas[f.rule as usize].id.to_string(), format!("{}:{}:{} {}", r.files[f.file as usize].rel, f.line, f.col, f.msg))).collect();
         found.sort_by_key(|(id, _)| [MC, INST, INNER].iter().position(|x| x == id));

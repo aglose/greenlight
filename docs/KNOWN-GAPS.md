@@ -49,6 +49,13 @@ tools, run off the pull request path) still catches.
   fixed `InvalidAnalyticsName` on non-2-arg `logEvent`/`put*` and shadowed local `Bundle`
   variables. Remaining limitations are syntactic misses (cross-file type aliases, inferred
   receivers without type resolution).
+- **UnusedAttribute in gradients.** lint 9.6 leaves alone, in a project that depends on
+  AppCompat, every attribute of a `<gradient>` (or of an `<item>` in one) and `android:fillType`
+  (`ApiDetector.isAttributeOfGradientOrGradientItem`); greenlight reports them where the minSdk
+  is lower than their API level (`fillType`, `startX`, `offset`: 24). Read from lint's bytecode,
+  not measured. Its other exemptions are greenlight's too (`is_unused_attr_exempt`, by name, and
+  `isAlreadyWarnedDrawableFile`, measured in `lint-types/api/unused_attribute_benign` and
+  `unused_attribute_reported`).
 - **Gradle script checks** (`gradle_dsl.rs`): a script that declares its own `String.invoke`
   makes lint read `"name"("group:artifact:1.+")` differently; greenlight still reads it as
   Gradle's.
@@ -120,6 +127,9 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
   a receiver of a type parameter or a nullable extension receiver, Java sources, a method that
   overrides two (lint takes the first supertype's), and a method of an enum entry
   (`thread/adversarial`: 9 missed, `thread/contexts`: 3).
+- **UnusedAttribute** on `android:fontFamily` below API level 16: lint 9.6 reports it, adding
+  "Did you mean `app:fontFamily` ?" in a project that depends on AppCompat, which greenlight does
+  not tell; it leaves the attribute to lint (`api/unused_attribute_reported`: 1 missed).
 - **Instantiatable** on a `sealed` Activity subclass (protected constructor): lint 9.6 reports
   "The default constructor must be public", greenlight does not (`missing_class/basic`).
 - **UseSupportActionBar** after a smart cast or `as` cast to `AppCompatActivity`, and inside an
@@ -612,13 +622,15 @@ ids only where every Android module is decided, so lint keeps them otherwise.
   class only in `src/release` is taken to exist and not checked; `lintDebug` reports it
   missing, and the ids stay with lint). With `--classpath` and no model, that one classpath is
   every module's, as before #186.
-- **Before #186**, `check` attached the model's classpath after configuring the checks, so with a
-  model and no `--classpath` `MissingClass` ignored the libraries and `Instantiatable` and
-  `InnerclassSeparator` did not run at all. They now read the run's classpath. These checks keep
-  the configured one and so still see none in such runs (a miss, not an over-report; not changed
-  here): `sdk_int`, `androidx_work`, `androidx_uiautomator`, `view_binding_type`, `recycler_view`,
-  `slices`, `wrong_thread_interprocedural`, `registered`, `work_manager`, `view_type`, and
-  `UnusedAttribute`'s API table (`api.rs`).
+- **Before #186 and #209**, `check` attached the model's classpath after configuring the checks,
+  so with a model and no `--classpath` `MissingClass` ignored the libraries, `Instantiatable` and
+  `InnerclassSeparator` did not run at all, and the checks that keep the classpath from
+  `configure` (`sdk_int`, `androidx_work`, `androidx_uiautomator`, `view_binding_type`,
+  `recycler_view`, `slices`, `wrong_thread_interprocedural`, `registered`, `work_manager`,
+  `view_type`, and `UnusedAttribute`'s API table) saw none, while the hand-off gave their ids to
+  greenlight. The classpath is now given before the checks are configured
+  (`model::attach_for_run`); `tests/lint_types.rs` checks that every lint-types case finds the
+  same from a model as from the same jars given as `--classpath`.
 
 ## Two jobs, one baseline (`--imported-only`, `rules --lint-handoff`)
 

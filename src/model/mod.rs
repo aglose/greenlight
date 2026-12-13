@@ -1492,6 +1492,59 @@ pub fn staleness(model: &Model, now: &key::Snapshot) -> Staleness {
     Staleness::Modules { files, dirs: dirs.into_iter().collect() }
 }
 
+/// What a run took of `.greenlight/model` before its engine was made ([`attach_for_run`]), and
+/// what it is to warn of about it once it knows which rules are on.
+#[derive(Debug, Default)]
+pub struct ForRun {
+    /// A model file is on disk (read, or found out of date or unreadable).
+    pub model_file: bool,
+    /// No classpath was given (`--classpath` or greenlight.toml): the run's libraries are the
+    /// model's, if it has any.
+    pub from_model: bool,
+    /// About the model and its libraries: absent, unreadable, out of date, incomplete.
+    pub warnings: Vec<String>,
+}
+
+impl ForRun {
+    /// What to warn of when a rule on needs types: what is wrong with the libraries, when they
+    /// are the model's.
+    pub fn types_warnings(self) -> Vec<String> {
+        if self.from_model {
+            self.warnings
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+/// [`read_for`], and what a run takes of it before its engine is made: the model, and with types
+/// on and no classpath given, its classpath too, so that every check is configured with the
+/// libraries the run reads (#209: a check that keeps `RuleConfig::classpath` from `configure` saw
+/// none in a run with a model and no `--classpath`, while the lint hand-off gave its ids to
+/// greenlight). Every command that makes an engine of the project's configuration (`check`,
+/// `baseline`, `parity`, `rules --lint-handoff`) goes through here, and the engine is not given
+/// libraries after it is made (`Engine::run` checks that in a debug build).
+///
+/// The warnings wait for the caller, which shows them once it knows a rule on needs types: with
+/// no model file, that there is none (in a Gradle build with no classpath given), as
+/// [`apply`] warns.
+pub fn attach_for_run(cfg: &mut Config) -> ForRun {
+    let from_model = !cfg.classpath_given && cfg.classpath.is_empty();
+    let Some((classpath, model, warnings)) = read_for(cfg) else {
+        let warnings = if from_model { read(&cfg.root).2 } else { Vec::new() };
+        return ForRun { model_file: false, from_model, warnings };
+    };
+    if cfg.model.is_none() {
+        cfg.model = model;
+    }
+    // `--no-types` reads no library: `Engine::new` would drop it, and count it as dropped (which
+    // turns off the checks that read it outside the second pass).
+    if let (true, true, Some(classpath)) = (from_model, cfg.types_enabled, classpath) {
+        cfg.classpath = classpath;
+    }
+    ForRun { model_file: true, from_model, warnings }
+}
+
 /// What `check` does about the model on disk, by `cfg.stale_model` (see
 /// [`crate::config::StaleModel`]): what it read, `None` when there is no model file. A model out
 /// of date for some modules only is kept, and those modules' directories put in
@@ -2354,6 +2407,63 @@ classpath\tdebugCompileClasspath\t1
         std::fs::create_dir_all(dir.join(".greenlight")).unwrap();
         std::fs::write(dir.join(MODEL_FILE), model.write()).unwrap();
         (dir, model)
+    }
+
+    #[test]
+    fn a_run_takes_the_models_classpath_before_its_engine_is_made() {
+        use crate::config::StaleModel;
+        let (dir, mut model) = stale_project("for-run");
+        let jar = dir.join("lib.jar");
+        std::fs::write(&jar, b"").unwrap();
+        model.artifacts = vec![Artifact { coordinates: "g:lib:1".into(), path: jar.clone() }, Artifact { coordinates: "g:gone:1".into(), path: dir.join("gone.jar") }];
+        std::fs::write(dir.join(MODEL_FILE), model.write()).unwrap();
+        let given = dir.join("given.jar");
+        // (classpath given, types on, stale policy)
+        let run = |classpath: bool, types: bool, policy: StaleModel| {
+            let mut cfg = Config::new(dir.clone());
+            cfg.stale_model = policy;
+            cfg.types_enabled = types;
+            if classpath {
+                cfg.classpath = vec![given.clone()];
+                cfg.classpath_given = true;
+            }
+            let r = attach_for_run(&mut cfg);
+            (r, cfg)
+        };
+        // The model's libraries that are on disk; the one gone is warned of once types are needed.
+        let (r, cfg) = run(false, true, StaleModel::Hold);
+        assert!(r.model_file && r.from_model && cfg.model.is_some());
+        assert_eq!(cfg.classpath, [jar.clone()]);
+        let warnings = r.types_warnings();
+        assert!(warnings.len() == 1 && warnings[0].contains("1 of its 2 libraries are not on disk"), "{warnings:?}");
+        // A classpath given wins, and nothing is said about the model's libraries.
+        let (r, cfg) = run(true, true, StaleModel::Hold);
+        assert!(r.model_file && !r.from_model && cfg.model.is_some());
+        assert_eq!(cfg.classpath, [given.clone()]);
+        assert!(r.types_warnings().is_empty());
+        // `--no-types`: the model, no libraries (none to drop either).
+        let (_, cfg) = run(false, false, StaleModel::Hold);
+        assert!(cfg.model.is_some() && cfg.classpath.is_empty());
+        // Out of date for some modules: kept, libraries and all.
+        std::fs::write(dir.join("lib/build.gradle.kts"), "plugins { id(\"x\") }\n").unwrap();
+        let (_, cfg) = run(false, true, StaleModel::Hold);
+        assert!(cfg.model.is_some() && cfg.classpath == [jar.clone()] && !cfg.stale_modules.is_empty());
+        // Dropped: no model, no libraries, and a warning for when types are needed.
+        let (r, cfg) = run(false, true, StaleModel::Drop);
+        assert!(cfg.model.is_none() && cfg.classpath.is_empty());
+        assert!(r.types_warnings()[0].contains("is out of date"));
+        // Out of date as a whole: not read, for `settle` to fail the run or warn.
+        std::fs::write(dir.join("gradle/libs.versions.toml"), "[versions]\nx = \"2\"\n").unwrap();
+        let (_, cfg) = run(false, true, StaleModel::Hold);
+        assert!(cfg.model.is_none() && cfg.classpath.is_empty() && cfg.stale.is_some());
+        // No model file: nothing taken; with no classpath given, the warning `apply` gives.
+        std::fs::remove_file(dir.join(MODEL_FILE)).unwrap();
+        let (r, cfg) = run(false, true, StaleModel::Hold);
+        assert!(!r.model_file && cfg.model.is_none() && cfg.classpath.is_empty());
+        assert_eq!(r.types_warnings(), ["no .greenlight/model: library types are unknown; run `greenlight model` (or pass --classpath)"]);
+        let (r, cfg) = run(true, true, StaleModel::Hold);
+        assert!(r.types_warnings().is_empty() && cfg.classpath == [given]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

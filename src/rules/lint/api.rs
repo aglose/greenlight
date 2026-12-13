@@ -183,6 +183,9 @@ impl LintCheck for Check {
             return;
         }
         let since = info.since.major() as u32;
+        if is_already_warned_drawable(f, e, since) {
+            return;
+        }
         let folder_api = folder_api_level(f.folder()).unwrap_or(1);
         if since <= folder_api {
             return;
@@ -1575,73 +1578,72 @@ fn api_by_preview_name(name: &str) -> Option<i64> {
 // ---------------------------------------------------------------------------------------------
 // UnusedAttribute, NewApi, InlinedApi
 
-/// Attributes that Android lint's `ApiDetector.visitAttribute` exempts from `UnusedAttribute`
-/// (harmlessly ignored on older platforms, backported by AppCompat/Material, or hint attributes).
+/// Attributes that Android lint's `ApiDetector.visitAttribute` exempts from `UnusedAttribute` by
+/// name. In lint 9.6 these are exactly `isBenignUnusedAttribute`'s fifteen, `RtlDetector`'s
+/// `isRtlAttributeName` (the `…Start` / `…End` halves of its `ATTRIBUTES` pairs) and
+/// `supportsRtl` (`tests/fixtures/lint-types/api/unused_attribute_benign` has each of them, and
+/// `unused_attribute_reported` the names greenlight used to exempt besides, which lint reports).
+/// `layout_width`, `layout_height` and `id`, which it exempts too, are of API level 1.
+///
+/// `fontFamily` (API level 16) is greenlight's own: in a project that depends on AppCompat lint
+/// adds "Did you mean `app:fontFamily` ?" to the message, which greenlight cannot tell; left to
+/// lint.
 fn is_unused_attr_exempt(local: &str) -> bool {
     matches!(
         local,
-        "autofillHints"
+        // `isBenignUnusedAttribute`
+        "labelFor"
             | "importantForAutofill"
-            | "importantForAccessibility"
-            | "importantForContentCapture"
-            | "accessibilityHeading"
-            | "accessibilityLiveRegion"
-            | "accessibilityTraversalAfter"
-            | "accessibilityTraversalBefore"
-            | "screenReaderFocusable"
-            | "fontFamily"
-            | "textFontWeight"
-            | "textAllCaps"
-            | "letterSpacing"
-            | "lineHeight"
-            | "firstBaselineToTopHeight"
-            | "lastBaselineToBottomHeight"
-            | "paddingHorizontal"
+            | "layout_marginVertical"
+            | "fullBackupContent"
+            | "textIsSelectable"
+            | "roundIcon"
+            | "requestLegacyExternalStorage"
+            | "foregroundServiceType"
+            | "dataExtractionRules"
+            | "autofilledHighlight"
             | "paddingVertical"
             | "layout_marginHorizontal"
-            | "layout_marginVertical"
-            | "paddingStart"
-            | "paddingEnd"
-            | "layout_marginStart"
-            | "layout_marginEnd"
+            | "textAlignment"
+            | "autofillHints"
+            | "paddingHorizontal"
+            // `RtlDetector.isRtlAttributeName`, and `supportsRtl`
             | "layout_alignParentStart"
             | "layout_alignParentEnd"
+            | "layout_marginStart"
+            | "layout_marginEnd"
+            | "paddingStart"
+            | "paddingEnd"
+            | "drawableStart"
+            | "drawableEnd"
+            | "listPreferredItemPaddingStart"
+            | "listPreferredItemPaddingEnd"
             | "layout_toStartOf"
             | "layout_toEndOf"
             | "layout_alignStart"
             | "layout_alignEnd"
-            | "drawableStart"
-            | "drawableEnd"
-            | "drawableTint"
-            | "drawableTintMode"
-            | "buttonTint"
-            | "buttonTintMode"
-            | "foregroundTint"
-            | "foregroundTintMode"
-            | "backgroundTint"
-            | "backgroundTintMode"
-            | "indeterminateTint"
-            | "progressTint"
-            | "secondaryProgressTint"
-            | "thumbTint"
-            | "tickMarkTint"
-            | "trackTint"
-            | "checkMarkTint"
-            | "tint"
-            | "tintMode"
-            | "textAlignment"
-            | "textDirection"
-            | "layoutDirection"
             | "supportsRtl"
-            | "usesCleartextTraffic"
-            | "networkSecurityConfig"
-            | "roundIcon"
-            | "resizeableActivity"
-            | "dataExtractionRules"
-            | "fullBackupContent"
-            | "localeConfig"
-            | "appCategory"
+            // greenlight's: see above
+            | "fontFamily"
     )
+}
+
+/// lint's `isAlreadyWarnedDrawableFile`: an attribute of API level 21 in a drawable whose element,
+/// or one around it, is a `<ripple>`, `<vector>`, `<animated-vector>` or `<animated-selector>`
+/// (which the drawable checks already report below API level 21).
+fn is_already_warned_drawable(f: &XmlFile, e: u32, since: u32) -> bool {
+    let folder = f.folder();
+    if since != 21 || !(folder == "drawable" || folder.starts_with("drawable-")) {
+        return false;
+    }
+    let mut cur = Some(e);
+    while let Some(el) = cur {
+        if matches!(f.name(el), b"ripple" | b"vector" | b"animated-vector" | b"animated-selector") {
+            return true;
+        }
+        cur = f.parent(el);
+    }
+    false
 }
 
 /// Extract `-vNN` API level from a resource folder name (e.g., `"layout-v26"` -> `Some(26)`).

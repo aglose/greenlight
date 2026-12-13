@@ -1503,8 +1503,8 @@ fn parse_check_parses_a_script_as_a_script() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #186, through the command line with a model and no `--classpath` (the model's classpath is
-/// attached after the checks are configured): `check` reports what `lintDebug` reports (AGP 9.3.2,
+/// #186, through the command line with a model and no `--classpath` (the run's classpath is the
+/// model's): `check` reports what `lintDebug` reports (AGP 9.3.2,
 /// measured on these projects) or `rules --lint-handoff` keeps the id with lint, and `check`
 /// reports nothing lint does not.
 ///

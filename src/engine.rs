@@ -336,6 +336,10 @@ pub struct Engine {
     sets_stale_held: Vec<Vec<&'static str>>,
     /// Whether a rule on needs types or reads the model or the classpath (`judges_from_model`).
     any_model_judged: bool,
+    /// The classpath the checks were configured with. A check may keep it from `configure`, so
+    /// the run's must be the same (#209): libraries are given before the engine is made
+    /// (`model::attach_for_run`), never after; `run` asserts it in a debug build.
+    configured_classpath: Vec<std::path::PathBuf>,
     /// `time_rules`: whether the run keeps `timings`.
     timing: bool,
     timings: Mutex<Timings>,
@@ -1202,6 +1206,7 @@ impl Engine {
             stale_held,
             sets_stale_held,
             any_model_judged,
+            configured_classpath: Vec::new(),
             timing: false,
             timings: Mutex::new(Timings::default()),
             narrow: false,
@@ -1210,6 +1215,7 @@ impl Engine {
             notes: std::sync::Mutex::new(Vec::new()),
         };
         engine.narrow = engine.cfg.targets.as_ref().is_some_and(|t| !t.everything()) && engine.files_independent();
+        engine.configured_classpath = engine.cfg.classpath.clone();
         engine
     }
 
@@ -1491,6 +1497,10 @@ impl Engine {
     /// thread that reads a directory hands its sub-directories and its files to whichever
     /// threads are free, so no file waits for the listing to finish.
     pub fn run(&self) -> Run {
+        debug_assert_eq!(
+            self.cfg.classpath, self.configured_classpath,
+            "the classpath changed after the checks were configured: give it before `Engine::new` (`model::attach_for_run`)"
+        );
         // Source rules' stops are per run, across the main run and its sets.
         self.cfg.rulesrc_session.begin_run();
         let mut run = self.withhold_stale(self.run_one());
@@ -4010,16 +4020,15 @@ mod tests {
         assert_eq!(long(DetektTypeResolution::Off, true), 0);
         assert_eq!(long(DetektTypeResolution::Auto, false), 0);
         assert_eq!(long(DetektTypeResolution::Auto, true), 1);
-        // `auto` decides when the run starts: libraries given after configuration (as `parity`
-        // gives the model's) count.
-        let mut late = Config::new(root.clone());
-        late.lint_enabled = false;
-        late.ktlint_enabled = false;
-        late.only = vec!["LongParameterList".into()];
-        late.detekt_type_resolution = DetektTypeResolution::Auto;
-        let mut late = Engine::new(late);
-        late.cfg.classpath.push(root.join("lib.jar"));
-        assert_eq!(late.run().findings.len(), 1);
+        // A model counts as libraries for `auto`, as a classpath does: `check` and `parity` give
+        // the engine both before it is made (`model::attach_for_run`), never after (#209).
+        let mut with_model = Config::new(root.clone());
+        with_model.lint_enabled = false;
+        with_model.ktlint_enabled = false;
+        with_model.only = vec!["LongParameterList".into()];
+        with_model.detekt_type_resolution = DetektTypeResolution::Auto;
+        with_model.model = Some(std::sync::Arc::new(crate::model::Model::default()));
+        assert_eq!(Engine::new(with_model).run().findings.len(), 1);
 
         // Library-only semantic lint checks without a classpath skip pass 2 completely.
         let mut lint_no_cp = Config::new(root.clone());
@@ -4030,6 +4039,20 @@ mod tests {
         assert_eq!(r_lint.stats.sem_files, 0);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #209: a check may keep the classpath it is configured with, so libraries given after the
+    /// engine is made would be seen by some checks and not by others.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "the classpath changed after the checks were configured")]
+    fn a_classpath_given_after_configuration_is_refused() {
+        let root = std::env::temp_dir().join(format!("greenlight-late-classpath-{}", std::process::id()));
+        let mut cfg = Config::new(root.clone());
+        cfg.only = vec!["UnusedAttribute".into()];
+        let mut engine = Engine::new(cfg);
+        engine.cfg.classpath.push(root.join("lib.jar"));
+        engine.run();
     }
 
     #[test]

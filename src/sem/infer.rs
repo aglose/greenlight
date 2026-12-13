@@ -1326,6 +1326,42 @@ impl<'a> Sem<'a> {
         Ok(out)
     }
 
+    /// The extension functions named `name` a call `r.name(…)` on a receiver of type `t` can
+    /// mean: the imported ones and the members of the implicit receivers around. `Err` when
+    /// they cannot all be told.
+    fn receiver_exts(&mut self, call: u32, name: &[u8], t: &Ty) -> Result<Vec<Cand>, Why> {
+        let (exts, known) = self.exts_but(name, true);
+        if !known {
+            return Err(self.why(Why::Import));
+        }
+        let mexts = self.member_exts(call, name)?;
+        let mut out = Vec::new();
+        for e in exts.iter() {
+            if e.kind != SigKind::Fun {
+                continue;
+            }
+            match self.ext_applies(e, t) {
+                Tri::Yes(env) => out.push(Cand { sig: e.clone(), env, recv: Some(t.clone()) }),
+                Tri::Maybe => return Err(self.why(Why::Receiver)),
+                Tri::No => {}
+            }
+        }
+        for m in mexts {
+            if m.sig.kind != SigKind::Fun {
+                continue;
+            }
+            match self.ext_applies(&m.sig, t) {
+                Tri::Yes(mut env) => {
+                    env.extend(m.env);
+                    out.push(Cand { sig: m.sig, env, recv: Some(t.clone()) });
+                }
+                Tri::Maybe => return Err(self.why(Why::Receiver)),
+                Tri::No => {}
+            }
+        }
+        Ok(out)
+    }
+
     // --- calls ----------------------------------------------------------------------------
 
     pub fn arg_shape(&self, call: u32) -> ArgShape {
@@ -1340,7 +1376,7 @@ impl<'a> Sem<'a> {
         s
     }
 
-    fn fits(&mut self, sig: &Sig, a: &ArgShape) -> bool {
+    pub(crate) fn fits(&mut self, sig: &Sig, a: &ArgShape) -> bool {
         let given = a.positional + a.named.len() + a.trailing as usize;
         let vararg = sig.params.iter().any(|p| p.vararg);
         if !vararg && given > sig.params.len() {
@@ -1631,33 +1667,22 @@ impl<'a> Sem<'a> {
                         // A property called through `invoke`.
                         return self.property_invoke(&mems, n, &shape);
                     }
-                    out.extend(mems.into_iter().filter(|m| m.sig.flags & flag::STATIC == 0 && m.sig.recv.is_none()).map(|m| Cand { sig: m.sig, env: m.env, recv: Some(t.clone()) }));
-                    let (exts, known) = self.exts_but(name, true);
-                    if !known {
-                        return Err(self.why(Why::Import));
-                    }
-                    let mexts = self.member_exts(call, name)?;
-                    for e in exts.iter() {
-                        if e.kind != SigKind::Fun {
-                            continue;
+                    let members: Vec<Cand> = mems.into_iter().filter(|m| m.sig.flags & flag::STATIC == 0 && m.sig.recv.is_none()).map(|m| Cand { sig: m.sig, env: m.env, recv: Some(t.clone()) }).collect();
+                    match self.receiver_exts(call, name, &t) {
+                        Ok(exts) => {
+                            out.extend(members);
+                            out.extend(exts);
                         }
-                        match self.ext_applies(e, &t) {
-                            Tri::Yes(env) => out.push(Cand { sig: e.clone(), env, recv: Some(t.clone()) }),
-                            Tri::Maybe => return Err(self.why(Why::Receiver)),
-                            Tri::No => {}
-                        }
-                    }
-                    for m in mexts {
-                        if m.sig.kind != SigKind::Fun {
-                            continue;
-                        }
-                        match self.ext_applies(&m.sig, &t) {
-                            Tri::Yes(mut env) => {
-                                env.extend(m.env);
-                                out.push(Cand { sig: m.sig, env, recv: Some(t.clone()) });
+                        // The extensions of that name cannot all be told (no classpath for the
+                        // default imports, an import of something unknown, a receiver around
+                        // that is unknown). The compiler chooses a member of the receiver's type
+                        // over every extension when one applies, so a member that certainly
+                        // applies is the call whatever they are.
+                        Err(w) => {
+                            if !out.is_empty() || !self.a_member_surely_applies(call, n, &t, &members, &shape) {
+                                return Err(w);
                             }
-                            Tri::Maybe => return Err(self.why(Why::Receiver)),
-                            Tri::No => {}
+                            out.extend(members);
                         }
                     }
                 }

@@ -129,6 +129,7 @@ fn assert_verdict(out: &str, name: &str, word: &str) {
 
 const POSITIVE: &[&str] = &[
     "DesignSystemDetectorTest/testMaterialButton",
+    "DesignSystemDetectorTest/testMaterialMemberCalls",
     "DesignSystemDetectorTest/testSuppressLintTwinReports",
     "Junit4StyleTest/outlinedButtonIsReported",
     "SemanticColorDetectorTest/testPaletteColours",
@@ -156,7 +157,7 @@ const UNSUPPORTED: &[(&str, &str)] = &[
     ("UnsupportedCasesTest/testTwoModules", "multi-module"),
 ];
 
-const SUMMARY: &str = "20 cases: 11 compared";
+const SUMMARY: &str = "21 cases: 12 compared";
 
 /// The two semantic-colour cases that carry findings, and a clean one.
 const PALETTE: &str = "SemanticColorDetectorTest/testPaletteColours";
@@ -182,7 +183,7 @@ fn the_good_port_passes_every_compared_case_and_no_unsupported_case_counts() {
         assert_verdict(&out, name, "UNSUPPORTED");
         assert!(verdict(&out, name).contains(reason), "{name}: reason {reason} missing: {}", verdict(&out, name));
     }
-    assert!(out.contains(&format!("{SUMMARY}, 11 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors")), "{out}");
+    assert!(out.contains(&format!("{SUMMARY}, 12 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors")), "{out}");
     // Unsupported cases would have passed had they been compared (all are clean): not counted.
     assert_eq!(out.lines().filter(|l| l.starts_with("PASS")).count(), POSITIVE.len() + CLEAN.len(), "{out}");
 }
@@ -202,6 +203,11 @@ fn the_broken_port_fails_on_a_missed_finding_and_on_an_extra_one_in_a_clean_case
     // Extra: the design system's own Button, in a clean case.
     assert_verdict(&out, "DesignSystemDetectorTest/testDesignSystemButtonIsClean", "FAIL");
     assert!(out.contains("extra   src/test/pkg/test.kt:6:5 Use `DsButton`"), "{out}");
+    // The member calls: Material's `Text` members missed, another class's `Button` member extra.
+    assert_verdict(&out, "DesignSystemDetectorTest/testMaterialMemberCalls", "FAIL");
+    assert!(out.contains("missed  src/test/pkg/Holder.kt:9:5 Use `DsText`"), "{out}");
+    assert_verdict(&out, "DesignSystemDetectorTest/testSameNamedMemberMethodsAreClean", "FAIL");
+    assert!(out.contains("extra   src/test/pkg/Toolkit.kt:9:5 Use `DsButton`"), "{out}");
     // The broken port has no rule for the semantic-colour issue: its four cases are not passes
     // (before, they passed with "0 rules compared", because only the port's own rules are compared).
     for name in ["testPaletteColours", "testSemanticTokensAreClean", "testToolsIgnore", "testToolsIgnoreTwinReports"] {
@@ -209,30 +215,35 @@ fn the_broken_port_fails_on_a_missed_finding_and_on_an_extra_one_in_a_clean_case
         assert_verdict(&out, &name, "NOT-PORTED");
         assert!(verdict(&out, &name).contains("SemanticColorToken"), "{}", verdict(&out, &name));
     }
-    assert!(out.contains("20 cases: 7 compared, 4 passed, 3 failed, 9 unsupported, 0 unverified, 4 not ported, 0 errors"), "{out}");
-    assert_eq!(out.lines().filter(|l| l.starts_with("PASS")).count(), 4, "{out}");
+    assert!(out.contains("21 cases: 8 compared, 3 passed, 5 failed, 9 unsupported, 0 unverified, 4 not ported, 0 errors"), "{out}");
+    assert_eq!(out.lines().filter(|l| l.starts_with("PASS")).count(), 3, "{out}");
     for (name, _) in UNSUPPORTED {
         assert_verdict(&out, name, "UNSUPPORTED");
     }
 }
 
-/// `testSameNamedMemberMethodsAreClean` calls `toolkit.Button(…)` on a class of the sources;
-/// greenlight does not resolve a member call of a source-declared class (docs/KNOWN-GAPS.md), so
-/// no port is ever asked about it and the case passes for the broken port too. The two top-level
-/// cases (a design system's own `Button` and `Text`) are what tell a right port from a wrong one.
-/// Pinned: if the resolver learns member calls, this fails and the docs table must change.
+/// Member calls on classes declared in the sources are resolved (#207), so the member cases tell a
+/// right port from a wrong one, as the top-level ones do: `testSameNamedMemberMethodsAreClean`
+/// (`toolkit.Button(…)` on a class of `test.pkg`) is clean for the good port and has an extra
+/// finding for the broken one, which does not check the method's class; `testMaterialMemberCalls`
+/// (members of classes of Material's package) is reported by the good port, whose locations take
+/// in the receiver as lint's do.
 #[test]
-fn the_member_method_case_does_not_tell_ports_apart_and_the_top_level_cases_do() {
+fn the_member_method_cases_tell_ports_apart_as_the_top_level_cases_do() {
     let (Some(good), Some(broken)) = (example("ported_greenlight"), example("broken_ported_greenlight")) else { return };
     if windows() {
         return;
     }
-    let member = format!("{SUITE}.DesignSystemDetectorTest/testSameNamedMemberMethodsAreClean");
-    let top = ["testDesignSystemButtonIsClean", "testDesignSystemTextIsClean"].map(|m| format!("{SUITE}.DesignSystemDetectorTest/{m}"));
-    for port in [&good, &broken] {
-        let (_, out) = driver(&export(), &["--case", &member], port);
+    for case in ["testSameNamedMemberMethodsAreClean", "testMaterialMemberCalls"] {
+        let case = format!("{SUITE}.DesignSystemDetectorTest/{case}");
+        let (status, out) = driver(&export(), &["--case", &case], &good);
+        assert_eq!(status, 0, "{out}");
         assert!(out.contains("1 passed"), "{out}");
+        let (status, out) = driver(&export(), &["--case", &case], &broken);
+        assert_eq!(status, 1, "{out}");
+        assert!(out.contains("1 failed"), "{out}");
     }
+    let top = ["testDesignSystemButtonIsClean", "testDesignSystemTextIsClean"].map(|m| format!("{SUITE}.DesignSystemDetectorTest/{m}"));
     let (status, out) = driver(&export(), &["--case", &top[0]], &good);
     assert_eq!(status, 0, "{out}");
     let (status, out) = driver(&export(), &["--case", &top[0]], &broken);
@@ -265,7 +276,7 @@ fn a_port_lacking_an_issue_never_passes_that_issues_cases() {
     assert_verdict(&out, PALETTE, "NOT-PORTED");
     assert!(verdict(&out, PALETTE).contains("SemanticColourToken"), "{out}");
     assert_verdict(&out, CLEAN_COLOURS, "NOT-PORTED");
-    assert!(out.contains("20 cases: 7 compared, 7 passed, 0 failed, 9 unsupported, 0 unverified, 4 not ported, 0 errors"), "{out}");
+    assert!(out.contains("21 cases: 8 compared, 8 passed, 0 failed, 9 unsupported, 0 unverified, 4 not ported, 0 errors"), "{out}");
     // The user restricts the run to ids the port has: the others are not selected, and it passes.
     let (status, out) = driver(&export.0, &["--issue", "DesignSystemComposable"], &good);
     assert_eq!(status, 0, "{out}");
@@ -305,7 +316,7 @@ fn unsupported_cases_alone_are_never_a_pass_and_strict_fails_them() {
     }
     let (status, out) = driver(&export(), &["--strict"], &good);
     assert_eq!(status, 1, "{out}");
-    assert!(out.contains("11 passed"), "{out}");
+    assert!(out.contains("12 passed"), "{out}");
 }
 
 /// lint's report is validated against the manifest before it is compared: a cut or emptied one
@@ -438,7 +449,7 @@ fn options_for_greenlight_go_after_with_and_a_plugin_is_one() {
     assert!(out.contains("4 cases for SemanticColorToken: 4 compared, 4 passed"), "{out}");
     let (status, out) = driver_cmd(&export(), &[], &[bin, "--with", "--plugin", plugin]);
     assert_eq!(status, 0, "{out}");
-    assert!(out.contains("11 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors"), "{out}");
+    assert!(out.contains("12 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors"), "{out}");
     // Without the plugin the same binary has no port: nothing is compared.
     let (status, out) = driver_cmd(&export(), &[], &[bin]);
     assert_eq!(status, 1, "{out}");

@@ -789,7 +789,7 @@ plugin carries them too, and `tests/ported_rules.rs` and `tests/plugin.rs` run t
 | `getApplicableElements()` + `visitElement(context, element)` | `applicable_elements()` (tag names, or `ALL`) + `visit_element(cx, element)` |
 | `getApplicableAttributes()` + `visitAttribute(context, attribute)` | `applicable_attributes()` (local names, or `ALL`) + `visit_attribute(cx, element, attribute)` |
 | `context.report(ISSUE, node, location, message)` | `cx.report(&ISSUE, location, message)`; the location carries the node whose `@SuppressLint` / `tools:ignore` apply |
-| `context.getLocation(node)` / `getNameLocation` / `getCallLocation(call, includeReceiver, …)` | `cx.location(n)` / `cx.name_location(decl)` / `cx.call_location(call, include_receiver)` |
+| `context.getLocation(node)` / `getNameLocation` / `getCallLocation(call, includeReceiver, …)` | `cx.location(n)` / `cx.name_location(decl)` / `cx.call_location(call, include_receiver)`; as lint's, `cx.location(call)` of a call takes in its receiver (`toolbox.Text("x")` starts at `toolbox`). Up to 0.4.2 it started at the call itself: a finding on a qualified call now moves to the receiver's start, and on a chain that spans lines (`toolbox` then `.Text("x")` on the next line) to the receiver's line, which a baseline written before no longer matches (baseline entries are anchored to the line's text), so such a finding shows as new until the baseline is written again (`greenlight baseline`) |
 | `getLocation(attribute)` / `getValueLocation` / `getLocation(element)` / `getElementLocation` | `cx.location(element, attr)` / `cx.value_location(element, attr)` / `cx.element_location(element)` / `cx.element_name_location(element)` |
 | `method.name`, `method.containingClass?.qualifiedName`, `evaluator.isMemberInClass(method, fq)` | `method.name`, `method.containing_class()`, `method.is_member_in_class(fq)`; a top-level function has `method.package()` (lint names its file facade, `ButtonKt`, which greenlight does not) |
 | `context.isEnabled(ISSUE)` | `cx.is_enabled(&ISSUE)` |
@@ -821,8 +821,12 @@ port must never report what the original does not.
 
 The Kotlin hooks of both shapes run in greenlight's second pass, where these are answered; a run
 with such a rule on reads the project's declarations and the classpath as the built-in type rules
-do. What the resolver does not resolve yet is unknown, not a guess: a call written with its
-package in full (`androidx.compose.material3.Text("…")`) is one such case today.
+do. What the resolver does not resolve yet is unknown, not a guess. A member call on a class of
+the project's own sources (`Toolbox().Text("…")`, `Kit.Button("…")`, `toolbox.Text("…")`, a
+companion's) resolves to the member as a library class's does; with no classpath it resolves
+only when the member certainly applies (docs/KNOWN-GAPS.md, "Ported detectors"). A call written
+with its package in full (`androidx.compose.material3.Text("…")`) resolves with a classpath
+only.
 
 ### What is not there
 
@@ -872,7 +876,12 @@ fn applicable_method_names(&self) -> &'static [&'static str] {
 }
 
 fn visit_method_call(&self, cx: &mut JavaContext, call: u32, method: &Method) {
-    if method.package() != Some("androidx.compose.material3") {
+    // A member's class, or for a top-level function its package (lint: the file facade in it).
+    let in_material = match method.containing_class() {
+        Some(class) => class.starts_with("androidx.compose.material3."),
+        None => method.package().is_some_and(|p| format!("{p}.").starts_with("androidx.compose.material3.")),
+    };
+    if !in_material {
         return;
     }
     let Some((_, ds)) = REPLACEMENTS.iter().find(|(m, _)| *m == method.name) else { return };
@@ -891,8 +900,10 @@ fn visit_constructor(&self, cx: &mut JavaContext, call: u32, _constructor: &Meth
 ```
 
 The one change of substance: lint names a top-level function's file facade (`ButtonKt`) as its
-class, greenlight its package. The design system's own `Text`, a member `Button` of another class
-and a call the resolver cannot resolve are not reported, as in lint.
+class, greenlight its package, so the port asks the package for a top-level function and the
+class for a member (`Toolbox().Text(…)` on a class of `androidx.compose.material3`, reported by
+both). The design system's own `Text`, a member `Button` of another class and a call the resolver
+cannot resolve are not reported, as in lint.
 
 **A class and its annotations, detekt-shaped: "no `init` blocks in classes with an `@Inject`
 constructor"** (`examples/ported/no_init_with_inject.rs`):
@@ -1297,13 +1308,14 @@ suites. Together they have a case of each kind the issue asks for:
 | `SemanticColorDetectorTest/testPaletteColours` | XML findings: `xml(…)` resources, a layout attribute and a `values` item |
 | `…/testSuppressLint`, `…/testToolsIgnore` | a suppressed finding (`@SuppressLint`, `tools:ignore`): clean in both tools only if the port honours it. Each has a twin (`…TwinReports`) that suppresses another id, so the same code is reported: the port does report what the suppression hides |
 | `…/testDesignSystemButtonIsClean`, `…/testDesignSystemTextIsClean` | a same-named unrelated method: the design system's own top-level `Button` and `Text`, the names and arguments of Material's, in another package. The broken port reports the `Button` call and fails the case; the `Text` twin is the same check for `Text`, which the broken port does not report at all, so only the `Button` case catches it |
-| `…/testSemanticTokensAreClean`, `…/testSameNamedMemberMethodsAreClean` | clean cases. The member-method one (`toolkit.Button(…)` on a class of the sources) **does not tell a right port from a wrong one**: greenlight does not resolve member calls on classes declared in the sources, so no port is asked about them and every port passes it (docs/KNOWN-GAPS.md); a positive member-call case would fail for every port. It is kept as the record of that gap, not as a check |
+| `…/testMaterialMemberCalls` | member calls on classes of Material's package declared in the sources: on a constructor call, an object, a typed local, an inferred one, a property and a companion. Reported by the good port (each location starts at the receiver, as lint's does); the broken port misses the `Text` ones |
+| `…/testSemanticTokensAreClean`, `…/testSameNamedMemberMethodsAreClean` | clean cases. The member-method one (`toolkit.Button(…)`, `toolkit.Text(…)` on a class of `test.pkg`) is clean for the good port, which checks the method's class; the broken port, which does not, reports `toolkit.Button(…)` and fails it |
 | `…/testJavaCaller` and `UnsupportedCasesTest/…` | exported, listed as unsupported, never compared (below) |
 
-Two calls greenlight's resolver does not resolve yet are not cases, because a case on them would
-fail for every port, not for the port's fault: a call written with its full package name
-(`androidx.compose.material3.Button(…)`), and a member call on a class declared in the sources
-(`Toolbox().Text(…)`; docs/KNOWN-GAPS.md, "Ported detectors").
+A call written with its full package name (`androidx.compose.material3.Button(…)`) is not a
+case: the driver runs greenlight without a classpath, and without one greenlight does not resolve
+it (docs/KNOWN-GAPS.md, "Ported detectors"), so the case would fail for every port, not for the
+port's fault.
 
 `tools/lint/test-export/export.sh` exports the demo (Gradle 8, a JDK 17, `ANDROID_HOME`;
 lint-tests 32.6.0-alpha02, lint 9.6, the version of greenlight's lint oracles, fetched by Gradle
@@ -1324,14 +1336,15 @@ PASS         com.example.lint.DesignSystemDetectorTest/testDesignSystemButtonIsC
 …
 UNSUPPORTED  com.example.lint.DesignSystemDetectorTest/testJavaCaller: ["java-source: app/src/test/pkg/Screen.java (greenlight does not parse Java)"]
 …
-20 cases: 11 compared, 11 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors
+21 cases: 12 compared, 12 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors
 ```
 
 **A broken port fails.** `examples/broken_ported_greenlight.rs` is a greenlight whose design-system
 port is deliberately wrong (it does not report `Text`, and does not check that a called `Button`
 is Material's). It carries both of the detector's issues, so its cases are compared. Run through
-the same driver it fails the positive case on the missed `Text` finding and the clean case calling
-the design system's own `Button` on the extra one, and lists the four semantic-colour cases, whose
+the same driver it fails the positive cases on the missed `Text` findings (top-level and member
+calls) and the clean cases calling the design system's own `Button` and another class's member
+`Button` on the extra ones, and lists the four semantic-colour cases, whose
 issue it does not have, as `NOT-PORTED`, not as passes: the script exits 1. It exists for the test
 below: do not load or copy it.
 

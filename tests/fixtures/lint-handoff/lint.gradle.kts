@@ -22,8 +22,9 @@
 //   lint = ["app/build/reports/lint-results-debug.xml"]
 //   required = true
 //
-// The ids are lint 9.6's. A lint that does not know one reports UnknownIssueId (a warning) at the
-// module's build file.
+// The ids are AGP 9.6's lint's. A lint that does not know one reports UnknownIssueId at the
+// module's build file. UnknownIssueId itself is never disabled: one for an id of the project's own
+// lint options is still reported.
 //
 // Note: Made with --classpath: the 1 handed-off checks that need the libraries' types or the model
 // run fully only with it. The job that runs `greenlight check` needs it too; if it has none, make

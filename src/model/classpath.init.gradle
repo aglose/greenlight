@@ -6,6 +6,7 @@
 //   jdk             <java.home of the Gradle daemon>
 //   module          <project path> <project directory>
 //   kind            <project path> <app|lib|feature|test>
+//   agp             <project path> <the Android Gradle plugin's version applied to it: 9.3.2>
 //   sdk             <project path> <minSdk> <targetSdk>
 //   boot            <project path> <jar of AGP's bootClasspath: android.jar>
 //   placeholder     <project path> <scope> <name> <value>          (manifestPlaceholders)
@@ -532,6 +533,28 @@ gradle.projectsEvaluated { g ->
             emit("jdk", System.getProperty("java.home"))
             emit("module", projPath, p.projectDir.absolutePath)
             expected.add(projPath)
+            // The Android Gradle plugin's version, as the plugin applied here says it: `rules
+            // --lint-handoff` leaves out the lint ids an older lint does not know. Never fails
+            // the export: a module whose version cannot be read has no record.
+            try {
+                def agpPlugin = ["com.android.application", "com.android.library", "com.android.dynamic-feature", "com.android.test",
+                                 "com.android.kotlin.multiplatform.library", "com.android.lint"].collect { p.plugins.findPlugin(it) }.find { it != null }
+                def agp = null
+                if (agpPlugin != null) {
+                    try {
+                        agp = agpPlugin.class.classLoader.loadClass("com.android.Version").getField("ANDROID_GRADLE_PLUGIN_VERSION").get(null)
+                    } catch (Throwable ignored) {}
+                    if (agp == null && components != null) {
+                        try {
+                            def v = components.pluginVersion
+                            agp = "${v.major}.${v.minor}.${v.micro}"
+                        } catch (Throwable ignored) {}
+                    }
+                }
+                if (agp != null && !GreenlightUtil.clean(agp).isEmpty()) {
+                    emit("agp", projPath, agp)
+                }
+            } catch (Throwable ignored) {}
         }
 
         if (isAndroid && (!wanted.isEmpty() || android != null)) {

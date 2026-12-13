@@ -273,9 +273,6 @@ them); the fixture test allows misses there and nothing else.
   and `JAVA_HOME` only: a library elsewhere (a `flatDir`, a JDK outside `JAVA_HOME` and the Gradle
   user home) is left out with a warning, and then read as gone. The bundle is a copy (about 360 MB
   for HomeSafe), not links: a cache that already holds the Gradle cache keeps two copies.
-- `--require-model` fails on libraries not on disk, on placeholders unknown here and on a
-  missing bundle, not on what Gradle could not resolve when the model was made (`failed`
-  records): those stay a warning, as making the model again would not change them.
 
 ## ktlint `fix` (against `ktlint -F`, ktlint 1.8.0, all rules on)
 

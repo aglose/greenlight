@@ -201,7 +201,7 @@ lint = ["build/reports/lint-results-debug.xml"]   # literal paths; the --import-
 # classpath = ["build/classpath.txt"] # the jars the code compiles against, by hand (default: the model, see below)
 # cache = false                       # or a directory; see below
 # enabled = false                     # turn the rules that need types off (as --no-types does)
-# require-model = true                # fail when .greenlight/model is missing or out of date (--require-model)
+# require-model = true                # fail when .greenlight/model is missing, out of date or incomplete (--require-model)
 
 [model]
 # stale = "hold"                      # what an out-of-date model does: "hold", "drop" or "fail" (--stale-model)
@@ -480,8 +480,9 @@ applies and the build files of directories the settings do not include change no
 `model --print-key` prints that key, for a CI cache.
 Two switches make the choice of model explicit: `--require-model` (`[types] require-model = true`)
 exits 2 when the model is missing, unreadable or out of date (also for some modules only), or
-incomplete (libraries it names are not on disk, or not in the `--libraries` bundle; the message gives
-how many and the command that fixes it), for a CI gate that wants the type rules whole;
+incomplete (libraries it names are not on disk, or not in the `--libraries` bundle, or Gradle could
+not resolve something when it was made, so that `greenlight model` exited 1; the message gives how
+many, what Gradle could not resolve, and what fixes it), for a CI gate that wants the type rules whole;
 `--no-types` (`[types] enabled = false`) turns every rule that needs types off and never reads the
 libraries, for a fast syntax-only gate (`--stats` then says `type rules: off`). Whether a rule needs
 types is decided under its configuration (`ForbiddenMethodCall` does with methods to forbid, as it
@@ -679,8 +680,9 @@ The model and the bundle of the libraries it names are cached together under
 `greenlight-model-OS-KEY`, KEY being `greenlight model --print-key` (what the build files say), so a
 change to the build files makes them again and nothing else does. The bundle is read from where
 the cache restores it, whatever the runner's Gradle cache holds, and `check` runs with
-`--require-model`: a model that cannot be made, or a bundle that lacks a library, fails the step
-(exit 2) instead of passing with library types unknown.
+`--require-model`: a model that cannot be made, one made while Gradle could not resolve a
+dependency, or a bundle that lacks a library, fails the step (exit 2) instead of passing with
+library types unknown.
 
 Code Scanning, with the findings kept in the repository's Security tab instead of annotations:
 

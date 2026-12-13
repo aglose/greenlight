@@ -55,8 +55,9 @@ inputs:
       (`greenlight model --bundle`) with actions/cache, keyed on `greenlight model --print-key`
       (the build files); on a miss, make both (this runs the project's Gradle wrapper, so set up a
       JDK first). `check` then reads the libraries from the bundle alone, with `--require-model`:
-      a model that is missing, out of date or incomplete fails the step (exit 2) instead of
-      checking with library types unknown.
+      a model that is missing, out of date or incomplete (a library the bundle lacks, or a
+      dependency Gradle could not resolve) fails the step (exit 2) instead of checking with
+      library types unknown.
     default: 'false'
   model-args:
     description: >

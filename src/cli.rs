@@ -41,8 +41,9 @@ macro_rules! run_options {
   --no-types             Turn off every rule that needs types, and never read the libraries: a fast,
                          syntax-only run (greenlight.toml: [types] enabled = false)
   --require-model        Fail (exit 2) if .greenlight/model is missing, unreadable, out of date or
-                         incomplete (libraries not on disk, or not in the --libraries bundle), instead
-                         of running with library types unknown ([types] require-model = true)
+                         incomplete (libraries not on disk, or not in the --libraries bundle, or
+                         something Gradle could not resolve when it was made), instead of running
+                         with library types unknown ([types] require-model = true)
   --libraries DIR        Read the model's libraries from DIR, a bundle `greenlight model --bundle DIR`
                          made, and from nowhere else ([model] libraries)
   --stale-model POLICY   What a .greenlight/model older than the build files does ([model] stale):

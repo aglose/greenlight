@@ -525,6 +525,26 @@ fn require_model_fails_without_a_fresh_model() {
     let strict = go_with(&["--require-model".into(), "--libraries".into(), s(&bundle).to_string()]);
     assert_eq!(code(&strict), 2, "{}", stderr(&strict));
     assert!(stderr(&strict).contains("does not exist") && stderr(&strict).contains("greenlight model --bundle"), "{}", stderr(&strict));
+
+    // Fresh, but Gradle could not resolve something when it was made (`model` exited 1): a
+    // warning, or with --require-model exit 2, naming what failed and saying to fix the build.
+    let text = format!("{}failed\t:app debugCompileClasspath: org.example:absent:1.0\tCould not find org.example:absent:1.0.\n", fresh.write());
+    std::fs::write(dir.join(MODEL_FILE), text).unwrap();
+    let lenient = go(&[]);
+    assert_eq!(code(&lenient), 1, "{}", stderr(&lenient));
+    assert!(stderr(&lenient).contains("warning: .greenlight/model is incomplete (Gradle could not resolve 1 thing when it was made)"), "{}", stderr(&lenient));
+    let strict = go(&["--require-model", "--exit-zero"]);
+    assert_eq!(code(&strict), 2, "{}", stderr(&strict));
+    assert!(
+        stderr(&strict).contains("--require-model: .greenlight/model is incomplete (Gradle could not resolve 1 thing when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :app debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0."),
+        "{}",
+        stderr(&strict)
+    );
+    std::fs::write(dir.join("greenlight.toml"), "[types]\nrequire-model = true\n").unwrap();
+    let strict = go(&[]);
+    assert_eq!(code(&strict), 2, "{}", stderr(&strict));
+    assert!(stderr(&strict).contains("Gradle could not resolve 1 thing"), "{}", stderr(&strict));
+    std::fs::remove_file(dir.join("greenlight.toml")).unwrap();
     std::fs::write(dir.join(MODEL_FILE), fresh.write()).unwrap();
 
     // From greenlight.toml; the command line's --no-types over it; both on the command line clash.
@@ -858,6 +878,12 @@ fn parity_loads_model_before_engine_and_honors_require_model() {
     let detekt_out = run(&["parity", s(&dir), "--require-model", "--detekt-report", s(&detekt_report)]);
     assert_eq!(code(&detekt_out), 0, "stdout:\n{}\nstderr:\n{}", stdout(&detekt_out), stderr(&detekt_out));
     assert!(stdout(&detekt_out).contains("ForbiddenComment"), "{}", stdout(&detekt_out));
+
+    // A model with something Gradle could not resolve fails --require-model too.
+    write_file(&dir.join(MODEL_FILE), &format!("{}failed\t:app debugCompileClasspath\tnot found\n", model.write()));
+    let incomplete = run(&["parity", s(&dir), "--require-model", "--lint-report", s(&lint_report)]);
+    assert_eq!(code(&incomplete), 2, "stdout:\n{}\nstderr:\n{}", stdout(&incomplete), stderr(&incomplete));
+    assert!(stderr(&incomplete).contains("Gradle could not resolve 1 thing") && stderr(&incomplete).contains(":app debugCompileClasspath: not found"), "{}", stderr(&incomplete));
 
     let _ = std::fs::remove_dir_all(&dir);
 }

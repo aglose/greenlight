@@ -192,7 +192,8 @@ export JAVA_HOME=<a JDK 21>
 PROBES=typed     tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7
 PROBES=transform tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7
 PROBES=symbol    tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # section 11.9 only
-PROBES=call      tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # section 11.10 only
+PROBES=call      tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # sections 11.10 and 11.11
+PROBES=mapping   tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # section 11.11 only
 ```
 
 | Output (`_probe/<version>/typed/`) | Run |
@@ -210,6 +211,8 @@ PROBES=call      tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # sec
 | `expected-symbol.xml`, `expected-symbol-no-classpath.xml`, `expected-symbol-broken.xml` | the symbol parity rules (`probe/typed2-symbol`) over `probe/typed-symbol-src` (with and without `--classpath`) and `probe/typed-symbol-broken-src` (section 11.9) |
 | `call-explore.xml`, `call-explore-positions.xml` (each also `-no-classpath`), `call-explore-broken.xml` | detekt only (`probe/typed2-call-explore`): `resolveToCall()` of every simple name, `successfulVariableAccessCall()` and its `symbol` through `runCatching`, over `probe/typed-symbol-src` and `probe/typed-call-src` (with and without `--classpath`) and `probe/typed-symbol-broken-src` (section 11.10) |
 | `expected-call.xml`, `expected-call-positions.xml` (each also `-no-classpath`), `expected-call-broken.xml` | the call parity rules (`probe/typed2-call`, issue 183's rule among them) over the same (section 11.10) |
+| `mapping-explore.xml`, `mapping-explore-no-classpath.xml`, `mapping-explore-broken.xml` | detekt only (`probe/typed2-mapping-explore`): `resolveToCall()` of every call, its candidates, `singleFunctionCallOrNull()`, `successfulFunctionCallOrNull()`, the call's `symbol` and `valueParameters`, `argumentMapping` entry by entry, through `runCatching`, over `probe/typed-mapping-src` (with and without `--classpath`) and `probe/typed-mapping-broken-src` (section 11.11) |
+| `expected-mapping.xml`, `expected-mapping-no-classpath.xml`, `expected-mapping-broken.xml` | the function call parity rules (`probe/typed2-mapping`, issue 183's forwarding rule among them) over the same (section 11.11) |
 
 `_probe/<version>/transform/{expected.xml, baseline.xml, expected-defaults.xml}` is the
 `by config(default) { transform }` probe (`probe/transform2`, light mode, section 11.4).
@@ -518,3 +521,96 @@ Over the probe that is 225 of 612 (`typed-symbol-src`), 334 of 668 (`typed-call-
 (broken) findings, 0 extra; the same with the classpath. A call info, a variable access or a
 symbol used after its session, and `==` / `hashCode` / templates of a call info or an access, stop
 (detekt answers there: greenlight reports less, never more).
+
+### 11.11 `singleFunctionCallOrNull()`, `argumentMapping` and the call's `symbol` (issue 183)
+
+Declarations (javap, alpha.5 and alpha.7 alike, bodies included): in `KaCallInfoKt`
+(`org.jetbrains.kotlin.analysis.api.resolution`, so imported), `calls` is an error info's
+`candidateCalls` or a success's `listOf(call)`; `singleFunctionCallOrNull()` is
+`calls.singleOrNull { it is KaFunctionCall }` (so it is **non-null for a `KaErrorCallInfo` with one
+function candidate**); `successfulFunctionCallOrNull()` is `(this as? KaSuccessCallInfo)?.call as?
+KaFunctionCall`. `KaFunctionCall` has the members `valueArgumentMapping: Map<KtExpression,
+KaVariableSignature<KaValueParameterSymbol>>`, `argumentMapping` (a default method returning
+`valueArgumentMapping`, `@Deprecated` at `WARNING`: "Use 'valueArgumentMapping' or
+'combinedArgumentMapping' instead"), `combinedArgumentMapping`, `contextArgumentMapping`
+(`@KaExperimentalApi`), `partiallyAppliedSymbol` (deprecated) and `typeArgumentsMapping`; its
+`symbol` is 11.10's `KaCallKt.getSymbol` extension (imported), a `KaFunctionSymbol`.
+`KaVariableSignature` has `name: Name` and (from `KaCallableSignature`) `symbol`, members.
+`KaFunctionSymbol` has `valueParameters` and `hasStableParameterNames`, and is no `KaNamedSymbol`
+(no `name`); `KaValueParameterSymbol` has its own `name`.
+
+Probe sources: `typed-mapping-src/Mapping.kt` (overloads `target(String)` / `target(String, Int)` /
+`target(Int)`, named and swapped named arguments, a default, varargs (several, spread, named
+spread, mixed with a default after them), a generic function with and without a type argument, an
+extension, members (overloaded), a safe call, a primary and a secondary constructor, an `operator
+invoke`, a function-typed value, trailing / parenthesized / named / labeled lambdas, lambdas into a
+trailing vararg, a parenthesized argument, a literal, no arguments, library functions (`padStart`,
+`maxOf`, `listOf`, `println`), Java (`Integer.parseInt`, `StringBuilder.append`), a function of
+another file (`Other.kt`), nested calls, a local function, recursion, a call in `run { }`) and
+`typed-mapping-broken-src/Broken.kt` (no overload fits, one candidate with a type mismatch, an
+unresolved callee, too many arguments, a wrong argument name, a missing argument, an unresolved
+argument, a trailing lambda into a vararg). alpha.5 and alpha.7 report the same findings in every
+run (only the report order differs).
+
+Explorer (`ProbeExploreFunctionCall` of every `KtCallExpression`, `ProbeExploreCallElements`,
+`ProbeExploreMappingLifetime`):
+
+| The call | `resolveToCall()` | `singleFunctionCallOrNull()` | `successfulFunctionCallOrNull()` | `argumentMapping` |
+| --- | --- | --- | --- | --- |
+| a project function, overload, generic, extension, member, safe call, constructor (primary, secondary), local function, function of another file | `KaBaseSuccessCallInfo` | `KaBaseSimpleFunctionCall` | the same | each argument's `getArgumentExpression()` (a parenthesized or labeled expression kept, a lambda as its `KtLambdaExpression`, a spread as the name after `*`, a named argument's value) to the parameter it fills, **in written order** (swapped named arguments: written order); every vararg argument to the vararg parameter; a default to nothing |
+| `box(arg)` (`operator invoke`), `fn(input)` (a function-typed value) | the same | `KaBaseImplicitInvokeCall` | the same | to `invoke`'s parameter (`arg`; `p1` for a function type) |
+| a library function (`padStart`, `maxOf`, `listOf`, `println`) | the same with the classpath; **`KaErrorCallInfo` with no candidates without it** | the call, or `null` without the classpath | the same | to the library's parameter names (`length`, `a` / `b`, `elements`, `message`) |
+| Java (`Integer.parseInt`, `StringBuilder.append`) | `KaBaseSuccessCallInfo` (also without the classpath: the JDK) | the call | the same | `s`, `str` (the explorer's read of the callee symbol's location threw `NullPointerException`) |
+| two candidates, none fits; an unresolved callee | `KaErrorCallInfo` | `null` | `null` | - |
+| one candidate: a type mismatch / too many arguments / a trailing lambda into a vararg | `KaErrorCallInfo` | **the call** | `null` | `input → value` / the first argument only / the lambda unmapped |
+| one candidate: a wrong argument name, a missing argument | `KaErrorCallInfo` | the call | `null` | empty |
+| an unresolved name as an argument | **`KaBaseSuccessCallInfo`** | the call | the call | mapped |
+
+`argumentMapping == valueArgumentMapping` in every case. Identity: a mapped signature's `symbol` is
+`==` to the `KtParameter.symbol` of the callee's parameter where the callee is in the file
+(functions, generics, members, extensions, constructors, a primary constructor's `val` parameter,
+local functions), and to the matching item of the call's `symbol.valueParameters`; a library's,
+Java's or another file's parameter is `==` to no parameter of the file. A signature's `name` is its
+symbol's. Nested calls of one function have `==` symbols and parameter symbols. The callee name
+expression and the qualified expression (`box.put(item)`) give the same call (same symbol, same
+mapping); a `KtValueArgument` and a `KtValueArgumentList` give `null`. A call, a signature or a
+symbol kept past its session still answers in another session.
+
+Parity rules (`probe/typed2-mapping`): `ForwardCheck` (issue 183's use case, verbatim:
+`singleFunctionCallOrNull()?.argumentMapping?.get(expression)` of each parameter passed on, "the
+same-named parameter" or "parameter <name>"), `ProbeSingleFunctionCall`,
+`ProbeSuccessfulFunctionCall`, `ProbeMappingEntries` (the mapping in order), `ProbeMappedParameter`
+(the file's parameter whose `symbol` is `==`, by offset), `ProbeSignatureNames` (`name` and
+`symbol.name`), `ProbeFunctionParameters` (`symbol.valueParameters`' names),
+`ProbeMappedIsCalleeParameter` (`==` to an item of `symbol.valueParameters`), `ProbeCalleeCall`
+(the callee name's call's mapping size). 497 findings over `typed-mapping-src` (462 without the
+classpath), 56 over the broken source. The use case: `Forwards input to the same-named parameter`
+at `Mapping.kt:24:37`, `Forwards input to parameter other` (the `Int` overload) at 26:41,
+`Forwards first to parameter second` / `second to parameter first` at 29:68 / 29:83.
+
+greenlight (`detekt/analysis.rs`, `types.rs`): `resolveToCall()` of a `KtCallExpression`, of a
+qualified expression whose selector is one, and of the callee name of a call that is no variable
+access, answers a function call where `call_args::resolve` resolves the call to one function or
+constructor, stably, not through Java, not an implicit `invoke`, with every argument mapped
+(`map_args`, a trailing lambda to the last, non-vararg parameter) and the candidates agreeing on
+every argument's parameter name. `singleFunctionCallOrNull()` is that call (`null` for 11.10's
+variable access); `argumentMapping` / `valueArgumentMapping` its mapping, in written order, keyed by
+the argument expressions (`get` of any other key is `null`); a signature's `name` the parameter's.
+Identity: a callee declared in the file gives its `KtParameter`s' symbols (11.9's, `==` by node);
+a callee in another file or a library gives symbols `==` only to the same call's same parameter
+and to no parameter of the file (the probe's "no parameter of the file"); anything else (a local
+function's parameters, candidates of mixed origin) withholds `==` (`TypeUnknown`). The call's
+`symbol.valueParameters` answers where every candidate has the same parameter names. Everything
+else is unknown at `resolveToCall()`, so the rule reports nothing for the node: an implicit invoke,
+Java, an overload the resolver cannot pick (with no classpath: one over `String` / `Int`; also
+`maxOf`), an annotated or labeled trailing lambda, a callee that is no name, and every call that
+does not compile (greenlight's resolver does not tell a fitting candidate from a mismatching one,
+so no `null` and no error call is answered). Over the probe that is 392 of 446 (`typed-mapping-src`,
+the classpath), 275 of 411 (no classpath) and 15 of 48 (broken) findings of the rules greenlight
+runs, 0 extra. `successfulFunctionCallOrNull()` is refused by name (`KaCallInfo.successfulFunctionCallOrNull(…)`):
+it differs from `singleFunctionCallOrNull()` only on a call that does not compile with one
+candidate, which greenlight does not see. Also refused by name: `combinedArgumentMapping`,
+`contextArgumentMapping`, `partiallyAppliedSymbol`, `typeArgumentsMapping`, `KaFunctionSymbol.name`
+and every other member of a function call, a function symbol or a signature. A function call, a
+signature or a function symbol used after its session, and `==` / `hashCode` / templates of a call
+or a signature, stop (detekt answers there: greenlight reports less, never more).

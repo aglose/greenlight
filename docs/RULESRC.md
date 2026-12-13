@@ -764,9 +764,13 @@ the tables is this subset (`detekt/analysis.rs`, `types.rs`):
 | `KaVariableSymbol.name` (`KaNamedSymbol`) | member: the name as written without backticks; a lambda's `_` is `<unused var>`, a destructuring lambda or `for` parameter `<destruct>` (probe); any other unnamed one is unknown |
 | `mainReference` (imported from `org.jetbrains.kotlin.idea.references`) | extension of `KtElement`: a name expression's `KtSimpleNameReference` (every overload dispatches there for one, javap); another element's is unknown |
 | `KtReference.resolveToSymbol()` | session member extension: the symbol of what a name in a value position (an argument, an operand, a receiver, an initializer, a condition, a `when` subject or condition, a `for` range, an index, a string template's entry, a returned, thrown or default value; an assignment's target only for a local `var`) resolves to, by `Sem::resolve_value` (Kotlin's scopes, the innermost declaration wins), where the probe proves it: a function's, a secondary constructor's, a lambda's, a setter's, a `for` or `catch` parameter, a context parameter, a local `val` / `var` or `when` subject, a destructuring entry, a primary constructor's plain parameter from an initializer. Anything else (a property, a constructor's `val` / `var` parameter, which detekt resolves to its property, `it`, a function, a class, a library or top-level declaration, a name that does not resolve, where detekt may give `null`) is unknown at the call, so a rule's `?: return` never runs on a guess |
-| `KtElement.resolveToCall()` | session member extension, gives a `KaCallInfo`: answered for a name expression where `resolveToSymbol()` of it is answered (the probe shows a `KaSuccessCallInfo` of a `KaVariableAccessCall` there, a read or a write, whose `symbol` is `==` to that one), through the same resolver question. Anything else (a callee, which is a function call or, for `fn()` of a function-typed value, a variable access; a type, a package or import segment, a class used as a value, a callable reference, a label, where detekt gives `null` or not, depending on resolution; a property, `it`, an unresolved name, an error) is unknown at the call, and so is any element that is not a name expression |
+| `KtElement.resolveToCall()` | session member extension, gives a `KaCallInfo`: answered for a name expression where `resolveToSymbol()` of it is answered (the probe shows a `KaSuccessCallInfo` of a `KaVariableAccessCall` there, a read or a write, whose `symbol` is `==` to that one), through the same resolver question; and for a `KtCallExpression`, a qualified expression whose selector is one, and the callee name of such a call, where `call_args::resolve` resolves the call to one function or constructor, stably, not through Java, not an implicit `invoke`, with every argument mapped and the candidates agreeing on every argument's parameter name (a function call, section 11.11). Anything else (a callee of `fn()` of a function-typed value, which is a variable access; an implicit `invoke`, Java, an overload the resolver cannot pick, a call that does not compile, where detekt may give an error call info with or without one candidate; a type, a package or import segment, a class used as a value, a callable reference, a label, where detekt gives `null` or not, depending on resolution; a property, `it`, an unresolved name, an error) is unknown at the call, and so is any other element |
 | `KaCallInfo.successfulVariableAccessCall()` (imported from `org.jetbrains.kotlin.analysis.api.resolution`) | extension: the call info's variable access (`(this as? KaSuccessCallInfo)?.call as? KaVariableAccessCall`, javap) |
 | `KaVariableAccessCall.symbol` (imported from the same package, `KaCallKt`) | extension: a symbol (`KaSymbolVal`) of the declaration accessed: its `name` and `==` as `resolveToSymbol()`'s, `==` to a parameter's `KtParameter.symbol` |
+| `KaCallInfo.singleFunctionCallOrNull()` (imported from `org.jetbrains.kotlin.analysis.api.resolution`) | extension: the function call above (`calls.singleOrNull { it is KaFunctionCall }`, javap), `null` for a variable access |
+| `KaFunctionCall.argumentMapping`, `valueArgumentMapping` | members (`argumentMapping` is deprecated and returns `valueArgumentMapping`, javap): a read-only `Map` from each argument's expression (`getArgumentExpression()`: a parenthesized or labeled expression kept, a lambda, a spread's name, a named argument's value) to a `KaVariableSignature`, in written order; every vararg argument to the vararg parameter, a default to nothing |
+| `KaVariableSignature.name`, `symbol` | members: the parameter's name; its symbol: a `KaVariableSymbol` of the callee's `KtParameter` (`==` by node, as `KtParameter.symbol`'s) where the callee is declared in the file, else one `==` only to the same call's same parameter and to no parameter of the file (another file's, a library's); `==` of any other is unknown at the comparison |
+| `KaFunctionCall.symbol` (imported, `KaCallKt`), `KaFunctionSymbol.valueParameters` | extension and member: the callee's parameters, as the signatures' symbols; unknown where the candidates' parameter names differ |
 | `==` of two symbols | the same declaration node, never the same name; a symbol from a session that has ended stops |
 | `ClassId(FqName, Name)`, `ClassId.topLevel(FqName)`, `ClassId.fromString(String)` | constructor and statics; equal and hashed by value |
 | `FqName(String)`, `Name.identifier(String)` | `psi/names.rs` |
@@ -776,7 +780,9 @@ Every row is `Verified` with probe evidence: the typed probe (`tools/rulesrc/pro
 `PROBE-FINDINGS.md` section 11; goldens `tests/fixtures/rulesrc/_probe/<version>/typed/`, alpha.5
 and alpha.7 report the same findings), for the symbol rows the symbol probe
 (`probe/typed2-symbol`, `typed2-symbol-explore`, section 11.9, `PROBES=symbol`), and for the call
-rows the call probe (`probe/typed2-call`, `typed2-call-explore`, section 11.10, `PROBES=call`). The 2-argument `by config(default) { transform }` row is
+rows the call probe (`probe/typed2-call`, `typed2-call-explore`, section 11.10, `PROBES=call`), and
+for the function call rows the mapping probe (`probe/typed2-mapping`, `typed2-mapping-explore`,
+section 11.11, `PROBES=mapping`). The 2-argument `by config(default) { transform }` row is
 `Verified` too (probe `ProbeOptionsTransform`, goldens `_probe/<version>/transform/`).
 
 **What stays refused (`typed`), with the construct named.** Any other member of the session:
@@ -786,17 +792,21 @@ detekt-cli jars) and refuses such a name where a session is an implicit receiver
 (`KaSession.expressionType`, `KaSession.symbol` on anything but a `KtParameter`,
 `KaSession.resolveToSymbols(…)`, `KaSession.isPrimitive`, `KaSession.resolveToCall(…)` on a
 receiver that is not statically a `KtElement` or with an implicit one, ...). Any member of a call
-info or a variable access but the two rows above, and either of those where the file does not
-import it (`KaCallInfo.singleFunctionCallOrNull(…)`, `KaCallInfo.successfulFunctionCallOrNull(…)`,
-`KaVariableAccessCall.partiallyAppliedSymbol`, `KaCallInfo.successfulVariableAccessCall(…)`
-without its import, ...). Any member of a `KaType` or
+info, a variable access, a function call, a function symbol or a signature but the rows above, and
+an imported extension among them where the file does not import it
+(`KaCallInfo.successfulFunctionCallOrNull(…)`, which differs from `singleFunctionCallOrNull()`
+only on a call that does not compile, `KaVariableAccessCall.partiallyAppliedSymbol`,
+`KaFunctionCall.combinedArgumentMapping`, `KaFunctionCall.partiallyAppliedSymbol`,
+`KaFunctionSymbol.name` (no `KaNamedSymbol`), `KaCallInfo.successfulVariableAccessCall(…)` or
+`KaCallInfo.singleFunctionCallOrNull(…)` without its import, ...). Any member of a `KaType` or
 `KaSession` value outside a session, `analyze` or a session row in a rule that does not
 implement `RequiresAnalysisApi` ("... in a rule that does not implement RequiresAnalysisApi"),
 any member of a symbol or a reference but the rows above (`psi`, `resolve()`, ...; a symbol's
 `returnType` is `KaSession.returnType`), symbol classes in a type or a cast
 (`org.jetbrains.kotlin.analysis.api.symbols`), `bindingContext`, `compilerResources`, 1.x's
 `@RequiresTypeResolution`, and `==` / `hashCode` / string templates of a `KaType`, `KaSession`,
-`KtReference`, `KaCallInfo`, `KaVariableAccessCall`, and `hashCode` / string templates of a symbol (a run-time stop). The session rows are member
+`KtReference`, `KaCallInfo`, `KaVariableAccessCall`, `KaFunctionCall`, `KaFunctionSymbol`,
+`KaVariableSignature`, and `hashCode` / string templates of a symbol (a run-time stop). The session rows are member
 extensions (`Row::implicit`): `Table::member` and `top_level` never return them, so a name such as
 `returnType` on a receiver outside a session resolves as it did before.
 

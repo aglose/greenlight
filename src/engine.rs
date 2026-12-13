@@ -374,7 +374,7 @@ struct GradleView {
     projects: Option<Vec<String>>,
 }
 
-const SKIP_DIRS: &[&str] = &["build", "node_modules", "Pods", "DerivedData"];
+pub(crate) const SKIP_DIRS: &[&str] = &["build", "node_modules", "Pods", "DerivedData"];
 
 /// lint checks that report nothing in a module of a Gradle build whose minSdk greenlight does not
 /// know (neither the model, the module's script, `[[lint.modules]]` nor `[lint] min-sdk` says).
@@ -1858,6 +1858,14 @@ impl Engine {
         if !self.lint_sem_active.is_empty() && run_lint_sem {
             // Java files are listed only when a check has a project hook (`list_java`).
             self.lint_types.begin(self.list_java, files.iter().filter(|f| f.kind == FileKind::Java).map(|f| f.rel.as_str()));
+            for &ci in &self.lint_sem_active {
+                let check = &self.registry.checks[ci as usize];
+                if check.wants_sem_prepare() {
+                    let at = |s: Str| s.start as usize..(s.start + s.len) as usize;
+                    let mut facts = fact_bufs.iter().flat_map(|b| b.facts.iter().filter(move |f| f.owner == ci).map(move |f| (f.tag, &b.bytes[at(f.a)], &b.bytes[at(f.b)], &b.bytes[at(f.c)], f.n)));
+                    check.sem_prepare(&mut facts);
+                }
+            }
             if self.has_libraries() {
                 let mut ann_sets: Vec<&[&str]> = Vec::new();
                 for &ci in &self.lint_sem_active {
@@ -2009,6 +2017,7 @@ impl Engine {
             project.target_sdk = self.cfg.target_sdk;
             project.model = self.cfg.model.clone();
             project.classpath = self.cfg.classpath.clone();
+            project.narrowed = self.cfg.narrows_walk().or_else(|| self.narrow.then(|| "this targeted run reads only the files it checks".to_string()));
             project.lint_modules = self.cfg.lint_modules.clone();
             project.read_gradle_model(&self.cfg.root);
             project.set_lint_covers(&crate::lintopts::covers(&self.cfg));

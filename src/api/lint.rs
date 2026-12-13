@@ -297,9 +297,13 @@ impl<'c, 'f> JavaContext<'c, 'f> {
     }
 
     /// `context.getLocation(element)`: the start of the node (of a declaration, at its doc
-    /// comment, as PSI's text range starts there). For a call, the start of the call itself,
-    /// without its receiver.
+    /// comment, as PSI's text range starts there). For a call, lint's location of a
+    /// `UCallExpression` takes in its receiver: `toolbox.Text("x")` starts at `toolbox`, as
+    /// `call_location(call, true)` does.
     pub fn location(&self, n: u32) -> Location {
+        if self.f.tree.k(n) == K::Call {
+            return self.call_location(n, true);
+        }
         Location { node: n, off: psi::psi_start(self.f, n) }
     }
 

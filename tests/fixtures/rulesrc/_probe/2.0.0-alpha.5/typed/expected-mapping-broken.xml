@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<checkstyle version="4.3">
+<file name="typed-mapping-broken-src/Broken.kt">
+	<error line="8" column="39" severity="error" message="Forwards input to parameter value" source="detekt.ForwardCheck" />
+	<error line="10" column="37" severity="error" message="Forwards input to parameter value" source="detekt.ForwardCheck" />
+	<error line="15" column="47" severity="error" message="Forwards head to the same-named parameter" source="detekt.ForwardCheck" />
+	<error line="7" column="31" severity="error" message="single function call: false" source="detekt.ProbeSingleFunctionCall" />
+	<error line="8" column="32" severity="error" message="single function call: true" source="detekt.ProbeSingleFunctionCall" />
+	<error line="9" column="33" severity="error" message="single function call: false" source="detekt.ProbeSingleFunctionCall" />
+	<error line="10" column="30" severity="error" message="single function call: true" source="detekt.ProbeSingleFunctionCall" />
+	<error line="11" column="32" severity="error" message="single function call: true" source="detekt.ProbeSingleFunctionCall" />
+	<error line="12" column="25" severity="error" message="single function call: true" source="detekt.ProbeSingleFunctionCall" />
+	<error line="13" column="28" severity="error" message="single function call: true" source="detekt.ProbeSingleFunctionCall" />
+	<error line="15" column="36" severity="error" message="single function call: true" source="detekt.ProbeSingleFunctionCall" />
+	<error line="7" column="31" severity="error" message="successful function call: false" source="detekt.ProbeSuccessfulFunctionCall" />
+	<error line="8" column="32" severity="error" message="successful function call: false" source="detekt.ProbeSuccessfulFunctionCall" />
+	<error line="9" column="33" severity="error" message="successful function call: false" source="detekt.ProbeSuccessfulFunctionCall" />
+	<error line="10" column="30" severity="error" message="successful function call: false" source="detekt.ProbeSuccessfulFunctionCall" />
+	<error line="11" column="32" severity="error" message="successful function call: false" source="detekt.ProbeSuccessfulFunctionCall" />
+	<error line="12" column="25" severity="error" message="successful function call: false" source="detekt.ProbeSuccessfulFunctionCall" />
+	<error line="13" column="28" severity="error" message="successful function call: true" source="detekt.ProbeSuccessfulFunctionCall" />
+	<error line="15" column="36" severity="error" message="successful function call: false" source="detekt.ProbeSuccessfulFunctionCall" />
+	<error line="8" column="32" severity="error" message="mapping [input=value]" source="detekt.ProbeMappingEntries" />
+	<error line="10" column="30" severity="error" message="mapping [input=value]" source="detekt.ProbeMappingEntries" />
+	<error line="11" column="32" severity="error" message="mapping []" source="detekt.ProbeMappingEntries" />
+	<error line="12" column="25" severity="error" message="mapping []" source="detekt.ProbeMappingEntries" />
+	<error line="13" column="28" severity="error" message="mapping [missingName=value]" source="detekt.ProbeMappingEntries" />
+	<error line="15" column="36" severity="error" message="mapping [head=head]" source="detekt.ProbeMappingEntries" />
+	<error line="7" column="38" severity="error" message="input is mapped to no single function call" source="detekt.ProbeMappedParameter" />
+	<error line="8" column="39" severity="error" message="input is mapped to the parameter at offset 110" source="detekt.ProbeMappedParameter" />
+	<error line="9" column="41" severity="error" message="input is mapped to no single function call" source="detekt.ProbeMappedParameter" />
+	<error line="10" column="37" severity="error" message="input is mapped to the parameter at offset 110" source="detekt.ProbeMappedParameter" />
+	<error line="10" column="44" severity="error" message="input is mapped to not mapped" source="detekt.ProbeMappedParameter" />
+	<error line="11" column="47" severity="error" message="input is mapped to not mapped" source="detekt.ProbeMappedParameter" />
+	<error line="13" column="35" severity="error" message="missingName is mapped to the parameter at offset 110" source="detekt.ProbeMappedParameter" />
+	<error line="15" column="47" severity="error" message="head is mapped to the parameter at offset 476" source="detekt.ProbeMappedParameter" />
+	<error line="15" column="53" severity="error" message="{ } is mapped to not mapped" source="detekt.ProbeMappedParameter" />
+	<error line="8" column="39" severity="error" message="input names value/value" source="detekt.ProbeSignatureNames" />
+	<error line="10" column="37" severity="error" message="input names value/value" source="detekt.ProbeSignatureNames" />
+	<error line="13" column="35" severity="error" message="missingName names value/value" source="detekt.ProbeSignatureNames" />
+	<error line="15" column="47" severity="error" message="head names head/head" source="detekt.ProbeSignatureNames" />
+	<error line="8" column="32" severity="error" message="parameters (value)" source="detekt.ProbeFunctionParameters" />
+	<error line="10" column="30" severity="error" message="parameters (value)" source="detekt.ProbeFunctionParameters" />
+	<error line="11" column="32" severity="error" message="parameters (value)" source="detekt.ProbeFunctionParameters" />
+	<error line="12" column="25" severity="error" message="parameters (value)" source="detekt.ProbeFunctionParameters" />
+	<error line="13" column="28" severity="error" message="parameters (value)" source="detekt.ProbeFunctionParameters" />
+	<error line="15" column="36" severity="error" message="parameters (head, blocks)" source="detekt.ProbeFunctionParameters" />
+	<error line="8" column="39" severity="error" message="input is a parameter of the callee: true" source="detekt.ProbeMappedIsCalleeParameter" />
+	<error line="10" column="37" severity="error" message="input is a parameter of the callee: true" source="detekt.ProbeMappedIsCalleeParameter" />
+	<error line="13" column="35" severity="error" message="missingName is a parameter of the callee: true" source="detekt.ProbeMappedIsCalleeParameter" />
+	<error line="15" column="47" severity="error" message="head is a parameter of the callee: true" source="detekt.ProbeMappedIsCalleeParameter" />
+	<error line="7" column="31" severity="error" message="callee target mapping size null" source="detekt.ProbeCalleeCall" />
+	<error line="8" column="32" severity="error" message="callee single mapping size 1" source="detekt.ProbeCalleeCall" />
+	<error line="9" column="33" severity="error" message="callee missing mapping size null" source="detekt.ProbeCalleeCall" />
+	<error line="10" column="30" severity="error" message="callee single mapping size 1" source="detekt.ProbeCalleeCall" />
+	<error line="11" column="32" severity="error" message="callee single mapping size 0" source="detekt.ProbeCalleeCall" />
+	<error line="12" column="25" severity="error" message="callee single mapping size 0" source="detekt.ProbeCalleeCall" />
+	<error line="13" column="28" severity="error" message="callee single mapping size 1" source="detekt.ProbeCalleeCall" />
+	<error line="15" column="36" severity="error" message="callee lastVararg mapping size 1" source="detekt.ProbeCalleeCall" />
+</file>
+</checkstyle>

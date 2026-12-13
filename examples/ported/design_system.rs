@@ -69,9 +69,14 @@ impl Detector for DesignSystemDetector {
     }
 
     fn visit_method_call(&self, cx: &mut JavaContext, call: u32, method: &Method) {
-        // lint sees a top-level function in the facade class of its file (`ButtonKt`); greenlight
-        // names its package.
-        if method.package() != Some("androidx.compose.material3") {
+        // `containingClass?.qualifiedName`: a member's class (`androidx.compose.material3.Kit`),
+        // or for a top-level function the facade class of its file (`…material3.ButtonKt`),
+        // which greenlight does not name: it is in the function's package.
+        let in_material = match method.containing_class() {
+            Some(class) => class.starts_with("androidx.compose.material3."),
+            None => method.package().is_some_and(|p| format!("{p}.").starts_with("androidx.compose.material3.")),
+        };
+        if !in_material {
             return;
         }
         let Some((_, ds)) = REPLACEMENTS.iter().find(|(m, _)| *m == method.name) else { return };

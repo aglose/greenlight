@@ -1232,6 +1232,25 @@ impl Jars {
         }
     }
 
+    /// Whether an archive has a class file `class` would look at for `fq` (`a/b/C/D`, `a/b/C$D`,
+    /// …), or `fq` is a builtin or function class: whatever the file holds, a file facade or a
+    /// synthetic class too, which `class` does not answer for. What lint's `findClass` finds.
+    pub fn has_class_file(&self, fq: &str) -> bool {
+        if function_class(fq).is_some() || self.builtin_class(fq).is_some() {
+            return true;
+        }
+        let mut name = slashed(fq);
+        loop {
+            if self.find(&name).is_some() {
+                return true;
+            }
+            match name.iter().rposition(|&b| b == b'/') {
+                Some(last) => name[last] = b'$',
+                None => return false,
+            }
+        }
+    }
+
     /// Every class file `class` may find (not the ones an earlier archive shadows), as the
     /// archive and the class's name with dots; for sampling. Reads no class; a nested class is
     /// named with `$` as its file is (`java.util.Map$Entry`), which `class` accepts too.

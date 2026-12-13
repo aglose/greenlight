@@ -32,6 +32,12 @@
 //   artifact        <project path> <configuration> <group:name:version> <file>
 //   project-dep     <project path> <dep project path>
 //   test-project-dep <project path> <dep project path>            (of a test classpath)
+//   classpath-projects <project path> <configuration>              (a compile classpath whose
+//                   project modules follow, possibly none)
+//   classpath-project-dep <project path> <configuration> <dep project path>
+//   namespace       <project path> <android.namespace>
+//   codegen         <project path> <space-separated: kapt ksp annotationProcessor dataBinding
+//                   viewBinding aidl renderScript>   (what generates classes; none when empty)
 //   manifest-config <project path> <configuration>
 //   manifest        <project path> <configuration> <group:name:version> <file>
 //   lint-jar        <project path> <configuration> <group:name:version> <file>
@@ -183,11 +189,18 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
     final String projPath
     final String configName
     final String depRecord
+    /** Also a `classpath-project-dep` record per project, for a compile classpath. */
+    final boolean perConfig
 
     GreenlightDepMapper(String projPath, String configName, String depRecord) {
+        this(projPath, configName, depRecord, false)
+    }
+
+    GreenlightDepMapper(String projPath, String configName, String depRecord, boolean perConfig) {
         this.projPath = projPath
         this.configName = configName
         this.depRecord = depRecord
+        this.perConfig = perConfig
     }
 
     @Override
@@ -217,6 +230,9 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
                             }
                             if (depPath != projPath) {
                                 out.add(GreenlightUtil.line(depRecord, projPath, depPath))
+                                if (perConfig) {
+                                    out.add(GreenlightUtil.line("classpath-project-dep", projPath, configName, depPath))
+                                }
                             }
                         }
                         queue.add(sel)
@@ -555,6 +571,39 @@ gradle.projectsEvaluated { g ->
                     emit("agp", projPath, agp)
                 }
             } catch (Throwable ignored) {}
+            // What generates classes the module's lint sees and greenlight does not read: an
+            // annotation processor or KSP (the kapt and KSP plugins whenever applied, as kapt also
+            // runs the processors of the compile classpath), and AGP's own data binding, view
+            // binding, AIDL and RenderScript. No record when this cannot be told: `MissingClass`
+            // then stays as cautious as without a model.
+            try {
+                def gens = new TreeSet<String>()
+                p.configurations.each { c ->
+                    def n = c.name
+                    def lower = n.toLowerCase(Locale.ROOT)
+                    if (lower.contains("test")) { return }
+                    if (n == "kapt" || n == "ksp") {
+                        gens << n
+                    } else if ((n.startsWith("kapt") || n.startsWith("ksp")) && !c.dependencies.isEmpty()) {
+                        gens << (n.startsWith("kapt") ? "kapt" : "ksp")
+                    } else if (lower.endsWith("annotationprocessor") && !c.dependencies.isEmpty()) {
+                        gens << "annotationProcessor"
+                    }
+                }
+                if (android != null) {
+                    def features = prop(android, "buildFeatures")
+                    ["dataBinding", "viewBinding", "aidl", "renderScript"].each { feature ->
+                        def on = asBool(features, feature)
+                        if (on == null) {
+                            on = String.valueOf(p.findProperty("android.defaults.buildfeatures." + feature.toLowerCase(Locale.ROOT))) == "true"
+                        }
+                        if (on) { gens << feature }
+                    }
+                    if (asBool(prop(android, "dataBinding"), "enable") == true) { gens << "dataBinding" }
+                    if (asBool(prop(android, "viewBinding"), "enable") == true) { gens << "viewBinding" }
+                }
+                emit("codegen", projPath, gens.join(" "))
+            } catch (Throwable ignored) {}
         }
 
         if (isAndroid && (!wanted.isEmpty() || android != null)) {
@@ -654,6 +703,12 @@ gradle.projectsEvaluated { g ->
                         if (lc != null) { emit("lint-file", projPath, "lintConfig", lc.absolutePath) }
                         def bl = asFile(prop(lintObj, "baseline"))
                         if (bl != null) { emit("lint-file", projPath, "baseline", bl.absolutePath) }
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    def ns = unwrapVal(prop(android, "namespace"))
+                    if (ns != null && !GreenlightUtil.clean(ns).isEmpty()) {
+                        emit("namespace", projPath, ns)
                     }
                 } catch (Throwable ignored) {}
                 try {
@@ -834,10 +889,10 @@ gradle.projectsEvaluated { g ->
         wanted.each { c ->
             def n = c.name
             try {
-                def part = new GreenlightPart(projPath, n, [GreenlightUtil.line("config", projPath, n)])
+                def part = new GreenlightPart(projPath, n, [GreenlightUtil.line("config", projPath, n), GreenlightUtil.line("classpath-projects", projPath, n)])
                 def depRecord = n.toLowerCase(Locale.ROOT).contains("test") ? "test-project-dep" : "project-dep"
                 part.lines.add(
-                    c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord))
+                    c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord, true))
                 )
                 def makeView = { String type ->
                     artifactLines(c, "artifact", n) { v ->

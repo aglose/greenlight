@@ -158,6 +158,11 @@ Done: `greenlight rules --lint-handoff [ROOT] [--format init-script|gradle-kts|i
     `build.gradle`: every check of build scripts (greenlight reads neither, lint reads both);
   - `NewApi`, `InlinedApi`, `UnusedAttribute`, `RtlCompat` while minSdk is not known for every
     Android module (no `[lint] min-sdk`, no model);
+  - `MissingClass`, `Instantiatable`, `InnerclassSeparator` unless the model says, for every
+    Android module, all that lint's class lookup sees (each variant's compile classpath and the
+    project modules on it, the namespace, no code generators), its variants agree, it has a debug
+    variant, and no manifest names a class through a placeholder (#186;
+    `missing_class::handoff_undecidable`, `docs/KNOWN-GAPS.md`);
   - the checks of libraries' lint.jars: skipped per module (`greenlightSkipIn` in the init
     script) only where the model says a lint.jar of the module has the id, which is where
     greenlight reports them (`lintjars::gate`); with no such model, nowhere. Disabling an id a

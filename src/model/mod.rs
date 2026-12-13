@@ -23,6 +23,18 @@
 //! boot          <path>                        of the module above: android.jar of its compile SDK
 //! project-deps  <project paths>               of the module above: space-separated project deps
 //! test-project-deps  <project paths>          of the module above: those only its tests have
+//! classpath-projects  <configuration>  <project paths>  of the module above: the project modules
+//!                                             on that compile classpath (its own, its `api`
+//!                                             dependencies' and so on: not what another module
+//!                                             depends on with `implementation`); absent: not known,
+//!                                             as in models of greenlight 0.4.2 and before
+//! namespace     <package>                     of the module above: `android.namespace`
+//! codegen       <generators>                  of the module above: what generates classes its lint
+//!                                             sees and greenlight does not read, space-separated
+//!                                             (`kapt`, `ksp`, `annotationProcessor`, `dataBinding`,
+//!                                             `viewBinding`, `aidl`, `renderScript`); empty: none;
+//!                                             absent: not known (not an Android module, or a model
+//!                                             of greenlight 0.4.2 and before)
 //! classpath     <configuration>  <artifacts>  of the module above: numbers and ranges (`0-4 7`),
 //!                                             in the order Gradle gave them
 //! manifest-set  <configuration>  <manifests>  of the module above: indices into lib-manifest
@@ -232,6 +244,16 @@ pub struct Module {
     pub test_project_deps: Vec<String>,
     /// Its compile classpaths: the configuration's name and indices into `Model::artifacts`.
     pub classpaths: Vec<(String, Vec<usize>)>,
+    /// The project modules on each compile classpath, by configuration (the classes lint finds
+    /// there besides the libraries'). A configuration not listed: not known.
+    pub classpath_projects: Vec<(String, Vec<String>)>,
+    /// `android.namespace`: the package of a manifest's relative class names when it has no
+    /// `package` attribute.
+    pub namespace: Option<String>,
+    /// What generates classes lint sees and greenlight does not read (`ksp`, `kapt`,
+    /// `annotationProcessor`, `dataBinding`, `viewBinding`, `aidl`, `renderScript`); `None`: not
+    /// known.
+    pub codegen: Option<Vec<String>>,
     /// Its external library manifests: the configuration's name and indices into `Model::lib_manifests`.
     pub manifests: Vec<(String, Vec<usize>)>,
     /// Its `manifestPlaceholders`, from `defaultConfig`, the build types and the product flavors.
@@ -609,6 +631,19 @@ impl Model {
                     let name = field(1)?.to_string();
                     m.modules.last_mut().ok_or_else(bad)?.classpaths.push((name, ids));
                 }
+                "classpath-projects" => {
+                    let name = field(1)?.to_string();
+                    let deps: Vec<String> = f.get(2).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                    m.modules.last_mut().ok_or_else(bad)?.classpath_projects.push((name, deps));
+                }
+                "namespace" => {
+                    let ns = field(1)?.to_string();
+                    m.modules.last_mut().ok_or_else(bad)?.namespace = Some(ns);
+                }
+                "codegen" => {
+                    let what: Vec<String> = f.get(1).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                    m.modules.last_mut().ok_or_else(bad)?.codegen = Some(what);
+                }
                 "manifest-set" => {
                     let ids = parse_ids(f.get(2).copied().unwrap_or(""), m.lib_manifests.len()).ok_or_else(bad)?;
                     let name = field(1)?.to_string();
@@ -960,6 +995,15 @@ impl Model {
             }
             for (name, ids) in &m.classpaths {
                 out.push_str(&format!("classpath\t{name}\t{}\n", write_ids(ids)));
+            }
+            for (name, deps) in &m.classpath_projects {
+                out.push_str(&format!("classpath-projects\t{name}\t{}\n", deps.join(" ")));
+            }
+            if let Some(ns) = &m.namespace {
+                out.push_str(&format!("namespace\t{ns}\n"));
+            }
+            if let Some(what) = &m.codegen {
+                out.push_str(&format!("codegen\t{}\n", what.join(" ")));
             }
             for (name, ids) in &m.manifests {
                 out.push_str(&format!("manifest-set\t{name}\t{}\n", write_ids(ids)));
@@ -2173,6 +2217,36 @@ classpath\tdebugCompileClasspath\t1
         let old = "greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nmodule\t:app\tapp\nkind\tapp\n";
         assert_eq!(Model::parse(old).unwrap().modules[0].agp, None);
         assert!(Model::parse("greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nagp\t9.3.2\n").is_err());
+    }
+
+    #[test]
+    fn the_class_lookup_records_round_trip() {
+        let m = Model {
+            key: "00112233445566778899aabbccddeeff".into(),
+            modules: vec![
+                Module {
+                    path: ":app".into(),
+                    dir: "app".into(),
+                    kind: Some("app".into()),
+                    classpath_projects: vec![("debugCompileClasspath".into(), vec![":core".into(), ":lib".into()]), ("releaseCompileClasspath".into(), Vec::new())],
+                    namespace: Some("com.example.app".into()),
+                    codegen: Some(vec!["kapt".into(), "viewBinding".into()]),
+                    ..Module::default()
+                },
+                Module { path: ":lib".into(), dir: "lib".into(), codegen: Some(Vec::new()), ..Module::default() },
+                Module { path: ":old".into(), dir: "old".into(), ..Module::default() },
+            ],
+            ..Model::default()
+        };
+        let homes = portable::Homes::none();
+        let text = m.write_with(&homes);
+        assert!(text.contains("classpath-projects\tdebugCompileClasspath\t:core :lib\n"), "{text}");
+        assert!(text.contains("classpath-projects\treleaseCompileClasspath\t\n") || text.contains("classpath-projects\treleaseCompileClasspath\n"), "{text}");
+        assert_eq!(Model::parse_with(&text, &homes).unwrap().modules, m.modules);
+        // A model written before the records says nothing of them.
+        let old = "greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nmodule\t:app\tapp\nkind\tapp\n";
+        let app = &Model::parse(old).unwrap().modules[0];
+        assert_eq!((app.classpath_projects.len(), &app.namespace, &app.codegen), (0, &None, &None));
     }
 
     /// A build of five modules: `:app` depends on `:lib`, `:lib:impl` is under `:lib`, `:tests`

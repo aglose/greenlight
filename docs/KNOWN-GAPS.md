@@ -535,6 +535,44 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
 - `#pending` entries match findings imported from a deep-tier report (`[import]`), and
   unmatched entries for rules only covered by an imported report stay pending rather than stale.
 
+## The classes XML names (`MissingClass`, `Instantiatable`, `InnerclassSeparator`, #186)
+
+lint 9.6 reports a class an XML file names that its lookup does not find in the project or the
+lint variant's compile classpath, whatever its package. greenlight does so only where the model
+says all that lookup sees for the module (`missing_class::undecidable`); elsewhere it reports only
+project-package classes, as before #186. The hand-off skips the three ids only where that holds
+for every Android module (`missing_class::handoff_undecidable`), so lint keeps them otherwise.
+
+- **Silent with a model too (and the ids stay with lint):** a model made by 0.4.2 or before (no
+  `classpath-projects`, `namespace` or `codegen` records: run `greenlight model`); an incomplete
+  model; a module whose libraries or boot classpath are not on disk; a project module on its
+  classpath that the model lacks or that is outside the project (an included build); a module, or
+  one on its classpath, where KSP, kapt, an annotation processor, data or view binding, AIDL or
+  RenderScript is on (they generate classes lint sees after a build); a module out of date in the
+  model; a project with `.java` files lint checks (the hand-off's Java rule).
+- **Silent per reference:** a name a `.java` file of the module may declare; `R`, `BuildConfig`
+  and `Manifest` (and classes nested in them); a manifest name through a placeholder (lint is
+  silent where it cannot resolve one; the hand-off keeps the ids when any manifest has one); XML in
+  a test source set or in a source set no variant of the model builds.
+- **Variants.** greenlight reports a class no variant whose source sets hold the file finds; lint
+  reports for the variant it runs (`lintDebug`). Where the variants' libraries differ (a
+  `debugImplementation` or `releaseImplementation`, a flavor's dependency), a class only one has is
+  not reported by greenlight, and the hand-off keeps the ids with lint. It keeps them too when a
+  module has no debug variant in the model (a flavored module, a model made with `--variant`).
+- **Generators greenlight does not detect:** a module whose model source directories include a
+  `build` or `generated` directory (where SQLDelight, Wire, Safe Args or a task of the build's own
+  put what they generate) is left undecided. A plugin that generates classes elsewhere, without
+  adding them to a source set the model records, would make a class lint finds after a build that
+  greenlight reports missing; none was found naming such a class from XML in the projects
+  measured. A project that does should `--keep MissingClass` and say so in an issue.
+- **Before #186**, `check` attached the model's classpath after configuring the checks, so with a
+  model and no `--classpath` `MissingClass` ignored the libraries and `Instantiatable` and
+  `InnerclassSeparator` did not run at all. They now read the run's classpath. These checks keep
+  the configured one and so still see none in such runs (a miss, not an over-report; not changed
+  here): `sdk_int`, `androidx_work`, `androidx_uiautomator`, `view_binding_type`, `recycler_view`,
+  `slices`, `wrong_thread_interprocedural`, `registered`, `work_manager`, `view_type`, and
+  `UnusedAttribute`'s API table (`api.rs`).
+
 ## Two jobs, one baseline (`--imported-only`, `rules --lint-handoff`)
 
 Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.

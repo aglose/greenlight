@@ -3777,3 +3777,255 @@ fun now(): Instant = Instant.now()
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The model of `tests/fixtures/lint-model/missing_class`'s project as `greenlight model` writes
+/// it: `:app` (whose debug compile classpath holds `:lib`, and `appcompat` when `with` has it),
+/// `:lib` (whose own `implementation(project(":deep"))` the app does not see) and `:deep`.
+fn missing_class_model(dir: &Path, boot: &Path, with: Option<&Path>) -> Model {
+    use greenlight::model::SourceDir;
+    let sd = |set: &str, kind: &str, path: &str| SourceDir { set: set.into(), kind: kind.into(), path: path.into() };
+    let module = |path: &str, kind: &str, ns: &str, projects: &[&str], ids: Vec<usize>, dirs: Vec<SourceDir>| Module {
+        path: path.into(),
+        dir: path.trim_start_matches(':').into(),
+        kind: Some(kind.into()),
+        min_sdk: Some(21),
+        compile_sdk: Some(35),
+        boot: vec![boot.to_path_buf()],
+        classpaths: vec![("debugCompileClasspath".into(), ids)],
+        classpath_projects: vec![("debugCompileClasspath".into(), projects.iter().map(|p| p.to_string()).collect())],
+        namespace: Some(ns.into()),
+        codegen: Some(Vec::new()),
+        source_dirs: dirs,
+        ..Module::default()
+    };
+    let main = |m: &str| vec![sd("main", "manifest", &format!("{m}/src/main/AndroidManifest.xml")), sd("main", "res", &format!("{m}/src/main/res")), sd("main", "kotlin", &format!("{m}/src/main/java"))];
+    let mut app_dirs = main("app");
+    app_dirs.push(sd("debug", "res", "app/src/debug/res"));
+    let artifacts: Vec<Artifact> = with.map(|p| Artifact { coordinates: "androidx.appcompat:appcompat:1.7.1".into(), path: p.to_path_buf() }).into_iter().collect();
+    let ids: Vec<usize> = (0..artifacts.len()).collect();
+    Model {
+        key: key::staleness_key(dir),
+        artifacts,
+        modules: vec![
+            module(":app", "app", "com.example.app", &[":lib"], ids, app_dirs),
+            module(":lib", "lib", "com.example.lib", &[":deep"], Vec::new(), main("lib")),
+            module(":deep", "lib", "com.example.deep", &[], Vec::new(), main("deep")),
+        ],
+        ..Model::default()
+    }
+}
+
+/// `tests/fixtures/lint-model/missing_class` (#186): a Kotlin-only app without AppCompat whose
+/// layouts, menus, drawables, transitions, preference headers and manifest name AppCompat's (and
+/// others') classes, run through AGP 9.3.2's `:app:lintDebug` (`expected.xml`, paths made
+/// relative): lint reports every class its lookup does not find, whatever its package, in `main`
+/// and in `debug`, and a class of a library module's own `implementation` dependency (`DeepView`).
+/// `expected-present.xml` is the same app with `implementation("androidx.appcompat:appcompat:1.7.1")`.
+#[test]
+fn missing_class_matches_agp_lint_where_the_model_says_all_its_lookup_sees() {
+    let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {
+        println!("missing_class fixture: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
+        return;
+    };
+    let cp_text = std::fs::read_to_string(&cp).unwrap_or_default();
+    let lib = |prefix: &str| cp_text.lines().map(str::trim).find(|l| Path::new(l).file_name().is_some_and(|n| n.to_string_lossy().starts_with(prefix))).map(PathBuf::from);
+    let (Some(android), Some(appcompat)) = (lib("android.jar"), lib("appcompat-1.7.1")) else {
+        println!("missing_class fixture: skipped (the lint classpath lacks android.jar or appcompat-1.7.1)");
+        return;
+    };
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-model/missing_class");
+    let ids = ["MissingClass", "Instantiatable", "InnerclassSeparator"];
+    let run = |tag: &str, with: bool| {
+        let dir = temp_dir(tag);
+        copy_dir(&fixture.join("project"), &dir);
+        let dir = greenlight::paths::canonical(&dir).unwrap();
+        if with {
+            let script = dir.join("app/build.gradle.kts");
+            let text = std::fs::read_to_string(&script).unwrap();
+            std::fs::write(&script, format!("{text}dependencies {{ implementation(\"androidx.appcompat:appcompat:1.7.1\") }}\n")).unwrap();
+        }
+        let model = missing_class_model(&dir, &android, with.then_some(appcompat.as_path()));
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.ktlint_enabled = false;
+        cfg.only = ids.iter().map(|s| s.to_string()).collect();
+        cfg.classpath = std::iter::once(android.clone()).chain(with.then(|| appcompat.clone())).collect();
+        cfg.model = Some(Arc::new(model));
+        let engine = Engine::new(cfg);
+        let r = engine.run();
+        let mut got: Vec<(String, String, u32, u32, String)> = r.findings.iter().map(|f| (r.files[f.file as usize].rel.clone(), engine.metas[f.rule as usize].id.to_string(), f.line, f.col, f.msg.clone())).collect();
+        got.sort();
+        let handoff = greenlight::lint_handoff::plan(&engine, &greenlight::lint_handoff::Options::default());
+        let _ = std::fs::remove_dir_all(&dir);
+        (got, handoff)
+    };
+    let want = |file: &str| {
+        let mut want: Vec<(String, String, u32, u32, String)> =
+            greenlight::oracle::read_lint(&fixture.join(file), &fixture, Some("")).unwrap().into_iter().map(|e| (e.file, e.rule, e.line, e.col, e.msg)).collect();
+        want.sort();
+        want
+    };
+    for (tag, with, file) in [("missing-class-absent", false, "expected.xml"), ("missing-class-present", true, "expected-present.xml")] {
+        let (got, handoff) = run(tag, with);
+        assert_eq!(got, want(file), "{file}");
+        for id in ids {
+            assert!(handoff.ids.contains(&id), "{file}: {id} is handed off: {:?}", handoff.notes);
+        }
+    }
+}
+
+/// A public class `name` (slashed) extending `sup`, with nothing in it.
+fn empty_class(name: &str, sup: &str) -> Vec<u8> {
+    let utf8 = |s: &str| {
+        let mut v = vec![1u8];
+        v.extend((s.len() as u16).to_be_bytes());
+        v.extend(s.as_bytes());
+        v
+    };
+    let mut c = vec![0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 52, 0, 5];
+    c.extend(utf8(name));
+    c.extend([7, 0, 1]);
+    c.extend(utf8(sup));
+    c.extend([7, 0, 3]);
+    c.extend([0x00, 0x21, 0, 2, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+    c
+}
+
+/// #186: for one project state, either `check` reports the class lint reports missing or the
+/// hand-off keeps `MissingClass` with lint, never neither; and where the model says all that
+/// lint's lookup sees, both (greenlight reports it, so lint need not). Each row is a project
+/// whose layout names AppCompat's `AppCompatTextView`, which lint reports when the app's compile
+/// classpath lacks it, changed in one way; `present` rows are their controls, with AppCompat.
+#[test]
+fn missing_class_is_reported_or_left_with_lint_never_neither() {
+    use greenlight::model::SourceDir;
+    let base = temp_dir("missing-class-matrix-libs");
+    let boot = base.join("android.jar");
+    std::fs::write(&boot, jar(&[("android/view/View.class", empty_class("android/view/View", "java/lang/Object")), ("android/widget/TextView.class", empty_class("android/widget/TextView", "android/view/View"))])).unwrap();
+    let appcompat = base.join("appcompat.jar");
+    std::fs::write(&appcompat, jar(&[("androidx/appcompat/widget/AppCompatTextView.class", empty_class("androidx/appcompat/widget/AppCompatTextView", "android/widget/TextView"))])).unwrap();
+    const LAYOUT: &str = "<androidx.appcompat.widget.AppCompatTextView xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\" />\n";
+    const MANIFEST: &str = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <application android:label=\"x\" />\n</manifest>\n";
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Row {
+        Complete,
+        NoModel,
+        Incomplete,
+        Stale,
+        Java,
+        JavaDeclares,
+        OldModel,
+        UnplacedProject,
+        Generated,
+        GeneratedDir,
+        Variants,
+        Placeholder,
+        DebugSourceSet,
+    }
+    // (row, AppCompat on the classpath, whether `check` reports, whether the hand-off keeps it).
+    let rows = [
+        (Row::Complete, false, true, false),
+        (Row::Complete, true, false, false),
+        (Row::NoModel, false, false, true),
+        (Row::NoModel, true, false, true),
+        (Row::Incomplete, false, false, true),
+        (Row::Incomplete, true, false, true),
+        (Row::Stale, false, false, true),
+        (Row::Stale, true, false, true),
+        // A `.java` file whose package (its `package` line) cannot hold the class: lint reports it
+        // too; the hand-off keeps the checks of Kotlin sources with lint all the same.
+        (Row::Java, false, true, true),
+        (Row::Java, true, false, true),
+        // One whose package can: undecided.
+        (Row::JavaDeclares, false, false, true),
+        (Row::OldModel, false, false, true),
+        (Row::OldModel, true, false, true),
+        (Row::UnplacedProject, false, false, true),
+        (Row::UnplacedProject, true, false, true),
+        (Row::Generated, false, false, true),
+        (Row::Generated, true, false, true),
+        (Row::GeneratedDir, false, false, true),
+        // `release` has AppCompat, `debug` not: lintDebug reports the main layout, greenlight
+        // (reporting what no variant finds) does not.
+        (Row::Variants, false, false, true),
+        (Row::Placeholder, false, true, true),
+        (Row::Placeholder, true, false, true),
+        (Row::DebugSourceSet, false, true, false),
+        (Row::DebugSourceSet, true, false, false),
+    ];
+    for (n, &(row, present, reports, kept)) in rows.iter().enumerate() {
+        let dir = temp_dir(&format!("missing-class-matrix-{n}"));
+        write_file(&dir, "settings.gradle.kts", "include(\":app\")\n");
+        write_file(&dir, "app/build.gradle.kts", "plugins { id(\"com.android.application\") }\nandroid { namespace = \"com.example.app\" }\n");
+        write_file(&dir, "app/src/main/java/com/example/app/App.kt", "package com.example.app\n\nclass App\n");
+        let manifest = if row == Row::Placeholder { MANIFEST.replace("android:label=\"x\"", "android:name=\"${appClass}\"") } else { MANIFEST.into() };
+        write_file(&dir, "app/src/main/AndroidManifest.xml", &manifest);
+        let layout = if row == Row::DebugSourceSet { "app/src/debug/res/layout/main.xml" } else { "app/src/main/res/layout/main.xml" };
+        write_file(&dir, layout, LAYOUT);
+        if row == Row::Java {
+            write_file(&dir, "app/src/main/java/com/example/app/J.java", "package com.example.app;\nclass J {}\n");
+        }
+        if row == Row::JavaDeclares {
+            write_file(&dir, "app/src/main/java/com/example/app/AppCompatTextView.java", "package androidx.appcompat.widget;\npublic class AppCompatTextView extends android.widget.TextView {}\n");
+        }
+        let dir = greenlight::paths::canonical(&dir).unwrap();
+        let sd = |set: &str, kind: &str, path: &str| SourceDir { set: set.into(), kind: kind.into(), path: path.into() };
+        let lib = (present || row == Row::Variants).then(|| Artifact { coordinates: "androidx.appcompat:appcompat:1.7.1".into(), path: appcompat.clone() });
+        let with = if present { vec![0] } else { Vec::new() };
+        let mut app = Module {
+            path: ":app".into(),
+            dir: "app".into(),
+            kind: Some("app".into()),
+            min_sdk: Some(21),
+            boot: vec![boot.clone()],
+            classpaths: vec![("debugCompileClasspath".into(), with.clone()), ("releaseCompileClasspath".into(), if row == Row::Variants { vec![0] } else { with })],
+            classpath_projects: vec![("debugCompileClasspath".into(), Vec::new()), ("releaseCompileClasspath".into(), Vec::new())],
+            namespace: Some("com.example.app".into()),
+            codegen: Some(Vec::new()),
+            source_dirs: vec![sd("main", "manifest", "app/src/main/AndroidManifest.xml"), sd("main", "res", "app/src/main/res"), sd("main", "java", "app/src/main/java"), sd("debug", "res", "app/src/debug/res")],
+            ..Module::default()
+        };
+        let mut failed = Vec::new();
+        match row {
+            Row::Incomplete => failed.push((":app debugCompileClasspath: com.example:gone:1.0".to_string(), "Could not resolve com.example:gone:1.0".to_string())),
+            Row::OldModel => {
+                app.classpath_projects.clear();
+                app.namespace = None;
+                app.codegen = None;
+            }
+            Row::UnplacedProject => app.classpath_projects[0].1.push(":gone".into()),
+            Row::Generated => app.codegen = Some(vec!["ksp".into()]),
+            Row::GeneratedDir => app.source_dirs.push(sd("main", "kotlin", "app/build/generated/sqldelight/code/Db/main")),
+            _ => {}
+        }
+        let model = Model { key: key::staleness_key(&dir), artifacts: lib.into_iter().collect(), modules: vec![app], failed, ..Model::default() };
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.ktlint_enabled = false;
+        cfg.min_sdk = 21;
+        cfg.min_sdk_known = true;
+        cfg.only = vec!["MissingClass".into()];
+        if row != Row::NoModel {
+            cfg.classpath = std::iter::once(boot.clone()).chain((present || row == Row::Variants).then(|| appcompat.clone())).collect();
+            cfg.model = Some(Arc::new(model));
+        }
+        if row == Row::Stale {
+            cfg.stale_modules = vec!["app".into()];
+        }
+        let engine = Engine::new(cfg);
+        let r = engine.run();
+        let found: Vec<String> = r.findings.iter().map(|f| format!("{}:{}:{} {}", r.files[f.file as usize].rel, f.line, f.col, f.msg)).collect();
+        let handoff = greenlight::lint_handoff::plan(&engine, &greenlight::lint_handoff::Options::default());
+        let handed = handoff.ids.contains(&"MissingClass");
+        let what = format!("{row:?}, AppCompat {}: {found:?}, notes {:?}", if present { "present" } else { "absent" }, handoff.notes);
+        assert!(present || !found.is_empty() || !handed, "neither reported nor left with lint: {what}");
+        assert_eq!(!found.is_empty(), reports, "reports: {what}");
+        assert_eq!(!handed, kept, "kept with lint: {what}");
+        if reports {
+            assert_eq!(found, vec![format!("{layout}:1:1 Class referenced in the layout file, `androidx.appcompat.widget.AppCompatTextView`, was not found in the project or the libraries")], "{what}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}

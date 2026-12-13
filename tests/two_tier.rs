@@ -495,12 +495,14 @@ fn lint_handoff_lists_the_lint_issues_greenlight_runs() {
     let enabled = rules.iter().find(|r| !r.default_active && !r.typed && !library.contains(r.id.as_str()) && !model.contains(r.id.as_str())).expect("an issue off by default").id.clone();
     let dir = handoff_project("handoff-list", &format!("disable = [\"DefaultLocale\"]\nenable = [\"{enabled}\"]\n"));
     // Library checks stay with lint: no model says which modules have their lint.jars. So do the
-    // checks that read the model.
+    // checks that read the model, and those of the classes XML names (#186: only a model says all
+    // that lint's class lookup sees).
     let expected = |typed: bool, keep: &[&str]| -> Vec<String> {
         let mut v: Vec<String> = rules
             .iter()
             .filter(|r| (r.default_active || r.id == enabled) && r.id != "DefaultLocale")
             .filter(|r| !library.contains(r.id.as_str()) && !model.contains(r.id.as_str()) && (typed || !r.typed) && !keep.contains(&r.id.as_str()))
+            .filter(|r| !greenlight::lint_handoff::CLASS_LOOKUP.contains(&r.id.as_str()))
             .map(|r| r.id.clone())
             .collect();
         v.sort();
@@ -742,6 +744,11 @@ fn lint_handoff_keeps_the_checks_that_read_the_model_when_there_is_none() {
         let (ids, err) = bare_handoff(&dir, extra);
         assert!(!ids.is_empty() && !ids.iter().any(|id| model.contains(id.as_str())), "{ids:?}");
         assert!(err.contains("No .greenlight/model: the ") && err.contains("find less or nothing without it"), "{err}");
+        // #186: lint reports a class it does not find whatever its package; greenlight knows what
+        // it finds only from a model.
+        assert!(!ids.iter().any(|id| greenlight::lint_handoff::CLASS_LOOKUP.contains(&id.as_str())), "{ids:?}");
+        // Without libraries they stay as checks that need types; with them, for want of the model.
+        assert!(extra.is_empty() || err.contains("MissingClass, Instantiatable, InnerclassSeparator stay with lint") && err.contains("there is no .greenlight/model"), "{err}");
     }
     // Typed checks handed off with --classpath: the fast job needs it too.
     let (ids, err) = bare_handoff(&dir, &["--classpath", s(&cp)]);

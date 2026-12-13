@@ -662,6 +662,18 @@ impl Classpath {
         self.jars().raw_members(fq)
     }
 
+    /// See `Jars::has_class_file`. A class `class` finds is one; one the kept file says no
+    /// archive has is not, without opening them.
+    pub fn has_class_file(&self, fq: &str) -> bool {
+        if self.class(fq).is_some() {
+            return true;
+        }
+        if self.no_such_class(fq) {
+            return false;
+        }
+        self.timed(|| self.jars().has_class_file(fq))
+    }
+
     /// See `Jars::class_file_names`.
     pub fn class_file_names(&self) -> Vec<(PathBuf, String)> {
         self.jars().class_file_names()

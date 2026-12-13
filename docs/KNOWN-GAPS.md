@@ -538,33 +538,61 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
 ## The classes XML names (`MissingClass`, `Instantiatable`, `InnerclassSeparator`, #186)
 
 lint 9.6 reports a class an XML file names that its lookup does not find in the project or the
-lint variant's compile classpath, whatever its package. greenlight does so only where the model
-says all that lookup sees for the module (`missing_class::undecidable`); elsewhere it reports only
-project-package classes, as before #186. The hand-off skips the three ids only where that holds
-for every Android module (`missing_class::handoff_undecidable`), so lint keeps them otherwise.
+lint variant's compile classpath, whatever its package. greenlight does so only for a module the
+model *decides* (`missing_class::undecidable`, one predicate for `check` and the hand-off);
+elsewhere it reports only project-package classes, as before #186. The hand-off skips the three
+ids only where every Android module is decided, so lint keeps them otherwise.
 
-- **Silent with a model too (and the ids stay with lint):** a model made by 0.4.2 or before (no
-  `classpath-projects`, `namespace` or `codegen` records: run `greenlight model`); an incomplete
-  model; a module whose libraries or boot classpath are not on disk; a project module on its
-  classpath that the model lacks or that is outside the project (an included build); a module, or
-  one on its classpath, where KSP, kapt, an annotation processor, data or view binding, AIDL or
-  RenderScript is on (they generate classes lint sees after a build); a module out of date in the
-  model; a project with `.java` files lint checks (the hand-off's Java rule).
+- **Which lint run.** greenlight judges a module by its debug variants (`debug`, `freeDebug`):
+  what `lintDebug` and `lint<Flavor>Debug` check, the run the hand-off is for. A class only a
+  release variant has (a `releaseImplementation` library, a file under `src/release`) is reported
+  missing, as `lintDebug` reports it; `lintRelease` or `lint` (every variant) may report
+  differently. Where the debug variants disagree (flavors with different libraries, project
+  modules or source sets with sources), or the model has none (a model made with
+  `--build-type release` or `--variant`), the module is undecided.
+- **Undecided, with a model too (the ids stay with lint):**
+  - the run does not read every file: `include` / `exclude` (greenlight.toml or the command line)
+    or `[[detekt.sets]]` files-within. `[lint]` include/exclude and a targeted run narrow what is
+    reported, not what is read, while the project check is on, so they do not;
+  - a model made by 0.4.2 or before (no `classpath-projects`, `namespace` or `codegen` records:
+    run `greenlight model`), an incomplete one (Gradle could not resolve the graph, or download or
+    transform an artifact: `error` records), a module out of date in it;
+  - a module whose libraries or boot classpath are not on disk; a project module on a judged
+    classpath that the model lacks, that is outside the project (an included build), that has no
+    build script of its own (greenlight would take its files for another module's), or that has sources outside `main` and whose variant the
+    depending variant uses is not known (a JVM or KMP module with extra source sets; an Android
+    one where no single variant's words are all in the depending variant's);
+  - a module, or one on its classpath, whose class lookup has classes greenlight does not read:
+    KSP, kapt, an annotation processor (a non-test `*annotationProcessor`, `kapt*`, `ksp*`
+    configuration with dependencies), data or view binding, AIDL, RenderScript, a plugin applied
+    from this list: Safe Args (`androidx.navigation.safeargs`, `.kotlin`), SQLDelight
+    (`app.cash.sqldelight`, `com.squareup.sqldelight`), Wire, protobuf (`com.google.protobuf`),
+    Apollo (`com.apollographql.apollo`, `apollo3`), BuildConfig (`com.github.gmazzo.buildconfig`),
+    BuildKonfig, OpenAPI Generator, moko-resources, Compose Multiplatform (`org.jetbrains.compose`,
+    for its resource accessors); test fixtures of a project module (`testFixtures(project(..))`)
+    or a directory of classes (`files("classes")`) on a main classpath; a Java or Kotlin source
+    directory under `build` or `generated`;
+  - a source directory greenlight does not read as the module's: absolute, outside the project,
+    under a directory the walk skips (`build`, hidden ones), or named by another module too. The
+    model records a module's Java and Kotlin directories whether or not they exist, so a
+    directory created after `greenlight model` is still known;
+  - a manifest that names a class through a placeholder (`${applicationId}.Main`): lint resolves
+    it per variant, greenlight does not.
+- **Generators greenlight does not detect:** a plugin not on the list above that adds generated
+  sources through the variant API (`variant.sources.java.addGeneratedSourceDirectory`), which
+  leaves no trace in the DSL's source sets, and an annotation processor added to a configuration
+  in `withDependencies` or at resolution time (the init script reads declared dependencies only,
+  resolving nothing). A class such a generator makes, named from XML, would be reported missing
+  by greenlight and not by lint after a build; none was found in the projects measured. A project
+  that has one should `--keep MissingClass` and say so in an issue.
 - **Silent per reference:** a name a `.java` file of the module may declare; `R`, `BuildConfig`
-  and `Manifest` (and classes nested in them); a manifest name through a placeholder (lint is
-  silent where it cannot resolve one; the hand-off keeps the ids when any manifest has one); XML in
-  a test source set or in a source set no variant of the model builds.
-- **Variants.** greenlight reports a class no variant whose source sets hold the file finds; lint
-  reports for the variant it runs (`lintDebug`). Where the variants' libraries differ (a
-  `debugImplementation` or `releaseImplementation`, a flavor's dependency), a class only one has is
-  not reported by greenlight, and the hand-off keeps the ids with lint. It keeps them too when a
-  module has no debug variant in the model (a flavored module, a model made with `--variant`).
-- **Generators greenlight does not detect:** a module whose model source directories include a
-  `build` or `generated` directory (where SQLDelight, Wire, Safe Args or a task of the build's own
-  put what they generate) is left undecided. A plugin that generates classes elsewhere, without
-  adding them to a source set the model records, would make a class lint finds after a build that
-  greenlight reports missing; none was found naming such a class from XML in the projects
-  measured. A project that does should `--keep MissingClass` and say so in an issue.
+  and `Manifest` (and classes nested in them); XML in a test source set or in a source set no
+  debug variant builds. A Kotlin file in a directory the model does not place in a source set is
+  taken as seen by every variant.
+- **`Instantiatable` and `InnerclassSeparator`** check a class where it was found, reading its
+  details from that classpath. In an undecided module a library class is looked up in that
+  module's own compile classpaths only (none where the model has none for it: such a class is not
+  checked). With `--classpath` and no model, that one classpath is every module's, as before #186.
 - **Before #186**, `check` attached the model's classpath after configuring the checks, so with a
   model and no `--classpath` `MissingClass` ignored the libraries and `Instantiatable` and
   `InnerclassSeparator` did not run at all. They now read the run's classpath. These checks keep

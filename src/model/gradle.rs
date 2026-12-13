@@ -832,6 +832,7 @@ struct RawModule {
     desugaring: Option<bool>,
     desugaring_libs: Vec<String>,
     source_dirs: Vec<super::SourceDir>,
+    jvm_source_dirs: Vec<super::SourceDir>,
     detekt: Vec<super::DetektModel>,
 }
 
@@ -971,9 +972,10 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                     m.desugaring_libs = f.get(3).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
                 }
             }
-            (Some("src-dir"), 5) => {
+            (Some(record @ ("src-dir" | "jvm-src-dir")), 5) => {
                 let sd = super::SourceDir { set: f[2].into(), kind: f[3].into(), path: rel_path(f[4], root) };
-                let list = &mut modules.entry(f[1]).or_default().source_dirs;
+                let m = modules.entry(f[1]).or_default();
+                let list = if record == "src-dir" { &mut m.source_dirs } else { &mut m.jvm_source_dirs };
                 if !list.contains(&sd) {
                     list.push(sd);
                 }
@@ -1173,6 +1175,7 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 desugaring: m.desugaring,
                 desugaring_libs: m.desugaring_libs,
                 source_dirs: m.source_dirs,
+                jvm_source_dirs: m.jvm_source_dirs,
                 detekt: m.detekt,
                 ..Module::default()
             }
@@ -1221,11 +1224,12 @@ mod tests {
     /// Without the configuration cache, Gradle refuses to read a `resolvedArtifacts.map(...)`
     /// provider before the tasks that build the configuration's own files ran (a test classpath
     /// holds its module's classes), and every module of a KMP or JVM build failed. Artifacts are
-    /// read through a plain provider instead.
+    /// read through a plain provider instead. (Five views: lint-checks jars, compile jars or AARs,
+    /// #186's directories of classes, manifests, lint.jars.)
     #[test]
     fn artifacts_are_not_read_through_a_provider_that_waits_for_tasks() {
         assert!(!super::INIT_SCRIPT.contains(".resolvedArtifacts.map(new"));
-        assert_eq!(super::INIT_SCRIPT.matches("artifactLines(").count(), 4);
+        assert_eq!(super::INIT_SCRIPT.matches("artifactLines(").count(), 5);
     }
 
     /// #186: the project modules on each compile classpath, the namespace and what generates code

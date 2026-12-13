@@ -29,12 +29,18 @@
 //!                                             depends on with `implementation`); absent: not known,
 //!                                             as in models of greenlight 0.4.2 and before
 //! namespace     <package>                     of the module above: `android.namespace`
-//! codegen       <generators>                  of the module above: what generates classes its lint
-//!                                             sees and greenlight does not read, space-separated
-//!                                             (`kapt`, `ksp`, `annotationProcessor`, `dataBinding`,
-//!                                             `viewBinding`, `aidl`, `renderScript`); empty: none;
-//!                                             absent: not known (not an Android module, or a model
-//!                                             of greenlight 0.4.2 and before)
+//! codegen       <generators>                  of the module above: what puts classes on its lint's
+//!                                             class lookup that greenlight does not read,
+//!                                             space-separated: a generator (`kapt`, `ksp`,
+//!                                             `annotationProcessor`, `dataBinding`, `viewBinding`,
+//!                                             `aidl`, `renderScript`, `plugin:<id>` for a plugin
+//!                                             known to generate sources), `testFixtures` (a project's
+//!                                             test fixtures on a main compile classpath), `classDir`
+//!                                             (a directory of classes on one); empty: none; absent:
+//!                                             not known (a model of greenlight 0.4.2 and before)
+//! jvm-src-dir   <set>  <java|kotlin>  <path>  of the module above, one that is not Android's: a
+//!                                             source directory of its source set <set>, whether or
+//!                                             not it exists (absent in models before #186)
 //! classpath     <configuration>  <artifacts>  of the module above: numbers and ranges (`0-4 7`),
 //!                                             in the order Gradle gave them
 //! manifest-set  <configuration>  <manifests>  of the module above: indices into lib-manifest
@@ -132,6 +138,10 @@ struct ModelIndex {
     by_dir: HashMap<String, usize>,
     source_dirs: HashMap<String, (usize, usize)>,
     manifests: HashMap<String, (usize, usize)>,
+    /// `Module::jvm_source_dirs`, as `source_dirs` has the others.
+    jvm_source_dirs: HashMap<String, (usize, usize)>,
+    /// The source directories (Android's and others') more than one module names.
+    shared: std::collections::HashSet<String>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -250,9 +260,9 @@ pub struct Module {
     /// `android.namespace`: the package of a manifest's relative class names when it has no
     /// `package` attribute.
     pub namespace: Option<String>,
-    /// What generates classes lint sees and greenlight does not read (`ksp`, `kapt`,
-    /// `annotationProcessor`, `dataBinding`, `viewBinding`, `aidl`, `renderScript`); `None`: not
-    /// known.
+    /// What puts classes on its lint's class lookup that greenlight does not read: a generator
+    /// (`ksp`, `kapt`, `annotationProcessor`, `dataBinding`, `viewBinding`, `aidl`, `renderScript`,
+    /// `plugin:<id>`), `testFixtures`, `classDir` (see the `codegen` record); `None`: not known.
     pub codegen: Option<Vec<String>>,
     /// Its external library manifests: the configuration's name and indices into `Model::lib_manifests`.
     pub manifests: Vec<(String, Vec<usize>)>,
@@ -272,8 +282,13 @@ pub struct Module {
     pub desugaring: Option<bool>,
     /// The `coreLibraryDesugaring` dependencies, as `group:name:version`.
     pub desugaring_libs: Vec<String>,
-    /// Android `sourceSets` directories and manifests.
+    /// Android `sourceSets` directories and manifests (Java and Kotlin directories whether or not
+    /// they exist, in models written since #186; the others only when they do).
     pub source_dirs: Vec<SourceDir>,
+    /// The Java and Kotlin source directories of a module that is not Android's (the `java` and
+    /// Kotlin plugins' source sets, a multiplatform module's included), whether or not they exist.
+    /// Empty for an Android module, and in models written before #186.
+    pub jvm_source_dirs: Vec<SourceDir>,
     /// Module-level detekt extension/task configuration.
     pub detekt: Vec<DetektModel>,
     /// Indices into `Model::lint_jars`: the library lint.jars on its runtime classpaths. `None`
@@ -331,6 +346,9 @@ impl Model {
             let mut by_dir = HashMap::with_capacity(self.modules.len());
             let mut source_dirs = HashMap::new();
             let mut manifests = HashMap::new();
+            let mut jvm_source_dirs = HashMap::new();
+            let mut claimed: HashMap<&str, usize> = HashMap::new();
+            let mut shared = std::collections::HashSet::new();
             for (mi, m) in self.modules.iter().enumerate() {
                 by_dir.entry(norm_dir(&m.dir).to_string()).or_insert(mi);
                 for (si, sd) in m.source_dirs.iter().enumerate() {
@@ -344,8 +362,19 @@ impl Model {
                         source_dirs.entry(p.to_string()).or_insert((mi, si));
                     }
                 }
+                for (si, sd) in m.jvm_source_dirs.iter().enumerate() {
+                    let p = sd.path.trim_matches('/');
+                    if !p.is_empty() {
+                        jvm_source_dirs.entry(p.to_string()).or_insert((mi, si));
+                    }
+                }
+                for sd in m.source_dirs.iter().chain(&m.jvm_source_dirs) {
+                    if claimed.insert(sd.path.trim_end_matches('/'), mi).is_some_and(|other| other != mi) {
+                        shared.insert(sd.path.trim_end_matches('/').to_string());
+                    }
+                }
             }
-            Box::new(ModelIndex { by_dir, source_dirs, manifests })
+            Box::new(ModelIndex { by_dir, source_dirs, manifests, jvm_source_dirs, shared })
         })
     }
 
@@ -400,6 +429,29 @@ impl Model {
             cur = up;
         }
         None
+    }
+
+    /// The module and source directory of a module that is not Android's (`Module::jvm_source_dirs`)
+    /// owning project-relative `rel`.
+    pub fn jvm_source_dir_for_file(&self, rel: &str) -> Option<(&Module, &SourceDir)> {
+        let idx = self.index();
+        if idx.jvm_source_dirs.is_empty() {
+            return None;
+        }
+        let mut cur = rel.trim_start_matches('/');
+        while let Some((up, _)) = cur.rsplit_once('/') {
+            if let Some(&(mi, si)) = idx.jvm_source_dirs.get(up) {
+                return Some((&self.modules[mi], &self.modules[mi].jvm_source_dirs[si]));
+            }
+            cur = up;
+        }
+        None
+    }
+
+    /// Whether more than one module names the source directory (or manifest) at `path`, as the
+    /// model writes it.
+    pub fn shared_source_dir(&self, path: &str) -> bool {
+        self.index().shared.contains(path.trim_end_matches('/'))
     }
 
     /// Whether the module at `module_dir` transitively depends on `group_artifact`
@@ -728,6 +780,10 @@ impl Model {
                     let sd = SourceDir { set: field(1)?.to_string(), kind: field(2)?.to_string(), path: field(3)?.to_string() };
                     m.modules.last_mut().ok_or_else(bad)?.source_dirs.push(sd);
                 }
+                "jvm-src-dir" => {
+                    let sd = SourceDir { set: field(1)?.to_string(), kind: field(2)?.to_string(), path: field(3)?.to_string() };
+                    m.modules.last_mut().ok_or_else(bad)?.jvm_source_dirs.push(sd);
+                }
                 "detekt-config" => {
                     let task = field(1)?;
                     let path = field(2)?.to_string();
@@ -835,7 +891,7 @@ impl Model {
             if let Some(b) = &mut md.lint.baseline {
                 resolve_str(b);
             }
-            for sd in &mut md.source_dirs {
+            for sd in md.source_dirs.iter_mut().chain(md.jvm_source_dirs.iter_mut()) {
                 resolve_str(&mut sd.path);
             }
             for dm in &mut md.detekt {
@@ -1072,6 +1128,9 @@ impl Model {
             }
             for sd in &m.source_dirs {
                 out.push_str(&format!("src-dir\t{}\t{}\t{}\n", sd.set, sd.kind, rel_or_port(&sd.path)));
+            }
+            for sd in &m.jvm_source_dirs {
+                out.push_str(&format!("jvm-src-dir\t{}\t{}\t{}\n", sd.set, sd.kind, rel_or_port(&sd.path)));
             }
             for dm in &m.detekt {
                 for c in &dm.config {

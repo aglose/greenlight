@@ -237,7 +237,13 @@ while IFS= read -r manifest; do
         expected_counts=$(cat "$out")
         actual_counts=$(report_counts "$dir/$report_rel")
         case $expected_counts$actual_counts in
-            *'!'*) problem=$(printf '%s\n%s\n' "$expected_counts" "$actual_counts" | grep '^!' | sed 1q) ;;
+            *'!'*)
+                marker=$(printf '%s\n%s\n' "$expected_counts" "$actual_counts" | grep '^!' | sed 1q)
+                case $marker in
+                    '!truncated') problem="$report_rel is truncated or not a lint report (it does not begin and end as an <issues> document)" ;;
+                    '!no-id') problem="$report_rel has an <issue> without an id" ;;
+                    *) problem="the manifest's findings are not readable: ${marker#!bad }" ;;
+                esac ;;
         esac
         if [ -z "$problem" ] && [ "$expected_counts" != "$actual_counts" ]; then
             problem="$report_rel has [$(echo "$actual_counts" | tr '\n' ',' | sed 's/,$//')] issues, the manifest says [$(echo "$expected_counts" | tr '\n' ',' | sed 's/,$//')]"

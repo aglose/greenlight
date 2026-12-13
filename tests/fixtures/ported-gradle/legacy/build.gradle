@@ -1,0 +1,13 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.legacy'
+    compileSdk 35
+}
+
+dependencies {
+    implementation libs.example.images
+    implementation(libs.example.images)
+}

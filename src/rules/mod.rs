@@ -202,6 +202,9 @@ pub struct IssuePhases {
     pub project: bool,
     /// The kinds of XML file, as bits `1 << (XmlKind as u32)`.
     pub xml: u32,
+    /// The dependency declarations of build scripts (`gradle_kinds`, `gradle_node`,
+    /// `gradle_dependency`).
+    pub gradle: bool,
 }
 
 /// The phases that serve any of several issues (`Engine::new` folds those of the issues on). A
@@ -209,7 +212,7 @@ pub struct IssuePhases {
 impl std::ops::BitOr for IssuePhases {
     type Output = IssuePhases;
     fn bitor(self, o: IssuePhases) -> IssuePhases {
-        IssuePhases { kotlin: self.kotlin || o.kotlin, typed: self.typed || o.typed, project: self.project || o.project, xml: self.xml | o.xml }
+        IssuePhases { kotlin: self.kotlin || o.kotlin, typed: self.typed || o.typed, project: self.project || o.project, xml: self.xml | o.xml, gradle: self.gradle || o.gradle }
     }
 }
 
@@ -293,6 +296,16 @@ pub trait LintCheck: Send + Sync {
         &[]
     }
     fn gradle_node(&self, _f: &KtFile, _n: u32, _out: &mut Sink) {}
+    /// Whether `gradle_dependency` serves the check: it is handed the dependency declarations of
+    /// the modules' build scripts (`lint::gradle::declared_dependency`). In the host a check
+    /// subscribes by its Gradle hooks (`gradle_kinds` with `K::Call`, `gradle_node`); this says
+    /// so to a plugin's export (`export_plugin!`), whose host hands it the declarations.
+    #[doc(hidden)]
+    fn wants_gradle_dependencies(&self) -> bool {
+        false
+    }
+    #[doc(hidden)]
+    fn gradle_dependency(&self, _dep: &crate::api::lint::GradleDependency, _out: &mut Sink) {}
 
     // XML: resource files and manifests.
     /// The kinds of XML file this check looks at. Empty: none.

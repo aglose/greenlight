@@ -328,6 +328,12 @@ uses (`PluginExtV1` in `src/plugin.rs`; an older plugin without it runs as befor
   queries ("does this call resolve to…", "is this class a subtype of…", "which annotation is
   this") are asked of greenlight, which resolves them against the whole project and its
   classpath, naming the node by its byte range. Nothing but strings crosses the boundary.
+- **The dependency declarations of Kotlin build scripts** (`check_gradle_dependency`): a lint
+  `GradleScanner` ported with `greenlight::api::lint` (section 5, `check_dsl_property_assignment`)
+  is handed, one call each, the declarations greenlight's own analysis of each module's
+  `build.gradle.kts` recognises, as a read-only record (`GradleDependencyV1`: the script's path,
+  the configuration, the value as written, its notation, the blocks around, and three byte
+  ranges). No tree crosses, and the plugin parses nothing.
 - A lint issue stays a lint issue: configured by `lint.xml`, suppressed by `@SuppressLint`, and
   matched as lint's in `greenlight baseline --import`.
 
@@ -339,7 +345,7 @@ sees only its own facts: not the facts greenlight's checks share (`p.core`: reso
 used, classes declared), the model, or lint options. What a plugin cannot run: a `KtRule`'s or
 `LintCheck`'s own second-pass hooks (`sem_node`, `sem_file`: they need greenlight's resolver in
 the plugin's memory; write such a rule with `greenlight::api` instead), and Gradle-script hooks
-(`gradle_kinds`). A greenlight older than the extension runs only the plugin's syntax rules: the
+(`gradle_kinds`, `gradle_node`) other than the dependency declarations above. A greenlight older than the extension runs only the plugin's syntax rules: the
 others are listed but never report.
 
 **Per-rule phases.** One plugin may bundle rules of every kind: XML, Kotlin syntax, typed, and
@@ -351,7 +357,10 @@ run's other files). So a plugin with only its XML rule on costs what a plugin of
 does: no Kotlin file is handed to it, no second pass or library read is started for it, and no
 project file list or fact is built (what greenlight itself reads for every run stays: the build
 scripts' plugins while a lint rule is on, and the names of the project's `.java` files while a
-plugin with a project hook is loaded). A rule with a project-wide hook is served in every file by
+plugin with a project hook is loaded). Likewise a plugin is handed no dependency declaration
+unless a rule served by them (`CAP_GRADLE`) is on in that build script: no record is made and no
+call is made otherwise, and a build script whose only rule on is such a rule is not handed to
+the plugin's Kotlin pass. A rule with a project-wide hook is served in every file by
 each phase it records facts in, since its `finish` reads them from every file. All issues of one
 lint check share the check's phases (any hook of the check may report any of them). The phases
 are worked out when the plugin is loaded, before its rules are configured, so which hooks a rule or
@@ -407,6 +416,7 @@ newer and an empty extension, and per-rule phases written by hand).
      | `check_kt_parsed`, `check_typed_parsed`, `check_xml_v2` | absent: `check`, `check_typed`, `check_xml` are called instead |
      | `finish_project` | absent: off, whatever `wants_project` says |
      | `issue_caps` | absent (as is a null pointer, or one not aligned for `IssueCapsV1`): every rule is served by every phase the plugin has, and a phase is entered wherever any of its rules is on |
+     | `check_gradle_dependency` | absent: no dependency declaration is handed over (a null pointer too) |
 
    - *A newer plugin* (a larger struct): the host reads the fields it knows and never looks past
      them; bits of `xml_kinds` for kinds of file it does not know are ignored too.
@@ -414,14 +424,21 @@ newer and an empty extension, and per-rule phases written by hand).
      `issue_caps` points at one `IssueCapsV1 { phases: u32, xml_kinds: u32 }` per rule, in the
      order of `PluginV1::rules`. `phases` has a bit per phase (`CAP_KOTLIN` 1 for `check_kt_parsed`
      / `check`, `CAP_TYPED` 2 for `check_typed_parsed` / `check_typed`, `CAP_PROJECT` 4 for
-     `finish_project`), `xml_kinds` a bit per kind of XML file as `xml_kinds` has. A rule's bits
+     `finish_project`, `CAP_GRADLE` 8 for `check_gradle_dependency`), `xml_kinds` a bit per kind
+     of XML file as `xml_kinds` has. A rule's bits
      must name every phase whose hook may report it or record a fact that a project hook reporting
      it reads; greenlight then calls a hook only where a rule it serves is on, or is on in the run
      and has `CAP_PROJECT`, and passes the same `enabled` bytes as before. Bits the host does not
      know (a phase or a kind of file added later) are ignored, as is a bit for a phase the plugin as
      a whole does not run (its flag 0 or its hook null). A later phase is a new bit (and its hook a
      new field at the end of `PluginExtV1`); other per-rule data a later version needs is an array
-     of its own.
+     of its own. `CAP_GRADLE` was added so: its hook, `check_gradle_dependency`, is the field after
+     `issue_caps`. A plugin built before it never covers the field and is handed nothing; a host
+     built before it never reads the field and ignores the bit.
+   - *Records handed to a hook* keep their layout: `GradleDependencyV1` (strings as
+     `PluginStrV1`, then the statement's, the configuration's and the value's byte ranges, then
+     `kind`: 1 a catalog accessor, 2 a string coordinate; a plugin skips a kind it does not know)
+     never changes. A later need is a new record with a hook of its own.
 4. **An extension that cannot be read is no extension.** A null pointer, a `size` too small to
    hold `size` and `rule_count` (0 included), or a `rule_count` other than
    `PluginV1::rule_count`: the plugin runs exactly as one that does not export the extension
@@ -807,10 +824,10 @@ detekt-shaped rule as a detekt plugin's rule is (options, `active`, `excludes`, 
 `severity`, `aliases` and `ignoreAnnotated` under `<rule set>: <id>:` in the detekt-style
 configuration, `severity` also under `<rule set>:`, `@Suppress("Id")`).
 
-`examples/ported/` holds three real-world-shaped rules ported this way, each file beginning with
+`examples/ported/` holds four real-world-shaped rules ported this way, each file beginning with
 the original Kotlin; `examples/ported_greenlight.rs` builds them into a `greenlight`, the example
 plugin carries them too, and `tests/ported_rules.rs` and `tests/plugin.rs` run them on
-`tests/fixtures/ported`.
+`tests/fixtures/ported` (the `GradleScanner` on `tests/fixtures/ported-gradle`).
 
 ### Hooks
 
@@ -829,6 +846,8 @@ plugin carries them too, and `tests/ported_rules.rs` and `tests/plugin.rs` run t
 | `getLocation(attribute)` / `getValueLocation` / `getLocation(element)` / `getElementLocation` | `cx.location(element, attr)` / `cx.value_location(element, attr)` / `cx.element_location(element)` / `cx.element_name_location(element)` |
 | `method.name`, `method.containingClass?.qualifiedName`, `evaluator.isMemberInClass(method, fq)` | `method.name`, `method.containing_class()`, `method.is_member_in_class(fq)`; a top-level function has `method.package()` (lint names its file facade, `ButtonKt`, which greenlight does not) |
 | `context.isEnabled(ISSUE)` | `cx.is_enabled(&ISSUE)` |
+| `GradleScanner.checkDslPropertyAssignment(context, property, value, parent, parentParent, propertyCookie, valueCookie, statementCookie)`, for dependencies | `wants_gradle_dependencies() -> true` + `check_dsl_property_assignment(cx: &mut GradleContext, dep: &GradleDependency)`: `dep.property`, `dep.value`, `dep.parent`, `dep.parent_parent` as lint's; `dep.path` the script relative to the root. Called for the dependency declarations below only |
+| `context.getLocation(valueCookie)` / `(propertyCookie)` / `(statementCookie)` | `cx.value_location(dep)` / `cx.property_location(dep)` / `cx.statement_location(dep)` |
 
 | detekt | `greenlight::api::detekt` |
 | --- | --- |
@@ -868,13 +887,81 @@ The API leaves out what greenlight cannot do, rather than offer a hook that neve
   here it is Kotlin only).
 - **lint**: quick fixes (`LintFix`), lint options (`<option>` in `lint.xml`),
   `applicableSuperClasses` (use `visit_class` and `cx.is_subtype_of`), reference visits
-  (`getApplicableReferenceNames`), the class-file, Groovy-Gradle and other-file scanners, partial
-  results across modules. An `Issue`'s brief, explanation and priority are kept, not printed.
+  (`getApplicableReferenceNames`), the class-file and other-file scanners, partial results across
+  modules. Of the `GradleScanner`, only the dependency declarations of Kotlin build scripts (the
+  next section): not Groovy `build.gradle` scripts, which greenlight does not parse (a Groovy
+  check stays with Android Lint), not other DSL properties or method calls (`checkMethodCall`,
+  `android { }` settings), and no `GradleContext.getPropertyValue` or tree to walk. An `Issue`'s
+  brief, explanation and priority are kept, not printed.
 - **detekt**: the `BindingContext` / Analysis API as such (the queries above are what there is),
   `visitElement` over every PSI element, autocorrect, debt. Detekt-shaped rules run on `.kt`
   files, not on `.kts` scripts.
 - For anything else, the interface of section 2 is there underneath (`KtRule`, `LintCheck`):
   tokens, comments, project-wide facts, Gradle scripts.
+
+### Gradle dependency declarations
+
+A common custom `GradleScanner` restricts where a dependency may be declared ("`libs.example.images`
+only under `samples/`"). A detector that says `wants_gradle_dependencies()` is handed, through
+`check_dsl_property_assignment`, each dependency declaration that greenlight's own analysis of a
+module's `build.gradle.kts` recognises. The declarations come out of the walk greenlight already
+makes of each build script for its built-in Gradle checks (`UseTomlInstead`,
+`KaptUsageInsteadOfKsp`, …), through the same recognition (`lint::gradle::declared_dependency`,
+whose unit tests hold the two to the same statements). Nothing else runs for it: no other pass
+over the script, no second parse, no Gradle process, no classpath, no evaluation of the script.
+A run with no such detector on is not changed at all. With one on, each call of a build script
+is tested once per subscribing detector (in a plugin, the host tests it and makes one call per
+declaration into the plugin). A plugin is handed nothing unless such a rule is on in that script
+(section 3).
+
+**Which declarations.** A call `configuration(value)` in a module's `build.gradle.kts` (the file
+named so, at the root or in any directory; not `settings.gradle.kts` or another `*.gradle.kts`):
+
+- unqualified, with exactly one argument, unnamed and not a lambda, and no trailing lambda;
+- a statement of a `dependencies { }` block (`dep.parent` `dependencies`, also in
+  `buildscript { }` or `androidMain.dependencies { }`, as `dep.parent_parent` says), of
+  `declarativeDependencies { }`, or `implementation(…)` in `dependencies { constraints { } }`
+  (`dep.parent` `constraints`): check `dep.parent` as the original checks `parent`;
+- whose value is one of the two forms below, inside any parentheses.
+
+| Form | Delivered | `dep.value` (lint's `value`) | `dep.notation`, `dep.kind` |
+| --- | --- | --- | --- |
+| `implementation(libs.example.images)` | yes | `libs.example.images` | `libs.example.images`, `Catalog` |
+| `implementation(libs.bundles.ui)`, any dotted chain of names | yes | as written | as written, `Catalog` |
+| `api(libs./* c */example.core)` | yes | with the comment, as lint's | with the comment, `Catalog` |
+| `implementation((libs.example.images))` | yes | `(libs.example.images)` | `libs.example.images`, `Catalog` |
+| `implementation("com.example:images:1.0")`, `…:1.0@aar` | yes | `"com.example:images:1.0"` with its quotes | `com.example:images`, `Coordinate` |
+| `implementation("com.example:images:$version")` (a template in the version only) | yes | as written | `com.example:images`, `Coordinate` |
+| `classpath("…")` in `buildscript { dependencies { } }` | yes | as above | as above (`dep.parent_parent` `buildscript`) |
+| `implementation("…")` in `dependencies { constraints { } }` | yes | as above | as above (`dep.parent` `constraints`) |
+| `"$group:images:1.0"`, `"${g}:a"` (a template in group or artifact), `"""…"""`, an escape other than `\$ \" \\ \'` | no | | |
+| `libs.example.images.get()`, `kotlin("stdlib")`, any other call | no | | |
+| `platform(…)`, `enforcedPlatform(…)`, `testFixtures(…)` | no | | |
+| `project(":core")`, `files(…)`, `fileTree(…)` | no | | |
+| a variable or property (`implementation(myDep)`), `group + ":a:1.0"` | no | | |
+| `add("implementation", …)`, named arguments (`dependencyNotation = …`), `(group = …, name = …, version = …)`, three strings | no | | |
+| a trailing lambda (`implementation(libs.x) { isTransitive = false }`) | no | | |
+| `api(…)` or another configuration than `implementation` in `constraints { }` | no | | |
+| a qualified call (`project.dependencies.add(…)`), a string callee (`"implementation"(…)`) | no | | |
+| `settings.gradle.kts`, a script applied with `apply(from = …)`, any `*.gradle.kts` not named `build.gradle.kts` | no | | |
+| a Groovy `build.gradle` | no: never parsed | | |
+
+What is not delivered is what the analysis cannot tell without evaluating the script; a check that
+needs those forms, or Groovy scripts, stays with Android Lint. Where lint hands a form over and
+greenlight does not, a port reports less than the original, never more.
+
+**Where to report.** lint's Kotlin-script visitor (`UastGradleVisitor.handleMethodCall`) passes the
+call's `methodIdentifier` as `propertyCookie`, the argument as `valueCookie` and the call as
+`statementCookie`, and `context.getLocation(cookie)` starts at each (for the call,
+`getCallLocation` with its receiver, and the call is never qualified here):
+`cx.property_location(dep)` and `cx.statement_location(dep)` are the configuration's name,
+`cx.value_location(dep)` the start of the argument: the `"` of a string, `libs` of an accessor,
+the `(` of a parenthesised one. A comment between the tokens (before the argument, between the
+name and `(`, inside the accessor) moves none of them. `dep.statement`, `dep.property_range`,
+`dep.value_range` are the byte ranges. A finding is suppressed as lint suppresses one in a Kotlin
+script and as greenlight's own Gradle checks are: a `//noinspection Id` comment on the line
+before the statement (or before a block around it), `@Suppress`/`@SuppressLint` around it,
+`lint.xml`'s `ignore`; it is baselined as lint's.
 
 ### Worked examples
 
@@ -1042,6 +1129,46 @@ fn visit_element(&self, cx: &mut XmlContext, element: u32) {
     cx.report(&ISSUE, at, message(palette));
 }
 ```
+
+**A dependency declaration, lint-shaped: "this library is for the samples only"**
+(`examples/ported/sample_only_dependency.rs`):
+
+```kotlin
+override fun checkDslPropertyAssignment(
+    context: GradleContext, property: String, value: String, parent: String,
+    parentParent: String?, propertyCookie: Any, valueCookie: Any, statementCookie: Any,
+) {
+    if (parent != "dependencies") return
+    if (value !in SAMPLE_ONLY) return
+    val root = context.client.getRootDir() ?: return
+    val path = context.file.toRelativeString(root).replace(File.separatorChar, '/')
+    if (path.startsWith("samples/")) return
+    context.report(ISSUE, valueCookie, context.getLocation(valueCookie),
+        "`$value` is for the samples only: declare it in a module under `samples/`")
+}
+```
+
+```rust
+fn wants_gradle_dependencies(&self) -> bool {
+    true
+}
+
+fn check_dsl_property_assignment(&self, cx: &mut GradleContext, dep: &GradleDependency) {
+    if dep.parent != "dependencies" || !SAMPLE_ONLY.contains(&dep.value) {
+        return;
+    }
+    if dep.path.starts_with("samples/") {
+        return;
+    }
+    let at = cx.value_location(dep);
+    cx.report(&ISSUE, at, format!("`{}` is for the samples only: declare it in a module under `samples/`", dep.value));
+}
+```
+
+On `tests/fixtures/ported-gradle` it reports `app`'s two declarations at their values, and not
+`samples/demo`'s, not the one under `//noinspection SampleOnlyDependency`, not the one in
+`constraints { }`, not the string coordinate (lint's `value` is then the string), and nothing of
+the Groovy `legacy/build.gradle`.
 
 ### Checking a port: parity for custom ids
 

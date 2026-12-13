@@ -5,7 +5,7 @@
 #[path = "../examples/ported/mod.rs"]
 mod ported;
 
-use greenlight::api::lint::{detector, Category, Detector, Issue, JavaContext, Severity, Uast};
+use greenlight::api::lint::{detector, Category, Detector, GradleContext, GradleDependency, Issue, JavaContext, Severity, Uast};
 use greenlight::config::Config;
 use greenlight::engine::Engine;
 use greenlight::rules::Registry;
@@ -51,6 +51,7 @@ fn register(r: &mut Registry) {
     r.kt.push(greenlight::api::detekt::rule(GradleKaptRule));
     r.checks.push(detector(ExpandedUastDetector));
     r.checks.push(detector(GradleKaptDetector));
+    r.checks.push(detector(DependencyProbe));
 }
 
 const IDS: &[&str] = &["DesignSystemComposable", "DesignSystemDialog", "NoInitBlockWithInject", "SemanticColorToken"];
@@ -424,5 +425,113 @@ fun Screen(c: Canvas) {
         ]
     );
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- Dependency declarations of build scripts (issue #192) -------------------------------------
+
+static DEPENDENCY_PROBE: Issue =
+    Issue::create("DependencyProbe", "Dependency probe", "Reports every dependency declaration it is handed, at each cookie.", Category::LINT, 1, Severity::Info).disabled_by_default();
+static DEPENDENCY_PROBES: &[&Issue] = &[&DEPENDENCY_PROBE];
+
+/// Reports every declaration it is handed: what, and where each of lint's three cookies is.
+struct DependencyProbe;
+
+impl Detector for DependencyProbe {
+    fn issues(&self) -> &'static [&'static Issue] {
+        DEPENDENCY_PROBES
+    }
+    fn wants_gradle_dependencies(&self) -> bool {
+        true
+    }
+    fn check_dsl_property_assignment(&self, cx: &mut GradleContext, dep: &GradleDependency) {
+        let (value, property, statement) = (cx.value_location(dep), cx.property_location(dep), cx.statement_location(dep));
+        let msg = |at: &str| format!("{at} {} {} {:?} {} {}/{}", dep.property, dep.value, dep.kind, dep.notation, dep.parent, dep.parent_parent.unwrap_or("-"));
+        cx.report(&DEPENDENCY_PROBE, value, msg("value"));
+        cx.report(&DEPENDENCY_PROBE, property, msg("property"));
+        cx.report(&DEPENDENCY_PROBE, statement, msg("statement"));
+    }
+}
+
+fn gradle_fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ported-gradle")
+}
+
+/// The port of a lint `GradleScanner` (`examples/ported/sample_only_dependency.rs`): a
+/// sample-only dependency is reported in `app`, at the value as lint's `valueCookie` (a comment
+/// before it moves nothing), and not under `samples/`, not in `constraints { }` (lint's `parent`
+/// is then `constraints`), not where a `//noinspection` comment suppresses it, not as a string
+/// coordinate (lint's `value` is then the string), and not in a Groovy `build.gradle`.
+#[test]
+fn a_gradle_scanner_port_reports_a_dependency_outside_the_allowed_directories() {
+    let found = run(&gradle_fixture(), &["SampleOnlyDependency"], "");
+    assert_eq!(
+        found,
+        [
+            "app/build.gradle.kts:12:20 SampleOnlyDependency `libs.example.images` is for the samples only: declare it in a module under `samples/`",
+            "app/build.gradle.kts:13:45 SampleOnlyDependency `libs.example.images` is for the samples only: declare it in a module under `samples/`",
+        ]
+    );
+    // A lint issue: `lint.xml` turns it off, as lint's.
+    let dir = std::env::temp_dir().join(format!("greenlight-ported-gradle-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_dir(&gradle_fixture(), &dir);
+    std::fs::write(dir.join("lint.xml"), "<lint>\n    <issue id=\"SampleOnlyDependency\">\n        <ignore path=\"app/build.gradle.kts\" />\n    </issue>\n</lint>\n").unwrap();
+    assert!(run(&dir, &["SampleOnlyDependency"], "").is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        if src.is_dir() {
+            copy_dir(&src, &dst);
+        } else {
+            std::fs::copy(&src, &dst).unwrap();
+        }
+    }
+}
+
+/// What a subscribing rule is handed, and where each cookie is: every declaration greenlight
+/// recognises in the Kotlin build scripts, and nothing of the Groovy one.
+#[test]
+fn a_subscribing_rule_is_handed_each_declaration_with_lints_three_locations() {
+    let found = run(&gradle_fixture(), &["DependencyProbe"], "");
+    let expected: Vec<String> = [
+        ("app", 11, 5, 20, "implementation libs.example.core Catalog libs.example.core dependencies/-"),
+        ("app", 12, 5, 20, "implementation libs.example.images Catalog libs.example.images dependencies/-"),
+        ("app", 13, 5, 45, "debugImplementation libs.example.images Catalog libs.example.images dependencies/-"),
+        ("app", 15, 5, 24, "testImplementation libs.example.images Catalog libs.example.images dependencies/-"),
+        ("app", 16, 5, 20, "implementation \"com.example:images:1.0.0\" Coordinate com.example:images dependencies/-"),
+        ("app", 18, 9, 24, "implementation libs.example.images Catalog libs.example.images constraints/dependencies"),
+        ("samples/demo", 11, 5, 20, "implementation libs.example.images Catalog libs.example.images dependencies/-"),
+    ]
+    .iter()
+    .flat_map(|&(module, line, at, value_at, what)| {
+        let file = format!("{module}/build.gradle.kts");
+        [format!("{file}:{line}:{value_at} DependencyProbe value {what}"), format!("{file}:{line}:{at} DependencyProbe property {what}"), format!("{file}:{line}:{at} DependencyProbe statement {what}")]
+    })
+    .collect();
+    let mut expected = expected;
+    expected.sort();
+    // Line 15's `//noinspection SampleOnlyDependency` names another issue: the probe's stay.
+    assert_eq!(found, expected);
+    assert!(!found.iter().any(|l| l.starts_with("legacy/")), "a Groovy build script has no declarations: {found:#?}");
+}
+
+/// A Groovy `build.gradle` hands nothing over, whatever it holds (even text a Kotlin parser would
+/// take): greenlight never parses Groovy; such checks stay with Android Lint.
+#[test]
+fn a_groovy_build_script_hands_no_declaration_over() {
+    let dir = std::env::temp_dir().join(format!("greenlight-groovy-deps-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("app")).unwrap();
+    std::fs::write(dir.join("settings.gradle"), "include ':app'\n").unwrap();
+    std::fs::write(dir.join("app/build.gradle"), "plugins { id(\"com.android.application\") }\n\ndependencies {\n    implementation(libs.example.images)\n}\n").unwrap();
+    assert!(run(&dir, &["DependencyProbe", "SampleOnlyDependency"], "").is_empty());
+    // The same script as `build.gradle.kts`: handed over.
+    std::fs::rename(dir.join("app/build.gradle"), dir.join("app/build.gradle.kts")).unwrap();
+    assert_eq!(run(&dir, &["SampleOnlyDependency"], "").len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

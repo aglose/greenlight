@@ -1100,9 +1100,12 @@ impl Engine {
             for &k in c.kinds() {
                 dispatch[k as usize].push((kt_count + i) as u16);
             }
-            for &k in c.gradle_kinds() {
-                gradle_dispatch[k as usize].push(ci);
-                any_gradle = true;
+            // A gated check's Gradle hooks serve its dependency rules (`IssuePhases::gradle`).
+            if served.is_none_or(|u| u.gradle) {
+                for &k in c.gradle_kinds() {
+                    gradle_dispatch[k as usize].push(ci);
+                    any_gradle = true;
+                }
             }
             if c.wants_kt_file() && served.is_none_or(|u| u.kotlin) {
                 kt_file_checks.push(ci);
@@ -2865,9 +2868,11 @@ impl<'e> Worker<'e> {
                         self.on[r as usize] = false;
                     }
                 }
+                // A build script is entered by the Kotlin pass and the dependency declarations both
+                // (each hook of a gated check then hands over only what serves a rule on).
                 for &ci in &e.gated {
                     let ci = ci as usize;
-                    self.check_on[ci] = self.check_on[ci] && e.gate_open(ci, &self.on, |p| p.kotlin);
+                    self.check_on[ci] = self.check_on[ci] && e.gate_open(ci, &self.on, |p| p.kotlin || p.gradle && file.kind == FileKind::Gradle);
                 }
                 // detekt analyses every Kotlin file, scripts (`*.kts`, Gradle's included) too.
                 for &r in &e.kt_active {

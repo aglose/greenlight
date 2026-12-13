@@ -35,7 +35,8 @@ Never over-report:
 
 1. A refused rule never runs.
 2. A source rule skips a file with syntax errors (`PsiView::has_errors`: an error node in
-   greenlight's tree, or a token the compiler rejects).
+   greenlight's tree, or a token the compiler rejects), and `check` notes once how many files
+   were skipped so and the first by path (`Session::notes`).
 3. A runtime stop (an exception the JVM would throw, a budget, an unsupported value met at run
    time) drops **all** findings of that rule for the whole run, every file and every
    `[[detekt.sets]]` run, and warns once.
@@ -213,7 +214,8 @@ reported) -> Option<Raw>`. Added by P-detekt (additive): `to_raw_checked` (the r
 cannot be placed), `detekt_semantics(meta)` (a detekt or source meta: `@Suppress` argument
 reading), `origin_is(meta, origin)` (a detekt baseline entry covers source rules), `SourceRule`
 gained `gen` and `config`. A stop is recorded per file and the rule goes on with the other files
-(the warning names the smallest path); a file with syntax errors is skipped; a `CodeSmell` of
+(the warning names the smallest path); a file with syntax errors is skipped and recorded
+(`record_syntax_skipped`: one note for the run, the count and the smallest path); a `CodeSmell` of
 another issue id is a stop.
 
 ### 4.10 Loading (`load.rs`, `lower.rs`, `admit.rs`)

@@ -8,7 +8,8 @@
 //! (`KtRule::file`, which the engine calls for `.kt` and `.kts` files alike):
 //!
 //! 1. the file's view (`psi::view_for`, shared by the source rules of the file); a file with
-//!    syntax errors is skipped (`PsiView::has_errors`);
+//!    syntax errors is skipped (`PsiView::has_errors`), and the CLI notes how many were
+//!    (`Session::notes`);
 //! 2. a fresh `eval::Interp` and a fresh rule instance (`Interp::instantiate` with the rule's
 //!    `detekt::ConfigNode`): one instance per file, as detekt;
 //! 3. `detekt::run_rule`; on `Ok`, each `Reported` -> `to_raw` -> the sink; on a stop, nothing is
@@ -31,7 +32,7 @@ use crate::engine::Finding;
 use crate::kotlin::KtFile;
 use crate::rules::{KtRule, Origin, Raw, Registry, RuleMeta, Severity, Sink, NO_SIG, SIG_NODE};
 use crate::yaml::Yaml;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -61,6 +62,9 @@ struct Log {
     /// whole file, each with the number of nodes (`0`: the whole file), because it asked a type
     /// greenlight cannot tell for certain (`StopKind::TypeUnknown`).
     withheld: BTreeMap<(String, String), BTreeMap<String, u32>>,
+    /// The files with syntax errors that an active source rule would have run on and that no
+    /// source rule was given (`PsiView::has_errors`).
+    syntax_skipped: BTreeSet<String>,
     warnings: Vec<String>,
 }
 
@@ -91,6 +95,7 @@ impl Session {
         log.stopped.clear();
         log.mutable_reads.clear();
         log.withheld.clear();
+        log.syntax_skipped.clear();
         log.warnings.clear();
     }
 
@@ -183,9 +188,19 @@ impl Session {
         !self.log().withheld.is_empty()
     }
 
-    /// One note per typed rule that withheld findings: where, and why.
+    /// A source rule would have run on `file`, which has syntax errors: it was not given the file.
+    pub fn record_syntax_skipped(&self, file: &str) {
+        let mut log = self.log();
+        if !log.syntax_skipped.contains(file) {
+            log.syntax_skipped.insert(file.to_string());
+        }
+    }
+
+    /// One note per typed rule that withheld findings: where, and why; then one for the files
+    /// with syntax errors that no source rule was given.
     pub fn notes(&self) -> Vec<String> {
-        self.log()
+        let log = self.log();
+        let mut out: Vec<String> = log
             .withheld
             .iter()
             .map(|((set, id), files)| {
@@ -194,7 +209,15 @@ impl Session {
                 let first = files.keys().next().map(String::as_str).unwrap_or("");
                 format!("rule sources: {set} > {id} reports nothing for {nodes} declarations and {whole} whole files of {} files (the first {first}) whose types greenlight cannot tell for certain (inferred, platform or unresolved); detekt may report there", files.len())
             })
-            .collect()
+            .collect();
+        // The smallest path: files are checked in parallel.
+        if let Some(first) = log.syntax_skipped.iter().next() {
+            out.push(match log.syntax_skipped.len() {
+                1 => format!("rule sources: no source rule runs on 1 file with syntax errors ({first}); detekt may report there"),
+                n => format!("rule sources: no source rule runs on {n} files with syntax errors (the first {first}); detekt may report there"),
+            });
+        }
+        out
     }
 
     pub fn is_stopped(&self, set: &str, rule: &str) -> bool {
@@ -491,7 +514,9 @@ impl KtRule for SourceRule {
         }
         let view = psi::view_for(f, self.gen);
         // A file with syntax errors is not run: greenlight's recovery differs from the compiler's.
+        // `check` says so (`Session::notes`).
         if view.has_errors() {
+            self.session.record_syntax_skipped(f.path);
             return;
         }
         match self.run_file(f, &view, out.rule, None) {
@@ -522,6 +547,7 @@ impl KtRule for SourceRule {
         let f = cx.f;
         let view = psi::view_for(f, self.gen);
         if view.has_errors() {
+            self.session.record_syntax_skipped(f.path);
             return;
         }
         match self.run_file(f, &view, out.rule, Some(cx)) {

@@ -680,6 +680,49 @@ fn a_file_with_syntax_errors_is_not_run() {
     let files: Vec<&str> = run.findings.iter().filter(|f| run.metas[f.rule as usize].id == "EveryClass").map(|f| run.files[f.file as usize].rel.as_str()).collect();
     assert_eq!(files, ["src/A.kt"]);
     assert!(engine.cfg.rulesrc_session.warnings().is_empty());
+    // Two rules would have run on it: one note, one file.
+    assert_eq!(engine.cfg.rulesrc_session.notes(), ["rule sources: no source rule runs on 1 file with syntax errors (src/Broken.kt); detekt may report there"]);
+}
+
+/// `check` says, once, how many files no source rule ran on for their syntax errors and which is
+/// the first; stdout, the exit code and `--quiet` are as for the other notes.
+#[test]
+fn check_notes_the_files_with_syntax_errors_source_rules_skip() {
+    let note = "greenlight: note: rule sources: no source rule runs on";
+    let check = |root: &Path, extra: &[&str]| {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_greenlight"))
+            .args(["check", "--no-baseline", "--format", "json"])
+            .args(extra)
+            .current_dir(root)
+            .env_remove("GITHUB_ACTIONS")
+            .env("GREENLIGHT_CACHE_DIR", root.join("cache"))
+            .output()
+            .unwrap();
+        (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
+    };
+    let good = [("src/A.kt", "class Good\n"), ("src/C.kt", "class AlsoGood\n")];
+    let mut sources = good.to_vec();
+    sources.push(("src/B.kt", "class Broken {\n    fun (\n"));
+    let root = synthetic_project("syntax-note", &sources);
+    let (code, out, err) = check(&root, &[]);
+    assert_eq!(code, 1, "{out}\n{err}");
+    let lines: Vec<&str> = err.lines().filter(|l| l.starts_with(note)).collect();
+    assert_eq!(lines, ["greenlight: note: rule sources: no source rule runs on 1 file with syntax errors (src/B.kt); detekt may report there"], "{err}");
+    assert!(!err.contains("greenlight: warning"), "{err}");
+    for name in ["class Good", "fine Good", "class AlsoGood", "fine AlsoGood"] {
+        assert!(out.contains(&format!("\"{name}\"")), "{name}: {out}");
+    }
+    assert!(!out.contains("src/B.kt") && !out.contains("Broken"), "{out}");
+    let (quiet_code, quiet_out, quiet_err) = check(&root, &["--quiet"]);
+    assert_eq!((quiet_code, quiet_out.as_str()), (code, out.as_str()));
+    assert!(!quiet_err.contains(note), "{quiet_err}");
+    let _ = std::fs::remove_dir_all(&root);
+    // No broken file: no note, the same findings.
+    let root = synthetic_project("syntax-note-clean", &good);
+    let (clean_code, clean_out, clean_err) = check(&root, &[]);
+    assert_eq!((clean_code, clean_out.as_str()), (code, out.as_str()));
+    assert!(!clean_err.contains(note), "{clean_err}");
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// A module's own `isOverride()` (here deliberately inverted, so the binding shows) and detekt's

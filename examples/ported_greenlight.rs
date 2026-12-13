@@ -1,7 +1,9 @@
-//! A `greenlight` with three ported in-house rules (`examples/ported/`), written against the
+//! A `greenlight` with four ported in-house rules (`examples/ported/`), written against the
 //! Detector- and Rule-shaped API (`greenlight::api`). Build and run it as you would `greenlight`:
 //!
 //!     cargo run --release --example ported_greenlight -- check tests/fixtures/ported --only DesignSystemComposable,DesignSystemDialog,NoInitBlockWithInject,SemanticColorToken
+//!
+//!     cargo run --release --example ported_greenlight -- check tests/fixtures/ported-gradle --only SampleOnlyDependency
 //!
 //! and compare it with the original rules' reports:
 //!

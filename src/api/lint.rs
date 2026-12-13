@@ -40,8 +40,10 @@
 //!
 //! What lint has and this does not: Java sources (greenlight does not parse them), quick fixes,
 //! `LintFix`, lint options (`<option>` in `lint.xml`), `applicableSuperClasses` (use `visit_class`
-//! and `cx.is_subtype_of`), reference visits (`getApplicableReferenceNames`), the class-file,
-//! Gradle-Groovy and other-file scanners, and partial results across modules. An `Issue`'s
+//! and `cx.is_subtype_of`), reference visits (`getApplicableReferenceNames`), the class-file and
+//! other-file scanners, Groovy build scripts, of the Gradle scanner everything but the dependency
+//! declarations of Kotlin build scripts (`check_dsl_property_assignment`), and partial results
+//! across modules. An `Issue`'s
 //! `brief`, `explanation` and `priority` are kept but not printed: greenlight's reports carry
 //! the id, the category, the severity and the message.
 
@@ -229,6 +231,25 @@ pub trait Detector: Send + Sync {
     }
     /// `visitAttribute(context, attribute)`; `element` is the attribute's owner element.
     fn visit_attribute(&self, cx: &mut XmlContext, element: u32, attribute: &Attr) {}
+
+    // --- Gradle (Kotlin DSL) ---------------------------------------------------------------------
+
+    /// Whether [`Detector::check_dsl_property_assignment`] is called: the detector subscribes to
+    /// the dependency declarations of the modules' `build.gradle.kts`, in the modules greenlight
+    /// can tell lint analyses (an Android module by the model's kind, else by what its script
+    /// applies or configures: `docs/CUSTOM-RULES.md`, section 5, "Which scripts"). Default: `false`,
+    /// and a run with no detector on that says `true` hands no declaration to anyone.
+    fn wants_gradle_dependencies(&self) -> bool {
+        false
+    }
+    /// `GradleScanner.checkDslPropertyAssignment(context, property, value, parent, parentParent,
+    /// propertyCookie, valueCookie, statementCookie)`, for the dependency declarations greenlight's
+    /// build-script analysis recognises (`docs/CUSTOM-RULES.md`, section 5, lists which): `dep.property`
+    /// is the configuration, `dep.value` the argument as written, `dep.parent` / `dep.parent_parent`
+    /// the blocks around, and `cx.property_location(dep)`, `cx.value_location(dep)`,
+    /// `cx.statement_location(dep)` lint's `context.getLocation(cookie)` of each cookie. Kotlin
+    /// scripts only: nothing is delivered for a Groovy `build.gradle`.
+    fn check_dsl_property_assignment(&self, cx: &mut GradleContext, dep: &GradleDependency) {}
 
     // --- Project ------------------------------------------------------------------------------
 
@@ -437,6 +458,132 @@ impl<'c, 'f> XmlContext<'c, 'f> {
     }
 }
 
+/// What a dependency declaration's value is ([`GradleDependency::kind`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DependencyKind {
+    /// A version-catalog accessor: `libs.example.images`.
+    Catalog,
+    /// A string coordinate whose group and artifact are literal text: `"com.example:images:1.0"`.
+    Coordinate,
+}
+
+/// One dependency declaration of a module's `build.gradle.kts`, as greenlight's build-script
+/// analysis recognises it (the statements its own Gradle checks take for dependencies): what lint's
+/// `checkDslPropertyAssignment` is handed for it. Read-only: it names no tree to walk.
+#[derive(Clone, Debug)]
+pub struct GradleDependency<'a> {
+    /// The script, relative to the project's root (`samples/demo/build.gradle.kts`), `/`-separated.
+    pub path: &'a str,
+    /// The configuration, as written (lint's `property`): `implementation`, `debugImplementation`,
+    /// `api`, `ksp`, `kapt`, `testImplementation`, a custom one, …
+    pub property: &'a str,
+    /// The argument as written (lint's `value`, the source text of `valueCookie`): `libs.example.images`,
+    /// `"com.example:images:1.0"` with its quotes, comments inside it included.
+    pub value: &'a str,
+    /// What the value declares: a catalog accessor (as written, outside any parentheses) or
+    /// `group:artifact` of a string coordinate (no version).
+    pub notation: &'a str,
+    pub kind: DependencyKind,
+    /// The block the statement is in (lint's `parent`): `dependencies`, `declarativeDependencies`,
+    /// or, for `implementation(…)` in a block directly inside `dependencies { }`, that block's name
+    /// (`constraints`, …).
+    pub parent: &'a str,
+    /// The receiver of that block's call (`androidMain` of `androidMain.dependencies { }`), else the
+    /// block around it (`buildscript`), else `None` (lint's `parentParent`).
+    pub parent_parent: Option<&'a str>,
+    /// Byte ranges in the script: the whole call (lint's `statementCookie`), its name
+    /// (`propertyCookie`), its argument (`valueCookie`).
+    pub statement: std::ops::Range<u32>,
+    pub property_range: std::ops::Range<u32>,
+    pub value_range: std::ops::Range<u32>,
+    /// The nodes of the three, where the host has the tree (`u32::MAX` in a plugin): what a finding
+    /// is suppressed by.
+    nodes: [u32; 3],
+}
+
+impl<'a> GradleDependency<'a> {
+    /// The event of a declaration greenlight recognised (`lint::gradle::declared_dependency`).
+    pub(crate) fn of(f: &KtFile<'a>, d: &'a crate::rules::lint::gradle::DeclaredDependency<'a>) -> Self {
+        use crate::rules::lint::gradle::Notation;
+        let st = &d.statement;
+        let s = |b: &'a [u8]| std::str::from_utf8(b).unwrap_or("");
+        let range = |n: u32| {
+            let (a, b) = f.span(n);
+            a..b
+        };
+        let (notation, kind) = match &d.notation {
+            Notation::Catalog(a) => (s(a), DependencyKind::Catalog),
+            Notation::Coordinate(ga) => (s(ga), DependencyKind::Coordinate),
+        };
+        GradleDependency {
+            path: f.path,
+            property: s(st.property),
+            value: s(f.text(st.value)),
+            notation,
+            kind,
+            parent: s(st.parent),
+            parent_parent: st.parent_parent.as_deref().map(s),
+            statement: range(st.call),
+            property_range: range(st.callee),
+            value_range: range(st.value),
+            nodes: [st.call, st.callee, st.value],
+        }
+    }
+
+    /// The same declaration handed across the plugin interface, with no tree.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn detached(
+        path: &'a str,
+        property: &'a str,
+        value: &'a str,
+        notation: &'a str,
+        kind: DependencyKind,
+        parent: &'a str,
+        parent_parent: Option<&'a str>,
+        ranges: [std::ops::Range<u32>; 3],
+    ) -> Self {
+        let [statement, property_range, value_range] = ranges;
+        GradleDependency { path, property, value, notation, kind, parent, parent_parent, statement, property_range, value_range, nodes: [u32::MAX; 3] }
+    }
+}
+
+/// lint's `GradleContext`, for the dependency declarations of a Kotlin build script: where to
+/// report.
+pub struct GradleContext<'c> {
+    out: &'c mut Sink,
+}
+
+impl<'c> GradleContext<'c> {
+    /// `context.report(ISSUE, cookie, location, message)`. A finding is suppressed as lint
+    /// suppresses one in a Kotlin script: a `//noinspection Id` comment before the statement (or a
+    /// block around it), `@Suppress`/`@SuppressLint` on a declaration around it, `lint.xml`.
+    pub fn report(&mut self, issue: &'static Issue, at: Location, message: impl Into<String>) {
+        self.out.report(&issue.meta, at.node, at.off, message);
+    }
+
+    /// `context.isEnabled(ISSUE)`.
+    pub fn is_enabled(&self, issue: &'static Issue) -> bool {
+        self.out.is_enabled(&issue.meta)
+    }
+
+    /// `context.getLocation(valueCookie)`: the start of the argument (`libs` of
+    /// `libs.example.images`, the `"` of a string).
+    pub fn value_location(&self, dep: &GradleDependency) -> Location {
+        Location { node: dep.nodes[2], off: dep.value_range.start }
+    }
+
+    /// `context.getLocation(propertyCookie)`: the configuration's name.
+    pub fn property_location(&self, dep: &GradleDependency) -> Location {
+        Location { node: dep.nodes[1], off: dep.property_range.start }
+    }
+
+    /// `context.getLocation(statementCookie)`: the start of the call (its name, as the call is
+    /// never qualified).
+    pub fn statement_location(&self, dep: &GradleDependency) -> Location {
+        Location { node: dep.nodes[0], off: dep.statement.start }
+    }
+}
+
 /// One fact recorded via [`JavaContext::record_fact`] or [`XmlContext::record_fact`].
 pub struct ProjectFact<'a> {
     pub kind: u8,
@@ -543,7 +690,8 @@ pub fn detector<D: Detector + 'static>(d: D) -> Box<dyn LintCheck> {
         kinds.push(K::NameRef);
     }
     let xml = !d.applicable_elements().is_empty() || !d.applicable_attributes().is_empty();
-    Box::new(DetectorCheck { d, metas: Box::leak(metas.into_boxed_slice()), kinds: Box::leak(kinds.into_boxed_slice()), xml })
+    let gradle = d.wants_gradle_dependencies();
+    Box::new(DetectorCheck { d, metas: Box::leak(metas.into_boxed_slice()), kinds: Box::leak(kinds.into_boxed_slice()), xml, gradle })
 }
 
 struct DetectorCheck<D> {
@@ -551,6 +699,8 @@ struct DetectorCheck<D> {
     metas: &'static [&'static RuleMeta],
     kinds: &'static [K],
     xml: bool,
+    /// `wants_gradle_dependencies`.
+    gradle: bool,
 }
 
 impl<D: Detector> DetectorCheck<D> {
@@ -659,6 +809,29 @@ impl<D: Detector + 'static> LintCheck for DetectorCheck<D> {
 
     fn attribute(&self, f: &XmlFile, e: u32, a: &Attr, out: &mut Sink) {
         self.d.visit_attribute(&mut XmlContext { f, out }, e, a);
+    }
+
+    // Subscribed, it walks the calls of build scripts with greenlight's own Gradle checks (in the
+    // same walk), and is handed the ones `declared_dependency` recognises; else it has no Gradle hook.
+    fn gradle_kinds(&self) -> &'static [K] {
+        if self.gradle {
+            &[K::Call]
+        } else {
+            &[]
+        }
+    }
+
+    fn gradle_node(&self, f: &KtFile, n: u32, out: &mut Sink) {
+        let Some(d) = crate::rules::lint::gradle::declared_dependency(f, n) else { return };
+        self.gradle_dependency(&GradleDependency::of(f, &d), out);
+    }
+
+    fn wants_gradle_dependencies(&self) -> bool {
+        self.gradle
+    }
+
+    fn gradle_dependency(&self, dep: &GradleDependency, out: &mut Sink) {
+        self.d.check_dsl_property_assignment(&mut GradleContext { out }, dep);
     }
 
     fn wants_project(&self) -> bool {

@@ -1,6 +1,6 @@
 //! A plugin written by hand (as a C author would) that says, per rule, which phases serve it
 //! (`PluginExtV1::issue_caps`): `AbiProbe` the Kotlin pass, `AbiLayout` layouts and a project hook,
-//! `AbiTyped` the typed pass. The plugin as a whole has all of them, so a host that read only the
+//! `AbiTyped` the typed pass, `AbiGradle` the dependency declarations of build scripts. The plugin as a whole has all of them, so a host that read only the
 //! plugin-wide flags would call every hook whenever any rule is on. With only `AbiProbe` on,
 //! greenlight must call `check` and nothing else: every other hook aborts. `tests/plugin.rs` loads it.
 
@@ -9,27 +9,29 @@
 mod common;
 
 use common::*;
-use greenlight::plugin::{IssueCapsV1, PluginExtV1, PluginV1, RuleInfoV1, ABI, CAP_KOTLIN, CAP_PROJECT, CAP_TYPED, TREE_ABI};
+use greenlight::plugin::{IssueCapsV1, PluginExtV1, PluginV1, RuleInfoV1, ABI, CAP_GRADLE, CAP_KOTLIN, CAP_PROJECT, CAP_TYPED, TREE_ABI};
 
-static RULES3: [RuleInfoV1; 3] = [
+static RULES4: [RuleInfoV1; 4] = [
     RuleInfoV1 { id: c"AbiProbe".as_ptr(), set: c"abi-probe".as_ptr(), severity: 1, default_active: 1 },
     RuleInfoV1 { id: c"AbiLayout".as_ptr(), set: c"abi-probe".as_ptr(), severity: 1, default_active: 1 },
     RuleInfoV1 { id: c"AbiTyped".as_ptr(), set: c"abi-probe".as_ptr(), severity: 1, default_active: 1 },
+    RuleInfoV1 { id: c"AbiGradle".as_ptr(), set: c"abi-probe".as_ptr(), severity: 1, default_active: 1 },
 ];
 
 /// Layouts: bit `1 << XmlKind::Layout`.
 const LAYOUT: u32 = 1 << greenlight::rules::XmlKind::Layout as u32;
 
-static CAPS: [IssueCapsV1; 3] = [
+static CAPS: [IssueCapsV1; 4] = [
     IssueCapsV1 { phases: CAP_KOTLIN, xml_kinds: 0 },
     IssueCapsV1 { phases: CAP_PROJECT, xml_kinds: LAYOUT },
     IssueCapsV1 { phases: CAP_TYPED, xml_kinds: 0 },
+    IssueCapsV1 { phases: CAP_GRADLE, xml_kinds: 0 },
 ];
 
-static API: PluginV1 = PluginV1 { rule_count: 3, rules: &RULES3 as *const [RuleInfoV1; 3] as *const RuleInfoV1, ..plugin(ABI) };
+static API: PluginV1 = PluginV1 { rule_count: 4, rules: &RULES4 as *const [RuleInfoV1; 4] as *const RuleInfoV1, ..plugin(ABI) };
 static EXT: PluginExtV1 = PluginExtV1 {
     size: PluginExtV1::SIZE,
-    rule_count: 3,
+    rule_count: 4,
     origins: std::ptr::null(),
     syntactic: 1,
     typed: 1,
@@ -43,6 +45,7 @@ static EXT: PluginExtV1 = PluginExtV1 {
     check_xml_v2: None,
     finish_project: Some(never_finish_project),
     issue_caps: CAPS.as_ptr(),
+    check_gradle_dependency: Some(never_check_gradle_dependency),
 };
 
 #[no_mangle]

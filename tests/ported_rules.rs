@@ -51,6 +51,7 @@ fn register(r: &mut Registry) {
     r.kt.push(greenlight::api::detekt::rule(GradleKaptRule));
     r.checks.push(detector(ExpandedUastDetector));
     r.checks.push(detector(GradleKaptDetector));
+    r.checks.push(detector(CallProbe));
 }
 
 const IDS: &[&str] = &["DesignSystemComposable", "DesignSystemDialog", "NoInitBlockWithInject", "SemanticColorToken"];
@@ -409,10 +410,10 @@ fun Screen(c: Canvas) {
     assert!(uast_found.iter().any(|s| s.contains("Usage.kt:1:1 ExpandedUastProbe visited file")), "{uast_found:?}");
     assert!(uast_found.iter().any(|s| s.contains("Usage.kt:4:1 ExpandedUastProbe forbidden import")), "{uast_found:?}");
     assert!(uast_found.iter().any(|s| s.contains("Usage.kt:9:12 ExpandedUastProbe visited value param")), "{uast_found:?}");
-    assert!(uast_found.iter().any(|s| s.contains("Usage.kt:11:7 ExpandedUastProbe draw recv=p.Canvas composable=no")), "{uast_found:?}");
+    assert!(uast_found.iter().any(|s| s.contains("Usage.kt:11:5 ExpandedUastProbe draw recv=p.Canvas composable=no")), "{uast_found:?}");
     assert!(uast_found.iter().any(|s| s.contains("Usage.kt:12:9 ExpandedUastProbe prop init type=p.Canvas")), "{uast_found:?}");
     assert!(uast_found.iter().any(|s| s.contains("Usage.kt:14:5 ExpandedUastProbe ref type=p.Canvas")), "{uast_found:?}");
-    assert!(uast_found.iter().any(|s| s.contains("Usage.kt:19:7 ExpandedUastProbe draw recv=p.Canvas composable=yes")), "{uast_found:?}");
+    assert!(uast_found.iter().any(|s| s.contains("Usage.kt:19:5 ExpandedUastProbe draw recv=p.Canvas composable=yes")), "{uast_found:?}");
 
     // 3. Gradle Kotlin script visiting for both custom detekt::Rule and custom lint::Detector.
     let gradle_found = run(&dir, &["NoKaptInGradleScript", "GradleKaptLint"], "");
@@ -425,4 +426,120 @@ fun Screen(c: Canvas) {
     );
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- Member calls on classes declared in the sources (#207) -----------------------------------
+
+static CALL_PROBE: Issue = Issue::create("CallResolveProbe", "Call probe", "Reports what each call resolves to.", Category::LINT, 1, Severity::Info).disabled_by_default();
+static CALL_PROBES: &[&Issue] = &[&CALL_PROBE];
+
+/// Says, for every call named `Button` or `Text`, what `visit_method_call` is given.
+struct CallProbe;
+
+impl Detector for CallProbe {
+    fn issues(&self) -> &'static [&'static Issue] {
+        CALL_PROBES
+    }
+
+    fn applicable_method_names(&self) -> &'static [&'static str] {
+        &["Button", "Text"]
+    }
+
+    fn visit_method_call(&self, cx: &mut JavaContext, call: u32, method: &greenlight::api::lint::Method) {
+        let at = cx.location(call);
+        let class = method.containing_class().unwrap_or("-");
+        let pkg = method.package().unwrap_or("-");
+        cx.report(&CALL_PROBE, at, format!("{} class={class} package={pkg}", method.name));
+    }
+}
+
+fn run_call_probe(root: &Path, classpath: Option<&Path>) -> Vec<String> {
+    greenlight::rules::extend_registry(register);
+    let mut cfg = Config::new(root.to_path_buf());
+    cfg.only = vec!["CallResolveProbe".into()];
+    if let Some(cp) = classpath {
+        cfg.read_classpath_file(cp);
+        cfg.lib_cache = None;
+    }
+    let run = Engine::new(cfg).run();
+    let mut out: Vec<String> = run.findings.iter().map(|f| format!("{}:{}:{} {}", run.files[f.file as usize].rel, f.line, f.col, f.msg)).collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn member_calls_on_classes_declared_in_the_sources_resolve() {
+    let dir = std::env::temp_dir().join(format!("greenlight-api-members-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src/androidx/compose/material3")).unwrap();
+    std::fs::create_dir_all(dir.join("src/p")).unwrap();
+    std::fs::write(
+        dir.join("src/androidx/compose/material3/Material.kt"),
+        "package androidx.compose.material3\n\nfun Text(text: String) {}\n\nclass Toolbox {\n    fun Text(text: String) {}\n    companion object {\n        fun Button(label: String) {}\n    }\n}\n\nobject Kit {\n    fun Button(label: String) {}\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/p/Screen.kt"),
+        r#"package p
+
+import androidx.compose.material3.Kit
+import androidx.compose.material3.Text
+import androidx.compose.material3.Toolbox
+
+class Holder(val toolbox: Toolbox)
+
+fun Toolbox.Text(size: Int) {}
+
+fun Screen(holder: Holder, maybe: Toolbox?) {
+    Text("x")
+    Toolbox().Text("x")
+    Kit.Button("x")
+    val toolbox: Toolbox = Toolbox()
+    toolbox.Text("x")
+    val inferred = Toolbox()
+    inferred.Text("x")
+    holder.toolbox.Text("x")
+    Toolbox.Button("x")
+    Toolbox.Companion.Button("x")
+    androidx.compose.material3.Text("x")
+    androidx.compose.material3.Kit.Button("x")
+    maybe?.Text("x")
+    toolbox.Text(5)
+    toolbox.Text(mystery())
+}
+"#,
+    )
+    .unwrap();
+    let found = run_call_probe(&dir, None);
+    let cp = std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from);
+    let with_cp = cp.map(|cp| run_call_probe(&dir, Some(&cp)));
+    let _ = std::fs::remove_dir_all(&dir);
+    // Each location starts at the call's receiver, as lint's `getLocation(call)` does.
+    let member = |line: u32, name: &str, class: &str| format!("src/p/Screen.kt:{line}:5 {name} class=androidx.compose.material3.{class} package=-");
+    let top = |line: u32, pkg: &str| format!("src/p/Screen.kt:{line}:5 Text class=- package={pkg}");
+    // A constructor call, an object, a typed local, an inferred one, a property, the companion
+    // (named or not), a `?.` call: the member, as a library class's would be. `toolbox.Text(5)`
+    // is not (an `Int` is no `String`: the extension beside it, which with no classpath cannot be
+    // told from the others of that name, is what applies), nor is a call with an argument of
+    // unknown type.
+    let mut expected = vec![
+        top(12, "androidx.compose.material3"),
+        member(13, "Text", "Toolbox"),
+        member(14, "Button", "Kit"),
+        member(16, "Text", "Toolbox"),
+        member(18, "Text", "Toolbox"),
+        member(19, "Text", "Toolbox"),
+        member(20, "Button", "Toolbox.Companion"),
+        member(21, "Button", "Toolbox.Companion"),
+        member(24, "Text", "Toolbox"),
+    ];
+    expected.sort();
+    assert_eq!(found, expected);
+    // With the standard library, the extensions of a name are known: the fully qualified calls
+    // resolve, and `toolbox.Text(5)` is the extension.
+    if let Some(with_cp) = with_cp {
+        expected.extend([top(22, "androidx.compose.material3"), member(23, "Button", "Kit"), top(25, "p")]);
+        expected.sort();
+        assert_eq!(with_cp, expected);
+    }
 }

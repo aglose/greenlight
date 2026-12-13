@@ -349,7 +349,9 @@ enters a phase of the plugin only where a rule that phase serves is on: on in th
 that file (its excludes and includes, per-module configuration, `--only`, `lint.xml`, a targeted
 run's other files). So a plugin with only its XML rule on costs what a plugin of just that rule
 does: no Kotlin file is handed to it, no second pass or library read is started for it, and no
-project file list or fact is built. A rule with a project-wide hook is served in every file by
+project file list or fact is built (what greenlight itself reads for every run stays: the build
+scripts' plugins while a lint rule is on, and the names of the project's `.java` files while a
+plugin with a project hook is loaded). A rule with a project-wide hook is served in every file by
 each phase it records facts in, since its `finish` reads them from every file. All issues of one
 lint check share the check's phases (any hook of the check may report any of them). The phases
 are worked out when the plugin is loaded, before its rules are configured, so which hooks a rule or

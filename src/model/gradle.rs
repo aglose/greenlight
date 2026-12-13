@@ -808,6 +808,7 @@ struct RawModule {
     dir: String,
     kind: Option<String>,
     agp: Option<String>,
+    gradle_plugin: bool,
     min_sdk: Option<u32>,
     target_sdk: Option<u32>,
     boot: Vec<PathBuf>,
@@ -877,6 +878,9 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
             }
             (Some("agp"), 3) if !f[2].is_empty() => {
                 modules.entry(f[1]).or_default().agp = Some(f[2].into());
+            }
+            (Some("gradle-plugin"), 2) => {
+                modules.entry(f[1]).or_default().gradle_plugin = true;
             }
             (Some("sdk"), n) if n >= 4 => {
                 let m = modules.entry(f[1]).or_default();
@@ -1120,6 +1124,7 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 dir: m.dir,
                 kind: m.kind,
                 agp: m.agp,
+                gradle_plugin: m.gradle_plugin,
                 min_sdk: m.min_sdk,
                 target_sdk: m.target_sdk,
                 compile_sdk: m.compile_sdk,
@@ -1528,6 +1533,13 @@ mod tests {
         assert_eq!(by(":app").agp.as_deref(), Some("9.3.2"));
         assert_eq!(by(":lib").agp, None);
         assert_eq!(by(":jvm").agp.as_deref(), Some("9.6.0-alpha02"));
+    }
+
+    #[test]
+    fn read_raw_parses_the_gradle_plugin_record() {
+        let raw = "module\t:app\t/p/app\nmodule\t:plugins\t/p/plugins\ngradle-plugin\t:plugins\n";
+        let (m, _) = read_raw(raw, Path::new("/p"));
+        assert_eq!(m.modules.iter().map(|x| (x.path.as_str(), x.gradle_plugin)).collect::<Vec<_>>(), [(":app", false), (":plugins", true)]);
     }
 
     #[test]

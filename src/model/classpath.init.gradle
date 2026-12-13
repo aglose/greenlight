@@ -7,6 +7,7 @@
 //   module          <project path> <project directory>
 //   kind            <project path> <app|lib|feature|test>
 //   agp             <project path> <the Android Gradle plugin's version applied to it: 9.3.2>
+//   gradle-plugin   <project path>                                 (it applies java-gradle-plugin)
 //   sdk             <project path> <minSdk> <targetSdk>
 //   boot            <project path> <jar of AGP's bootClasspath: android.jar>
 //   placeholder     <project path> <scope> <name> <value>          (manifestPlaceholders)
@@ -426,16 +427,25 @@ gradle.projectsEvaluated { g ->
 
     // The project paths whose task is to write a `module` record (`_projects.txt`): none of a build
     // whose tasks nothing runs (`buildSrc`, its own or an included build's), which the root build's
-    // root task does not depend on.
+    // root task does not depend on. Only a build shown to be a `buildSrc` is left out: its build
+    // directory (where its settings are, which its root project may have been moved away from) is
+    // named `buildSrc`, a name Gradle does not give an included build, and it is none of the
+    // registry's included builds. Any build that cannot be told apart stays expected, so a task of
+    // it that does not run is named as failed rather than its modules silently missing.
     def expected = new ArrayList<String>()
     def tasksRun = true
     if (g.parent != null) {
-        def treeBuilds = greenlightTreeBuilds(g)
         try {
-            def dir = g.rootProject.projectDir.canonicalFile
-            tasksRun = treeBuilds != null
-                ? treeBuilds.any { it.projectDir.canonicalFile == dir }
-                : dir.name != "buildSrc"
+            def dir = null
+            try { dir = g.settings.settingsDir.canonicalFile } catch (Throwable ignored) {}
+            if (dir == null) { dir = g.rootProject.projectDir.canonicalFile }
+            def isBuildSrc = dir.name == "buildSrc"
+            if (isBuildSrc) {
+                isBuildSrc = !(greenlightTreeBuilds(g) ?: []).any { inc ->
+                    try { inc.projectDir.canonicalFile == dir } catch (Throwable ignored) { true }
+                }
+            }
+            tasksRun = !isBuildSrc
         } catch (Throwable ignored) {}
     }
     def artifactType = Attribute.of("artifactType", String)
@@ -563,6 +573,13 @@ gradle.projectsEvaluated { g ->
             emit("jdk", System.getProperty("java.home"))
             emit("module", projPath, p.projectDir.absolutePath)
             if (tasksRun) { expected.add(projPath) }
+            // A module of Gradle plugins (a plugin build's): its classpath is the build's (AGP,
+            // KGP, …), whose library versions the app's code is not compiled against.
+            try {
+                if (p.plugins.hasPlugin("java-gradle-plugin")) {
+                    emit("gradle-plugin", projPath)
+                }
+            } catch (Throwable ignored) {}
             // The Android Gradle plugin's version, as the plugin applied here says it: `rules
             // --lint-handoff` leaves out the lint ids an older lint does not know. Never fails
             // the export: a module whose version cannot be read has no record.

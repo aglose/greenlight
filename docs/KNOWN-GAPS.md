@@ -274,6 +274,15 @@ them); the fixture test allows misses there and nothing else.
   and `JAVA_HOME` only: a library elsewhere (a `flatDir`, a JDK outside `JAVA_HOME` and the Gradle
   user home) is left out with a warning, and then read as gone. The bundle is a copy (about 360 MB
   for HomeSafe), not links: a cache that already holds the Gradle cache keeps two copies.
+- The rules type every file against one classpath, the union of every module's. The modules of
+  plugin builds (`java-gradle-plugin`, which `kotlin-dsl` applies) are in it since #210, with the
+  build's own libraries (AGP, KGP, …; 118 files on Element X): of a library other modules have too
+  (11 on Element X, kotlin-reflect 2.4.21, slf4j-api 2.0.18 and snakeyaml 2.5 newer than any of
+  the app's), only the other modules' versions are in the union, so a plugin build's newer version
+  does not stand in for the app's. A plugin build's own
+  code is then typed against the app's version of such a library. A library only plugin modules
+  have stays, at every version they have. A model written before the `gradle-plugin` record
+  (0.4.2 and before) does not say which modules those are: every version is in, as before.
 
 ## ktlint `fix` (against `ktlint -F`, ktlint 1.8.0, all rules on)
 

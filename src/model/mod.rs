@@ -19,7 +19,10 @@
 //! agp           <version>                     of the module above: the Android Gradle plugin's
 //!                                             version applied to it (`9.3.2`, `9.6.0-alpha02`);
 //!                                             absent in models of greenlight 0.4.0 and before
-//! sdk           <minSdk>  <targetSdk>         of the module above: defaultConfig SDK levels
+//! gradle-plugin                               of the module above: it builds Gradle plugins
+//!                                             (`java-gradle-plugin`, as `kotlin-dsl` applies);
+//!                                             absent in models of greenlight 0.4.2 and before
+//! sdk          <minSdk>  <targetSdk>         of the module above: defaultConfig SDK levels
 //! boot          <path>                        of the module above: android.jar of its compile SDK
 //! project-deps  <project paths>               of the module above: space-separated project deps
 //! test-project-deps  <project paths>          of the module above: those only its tests have
@@ -214,6 +217,9 @@ pub struct Module {
     /// The version of the Android Gradle plugin applied to it (`9.3.2`), as the plugin says;
     /// `None` for a module without it, or in a model written before the `agp` record.
     pub agp: Option<String>,
+    /// It builds Gradle plugins (`java-gradle-plugin`, which `kotlin-dsl` applies): a module of a
+    /// plugin build, whose classpath (AGP, KGP, …) is the build's, not the app's.
+    pub gradle_plugin: bool,
     /// `defaultConfig.minSdk`, if known.
     pub min_sdk: Option<u32>,
     /// `defaultConfig.targetSdk`, if known.
@@ -563,6 +569,7 @@ impl Model {
                     let v = field(1)?.to_string();
                     m.modules.last_mut().ok_or_else(bad)?.agp = Some(v);
                 }
+                "gradle-plugin" => m.modules.last_mut().ok_or_else(bad)?.gradle_plugin = true,
                 "sdk" => {
                     let min = f.get(1).copied().unwrap_or("");
                     let target = f.get(2).copied().unwrap_or("");
@@ -932,6 +939,9 @@ impl Model {
             if let Some(v) = &m.agp {
                 out.push_str(&format!("agp\t{v}\n"));
             }
+            if m.gradle_plugin {
+                out.push_str("gradle-plugin\n");
+            }
             if m.min_sdk.is_some() || m.target_sdk.is_some() || m.compile_sdk.is_some() {
                 let min = m.min_sdk.map(|n| n.to_string()).unwrap_or_default();
                 let target = m.target_sdk.map(|n| n.to_string()).unwrap_or_default();
@@ -1139,12 +1149,18 @@ impl Model {
     /// Gradle was run. The resolver takes the first file that has a class, so: the platform first,
     /// as on a boot classpath (android.jar, the newest compile SDK first, then the JDK), then the
     /// libraries by name, a library's newest version first, as Gradle itself would pick it.
+    ///
+    /// A library that only modules of Gradle plugins ([`Module::gradle_plugin`]: a plugin build's,
+    /// typed against AGP, KGP and what they bring) have at some version is left out when the other
+    /// modules have that library too: their code is compiled against their versions, and a plugin
+    /// build's newer one would come first and stand in for them.
     pub fn union_classpath(&self) -> Vec<PathBuf> {
         let mut seen: HashSet<&Path> = HashSet::new();
         let mut out = Vec::new();
         let mut boot: Vec<&PathBuf> = self.modules.iter().flat_map(|m| &m.boot).collect();
         boot.sort_by(|a, b| platform_of(b).cmp(&platform_of(a)).then_with(|| a.cmp(b)));
-        let mut libs: Vec<&Artifact> = self.artifacts.iter().collect();
+        let plugins_only = self.plugin_only_versions();
+        let mut libs: Vec<&Artifact> = self.artifacts.iter().enumerate().filter(|(i, _)| !plugins_only.contains(i)).map(|(_, a)| a).collect();
         libs.sort_by(|a, b| {
             let (an, av) = split_version(&a.coordinates);
             let (bn, bv) = split_version(&b.coordinates);
@@ -1156,6 +1172,21 @@ impl Model {
             }
         }
         out
+    }
+
+    /// The artifacts (indices into `artifacts`) that only modules of Gradle plugins have, of a
+    /// library (`group:name`) other modules have at a version of their own.
+    fn plugin_only_versions(&self) -> HashSet<usize> {
+        if !self.modules.iter().any(|m| m.gradle_plugin) {
+            return HashSet::new();
+        }
+        let ids = |plugin: bool| -> HashSet<usize> {
+            self.modules.iter().filter(|m| m.gradle_plugin == plugin).flat_map(|m| m.classpaths.iter().flat_map(|(_, ids)| ids.iter().copied())).collect()
+        };
+        let (app, plugins) = (ids(false), ids(true));
+        let library = |i: usize| self.artifacts.get(i).map(|a| split_version(&a.coordinates)).filter(|(_, v)| !v.is_empty()).map(|(name, _)| name);
+        let app_libraries: HashSet<&str> = app.iter().filter_map(|&i| library(i)).collect();
+        plugins.into_iter().filter(|i| !app.contains(i) && library(*i).is_some_and(|name| app_libraries.contains(name))).collect()
     }
 }
 
@@ -1799,6 +1830,42 @@ pub(crate) mod tests {
                 "/c/lib-1.2.0.jar",
             ]
         );
+    }
+
+    /// A plugin build's module (#210 review, F3): its newer version of a library the app's modules
+    /// have does not stand in for theirs, and is left out; a library only it has (AGP) stays, and
+    /// a version both have stays. Its record survives a write and a read.
+    #[test]
+    fn union_leaves_out_a_plugin_builds_versions_of_the_apps_libraries() {
+        let art = |c: &str| Artifact { coordinates: c.into(), path: format!("/c/{}.jar", c.replace(':', "-")).into() };
+        let module = |path: &str, gradle_plugin: bool, ids: Vec<usize>| Module {
+            path: path.into(),
+            dir: path.trim_start_matches(':').into(),
+            gradle_plugin,
+            classpaths: vec![("compileClasspath".into(), ids)],
+            ..Module::default()
+        };
+        let mut model = Model {
+            key: "00112233445566778899aabbccddeeff".into(),
+            artifacts: vec![
+                art("org.jetbrains.kotlin:kotlin-reflect:2.3.0"),
+                art("org.jetbrains.kotlin:kotlin-reflect:2.4.21"),
+                art("com.android.tools.build:gradle:9.3.2"),
+                art("org.yaml:snakeyaml:2.0"),
+                art("file:local.jar"),
+            ],
+            modules: vec![module(":app", false, vec![0, 3, 4]), module(":plugins", true, vec![1, 2, 3, 4])],
+            ..Model::default()
+        };
+        let names = |m: &Model| -> Vec<String> { m.union_classpath().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect() };
+        let want = ["com.android.tools.build-gradle-9.3.2.jar", "file-local.jar.jar", "org.jetbrains.kotlin-kotlin-reflect-2.3.0.jar", "org.yaml-snakeyaml-2.0.jar"];
+        assert_eq!(names(&model), want);
+        let read = Model::parse(&model.write()).unwrap();
+        assert_eq!(read.modules.iter().map(|m| m.gradle_plugin).collect::<Vec<_>>(), [false, true]);
+        assert_eq!(names(&read), want);
+        // Without the record (a model of 0.4.2 and before), every version is in, the newest first.
+        model.modules[1].gradle_plugin = false;
+        assert_eq!(names(&model)[2..4], ["org.jetbrains.kotlin-kotlin-reflect-2.4.21.jar", "org.jetbrains.kotlin-kotlin-reflect-2.3.0.jar"]);
     }
 
     #[test]

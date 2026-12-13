@@ -52,7 +52,9 @@ fn plugin_build(root: &Path, dir: &str, id: &str, class: &str, applies: Option<&
 
 /// The root build `:app` with a plugin build of convention plugins (which has a plugin build of
 /// its own), an ordinary included build `lib` whose `:core` `:app` depends on, `lib`'s own
-/// included build `lib2` (which includes `lib` back), and a `buildSrc`.
+/// included build `lib2` (which includes `lib` back), and a `buildSrc`. `lib`'s settings move its
+/// root project out of the build's directory (`rootProject.projectDir`): the build is still where
+/// its settings are, not where its root project is.
 fn composite(root: &Path) {
     write(
         root,
@@ -62,7 +64,14 @@ fn composite(root: &Path) {
     write(root, "app/build.gradle.kts", "plugins { id(\"test.conventions\") }\ndependencies { implementation(\"com.example:core:1.0\") }\n");
     plugin_build(root, "build-logic", "test.conventions", "ConventionPlugin", Some("java-library"), Some(("../base-logic", "test.base")));
     plugin_build(root, "base-logic", "test.base", "BasePlugin", None, None);
-    write(root, "lib/settings.gradle.kts", "pluginManagement { includeBuild(\"../build-logic\") }\nrootProject.name = \"lib\"\ninclude(\":core\")\nincludeBuild(\"../lib2\")\n");
+    write(
+        root,
+        "lib/settings.gradle.kts",
+        "pluginManagement { includeBuild(\"../build-logic\") }\nrootProject.name = \"lib\"\n\
+         rootProject.projectDir = file(\"rootdir\")\ninclude(\":core\")\nproject(\":core\").projectDir = file(\"core\")\n\
+         includeBuild(\"../lib2\")\n",
+    );
+    write(root, "lib/rootdir/build.gradle.kts", "");
     write(
         root,
         "lib/core/build.gradle.kts",
@@ -96,17 +105,13 @@ fn model_of_a_composite_build_names_every_included_builds_projects() {
     composite(&root);
     let want = [":app", ":base-logic", ":build-logic", ":lib2:util", ":lib:core"];
     for (cod, cc) in [("true", None), ("true", None), ("true", Some("--no-configuration-cache")), ("false", None), ("false", Some("--no-configuration-cache"))] {
-        write(&root, "gradle.properties", &format!("org.gradle.configuration-cache=true\norg.gradle.configureondemand={cod}\n"));
-        let mut cmd = Command::new(BIN);
-        cmd.arg("model").arg(&root).arg("--gradlew").arg(&gradle).arg("--quiet");
-        if let Some(flag) = cc {
-            cmd.arg(flag);
-        }
-        let o = cmd.output().unwrap();
+        write_properties(&root, cod);
+        let o = run_model(&root, &gradle, cc);
         let err = String::from_utf8_lossy(&o.stderr);
         let (modules, failed) = modules_and_failed(&root);
         let what = format!("configure-on-demand {cod}, {}", cc.unwrap_or("configuration cache"));
         assert_eq!(modules, want, "{what}\n{err}");
+        assert_eq!(o.status.success(), failed.is_empty(), "{what}: {failed:?}\n{err}");
         // A JDK without jmods (JEP 493) has no java.base: that is not what this test is about.
         let failed: Vec<&String> = failed.iter().filter(|f| !f.starts_with("failed\tjava.base\t")).collect();
         assert!(failed.is_empty(), "{what}: {failed:?}\n{err}");
@@ -114,6 +119,64 @@ fn model_of_a_composite_build_names_every_included_builds_projects() {
         // `:app` depends on the included builds' modules, as Gradle substituted them.
         let text = std::fs::read_to_string(root.join(".greenlight/model")).unwrap();
         assert!(text.contains("module\t:app\tapp\nproject-deps\t:lib2:util :lib:core\n"), "{what}\n{text}");
+        // The plugin builds' modules say so (their classpath is not the app's), the others not.
+        let plugins: Vec<&str> = text
+            .split("\nmodule\t")
+            .skip(1)
+            .filter(|m| m.lines().skip(1).any(|l| l == "gradle-plugin"))
+            .filter_map(|m| m.split('\t').next())
+            .collect();
+        assert_eq!(plugins, [":base-logic", ":build-logic"], "{what}\n{text}");
     }
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The other side of #210: a project of an included build whose task does not run is still named
+/// as failed, and `model` exits 1, rather than the model looking complete without it. `:lib:core`
+/// is in the build whose root project is moved away (an included build that cannot be found by its
+/// root project's directory is still expected), `:build-logic` in a plugin build. On a
+/// configuration cache hit no build lists its projects, so only runs that configure are checked.
+#[test]
+fn model_of_a_composite_build_names_an_included_builds_task_that_did_not_run() {
+    let Some(gradle) = gradle() else { return };
+    let root = std::env::temp_dir().join(format!("greenlight-model-gradle-not-run-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    composite(&root);
+    let off = "\ntasks.matching { it.name == \"greenlightModel\" }.configureEach { enabled = false }\n";
+    for build_file in ["lib/core/build.gradle.kts", "build-logic/build.gradle.kts"] {
+        let text = std::fs::read_to_string(root.join(build_file)).unwrap();
+        write(&root, build_file, &format!("{text}{off}"));
+    }
+    for (cod, cc) in [("true", None), ("true", Some("--no-configuration-cache")), ("false", Some("--no-configuration-cache"))] {
+        let _ = std::fs::remove_dir_all(root.join(".gradle/configuration-cache"));
+        write_properties(&root, cod);
+        let o = run_model(&root, &gradle, cc);
+        let err = String::from_utf8_lossy(&o.stderr);
+        let (modules, failed) = modules_and_failed(&root);
+        let what = format!("configure-on-demand {cod}, {}", cc.unwrap_or("configuration cache"));
+        assert_eq!(modules, [":app", ":base-logic", ":lib2:util"], "{what}\n{err}");
+        let failed: Vec<&str> = failed.iter().filter(|f| !f.starts_with("failed\tjava.base\t")).filter_map(|f| f.split('\t').nth(1)).collect();
+        assert_eq!(failed, [":build-logic greenlightModel", ":lib:core greenlightModel"], "{what}\n{err}");
+        assert_eq!(o.status.code(), Some(1), "{what}\n{err}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// ROOT's `gradle.properties`: the configuration cache on, configure-on-demand COD, and Isolated
+/// Projects on, as Element X has them (`model` turns Isolated Projects off for its own run).
+fn write_properties(root: &Path, cod: &str) {
+    write(
+        root,
+        "gradle.properties",
+        &format!("org.gradle.configuration-cache=true\norg.gradle.configureondemand={cod}\norg.gradle.unsafe.isolated-projects=true\n"),
+    );
+}
+
+fn run_model(root: &Path, gradle: &Path, flag: Option<&str>) -> std::process::Output {
+    let mut cmd = Command::new(BIN);
+    cmd.arg("model").arg(root).arg("--gradlew").arg(gradle).arg("--quiet");
+    if let Some(flag) = flag {
+        cmd.arg(flag);
+    }
+    cmd.output().unwrap()
 }

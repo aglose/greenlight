@@ -3,11 +3,23 @@
 //! `isBooleanType`, `isStringType`, `isIntType`, `isUnitType`, `isMarkedNullable` and
 //! `isClassType(ClassId)`, `KtParameter.symbol` and its `name`, `KtReference.resolveToSymbol()`
 //! on the `mainReference` of a name expression, `KtElement.resolveToCall()` of a name expression
-//! with the imported `successfulVariableAccessCall()` and the call's `symbol`, and the `ClassId`
-//! constructors (`ClassId(FqName, Name)`, `ClassId.topLevel`, `ClassId.fromString`). Proven by the
-//! typed probe (`tools/rulesrc/probe/typed2`, `typed2-symbol`, `typed2-call`, `PROBE-FINDINGS.md`
-//! section 11). Every other member of the session, and of a call info, is refused by lowering
-//! (`ka_names.rs`, `Lw::session_member`).
+//! with the imported `successfulVariableAccessCall()` and the call's `symbol`, `resolveToCall()` of
+//! a call with the imported `singleFunctionCallOrNull()`, the function call's `argumentMapping` /
+//! `valueArgumentMapping` (argument expression to `KaVariableSignature`: `name`, `symbol`), its
+//! imported `symbol` and the symbol's `valueParameters`, and the `ClassId` constructors
+//! (`ClassId(FqName, Name)`, `ClassId.topLevel`, `ClassId.fromString`). Proven by the typed probe
+//! (`tools/rulesrc/probe/typed2`, `typed2-symbol`, `typed2-call`, `typed2-mapping`,
+//! `PROBE-FINDINGS.md` section 11). Every other member of the session, of a call info, a function
+//! call, a function symbol or a signature is refused by lowering (`ka_names.rs`,
+//! `Lw::session_member`); `successfulFunctionCallOrNull()` among them, which differs from
+//! `singleFunctionCallOrNull()` only on a call that does not compile.
+//!
+//! A function call is answered only where `call_args::resolve` picks one function or constructor
+//! and every argument maps (`types::function_call`): an implicit `invoke`, Java, an overload the
+//! resolver cannot pick and a call that does not compile stop `TypeUnknown` at `resolveToCall()`.
+//! A mapped parameter of a callee declared in the file is its `KtParameter`'s symbol
+//! (`KaSymbolVal`); of a callee elsewhere (another file, a library), a `KaParamSymbolVal` `==` only
+//! to the same call's same parameter; anything else, one whose `==` stops `TypeUnknown`.
 //!
 //! The session's rows are member extensions of `KaSession` (`Row::implicit`): lowering binds them
 //! statically where a session is an implicit receiver, and nothing else sees them. The type is
@@ -21,8 +33,8 @@ use crate::rulesrc::psi::classes as psic;
 use crate::rulesrc::psi::names::NameValue;
 use crate::rulesrc::psi::PsiId;
 use crate::rulesrc::spec::{ApiGen, Stop};
-use crate::rulesrc::types::{KaSym, KaTy, TyOrigin};
-use crate::rulesrc::value::{host_as, HostValue, Unwind, Value};
+use crate::rulesrc::types::{KaFnCall, KaParam, KaSym, KaTy, ParamIdent, TyOrigin};
+use crate::rulesrc::value::{host_as, HostValue, MapVal, Unwind, Value};
 use std::any::Any;
 use std::rc::Rc;
 
@@ -173,13 +185,15 @@ pub const REFERENCES_PKG: &str = "org.jetbrains.kotlin.idea.references";
 /// `KaCallInfoKt` and `KaCallKt`: javap, both pinned releases).
 pub const RESOLUTION_PKG: &str = "org.jetbrains.kotlin.analysis.api.resolution";
 
-/// What a `KaCallInfo` stands for, as far as greenlight answers it. Part of the value so another
-/// kind of call (a function call's `KaSuccessCallInfo`, resolved from `element` when asked) can be
-/// added beside it; today `resolveToCall()` makes only this one, and withholds every other.
+/// What a `KaCallInfo` stands for, as far as greenlight answers it; `resolveToCall()` withholds
+/// every other.
 pub enum CallOf {
     /// A `KaSuccessCallInfo` whose call is a `KaVariableAccessCall` (a read or a write) of the
     /// declaration `symbol` stands for.
     VariableAccess { node: u32, name: Option<String> },
+    /// A call info (a `KaSuccessCallInfo`, or a `KaErrorCallInfo` with one candidate) whose one
+    /// function call is this one: `singleFunctionCallOrNull()` gives it.
+    Function(Rc<KaFnCall<PsiId>>),
 }
 
 /// `KaCallInfo`: what `resolveToCall()` gives for the element `element`, valid in the session
@@ -215,6 +229,87 @@ impl HostValue for KaVariableAccessCallVal {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+}
+
+/// `KaFunctionCall<*>`: the one function call of a call info, valid in the session that made it.
+/// Not compared, hashed or printed (each stops).
+pub struct KaFunctionCallVal {
+    pub session: u32,
+    pub call: Rc<KaFnCall<PsiId>>,
+}
+
+impl HostValue for KaFunctionCallVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::KaFunctionCall)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// `KaFunctionSymbol`: the function (or constructor) a function call resolves to, valid in the
+/// session that made it. Not compared, hashed or printed (each stops).
+pub struct KaFunctionSymbolVal {
+    pub session: u32,
+    pub call: Rc<KaFnCall<PsiId>>,
+}
+
+impl HostValue for KaFunctionSymbolVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::KaFunctionSymbol)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// `KaVariableSignature<KaValueParameterSymbol>`: a value of `argumentMapping`, the parameter an
+/// argument of the call `call` (its node) is mapped to. Not compared, hashed or printed.
+pub struct KaVariableSignatureVal {
+    pub session: u32,
+    pub call: u32,
+    pub param: KaParam,
+}
+
+impl HostValue for KaVariableSignatureVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::KaVariableSignature)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// A `KaValueParameterSymbol` greenlight has no node of the file for: a parameter of a function
+/// declared outside the file (`ident`: the call it is of, its node, and its index), or one whose
+/// declaration is not known (`None`). `==` to a symbol of a node of the file is false for the
+/// first, to one of the same call by index; any other comparison stops (`eval`'s `ka_equals`).
+pub struct KaParamSymbolVal {
+    pub session: u32,
+    pub ident: Option<(u32, usize)>,
+    pub name: String,
+}
+
+impl HostValue for KaParamSymbolVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::KaVariableSymbol)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// The symbol of a parameter of the function of the call `call`.
+fn param_symbol(session: u32, call: u32, p: &KaParam) -> Value {
+    match p.ident {
+        ParamIdent::Node(node) => Value::Host(Rc::new(KaSymbolVal { session, node, name: Some(p.name.clone()) })),
+        ParamIdent::Elsewhere(i) => Value::Host(Rc::new(KaParamSymbolVal { session, ident: Some((call, i)), name: p.name.clone() })),
+        ParamIdent::Unknown => Value::Host(Rc::new(KaParamSymbolVal { session, ident: None, name: p.name.clone() })),
     }
 }
 
@@ -275,12 +370,16 @@ fn parameter_symbol(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
 /// `KaNamedSymbol.name` of a symbol.
 fn symbol_name(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     let this = a.this();
-    let Some(s) = host_as::<KaSymbolVal>(&this) else { return Err(bad(h, "name")) };
-    if !h.session_live(s.session) {
+    let (session, name) = match (host_as::<KaSymbolVal>(&this), host_as::<KaParamSymbolVal>(&this)) {
+        (Some(s), _) => (s.session, s.name.clone()),
+        (_, Some(s)) => (s.session, Some(s.name.clone())),
+        _ => return Err(bad(h, "name")),
+    };
+    if !h.session_live(session) {
         return Err(h.stop(Stop::unsupported("a symbol used after its analysis session ended")));
     }
-    match &s.name {
-        Some(n) => Ok(Value::Host(Rc::new(NameValue { fq: false, s: n.clone() }))),
+    match name {
+        Some(n) => Ok(Value::Host(Rc::new(NameValue { fq: false, s: n }))),
         None => Err(h.stop(Stop::type_unknown("name of a symbol whose name the probe does not show"))),
     }
 }
@@ -318,19 +417,36 @@ fn resolve_to_symbol(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
 /// answers through the same resolver question (`Host::reference_symbol`). Anything else (a callee,
 /// a type, a property, `it`, an unresolved name; where detekt gives `null`, a function call or an
 /// error) stops at the call, so the rule reports nothing for the node.
+///
+/// Of a call expression, its callee name or the qualified expression it is the selector of: the
+/// call info of a function call, where greenlight's resolver resolves the call for certain
+/// (`Host::function_call`, `types::function_call`; `PROBE-FINDINGS.md` section 11.11). Anything
+/// else stops the same way.
 fn resolve_to_call(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     let Some(session) = h.session_current() else { return Err(h.stop(Stop::unsupported("resolveToCall() outside an analysis session"))) };
     let this = a.this();
     let Value::Psi(p) = this else { return Err(bad(h, "resolveToCall()")) };
     let class = h.class_of(&this);
-    if !psic::by_name("KtNameReferenceExpression").is_some_and(|n| h.is_subclass(class, ClassRef::Psi(n))) {
-        return Err(h.stop(Stop::type_unknown(format!("resolveToCall() of a {} (only a name expression's variable access is answered)", h.class_name(class)))));
+    let is = |h: &dyn Host, c: &str| psic::by_name(c).is_some_and(|n| h.is_subclass(class, ClassRef::Psi(n)));
+    let function = |h: &mut dyn Host, why: Option<String>| -> Result<Value, Unwind> {
+        match h.function_call(p) {
+            Some(Ok(c)) => Ok(Value::Host(Rc::new(KaCallInfoVal { session, element: p, call: CallOf::Function(Rc::new(c)) }))),
+            Some(Err(w)) => Err(h.stop(Stop::type_unknown(format!("resolveToCall() of {}", why.unwrap_or(w))))),
+            None => Err(h.stop(Stop::unsupported("resolveToCall() with no type resolver (a rule run without types)"))),
+        }
+    };
+    if is(h, "KtCallExpression") || is(h, "KtQualifiedExpression") {
+        return function(h, None);
+    }
+    if !is(h, "KtNameReferenceExpression") {
+        return Err(h.stop(Stop::type_unknown(format!("resolveToCall() of a {} (only a name expression's variable access or a call's function call is answered)", h.class_name(class)))));
     }
     let Some(s) = h.reference_symbol(p) else { return Err(h.stop(Stop::unsupported("resolveToCall() with no type resolver (a rule run without types)"))) };
     match s {
         KaSym::Decl { node, name } => Ok(Value::Host(Rc::new(KaCallInfoVal { session, element: p, call: CallOf::VariableAccess { node, name } }))),
         KaSym::Throws(class, why) => Err(h.stop(Stop::exception(class, why))),
-        KaSym::Unknown(why) => Err(h.stop(Stop::type_unknown(format!("resolveToCall() of {why}")))),
+        // A name that is no variable access greenlight knows: a call's callee, maybe.
+        KaSym::Unknown(why) => function(h, Some(why)),
     }
 }
 
@@ -344,7 +460,73 @@ fn successful_variable_access_call(h: &mut dyn Host, a: Args<'_>) -> Result<Valu
     }
     match &info.call {
         CallOf::VariableAccess { node, name } => Ok(Value::Host(Rc::new(KaVariableAccessCallVal { session: info.session, node: *node, name: name.clone() }))),
+        // A function call's info, successful or not, holds no variable access.
+        CallOf::Function(_) => Ok(Value::Null),
     }
+}
+
+/// `KaCallInfo.singleFunctionCallOrNull()`: `calls.singleOrNull { it is KaFunctionCall }` (its
+/// body, javap, both pinned releases). A variable access's info holds no function call: `null`.
+fn single_function_call(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(info) = host_as::<KaCallInfoVal>(&this) else { return Err(bad(h, "singleFunctionCallOrNull()")) };
+    if !h.session_live(info.session) {
+        return Err(h.stop(Stop::unsupported("a KaCallInfo used after its analysis session ended")));
+    }
+    match &info.call {
+        CallOf::VariableAccess { .. } => Ok(Value::Null),
+        CallOf::Function(c) => Ok(Value::Host(Rc::new(KaFunctionCallVal { session: info.session, call: c.clone() }))),
+    }
+}
+
+/// A function call of `this`, in a session still open.
+fn live_call(h: &dyn Host, this: &Value, what: &str) -> Result<(u32, Rc<KaFnCall<PsiId>>), Unwind> {
+    let Some(c) = host_as::<KaFunctionCallVal>(this) else { return Err(bad(h, what)) };
+    if !h.session_live(c.session) {
+        return Err(h.stop(Stop::unsupported("a KaFunctionCall used after its analysis session ended")));
+    }
+    Ok((c.session, c.call.clone()))
+}
+
+/// `KaFunctionCall.argumentMapping` (deprecated: `valueArgumentMapping`, which its body returns)
+/// and `valueArgumentMapping`: each argument expression to the signature of its parameter, in
+/// the order of the arguments (`PROBE-FINDINGS.md` section 11.11). A read-only map.
+fn argument_mapping(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let (session, call) = live_call(h, &a.this(), "argumentMapping")?;
+    let pairs = call.mapping.iter().map(|(e, p)| (Value::Psi(*e), Value::Host(Rc::new(KaVariableSignatureVal { session, call: call.call, param: p.clone() })) as Value)).collect();
+    MapVal::of(h, pairs, true)
+}
+
+/// `KaCallableMemberCall.symbol` of a function call: its function or constructor's symbol.
+fn function_call_symbol(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let (session, call) = live_call(h, &a.this(), "symbol")?;
+    Ok(Value::Host(Rc::new(KaFunctionSymbolVal { session, call })))
+}
+
+/// `KaFunctionSymbol.valueParameters`: the symbols of its parameters, in order. Where the
+/// candidates the resolver keeps do not agree on them, unknown.
+fn value_parameters(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(s) = host_as::<KaFunctionSymbolVal>(&this) else { return Err(bad(h, "valueParameters")) };
+    if !h.session_live(s.session) {
+        return Err(h.stop(Stop::unsupported("a KaFunctionSymbol used after its analysis session ended")));
+    }
+    let Some(params) = &s.call.params else { return Err(h.stop(Stop::type_unknown("valueParameters of a function the resolver's candidates do not agree on"))) };
+    let items = params.iter().map(|p| param_symbol(s.session, s.call.call, p)).collect();
+    Ok(Value::list(items))
+}
+
+/// `KaVariableSignature.name` (0) and `symbol` (1) of a mapped argument's signature.
+fn signature_member(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(s) = host_as::<KaVariableSignatureVal>(&this) else { return Err(bad(h, "a KaVariableSignature member")) };
+    if !h.session_live(s.session) {
+        return Err(h.stop(Stop::unsupported("a KaVariableSignature used after its analysis session ended")));
+    }
+    Ok(match a.data {
+        0 => Value::Host(Rc::new(NameValue { fq: false, s: s.param.name.clone() })),
+        _ => param_symbol(s.session, s.call, &s.param),
+    })
 }
 
 /// `KaCallableMemberCall.symbol` (`partiallyAppliedSymbol.signature.symbol`) of a variable access:
@@ -363,6 +545,7 @@ pub fn row_class(name: &str) -> Option<ClassRef> {
     Some(ClassRef::Host(match name {
         "resolveToCall" => HostClass::KaCallInfo,
         "successfulVariableAccessCall" => HostClass::KaVariableAccessCall,
+        "singleFunctionCallOrNull" => HostClass::KaFunctionCall,
         _ => return None,
     }))
 }
@@ -519,6 +702,15 @@ pub fn register(t: &mut Table) {
     // `KaCallKt`): seen only where the file imports them, as Kotlin does (`session_member`).
     t.add(Row { extension: true, import: Some(RESOLUTION_PKG), ..row(host(HostClass::KaCallInfo), "successfulVariableAccessCall", Method, 0, successful_variable_access_call, 0, "the variable access a call info of resolveToCall() holds") });
     t.add(Row { extension: true, import: Some(RESOLUTION_PKG), ..row(host(HostClass::KaVariableAccessCall), "symbol", Property, 0, call_symbol, 0, "the accessed declaration's symbol: == to its resolveToSymbol() and, for a parameter, to its KtParameter.symbol") });
+    // A function call (issue 183, part B; `PROBE-FINDINGS.md` section 11.11).
+    t.add(Row { extension: true, import: Some(RESOLUTION_PKG), ..row(host(HostClass::KaCallInfo), "singleFunctionCallOrNull", Method, 0, single_function_call, 0, "the function call of a call info of resolveToCall() of a call (null for a variable access's)") });
+    t.add(Row { extension: true, import: Some(RESOLUTION_PKG), ..row(host(HostClass::KaFunctionCall), "symbol", Property, 0, function_call_symbol, 0, "the called function's or constructor's symbol (no name: not a KaNamedSymbol)") });
+    let mapping_doc = "each argument expression (after `name =` and `*`; parentheses and a label kept; a trailing lambda last) to its parameter's signature, in the order written; a default is not in it";
+    t.add(row(host(HostClass::KaFunctionCall), "argumentMapping", Property, 0, argument_mapping, 0, mapping_doc));
+    t.add(row(host(HostClass::KaFunctionCall), "valueArgumentMapping", Property, 0, argument_mapping, 0, mapping_doc));
+    t.add(row(host(HostClass::KaFunctionSymbol), "valueParameters", Property, 0, value_parameters, 0, "the parameters' symbols, in order: == to KtParameter.symbol of a parameter of the file; one of a library's or another file's function is == to none of the file's"));
+    t.add(row(host(HostClass::KaVariableSignature), "name", Property, 0, signature_member, 0, "the parameter's name, as declared"));
+    t.add(row(host(HostClass::KaVariableSignature), "symbol", Property, 0, signature_member, 1, "the parameter's symbol, as valueParameters gives it"));
     let docs = [
         "kotlin.Boolean (aliases expanded, nullable or not); false for java.lang.Boolean, a platform Boolean!, a type parameter or a function type",
         "kotlin.String; an inferred type is not answered",

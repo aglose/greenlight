@@ -22,8 +22,11 @@
 //   lint = ["app/build/reports/lint-results-debug.xml"]
 //   required = true
 //
-// The ids are lint 9.6's. A lint that does not know one reports UnknownIssueId (a warning) at the
-// module's build file.
+// The ids are AGP 9.6's lint's. A lint that does not know one reports UnknownIssueId at the
+// module's build file, so the script reads the version of the Android Gradle plugin each module
+// applies and leaves out the ids that version's lint does not know (greenlightSince; at --info it
+// says which). Where it cannot read the version, it disables them all. It never disables
+// UnknownIssueId itself: one for an id of the project's own lint options is still reported.
 //
 // Note: Made with --classpath: the 1 handed-off checks that need the libraries' types or the model
 // run fully only with it. The job that runs `greenlight check` needs it too; if it has none, make
@@ -37,12 +40,80 @@ def greenlightSkip = [
 ]
 // Per Gradle project: the checks of libraries' lint.jars greenlight checks there.
 def greenlightSkipIn = [:]
-def greenlightLint = { Project p ->
+// The ids above that not every lint knows: the first AGP version whose lint has each, and the name
+// an older lint has it under.
+def greenlightSince = [:]
+// Those an older lint has under another name: the AGP version from which lint has only the new one.
+def greenlightUntil = [:]
+// The AGP version taken where a module's cannot be read: the one the list was made for, if any.
+def greenlightVersion = null
+// [major, minor] of the Android Gradle plugin a project applies (`plugin` is one of its plugins),
+// or null: androidComponents.pluginVersion, else com.android.Version through the plugin's class
+// loader (a com.android.lint module has no androidComponents).
+def greenlightAgp = { Project p, Object plugin ->
+    try {
+        def components = p.extensions.findByName('androidComponents')
+        if (components != null) {
+            def v = components.pluginVersion
+            return [v.major as int, v.minor as int]
+        }
+    } catch (Throwable ignored) {}
+    try {
+        def s = String.valueOf(plugin.class.classLoader.loadClass('com.android.Version').getField('ANDROID_GRADLE_PLUGIN_VERSION').get(null))
+        def m = s =~ /^(\d+)\.(\d+)/
+        if (m.find()) {
+            return [m.group(1) as int, m.group(2) as int]
+        }
+    } catch (Throwable ignored) {}
+    null
+}
+// Whether version `v` ([major, minor]) is older than `line` ('9.5').
+def greenlightOlder = { List v, String line ->
+    def l = line.tokenize('.').collect { it as int }
+    v[0] < l[0] || (v[0] == l[0] && v[1] < l[1])
+}
+// The ids to disable in `p`: those its lint knows, an older name in place of a new one. Anything
+// unexpected disables them all, as before there was a filter: it never fails the build.
+def greenlightIds = { Project p, Object plugin ->
     def ids = greenlightSkip + (greenlightSkipIn[p.path] ?: [])
+    try {
+        def v = greenlightAgp(p, plugin) ?: (greenlightVersion == null ? null : greenlightVersion.tokenize('.').collect { it as int })
+        if (v == null) {
+            p.logger.info("greenlight: ${p.path}: the Android Gradle plugin's version is not known; all ${ids.size()} ids disabled")
+            return ids
+        }
+        def out = []
+        def left = []
+        ids.each { id ->
+            def since = greenlightSince[id]
+            def until = greenlightUntil[id]
+            if (since != null && greenlightOlder(v, since[0])) {
+                left << id
+                if (since.size() > 1) {
+                    out << since[1]
+                }
+            } else if (until != null && !greenlightOlder(v, until[0])) {
+                left << id
+                out << until[1]
+            } else {
+                out << id
+            }
+        }
+        if (!left.isEmpty()) {
+            p.logger.info("greenlight: ${p.path}: AGP ${v[0]}.${v[1]}'s lint does not know ${left.join(', ')}: not disabled (an older name, if it has one, is)")
+        }
+        return out.unique()
+    } catch (Throwable t) {
+        p.logger.info("greenlight: ${p.path}: ${t}; all ${ids.size()} ids disabled")
+        return ids
+    }
+}
+def greenlightLint = { Project p ->
     // Android modules: finalizeDsl runs after the module's own android { lint { } }, and survives
     // a disable.clear() there (afterEvaluate is too late on AGP 9).
-    ['com.android.application', 'com.android.library', 'com.android.dynamic-feature', 'com.android.test'].each { plugin ->
-        p.plugins.withId(plugin) {
+    ['com.android.application', 'com.android.library', 'com.android.dynamic-feature', 'com.android.test'].each { id ->
+        p.plugins.withId(id) { plugin ->
+            def ids = greenlightIds(p, plugin)
             p.extensions.getByName('androidComponents').finalizeDsl { dsl ->
                 dsl.lint.disable.addAll(ids)
                 dsl.lint.abortOnError = false
@@ -50,10 +121,10 @@ def greenlightLint = { Project p ->
         }
     }
     // JVM modules with the com.android.lint plugin: no androidComponents; the extension is lint.
-    p.plugins.withId('com.android.lint') {
+    p.plugins.withId('com.android.lint') { plugin ->
         p.afterEvaluate {
             def options = p.extensions.getByName('lint')
-            options.disable.addAll(ids)
+            options.disable.addAll(greenlightIds(p, plugin))
             options.abortOnError = false
         }
     }

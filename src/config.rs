@@ -719,6 +719,19 @@ fn set_lint_option_on(o: &mut crate::lintopts::LintOptions, key: &str, value: &s
 }
 
 impl Config {
+    /// Why the run may not read every file of the project: `include`, `exclude` (greenlight.toml
+    /// or the command line) or a `[[detekt.sets]]` run's own files leave some out, so that what a
+    /// project check learns from all the files (the classes the project declares) may lack what
+    /// those files hold. `None`: every file is read. (`[lint] include` / `exclude` and a targeted
+    /// run narrow what is reported, not what is read, while a project check is on.)
+    pub fn narrows_walk(&self) -> Option<String> {
+        if !self.files_within.is_empty() {
+            return Some("this run reads only the files of a [[detekt.sets]] table".into());
+        }
+        let globs = |what: &str, g: &[String]| (!g.is_empty()).then(|| format!("{what} = [{}] (greenlight.toml or the command line) leaves files out of the run", g.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(", ")));
+        globs("include", &self.include).or_else(|| globs("exclude", &self.exclude))
+    }
+
     /// Fill in the SDK levels the configuration does not state from the project's own
     /// `AndroidManifest.xml` at the root (lint's command-line layout), as lint reads `<uses-sdk>`.
     pub fn read_manifest_sdk(&mut self) {

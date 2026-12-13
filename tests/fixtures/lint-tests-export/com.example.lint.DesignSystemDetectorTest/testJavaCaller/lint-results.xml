@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint unittest">
+
+    <issue
+        id="DesignSystemComposable"
+        severity="Warning"
+        message="Use `DsText` from the design system instead of Material&apos;s `Text`"
+        category="Correctness"
+        priority="6"
+        summary="Use the design system&apos;s composable"
+        explanation="The design system wraps Material&apos;s components with the app&apos;s theme, spacing and accessibility defaults; use its composable instead."
+        errorLine1="    void show() { Text(&quot;ok&quot;); }"
+        errorLine2="                  ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Screen.java"
+            line="6"
+            column="19"/>
+    </issue>
+
+</issues>

@@ -93,8 +93,19 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             typed[at..at + n].iter_mut().for_each(|t| *t = true);
         }
         needs_model[at..at + n].iter_mut().for_each(|t| *t = c.wants_model());
-        reads_kotlin[at..at + n].iter_mut().for_each(|t| *t = !c.kinds().is_empty() || c.wants_kt_file() || !c.sem_kinds().is_empty() || c.wants_sem_file());
-        reads_scripts[at..at + n].iter_mut().for_each(|t| *t = !c.gradle_kinds().is_empty() || c.wants_scripts());
+        let kotlin = !c.kinds().is_empty() || c.wants_kt_file() || !c.sem_kinds().is_empty() || c.wants_sem_file();
+        let scripts = !c.gradle_kinds().is_empty() || c.wants_scripts();
+        reads_kotlin[at..at + n].iter_mut().for_each(|t| *t = kotlin);
+        reads_scripts[at..at + n].iter_mut().for_each(|t| *t = scripts);
+        // A check that says which phases serve each issue (a plugin's rules): an issue reads Kotlin
+        // (and scripts, which are Kotlin files) only if a Kotlin or typed phase serves it, so a
+        // mixed plugin's XML-only rule is handed off as the dedicated plugin's would be.
+        if let Some(phases) = c.issue_phases() {
+            for (j, p) in phases.iter().enumerate().take(n) {
+                reads_kotlin[at + j] = kotlin && (p.kotlin || p.typed);
+                reads_scripts[at + j] = scripts && (p.kotlin || p.typed);
+            }
+        }
         at += n;
     }
     let (java, groovy) = unread_files(cfg);

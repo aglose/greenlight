@@ -344,6 +344,22 @@ fn a_plugin_with_issue_caps_enters_only_the_phases_of_the_rules_on() {
     assert_eq!(probe(&dir, &plugin), [(1, 1, Origin::Custom)]);
 }
 
+/// A hand-written plugin whose `issue_caps` declares less than its typed hook reports: the host
+/// judges "needs types" from `CAP_TYPED`, so what the second pass reports for a rule without it
+/// is dropped (the rule is judged untyped, and must not report from a pass that has types).
+#[test]
+fn a_typed_hook_cannot_report_a_rule_that_does_not_declare_it() {
+    let Some(plugin) = example_library("abi_plugin_ext_undeclared", "a_typed_hook_cannot_report_a_rule_that_does_not_declare_it") else { return };
+    let dir = probe_project("undeclared");
+    let mut cfg = Config::new(dir);
+    cfg.plugins = vec![plugin];
+    cfg.only = vec!["AbiProbe".into(), "AbiTyped".into()];
+    let run = Engine::new(cfg).run();
+    let mut got: Vec<String> = run.findings.iter().map(|f| format!("{}: {}", run.metas[f.rule as usize].id, f.msg)).collect();
+    got.sort();
+    assert_eq!(got, ["AbiProbe: AbiProbe: check ran.", "AbiTyped: AbiTyped: check_typed ran."]);
+}
+
 /// A project for the `phases_*` plugins (examples/phases/): one finding of each family in main
 /// sources, more in a test source (which lint's issues skip), and files of other XML kinds.
 fn phases_project(tag: &str) -> PathBuf {
@@ -667,6 +683,24 @@ fn a_mixed_plugins_untyped_rules_run_without_types() {
         let (found, err) = phases_cmd("check", &dir, &["--only", all, "--no-types", "--format", "text", "--baseline", b], plugins, false);
         assert!(found.is_empty() && err.contains("0 new findings (0 errors), 4 in the baseline"), "{found:?} {err}");
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Issue #206, the lint hand-off in a project with a `.java` file (which greenlight does not read,
+/// as lint does): a mixed plugin's XML-only lint rule reads no Kotlin or Java, so it is handed off
+/// exactly as with the dedicated plugin, though the plugin as a whole reads Kotlin. Built before
+/// `issue_caps`, the plugin reads Kotlin whole, and its rule stays with lint.
+#[test]
+fn a_mixed_plugins_xml_rule_is_handed_off_in_a_project_with_java_as_the_dedicated_ones_is() {
+    let test = "a_mixed_plugins_xml_rule_is_handed_off_in_a_project_with_java_as_the_dedicated_ones_is";
+    let libs: Vec<Option<PathBuf>> = ["phases_mixed", "phases_xml"].iter().map(|n| example_library(n, test)).collect();
+    let Some(libs) = libs.into_iter().collect::<Option<Vec<PathBuf>>>() else { return };
+    let dir = phases_project("java");
+    std::fs::write(dir.join("app/src/main/java/a/J.java"), "package a;\n\nclass J {}\n").unwrap();
+    let handoff = |plugin: &Path, legacy: bool| phases_ids(&phases_cmd("rules", &dir, &["--lint-handoff", "--format", "ids", "--no-types"], &[plugin], legacy).0);
+    assert_eq!(handoff(&libs[1], false), ["PhasesXmlColor"]);
+    assert_eq!(handoff(&libs[0], false), ["PhasesXmlColor"]);
+    assert_eq!(handoff(&libs[0], true), Vec::<String>::new());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -365,7 +365,12 @@ syntax and project rules still run, and in a module whose model is out of date t
 their baseline entries are judged, exactly as they would from plugins of their own; its typed
 rules, and a project rule whose facts come from the typed pass (which carries `CAP_TYPED`), are
 off or held there. A plugin without `issue_caps` (built before it) is typed as a whole when it
-has a typed hook, as before.
+has a typed hook, as before. So a rule whose typed hook may report it, or record a fact for it,
+must carry `CAP_TYPED`: the host judges "needs types" from that bit alone. As a defence against
+a hand-written plugin that under-declares, the host drops what the typed pass reports for a rule
+without `CAP_TYPED` (and the facts it records when no rule has both `CAP_TYPED` and
+`CAP_PROJECT`), so an untyped rule cannot report from a pass that runs with types in a module whose
+model is out of date.
 
 ### Compatibility rules (the plugin ABI)
 

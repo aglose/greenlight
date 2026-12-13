@@ -260,9 +260,8 @@ pub trait LintCheck: Send + Sync {
         &[]
     }
     /// Which of `issues` the second pass reports (or records the facts `finish` reports them
-    /// from), where not all of them are: the others are
-    /// decided without types, and count as such (`Registry::typed`). `None`: all of them, when
-    /// the check has a second pass.
+    /// from), where not all of them are: the others are decided without types, and count as such
+    /// (`Registry::typed`). `None`: all of them, when the check has a second pass.
     fn typed_issues(&self) -> Option<&'static [&'static RuleMeta]> {
         None
     }

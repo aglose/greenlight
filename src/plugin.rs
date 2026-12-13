@@ -310,6 +310,11 @@ pub struct PluginExtV1 {
     /// rules of several phases costs, with some of them on, what a plugin of just those does.
     /// Null, not aligned for `IssueCapsV1` or not covered by `size`: every rule is served by every
     /// phase the plugin has, as before the field was added.
+    ///
+    /// A rule whose typed hook may report it, or record a fact for it, must carry [`CAP_TYPED`]:
+    /// the host judges "needs types" (`--no-types`, a module whose model is out of date, the lint
+    /// hand-off) from that bit. The host also drops what the typed hook reports for a rule
+    /// without it, and the facts it records when no rule has both `CAP_TYPED` and `CAP_PROJECT`.
     pub issue_caps: *const IssueCapsV1,
 }
 
@@ -331,6 +336,8 @@ pub struct IssueCapsV1 {
 /// [`IssueCapsV1::phases`]: the first pass over Kotlin files (`check_kt_parsed`, `check`).
 pub const CAP_KOTLIN: u32 = 1 << 0;
 /// [`IssueCapsV1::phases`]: the second pass, with type queries (`check_typed_parsed`, `check_typed`).
+/// A rule whose typed hook may report it, or record a fact for it, must carry this bit: the host
+/// judges "needs types" from it, and drops what that hook reports for a rule without it.
 pub const CAP_TYPED: u32 = 1 << 1;
 /// [`IssueCapsV1::phases`]: once after every file (`finish_project`). A rule with it gets every
 /// other phase it has entered in every file its project hook may read facts of, whether the rule
@@ -500,6 +507,13 @@ pub struct Plugin {
     phases: Option<&'static [IssuePhases]>,
     /// The rules the second pass serves (`typed_issues`), from `phases`: `None` without them.
     typed_metas: Option<&'static [&'static RuleMeta]>,
+    /// With `issue_caps`, per rule whether the second pass may report it (`phases[i].typed`);
+    /// `sem_file` drops what it collects for any other rule (a plugin that under-declares).
+    typed_rule: Option<&'static [bool]>,
+    /// With `issue_caps`, whether some rule has both `CAP_TYPED` and `CAP_PROJECT`: only then can
+    /// a fact recorded by the second pass be read by a rule that is typed, so `sem_file` drops
+    /// those facts otherwise.
+    typed_facts: bool,
     pub name: String,
     pub version: String,
 }
@@ -697,7 +711,9 @@ unsafe fn from_entries(what: &str, entry: &dyn Fn() -> *const PluginV1, ext_entr
     // project rule it is, not as the rest of the plugin. `phases[i].typed` is already masked by
     // the plugin-wide `typed` flag (and its hook being there).
     let typed_metas = phases.map(|p| &*Box::leak(metas.iter().zip(p).filter(|(_, ph)| ph.typed).map(|(&m, _)| m).collect::<Vec<_>>().into_boxed_slice()));
-    Ok(Plugin { api, ext, metas, xml_kinds, phases, typed_metas, version: cstr(api.version), name })
+    let typed_rule = phases.map(|p| &*Box::leak(p.iter().map(|ph| ph.typed).collect::<Vec<_>>().into_boxed_slice()));
+    let typed_facts = phases.is_some_and(|p| p.iter().any(|ph| ph.typed && ph.project));
+    Ok(Plugin { api, ext, metas, xml_kinds, phases, typed_metas, typed_rule, typed_facts, version: cstr(api.version), name })
 }
 
 /// What the host makes of a plugin's `issue_caps`: per rule, the phases it knows that serve it,
@@ -775,10 +791,16 @@ impl Plugin {
         enabled.iter().any(|&e| e != 0).then_some(enabled)
     }
 
-    /// Report what the plugin found, each about the node (or element) `node_at` says.
-    fn report(&self, c: Collected, len: usize, node_at: impl Fn(u32) -> u32, out: &mut Sink) {
+    /// Report what the plugin found, each about the node (or element) `node_at` says. `typed`: from
+    /// the second pass, whose findings and facts are kept only for a rule `issue_caps` says it serves
+    /// (a hand-written plugin may declare less than its hook does; the host judges "needs types"
+    /// from `CAP_TYPED`, so a rule without it must not report from a pass that runs with types).
+    fn report(&self, c: Collected, len: usize, typed: bool, node_at: impl Fn(u32) -> u32, out: &mut Sink) {
         for (rule, off, line, col, msg) in c.found {
             let Some(&meta) = self.metas.get(rule as usize) else { continue };
+            if typed && !self.typed_rule.is_none_or(|t| t.get(rule as usize).copied().unwrap_or(false)) {
+                continue;
+            }
             let off = off.min(len as u32);
             let node = if meta.origin == Origin::Ktlint { u32::MAX } else { node_at(off) };
             if line == 0 {
@@ -787,7 +809,9 @@ impl Plugin {
                 out.report_line_col(meta, node, line, col, msg);
             }
         }
-        for (owner, tag, off, a, b, c_bytes, n) in c.facts {
+        // A fact of the second pass is read by a rule that is typed (`typed_facts`).
+        let facts = if typed && self.typed_rule.is_some() && !self.typed_facts { Vec::new() } else { c.facts };
+        for (owner, tag, off, a, b, c_bytes, n) in facts {
             let off = off.min(len as u32);
             let node = node_at(off);
             let packed = ((owner & 0xFF) << 8) | (tag & 0xFF);
@@ -1035,7 +1059,7 @@ impl LintCheck for Plugin {
         } else {
             (self.api.check)(f.path.as_ptr(), f.path.len(), f.src.as_ptr(), f.src.len(), f.script as u8, enabled.as_ptr(), collect, &mut c as *mut Collected as *mut c_void);
         }
-        self.report(c, f.src.len(), |off| node_at(f, off), out);
+        self.report(c, f.src.len(), false, |off| node_at(f, off), out);
     }
 
     fn wants_sem_file(&self) -> bool {
@@ -1090,7 +1114,7 @@ impl LintCheck for Plugin {
                 &mut q as *mut HostQuery as *mut c_void,
             );
         }
-        self.report(c, f.src.len(), |off| node_at(f, off), out);
+        self.report(c, f.src.len(), true, |off| node_at(f, off), out);
     }
 
     fn xml_kinds(&self) -> &'static [XmlKind] {
@@ -1129,7 +1153,7 @@ impl LintCheck for Plugin {
         } else if let Some(check_xml) = ext.check_xml {
             check_xml(f.path.as_ptr(), f.path.len(), f.src.as_ptr(), f.src.len(), f.kind as u32, enabled.as_ptr(), collect, &mut c as *mut Collected as *mut c_void);
         }
-        self.report(c, f.src.len(), |off| element_at(f, off), out);
+        self.report(c, f.src.len(), false, |off| element_at(f, off), out);
     }
 
     fn wants_project(&self) -> bool {

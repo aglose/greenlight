@@ -695,10 +695,11 @@ fn a_mixed_plugins_untyped_rules_run_without_types() {
 /// `issue_caps`, the plugin reads Kotlin whole, and its rule stays with lint.
 #[test]
 fn a_mixed_plugins_xml_rule_is_handed_off_in_a_project_with_java_as_the_dedicated_ones_is() {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let test = "a_mixed_plugins_xml_rule_is_handed_off_in_a_project_with_java_as_the_dedicated_ones_is";
     let libs: Vec<Option<PathBuf>> = ["phases_mixed", "phases_xml"].iter().map(|n| example_library(n, test)).collect();
     let Some(libs) = libs.into_iter().collect::<Option<Vec<PathBuf>>>() else { return };
-    let dir = phases_project("java");
+    let dir = phases_project("java-handoff");
     std::fs::write(dir.join("app/src/main/java/a/J.java"), "package a;\n\nclass J {}\n").unwrap();
     let handoff = |plugin: &Path, legacy: bool| phases_ids(&phases_cmd("rules", &dir, &["--lint-handoff", "--format", "ids", "--no-types"], &[plugin], legacy).0);
     assert_eq!(handoff(&libs[1], false), ["PhasesXmlColor"]);

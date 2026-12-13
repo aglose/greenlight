@@ -1310,7 +1310,7 @@ impl LintCheck for Plugin {
                 node_at(f, off)
             }
         };
-        self.report(c, f.src.len(), node, out);
+        self.report(c, f.src.len(), false, node, out);
     }
 
     fn wants_project(&self) -> bool {

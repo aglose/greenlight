@@ -20,7 +20,9 @@
 //! model, no `--classpath`), one that reads the model when there is none, one held in modules
 //! whose model is out of date, the minSdk checks while minSdk is not known, the checks of Kotlin
 //! sources when the project has `.java` files lint checks (in a module's source directories),
-//! and those of build scripts when it has a Groovy `build.gradle`.
+//! and those of build scripts when it has a Groovy `build.gradle`; and a check ported from lint's
+//! `GradleScanner` (`wants_gradle_dependencies`, `wants_gradle_method_calls`), which greenlight
+//! hands only a part of what lint hands the original.
 
 use crate::engine::{Engine, MIN_SDK_CHECKS};
 use crate::rules::{Origin, RuleMeta};
@@ -86,9 +88,22 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     let mut needs_model = vec![false; typed.len()];
     let mut reads_kotlin = vec![false; typed.len()];
     let mut reads_scripts = vec![false; typed.len()];
+    // Whether a rule is served by a `GradleScanner` callback (`wants_gradle_dependencies`,
+    // `wants_gradle_method_calls`): greenlight hands those a part of what lint hands the original
+    // (the dependency declarations and the calls of the dependency blocks of Kotlin scripts; lint
+    // every property assignment and every named call of every build script), so a port cannot be
+    // known to see what its original sees, and it stays with lint.
+    let mut gradle_callback = vec![false; typed.len()];
     let mut at = engine.registry.kt.len();
     for c in &engine.registry.checks {
         let n = c.issues().len();
+        let (deps, calls) = (c.wants_gradle_dependencies(), c.wants_gradle_method_calls());
+        if deps || calls {
+            let served = c.issue_phases();
+            for (j, t) in gradle_callback[at..at + n].iter_mut().enumerate() {
+                *t = served.and_then(|p| p.get(j)).is_none_or(|p| deps && p.gradle || calls && p.gradle_calls);
+            }
+        }
         if c.reads_classpath() {
             typed[at..at + n].iter_mut().for_each(|t| *t = true);
         }
@@ -104,6 +119,7 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     let mut lib: BTreeMap<&'static str, &'static RuleMeta> = BTreeMap::new();
     let (mut kept, mut kept_typed, mut kept_model, mut stale, mut min_sdk) = (Vec::new(), 0usize, 0usize, 0usize, Vec::new());
     let (mut kept_java, mut kept_groovy, mut handed_typed) = (0usize, 0usize, 0usize);
+    let mut kept_gradle = Vec::new();
     // Without the libraries the checks that need types find less (`CommitPrefEdits` misses
     // `getSharedPreferences(..).edit()`): they stay with lint, as with --keep-typed. Without the
     // model, the checks that read it say nothing (`MockLocation`).
@@ -119,6 +135,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             // there is no classpath to drop; it is no less typed.
         } else if opts.keep.iter().any(|k| k == m.id) {
             kept.push(m.id);
+        } else if gradle_callback.get(i).copied().unwrap_or(false) {
+            kept_gradle.push(m.id);
         } else if t && (opts.keep_typed || no_libraries) {
             kept_typed += 1;
         } else if model && cfg.model.is_none() {
@@ -160,6 +178,9 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     }
     if kept_groovy > 0 {
         notes.push(format!("The project has Groovy build scripts (build.gradle), which greenlight does not read: the {kept_groovy} checks of build scripts stay with lint."));
+    }
+    if !kept_gradle.is_empty() {
+        notes.push(format!("{} stay with lint: ported from lint's GradleScanner, they are handed only the dependency declarations and the calls of the dependency blocks of Kotlin build scripts, where lint hands the original every property assignment and every call of every build script.", kept_gradle.join(", ")));
     }
     let unknown: Vec<&str> = opts.keep.iter().map(String::as_str).filter(|k| !kept.contains(k)).collect();
     if !kept.is_empty() {

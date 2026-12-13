@@ -9,7 +9,8 @@
 # Gradle build files, so lint runs as `gradle lint` (the AGP lint task, the version
 # docs/PORTING-LINT.md names), with the detectors of checks/ (the original Kotlin of
 # examples/ported/sample_only_dependency.rs, and a probe reporting what lint hands over at each
-# of its three cookies) on the lintChecks of every module that has lint, through init.gradle. A
+# of its three cookies, and the calls of the dependency blocks it hands to checkMethodCall, issue
+# #211) on the lintChecks of every module that has lint, through init.gradle. A
 # fixture is copied first, so that it stays as committed; its dependencies resolve against a stub
 # repository of empty artifacts made here.
 #

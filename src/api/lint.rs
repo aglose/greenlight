@@ -42,8 +42,8 @@
 //! `LintFix`, lint options (`<option>` in `lint.xml`), `applicableSuperClasses` (use `visit_class`
 //! and `cx.is_subtype_of`), reference visits (`getApplicableReferenceNames`), the class-file and
 //! other-file scanners, Groovy build scripts, of the Gradle scanner everything but the dependency
-//! declarations of Kotlin build scripts (`check_dsl_property_assignment`), and partial results
-//! across modules. An `Issue`'s
+//! declarations of Kotlin build scripts (`check_dsl_property_assignment`) and the calls of their
+//! dependency blocks (`check_method_call`), and partial results across modules. An `Issue`'s
 //! `brief`, `explanation` and `priority` are kept but not printed: greenlight's reports carry
 //! the id, the category, the severity and the message.
 
@@ -250,6 +250,22 @@ pub trait Detector: Send + Sync {
     /// `cx.statement_location(dep)` lint's `context.getLocation(cookie)` of each cookie. Kotlin
     /// scripts only: nothing is delivered for a Groovy `build.gradle`.
     fn check_dsl_property_assignment(&self, cx: &mut GradleContext, dep: &GradleDependency) {}
+
+    /// Whether [`Detector::check_method_call`] is called: the detector subscribes to the calls of
+    /// the dependency blocks of the same scripts as [`Detector::wants_gradle_dependencies`].
+    /// Default: `false`, and a run with no detector on that says `true` hands no call to anyone.
+    fn wants_gradle_method_calls(&self) -> bool {
+        false
+    }
+    /// `GradleScanner.checkMethodCall(context, statement, parent, parentParent, namedArguments,
+    /// unnamedArguments, cookie)`, for the calls of the dependency blocks greenlight names as lint
+    /// does (`docs/CUSTOM-RULES.md`, section 5, "Method calls", lists which): `call.statement` is
+    /// the call's name, `call.parent` / `call.parent_parent` the blocks around,
+    /// `call.named_arguments` / `call.unnamed_arguments` the arguments as written (the trailing
+    /// lambda the last unnamed one), and `cx.location(call)` lint's `context.getLocation(cookie)`.
+    /// lint calls it before `checkDslPropertyAssignment` for the same call, and so does
+    /// greenlight. Kotlin scripts only.
+    fn check_method_call(&self, cx: &mut GradleContext, call: &GradleMethodCall) {}
 
     // --- Project ------------------------------------------------------------------------------
 
@@ -543,8 +559,85 @@ impl<'a> GradleDependency<'a> {
     }
 }
 
-/// lint's `GradleContext`, for the dependency declarations of a Kotlin build script: where to
-/// report.
+/// One call of a dependency block of a module's `build.gradle.kts` (`dependencies { }`,
+/// `declarativeDependencies { }`, or a block directly inside `dependencies { }`): what lint's
+/// `checkMethodCall` is handed for it. Read-only: it names no tree to walk.
+#[derive(Clone, Debug)]
+pub struct GradleMethodCall<'a> {
+    /// The script, relative to the project's root, `/`-separated.
+    pub path: &'a str,
+    /// The call's name (lint's `statement`): `implementation`, `exclude`, `platform`, …
+    pub statement: &'a str,
+    /// The name of the block the call is in (lint's `parent`, never null for a call handed over):
+    /// `dependencies`, `declarativeDependencies`, `constraints`, or the declaration whose trailing
+    /// lambda holds it (`implementation` of `implementation(x) { exclude(…) }`).
+    pub parent: &'a str,
+    /// The receiver of that block's call (`androidMain` of `androidMain.dependencies { }`), else the
+    /// block around it (`buildscript`, `dependencies`), else `None` (lint's `parentParent`).
+    pub parent_parent: Option<&'a str>,
+    /// lint's `namedArguments`: each `name = value` argument, its name without backticks and its
+    /// expression as written, in the order written (a name given twice keeps its first place and
+    /// takes the last value, as lint's map does).
+    pub named_arguments: Vec<(&'a str, &'a str)>,
+    /// lint's `unnamedArguments`: the other arguments as written, in order (without a `*`), then the
+    /// trailing lambda, braces and label included.
+    pub unnamed_arguments: Vec<&'a str>,
+    /// The bytes of the call (lint's `cookie`), from its name to its last parenthesis or brace.
+    pub call: std::ops::Range<u32>,
+    /// The call's node, where the host has the tree (`u32::MAX` in a plugin).
+    node: u32,
+}
+
+impl<'a> GradleMethodCall<'a> {
+    /// `namedArguments[name]`.
+    pub fn named_argument(&self, name: &str) -> Option<&'a str> {
+        self.named_arguments.iter().find(|(n, _)| *n == name).map(|&(_, v)| v)
+    }
+
+    /// The event of a call greenlight named (`lint::gradle::method_call`).
+    pub(crate) fn of(f: &KtFile<'a>, c: &'a crate::rules::lint::gradle::MethodCall<'a>) -> Self {
+        let s = |b: &'a [u8]| std::str::from_utf8(b).unwrap_or("");
+        let mut named: Vec<(&'a str, &'a str)> = Vec::new();
+        let mut unnamed = Vec::new();
+        for a in &c.arguments {
+            let value = s(f.text(a.value));
+            match a.name.map(s) {
+                Some(name) => match named.iter_mut().find(|(n, _)| *n == name) {
+                    Some(slot) => slot.1 = value,
+                    None => named.push((name, value)),
+                },
+                None => unnamed.push(value),
+            }
+        }
+        let (start, end) = f.span(c.call);
+        GradleMethodCall {
+            path: f.path,
+            statement: s(c.statement),
+            parent: s(c.parent),
+            parent_parent: c.parent_parent.as_deref().map(s),
+            named_arguments: named,
+            unnamed_arguments: unnamed,
+            call: start..end,
+            node: c.call,
+        }
+    }
+
+    /// The same call handed across the plugin interface, with no tree.
+    pub(crate) fn detached(
+        path: &'a str,
+        statement: &'a str,
+        parent: &'a str,
+        parent_parent: Option<&'a str>,
+        named_arguments: Vec<(&'a str, &'a str)>,
+        unnamed_arguments: Vec<&'a str>,
+        call: std::ops::Range<u32>,
+    ) -> Self {
+        GradleMethodCall { path, statement, parent, parent_parent, named_arguments, unnamed_arguments, call, node: u32::MAX }
+    }
+}
+
+/// lint's `GradleContext`, for the dependency declarations and calls of a Kotlin build script:
+/// where to report.
 pub struct GradleContext<'c> {
     out: &'c mut Sink,
 }
@@ -577,6 +670,12 @@ impl<'c> GradleContext<'c> {
     /// never qualified).
     pub fn statement_location(&self, dep: &GradleDependency) -> Location {
         Location { node: dep.nodes[0], off: dep.statement.start }
+    }
+
+    /// `context.getLocation(cookie)` of a method call: the start of the call, its name (the call is
+    /// never qualified).
+    pub fn location(&self, call: &GradleMethodCall) -> Location {
+        Location { node: call.node, off: call.call.start }
     }
 }
 
@@ -686,8 +785,8 @@ pub fn detector<D: Detector + 'static>(d: D) -> Box<dyn LintCheck> {
         kinds.push(K::NameRef);
     }
     let xml = !d.applicable_elements().is_empty() || !d.applicable_attributes().is_empty();
-    let gradle = d.wants_gradle_dependencies();
-    Box::new(DetectorCheck { d, metas: Box::leak(metas.into_boxed_slice()), kinds: Box::leak(kinds.into_boxed_slice()), xml, gradle })
+    let (gradle, gradle_calls) = (d.wants_gradle_dependencies(), d.wants_gradle_method_calls());
+    Box::new(DetectorCheck { d, metas: Box::leak(metas.into_boxed_slice()), kinds: Box::leak(kinds.into_boxed_slice()), xml, gradle, gradle_calls })
 }
 
 struct DetectorCheck<D> {
@@ -697,6 +796,8 @@ struct DetectorCheck<D> {
     xml: bool,
     /// `wants_gradle_dependencies`.
     gradle: bool,
+    /// `wants_gradle_method_calls`.
+    gradle_calls: bool,
 }
 
 impl<D: Detector> DetectorCheck<D> {
@@ -808,9 +909,10 @@ impl<D: Detector + 'static> LintCheck for DetectorCheck<D> {
     }
 
     // Subscribed, it walks the calls of build scripts with greenlight's own Gradle checks (in the
-    // same walk), and is handed the ones `declared_dependency` recognises; else it has no Gradle hook.
+    // same walk), and is handed the ones `method_call` names and those `declared_dependency`
+    // recognises, in lint's order; else it has no Gradle hook.
     fn gradle_kinds(&self) -> &'static [K] {
-        if self.gradle {
+        if self.gradle || self.gradle_calls {
             &[K::Call]
         } else {
             &[]
@@ -818,12 +920,28 @@ impl<D: Detector + 'static> LintCheck for DetectorCheck<D> {
     }
 
     fn gradle_node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        let Some(d) = crate::rules::lint::gradle::declared_dependency(f, n) else { return };
-        self.gradle_dependency(&GradleDependency::of(f, &d), out);
+        if self.gradle_calls {
+            if let Some(c) = crate::rules::lint::gradle::method_call(f, n) {
+                self.gradle_method_call(&GradleMethodCall::of(f, &c), out);
+            }
+        }
+        if self.gradle {
+            if let Some(d) = crate::rules::lint::gradle::declared_dependency(f, n) {
+                self.gradle_dependency(&GradleDependency::of(f, &d), out);
+            }
+        }
     }
 
     fn wants_gradle_dependencies(&self) -> bool {
         self.gradle
+    }
+
+    fn wants_gradle_method_calls(&self) -> bool {
+        self.gradle_calls
+    }
+
+    fn gradle_method_call(&self, call: &GradleMethodCall, out: &mut Sink) {
+        self.d.check_method_call(&mut GradleContext { out }, call);
     }
 
     fn gradle_dependency(&self, dep: &GradleDependency, out: &mut Sink) {

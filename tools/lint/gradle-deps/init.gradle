@@ -8,7 +8,7 @@
 // regenerate.sh can tell a module whose lint did not run from one with nothing to report.
 def stubRepo = System.getProperty("greenlight.stubRepo")
 def checksJar = System.getProperty("greenlight.checksJar")
-def ids = ["SampleOnlyDependency", "DependencyProbeValue", "DependencyProbeProperty", "DependencyProbeStatement", "DependencyProbeNested"]
+def ids = ["SampleOnlyDependency", "DependencyProbeValue", "DependencyProbeProperty", "DependencyProbeStatement", "DependencyProbeNested", "DependencyProbeCall"]
 
 settingsEvaluated { settings ->
     settings.dependencyResolutionManagement.repositories {

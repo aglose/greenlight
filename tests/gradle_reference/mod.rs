@@ -44,11 +44,20 @@ pub const VALUE: &str = "DependencyProbeValue";
 pub const PROPERTY: &str = "DependencyProbeProperty";
 pub const STATEMENT: &str = "DependencyProbeStatement";
 pub const NESTED: &str = "DependencyProbeNested";
-pub const IDS: &[&str] = &[SAMPLE_ONLY, VALUE, PROPERTY, STATEMENT, NESTED];
+pub const CALL: &str = "DependencyProbeCall";
+pub const IDS: &[&str] = &[SAMPLE_ONLY, VALUE, PROPERTY, STATEMENT, NESTED, CALL];
 
 /// The modules whose scripts lint visits and greenlight does not, or not all of: the Groovy one,
 /// and the one of the forms the documentation's table says are not delivered.
 pub const LEFT_TO_LINT: &[&str] = &["undelivered/", "legacy/"];
+
+/// The module of the method-call forms (issue #211): its calls are compared exactly, its
+/// declarations (most of them forms the table says are not delivered: a call, `(…)`, a template
+/// as the value) are left to lint.
+pub const CALLS: &str = "calls/";
+
+/// The probes of the declarations (`checkDslPropertyAssignment`).
+pub const DECLARATION_PROBES: &[&str] = &[VALUE, PROPERTY, STATEMENT, NESTED];
 
 pub fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ported-gradle-lint")
@@ -96,7 +105,7 @@ pub fn report_of(root: &Path) -> Vec<Found> {
 }
 
 fn left_to_lint(f: &Found) -> bool {
-    LEFT_TO_LINT.iter().any(|p| f.file.starts_with(p))
+    LEFT_TO_LINT.iter().any(|p| f.file.starts_with(p)) || f.file.starts_with(CALLS) && DECLARATION_PROBES.contains(&f.rule.as_str())
 }
 
 fn sorted(mut v: Vec<Found>) -> Vec<Found> {
@@ -157,11 +166,26 @@ pub fn matches_the_lint_reference(run: Runner) {
     // them to checkMethodCall), three strings, a trailing lambda, a qualified call (what it hands
     // over from inside the trailing lambda, `isTransitive = false`, is another statement).
     for line in 29..=35 {
-        assert!(!lint.iter().any(|f| f.file == "undelivered/build.gradle.kts" && f.line == line && f.rule != NESTED), "line {line}");
+        assert!(!lint.iter().any(|f| f.file == "undelivered/build.gradle.kts" && f.line == line && f.rule != NESTED && f.rule != CALL), "line {line}");
     }
-    let nested: Vec<String> = lint_left.iter().filter(|f| f.rule == NESTED).map(|f| format!("{} {}", f.line, f.msg)).collect();
+    // Those go to `checkMethodCall`, and greenlight hands every one of them over too (#211): of
+    // the calls of the module, it leaves to lint only the qualified one and the string callee.
+    let undelivered_call = |line: u32| lint.iter().any(|f| f.file == "undelivered/build.gradle.kts" && f.line == line && f.rule == CALL);
+    assert!((29..=35).all(undelivered_call));
+    let calls_lint_only: BTreeSet<u32> = lint_left.iter().filter(|f| f.file.starts_with("undelivered/") && f.rule == CALL && !ours_left.contains(f)).map(|f| f.line).collect();
+    assert_eq!(calls_lint_only.into_iter().collect::<Vec<_>>(), [39, 40], "project.dependencies.add(…), \"mySet\"(…)");
+    let nested: Vec<String> = lint_left.iter().filter(|f| f.rule == NESTED && f.file.starts_with("undelivered/")).map(|f| format!("{} {}", f.line, f.msg)).collect();
     assert_eq!(nested, ["34 nested isTransitive false mySet/dependencies", "36 nested api libs.example.images constraints/dependencies", "37 nested mySet libs.example.images constraints/dependencies"]);
     assert!(!ours.iter().any(|f| f.file.starts_with("undelivered/") && f.rule == NESTED), "{}", show(&ours));
+
+    // The method-call module: its calls are compared above (exactly); of its declarations,
+    // nothing lint does not report, and the ones handed over are those of the forms the table
+    // says yes to.
+    let ours_calls: Vec<&Found> = ours.iter().filter(|f| f.file.starts_with(CALLS) && DECLARATION_PROBES.contains(&f.rule.as_str())).collect();
+    assert!(ours_calls.iter().all(|f| lint.contains(f)), "greenlight reports where lint does not: {ours_calls:#?}");
+    let values: Vec<String> = ours_calls.iter().filter(|f| f.rule == VALUE).map(|f| format!("{} {}", f.line, f.msg)).collect();
+    assert_eq!(values, ["55 value mySet libs.example.images dependencies/-", "62 value mySet \"com.example:images:1.0.0\" dependencies/-"]);
+    assert!(lint.iter().filter(|f| f.file.starts_with(CALLS) && f.rule == CALL).count() > 80);
 }
 
 /// Allowed and forbidden paths: the rule's directory condition, a module at the root, nested
@@ -338,7 +362,7 @@ pub fn suppression(run: Runner, cli: Cli) {
     let dir = temp_dir("lintxml");
     copy_dir(&fixture(), &dir);
     let all = run(&dir, &[SAMPLE_ONLY]).len();
-    assert_eq!(all, 37);
+    assert_eq!(all, 38);
     std::fs::write(dir.join("lint.xml"), "<lint>\n    <issue id=\"SampleOnlyDependency\">\n        <ignore path=\"app/**\" />\n        <ignore path=\"variants/build.gradle.kts\" />\n    </issue>\n    </lint>\n").unwrap();
     let found = run(&dir, &[SAMPLE_ONLY]);
     assert!(found.iter().all(|f| !f.file.starts_with("app/") && !f.file.starts_with("variants/")), "{}", show(&found));
@@ -493,6 +517,79 @@ pub fn the_forms_of_the_table(run: Runner) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// One row of the documentation's table of calls (docs/CUSTOM-RULES.md, "Method calls of the
+/// dependency blocks"): its examples, and the names of the calls it says are handed over for each.
+#[derive(Debug)]
+pub struct CallRow {
+    pub examples: Vec<String>,
+    pub handed_over: Vec<String>,
+}
+
+/// The table's rows, read from the documentation itself: the code spans of the first cell before
+/// a note in parentheses, and those of the second (none for `none`).
+pub fn calls_table_rows() -> Vec<CallRow> {
+    let docs = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/CUSTOM-RULES.md")).unwrap();
+    let section = &docs[docs.find("### Method calls of the dependency blocks").expect("the section")..];
+    let table = &section[section.find("| Call | Handed over |").expect("the table")..];
+    let mut rows = Vec::new();
+    for line in table.lines().skip(2) {
+        let Some(line) = line.strip_prefix("| ") else { break };
+        // Per cell, its code spans (in the first, those before a parenthesis outside them) and its
+        // text outside them.
+        let (mut cells, mut spans, mut text, mut span, mut code, mut noted) = (Vec::new(), Vec::new(), String::new(), String::new(), false, false);
+        for c in line.chars() {
+            match c {
+                '`' => {
+                    if code && !(cells.is_empty() && noted) {
+                        spans.push(std::mem::take(&mut span));
+                    }
+                    span.clear();
+                    code = !code;
+                }
+                '|' if !code => {
+                    cells.push((std::mem::take(&mut spans), std::mem::take(&mut text).trim().to_string()));
+                }
+                '(' if !code && cells.is_empty() => noted = true,
+                _ if code => span.push(c),
+                _ => text.push(c),
+            }
+        }
+        let [(examples, _), (handed_over, said), ..] = &cells[..] else { panic!("a row of the calls table without two cells: {line}") };
+        assert!(!examples.is_empty(), "a row of the calls table has no example: {line}");
+        assert!(!handed_over.is_empty() || said == "none", "a row of the calls table names no call and does not say none: {line}");
+        rows.push(CallRow { examples: examples.clone(), handed_over: handed_over.clone() });
+    }
+    rows
+}
+
+/// Every example of the documentation's table of calls, each the only one of a module of its own,
+/// has exactly the calls its row names handed over (seen by the probe), and nothing else is.
+pub fn the_calls_of_the_table(run: Runner) {
+    let rows = calls_table_rows();
+    assert!(rows.len() >= 20 && rows.iter().any(|r| r.handed_over.is_empty()), "{rows:#?}");
+    let dir = temp_dir("calls-table");
+    let mut cases = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        for (j, example) in row.examples.iter().enumerate() {
+            let (name, script) = example_script(example);
+            let module = format!("call{i}x{j}");
+            std::fs::create_dir_all(dir.join(&module)).unwrap();
+            std::fs::write(dir.join(&module).join(&name), &script).unwrap();
+            cases.push((format!("{module}/{name}"), example.clone(), row.handed_over.clone(), script));
+        }
+    }
+    let found = run(&dir, &[CALL]);
+    for (file, example, names, script) in &cases {
+        let mut seen: Vec<String> = found.iter().filter(|f| &f.file == file).map(|f| f.msg.split(' ').nth(1).unwrap_or("").to_string()).collect();
+        seen.sort();
+        seen.dedup();
+        let mut want = names.clone();
+        want.sort();
+        assert_eq!(seen, want, "the table says the calls of `{example}` handed over are {names:?}:\n{script}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The convention-plugin layout against the real lint: nothing lint does not report (not in the
 /// root project, a JVM module, `buildSrc`, a build of build logic or an included build), exactly
 /// lint's findings in the modules greenlight can tell lint analyses (the plugin applied by its id;
@@ -584,9 +681,20 @@ pub fn groovy_scripts_have_no_events(run: Runner) {
 /// delivered matches lint's findings exactly (the report's other modules are left out, and their
 /// comparison is `matches_the_lint_reference`'s).
 pub fn parity_with_the_report_is_exact(cli: Cli) {
-    let dir = temp_dir("parity");
+    // Every rule, on the modules whose declarations are delivered; then the calls and the
+    // sample-only rule with the method-call module in too (its declarations are left to lint).
+    let mut removed: Vec<&str> = LEFT_TO_LINT.to_vec();
+    removed.push(CALLS);
+    parity_on(cli, "parity", &removed, IDS);
+    parity_on(cli, "parity-calls", LEFT_TO_LINT, &[CALL, SAMPLE_ONLY]);
+}
+
+/// `parity --custom --only IDS` on a copy of the fixture without the modules `removed`, against the
+/// committed report of the others for those ids: every one exact, nothing extra.
+fn parity_on(cli: Cli, tag: &str, removed: &[&str], ids: &[&str]) {
+    let dir = temp_dir(tag);
     copy_dir(&fixture(), &dir);
-    for left in LEFT_TO_LINT {
+    for left in removed {
         std::fs::remove_dir_all(dir.join(left.trim_end_matches('/'))).unwrap();
     }
     let report = std::fs::read_to_string(fixture().join("expected.xml")).unwrap();
@@ -594,7 +702,7 @@ pub fn parity_with_the_report_is_exact(cli: Cli) {
     for (i, part) in report.split("\n    <issue\n").enumerate() {
         if i == 0 {
             kept.push_str(part);
-        } else if !LEFT_TO_LINT.iter().any(|p| part.contains(&format!("file=\"{p}"))) {
+        } else if !removed.iter().any(|p| part.contains(&format!("file=\"{p}"))) && ids.iter().any(|id| part.contains(&format!("id=\"{id}\""))) {
             kept.push_str("\n    <issue\n");
             kept.push_str(part);
         }
@@ -602,13 +710,31 @@ pub fn parity_with_the_report_is_exact(cli: Cli) {
     std::fs::write(dir.join("expected.xml"), kept).unwrap();
     let table = dir.join("parity.txt");
     let args: Vec<String> =
-        ["parity", dir.to_str().unwrap(), "--custom", "--lint-report", dir.join("expected.xml").to_str().unwrap(), "--only", &IDS.join(","), "--output", table.to_str().unwrap(), "--quiet"].iter().map(|s| s.to_string()).collect();
+        ["parity", dir.to_str().unwrap(), "--custom", "--lint-report", dir.join("expected.xml").to_str().unwrap(), "--only", &ids.join(","), "--output", table.to_str().unwrap(), "--quiet"].iter().map(|s| s.to_string()).collect();
     let status = cli(&args);
     let text = std::fs::read_to_string(&table).unwrap_or_default();
     assert_eq!(status, 0, "{text}");
-    for id in IDS {
+    for id in ids {
         assert!(text.lines().any(|l| l.starts_with(id) && l.ends_with("exact")), "{id}\n{text}");
     }
     assert!(text.contains(" 0 extra") || text.contains("0 extra"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `rules --lint-handoff`: a port of a `GradleScanner` (either callback) stays with lint, since
+/// greenlight hands it only a part of what lint hands the original (`android { }` calls, other
+/// properties, qualified calls, ...): skipping it in lint's run would be a false pass. A built-in
+/// check on beside them is handed off as before.
+pub fn the_ports_stay_with_lint_in_the_handoff(cli: Cli) {
+    let dir = temp_dir("handoff");
+    std::fs::create_dir_all(dir.join("app")).unwrap();
+    std::fs::write(dir.join("settings.gradle.kts"), "include(\":app\")\n").unwrap();
+    std::fs::write(dir.join("app/build.gradle.kts"), "plugins { id(\"com.android.application\") }\nandroid { implementation(group = \"g\", name = \"a\") }\n").unwrap();
+    let out = dir.join("handoff.txt");
+    let only = std::iter::once("HardcodedText").chain(IDS.iter().copied()).collect::<Vec<_>>().join(",");
+    let args: Vec<String> = ["rules", "--lint-handoff", dir.to_str().unwrap(), "--format", "ids", "--only", &only, "--output", out.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
+    assert_eq!(cli(&args), 0);
+    let ids = std::fs::read_to_string(&out).unwrap();
+    assert_eq!(ids.lines().collect::<Vec<_>>(), ["HardcodedText"], "{ids}");
     let _ = std::fs::remove_dir_all(&dir);
 }

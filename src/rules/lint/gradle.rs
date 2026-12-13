@@ -546,6 +546,111 @@ pub fn declared_dependency<'a>(f: &KtFile<'a>, n: u32) -> Option<DeclaredDepende
     Some(DeclaredDependency { statement, notation })
 }
 
+// --- Method calls of the dependency blocks --------------------------------------------------
+//
+// lint's `UastGradleVisitor.handleMethodCall` hands every call of a Kotlin script that has a name
+// to `checkMethodCall(context, statement, parent, parentParent, namedArguments, unnamedArguments,
+// cookie)`, before it decides whether the call is also a property (`checkDslPropertyAssignment`).
+// The opt-in callback (`api::lint::Detector::check_method_call`, `PluginExtV1::check_gradle_method_call`)
+// is handed the calls of the dependency blocks: those whose `parent` is `dependencies` or
+// `declarativeDependencies`, or whose `parentParent` is `dependencies`, and that greenlight can
+// name as lint does (below). Measured against the real lint: `tests/fixtures/ported-gradle-lint`,
+// `calls/`.
+
+/// One argument of a call handed to the callback, in the order lint's `valueArguments` has them:
+/// those in the parentheses, then the trailing lambda.
+#[derive(Clone, Copy, Debug)]
+pub struct CallArgument<'a> {
+    /// The name of a named argument (`group` of `group = "g"`, without backticks), else `None`.
+    pub name: Option<&'a [u8]>,
+    /// The argument's expression (after `name =` and a `*`), or the trailing lambda (its label
+    /// included): its text is lint's.
+    pub value: u32,
+}
+
+/// A call lint hands to `checkMethodCall` that the callback is handed too.
+pub struct MethodCall<'a> {
+    /// The call (lint's `cookie`; its location starts at the call's name).
+    pub call: u32,
+    /// Its name (lint's `statement`).
+    pub statement: &'a [u8],
+    /// The name of the block around (lint's `parent`).
+    pub parent: &'a [u8],
+    /// The receiver of that block's call, else the name of the block around it (lint's
+    /// `parentParent`).
+    pub parent_parent: Option<Vec<u8>>,
+    pub arguments: Vec<CallArgument<'a>>,
+}
+
+/// The call of a dependency block `n` is, if lint hands it to `checkMethodCall` and greenlight
+/// can tell what with (`n` a `K::Call` of a module's build script). Lint finds the block around a
+/// call by `getSurroundingNamedBlock`: up through binary expressions and through the calls it is
+/// an argument of, then a `return`, to a block that is a lambda's body, whose call names it. So
+/// this is a call
+///
+/// - with a simple name, not qualified (lint takes a qualified call's `parent` from its receiver)
+///   and not a receiver;
+/// - a statement of such a block (annotated or not), or inside the arguments of one, or an operand
+///   of a binary expression there (not of `?:`, `as`, `is`, `!`, `!!`, `[…]`, `if`, a string
+///   template or parentheses, which UAST does not make binary expressions or calls: lint names no
+///   block for a call inside those);
+/// - whose block is a dependency block.
+pub fn method_call<'a>(f: &KtFile<'a>, n: u32) -> Option<MethodCall<'a>> {
+    let tree = f.tree;
+    if tree.k(n) != K::Call || !is_module_build_script(f) {
+        return None;
+    }
+    // A name in backticks: lint has it without them.
+    let simple = |s: &&[u8]| !s.starts_with(b"`");
+    let statement = callee_name(f, n).filter(simple)?;
+    let block = surrounding_block(f, n)?;
+    let parent_call = block_call(f, block)?;
+    let parent = callee_name(f, parent_call).filter(simple)?;
+    let parent_parent = parent_call_parent(f, parent_call);
+    if !(matches!(parent, b"dependencies" | b"declarativeDependencies") || parent_parent.as_deref() == Some(&b"dependencies"[..])) {
+        return None;
+    }
+    let mut arguments = Vec::new();
+    for arg in value_args(f, n) {
+        let name = tree.child(arg, K::ValueArgumentName).and_then(|v| tree.first_child(v)).map(|r| {
+            let t = f.text(r);
+            t.strip_prefix(b"`").and_then(|t| t.strip_suffix(b"`")).unwrap_or(t)
+        });
+        arguments.push(CallArgument { name, value: arg_expression(f, arg)? });
+    }
+    // The trailing lambda, a label on it included; not one with annotations.
+    for la in tree.children(n).filter(|&c| tree.k(c) == K::LambdaArgument) {
+        let value = tree.first_child(la).filter(|&e| matches!(tree.k(e), K::Lambda | K::Labeled))?;
+        arguments.push(CallArgument { name: None, value });
+    }
+    Some(MethodCall { call: n, statement, parent, parent_parent, arguments })
+}
+
+/// `getSurroundingNamedBlock`'s walk from a call to the block it names its `parent` by: up through
+/// binary expressions (`UBinaryExpression`: every Kotlin binary expression but `?:`), the calls it
+/// is an argument of and an annotation on it, then a `return`, to a block.
+fn surrounding_block(f: &KtFile, call: u32) -> Option<u32> {
+    let tree = f.tree;
+    let mut x = call;
+    loop {
+        let p = tree.parent_of(x)?;
+        match tree.k(p) {
+            K::Binary if f.op_kind(p) != T::Elvis => x = p,
+            K::ValueArgument => {
+                let list = tree.parent_of(p).filter(|&l| tree.k(l) == K::ValueArgumentList)?;
+                x = tree.parent_of(list).filter(|&c| tree.k(c) == K::Call)?;
+            }
+            K::Annotated if tree.last_child(p) == Some(x) => x = p,
+            _ => break,
+        }
+    }
+    let mut p = tree.parent_of(x)?;
+    if tree.k(p) == K::Return {
+        p = tree.parent_of(p)?;
+    }
+    (tree.k(p) == K::Block).then_some(p)
+}
+
 /// Extract `group:artifact` from a string literal or string template whose group and artifact are
 /// literal text (the version after the last `:` may be a literal or a template variable).
 fn extract_group_artifact_from_expr(f: &KtFile, e: u32) -> Option<Vec<u8>> {
@@ -1270,5 +1375,137 @@ val x = listOf(1).map { implementation(libs.example.lambda) }
             });
         }
         with_script("build.gradle.kts", SCRIPT, |f| assert_eq!(events(f).len(), 12));
+    }
+
+    /// The method-call events, as the probe of `tools/lint/gradle-deps/` writes lint's.
+    fn calls(f: &KtFile) -> Vec<String> {
+        let s = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        (0..f.tree.len())
+            .filter_map(|n| method_call(f, n))
+            .map(|c| {
+                let arg = |a: &CallArgument| match a.name {
+                    Some(n) => format!("{}={}", s(n), s(f.text(a.value))),
+                    None => s(f.text(a.value)),
+                };
+                format!(
+                    "{} {} {}/{} {}",
+                    line_col(f, f.span(c.call).0),
+                    s(c.statement),
+                    s(c.parent),
+                    c.parent_parent.as_deref().map_or("-".into(), s),
+                    c.arguments.iter().map(arg).collect::<Vec<_>>().join(" | ").replace('\n', "\\n")
+                )
+            })
+            .collect()
+    }
+
+    /// Which calls `checkMethodCall` is handed and greenlight names as lint does: the parents,
+    /// the arguments, where lint names no block (each as the real lint's report of
+    /// `tests/fixtures/ported-gradle-lint/calls/` has it).
+    #[test]
+    fn the_calls_of_the_dependency_blocks() {
+        let src = r#"dependencies {
+    implementation(group = "g", name = "a", version = "1")
+    mySet("g", "a", "1")
+    implementation(libs.a.b) { isTransitive = false }
+    mySet("g:a:1") {
+        exclude(group = "g", `module` = "m")
+    }
+    mySet(platform(libs.a.b))
+    mySet(pick(a("x") + a("y") to a("z")))
+    mySet(pick(null ?: a("e")))
+    mySet((a("p")))
+    mySet("${a("t")}")
+    mySet(pick(a("c") as Any))
+    mySet(pick(!r(true)))
+    mySet(pick { return@pick a("r") })
+    mySet(pick l@{ a("l") })
+    mySet(pick(*arrayOf(a("s"))))
+    @Suppress("X") mySet(group = "g")
+    listOf(1).forEach { mySet(a("f")) }
+    project.dependencies.add("mySet", libs.a.b)
+    "mySet"(libs.a.b)
+    `mySet`(libs.a.b)
+    acc += a("q")
+    constraints {
+        api("g:a:1") { because("b") }
+    }
+}
+androidMain.dependencies {
+    api(libs.a.b, transitive = false)
+}
+buildscript {
+    dependencies {
+        classpath(group = "g", name = "a")
+    }
+}
+android {
+    implementation(libs.a.b)
+}
+implementation(libs.a.b)
+"#;
+        with_script("app/build.gradle.kts", src, |f| {
+            assert_eq!(
+                calls(f),
+                [
+                    "2:5 implementation dependencies/- group=\"g\" | name=\"a\" | version=\"1\"",
+                    "3:5 mySet dependencies/- \"g\" | \"a\" | \"1\"",
+                    "4:5 implementation dependencies/- libs.a.b | { isTransitive = false }",
+                    "5:5 mySet dependencies/- \"g:a:1\" | {\\n        exclude(group = \"g\", `module` = \"m\")\\n    }",
+                    "6:9 exclude mySet/dependencies group=\"g\" | module=\"m\"",
+                    "8:5 mySet dependencies/- platform(libs.a.b)",
+                    "8:11 platform dependencies/- libs.a.b",
+                    "9:5 mySet dependencies/- pick(a(\"x\") + a(\"y\") to a(\"z\"))",
+                    "9:11 pick dependencies/- a(\"x\") + a(\"y\") to a(\"z\")",
+                    "9:16 a dependencies/- \"x\"",
+                    "9:25 a dependencies/- \"y\"",
+                    "9:35 a dependencies/- \"z\"",
+                    "10:5 mySet dependencies/- pick(null ?: a(\"e\"))",
+                    "10:11 pick dependencies/- null ?: a(\"e\")",
+                    "11:5 mySet dependencies/- (a(\"p\"))",
+                    "12:5 mySet dependencies/- \"${a(\"t\")}\"",
+                    "13:5 mySet dependencies/- pick(a(\"c\") as Any)",
+                    "13:11 pick dependencies/- a(\"c\") as Any",
+                    "14:5 mySet dependencies/- pick(!r(true))",
+                    "14:11 pick dependencies/- !r(true)",
+                    "15:5 mySet dependencies/- pick { return@pick a(\"r\") }",
+                    "15:11 pick dependencies/- { return@pick a(\"r\") }",
+                    "15:30 a pick/dependencies \"r\"",
+                    "16:5 mySet dependencies/- pick l@{ a(\"l\") }",
+                    "16:11 pick dependencies/- l@{ a(\"l\") }",
+                    "17:5 mySet dependencies/- pick(*arrayOf(a(\"s\")))",
+                    "17:11 pick dependencies/- arrayOf(a(\"s\"))",
+                    "17:17 arrayOf dependencies/- a(\"s\")",
+                    "17:25 a dependencies/- \"s\"",
+                    "18:20 mySet dependencies/- group=\"g\"",
+                    "23:12 a dependencies/- \"q\"",
+                    "24:5 constraints dependencies/- {\\n        api(\"g:a:1\") { because(\"b\") }\\n    }",
+                    "25:9 api constraints/dependencies \"g:a:1\" | { because(\"b\") }",
+                    "29:5 api dependencies/androidMain libs.a.b | transitive=false",
+                    "33:9 classpath dependencies/buildscript group=\"g\" | name=\"a\"",
+                ]
+            );
+        });
+        // Only a module's Kotlin build script, as for the declarations.
+        for path in ["build.gradle", "settings.gradle.kts", "gradle/deps.gradle.kts"] {
+            with_script(path, src, |f| assert!(calls(f).is_empty(), "{path}"));
+        }
+    }
+
+    /// lint calls `checkMethodCall` for every call it hands to `checkDslPropertyAssignment`, with
+    /// the same name and blocks: so is every declaration delivered a call delivered.
+    #[test]
+    fn every_declaration_is_a_call_too() {
+        with_script("app/build.gradle.kts", SCRIPT, |f| {
+            let mut n = 0;
+            for d in (0..f.tree.len()).filter_map(|x| declared_dependency(f, x)) {
+                let c = method_call(f, d.statement.call).expect("a call");
+                assert_eq!((c.statement, c.parent, &c.parent_parent), (d.statement.property, d.statement.parent, &d.statement.parent_parent));
+                assert_eq!(c.arguments.len(), 1);
+                assert!(c.arguments[0].name.is_none() && c.arguments[0].value == d.statement.value);
+                n += 1;
+            }
+            assert_eq!(n, 12);
+        });
     }
 }

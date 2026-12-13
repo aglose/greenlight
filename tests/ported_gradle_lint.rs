@@ -88,6 +88,16 @@ fn the_forms_of_the_documentation_table_are_delivered_or_not_as_it_says() {
 }
 
 #[test]
+fn the_calls_of_the_documentation_table_are_handed_over_as_it_says() {
+    the_calls_of_the_table(&run);
+}
+
+#[test]
+fn the_ports_stay_with_lint_in_the_lint_handoff() {
+    the_ports_stay_with_lint_in_the_handoff(&cli);
+}
+
+#[test]
 fn only_scripts_of_modules_lint_analyses_have_declarations() {
     the_convention_plugin_layout(&run);
 }

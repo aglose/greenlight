@@ -8,8 +8,9 @@
 //! | typed   | `PhasesTypedLambdaError`| calls that resolve to the project's `lambdaError` |
 //! | project | `PhasesProjectDupe`  | class names declared in two places (project-wide)|
 //! | gradle  | `PhasesGradleCoordinate` | string coordinates in `build.gradle.kts` (dependency declarations, issue #192) |
+//! | gradle  | `PhasesGradleNamedCall` | dependencies declared with a named `group` (the calls of the dependency blocks, issue #211) |
 //!
-//! `phases_mixed.rs` registers all five in one plugin; `phases_xml.rs`, `phases_kotlin.rs`,
+//! `phases_mixed.rs` registers all six in one plugin; `phases_xml.rs`, `phases_kotlin.rs`,
 //! `phases_typed.rs` and `phases_project.rs` register one each, from the same code here.
 //!
 //! `counted_plugin!` is `greenlight::export_plugin!` with a counter in each exported hook: set
@@ -22,7 +23,7 @@
 
 #![allow(dead_code)]
 
-use greenlight::api::lint::{detector, Category, DependencyKind, Detector, GradleContext, GradleDependency, Issue, JavaContext, Method, ProjectContext, Uast, XmlContext, XmlKind};
+use greenlight::api::lint::{detector, Category, DependencyKind, Detector, GradleContext, GradleDependency, GradleMethodCall, Issue, JavaContext, Method, ProjectContext, Uast, XmlContext, XmlKind};
 use greenlight::rules::prelude::*;
 use greenlight::rules::Registry;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -52,7 +53,9 @@ pub const FACTS_RECORDED: usize = 14;
 pub const FINDINGS_PROJECT: usize = 15;
 /// `check_gradle_dependency`: one per dependency declaration handed over.
 pub const CHECK_GRADLE_DEPENDENCY: usize = 16;
-const NAMES: [&str; 17] = [
+/// `check_gradle_method_call`: one per call of a dependency block handed over.
+pub const CHECK_GRADLE_METHOD_CALL: usize = 17;
+const NAMES: [&str; 18] = [
     "check",
     "check_kt_parsed",
     "check_typed",
@@ -70,9 +73,10 @@ const NAMES: [&str; 17] = [
     "facts_recorded",
     "project_findings",
     "check_gradle_dependency",
+    "check_gradle_method_call",
 ];
 
-static COUNTS: [AtomicU64; 17] = [const { AtomicU64::new(0) }; 17];
+static COUNTS: [AtomicU64; 18] = [const { AtomicU64::new(0) }; 18];
 
 pub fn bump(which: usize, by: u64) {
     COUNTS[which].fetch_add(by, Ordering::Relaxed);
@@ -256,6 +260,30 @@ impl Detector for GradleCoordinateDetector {
     }
 }
 
+static GRADLE_NAMED: Issue = Issue::create("PhasesGradleNamedCall", "Named-argument dependency", "A dependency declared with named arguments (`group = …`), not a version-catalog accessor.", Category::CORRECTNESS, 5, Severity::Warning);
+static GRADLE_NAMED_ISSUES: &[&Issue] = &[&GRADLE_NAMED];
+
+/// Gradle family: the calls of the dependency blocks of build scripts (`check_method_call`).
+pub struct GradleNamedCallDetector;
+
+impl Detector for GradleNamedCallDetector {
+    fn issues(&self) -> &'static [&'static Issue] {
+        GRADLE_NAMED_ISSUES
+    }
+    fn wants_gradle_method_calls(&self) -> bool {
+        true
+    }
+    fn check_method_call(&self, cx: &mut GradleContext, call: &GradleMethodCall) {
+        if call.parent != "dependencies" {
+            return;
+        }
+        if let (Some(group), Some(name)) = (call.named_argument("group"), call.named_argument("name")) {
+            let at = cx.location(call);
+            cx.report(&GRADLE_NAMED, at, format!("Declare {group}:{name} in the version catalog"));
+        }
+    }
+}
+
 static XML_TWICE: Issue = Issue::create("PhasesXmlColorTwice", "Literal fill colour repeated", "The same literal fillColor in drawables of two files (project-wide, from facts the XML pass records).", Category::CORRECTNESS, 5, Severity::Warning);
 static XML_TWICE_ISSUES: &[&Issue] = &[&XML_TWICE];
 
@@ -320,6 +348,7 @@ pub fn register_project(r: &mut Registry) {
 }
 pub fn register_gradle(r: &mut Registry) {
     r.checks.push(detector(GradleCoordinateDetector));
+    r.checks.push(detector(GradleNamedCallDetector));
 }
 pub fn register_all(r: &mut Registry) {
     register_xml(r);
@@ -354,6 +383,7 @@ macro_rules! counted_plugin {
                     __greenlight_check_xml_v2,
                     __greenlight_finish_project,
                     __greenlight_check_gradle_dependency,
+                    __greenlight_check_gradle_method_call,
                 )
             })
         }
@@ -363,6 +393,13 @@ macro_rules! counted_plugin {
             crate::phases::bump(crate::phases::CHECK_GRADLE_DEPENDENCY, 1);
             let (dep, enabled) = unsafe { (&*dep, if e.rule_count() == 0 || enabled.is_null() { &[] } else { std::slice::from_raw_parts(enabled, e.rule_count()) }) };
             e.__check_gradle_dependency(dep, enabled, report, ctx);
+        }
+
+        extern "C" fn __greenlight_check_gradle_method_call(call: *const greenlight::plugin::GradleMethodCallV1, enabled: *const u8, report: greenlight::plugin::ReportFn, ctx: *mut std::ffi::c_void) {
+            let e = __greenlight_get();
+            crate::phases::bump(crate::phases::CHECK_GRADLE_METHOD_CALL, 1);
+            let (call, enabled) = unsafe { (&*call, if e.rule_count() == 0 || enabled.is_null() { &[] } else { std::slice::from_raw_parts(enabled, e.rule_count()) }) };
+            e.__check_gradle_method_call(call, enabled, report, ctx);
         }
 
         extern "C" fn __greenlight_configure(yaml: *const u8, len: usize) {

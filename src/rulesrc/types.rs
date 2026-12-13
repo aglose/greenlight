@@ -202,16 +202,28 @@ fn parameter_symbol(f: &crate::kotlin::KtFile, p: u32) -> KaSym {
 }
 
 /// Whether the name expression `e` stands where the probe shows `mainReference.resolveToSymbol()`
-/// resolving it as a value: a call argument, an operand, a qualified expression's receiver, an
-/// initializer, a condition, a returned value, a default value, a statement. Not a callee, a
-/// selector, a named argument's label, a type, a callable reference, a label or `this`.
+/// resolving it as a value (11.9), and `resolveToCall()` giving a variable access whose `symbol`
+/// is `==` to that one (11.10): a call argument, an operand (of a binary operator, of `!!`, of a
+/// prefix `-`, `+` or `!`, of `as` / `as?`), a qualified expression's receiver, an indexed value
+/// and an index, an initializer, a condition (of `if`, `while`, a `when` entry), a `when`
+/// subject, a `for` range, a string template's entry, a returned or thrown value, a default
+/// value, a statement. Not a callee, a selector, a named argument's label, a type, a callable
+/// reference, a label, `this`, or the operand of `++` / `--`.
 fn value_position(f: &crate::kotlin::KtFile, e: u32) -> bool {
     let Some(parent) = f.tree.parent_of(e) else { return false };
     match f.tree.k(parent) {
         K::ValueArgument | K::Binary | K::Property | K::DestructuringDeclaration | K::IsExpr | K::Return | K::ValueParameter | K::Block | K::Condition | K::Then | K::Else | K::Fun | K::Parenthesized => true,
-        K::DotQualified | K::SafeQualified => f.tree.first_child(parent) == Some(e),
+        K::ShortTemplateEntry | K::LongTemplateEntry | K::Indices | K::LoopRange | K::WhenConditionExpr | K::WhenConditionInRange | K::Throw => true,
+        K::DotQualified | K::SafeQualified | K::BinaryWithType | K::ArrayAccess | K::When => f.tree.first_child(parent) == Some(e),
+        K::Postfix => f.op_text(parent) == b"!!",
+        K::Prefix => matches!(f.op_text(parent), b"-" | b"+" | b"!"),
         _ => false,
     }
+}
+
+/// Whether the name expression `e` is what an assignment (`=`, `+=`, ...) assigns to.
+fn assigned(f: &crate::kotlin::KtFile, e: u32) -> bool {
+    f.tree.parent_of(e).is_some_and(|p| f.tree.k(p) == K::Binary && f.tree.first_child(p) == Some(e) && matches!(f.op_text(p), b"=" | b"+=" | b"-=" | b"*=" | b"/=" | b"%="))
 }
 
 /// `mainReference.resolveToSymbol()` of the name expression `e`, from the declaration the
@@ -236,7 +248,13 @@ fn reference_symbol(cx: &mut Sem, e: u32) -> KaSym {
         return KaSym::unknown("a name where the probe does not show what it resolves to");
     }
     let local_name = |n: u32| f.name(n).filter(|n| *n != b"_").map(|n| String::from_utf8_lossy(n).into_owned());
-    match cx.resolve_value(e, f.text(e)) {
+    let resolved = cx.resolve_value(e, f.text(e));
+    // An assignment's target: measured only for a local `var` (a parameter or a `val` assigned
+    // does not compile).
+    if assigned(f, e) && !matches!(resolved, Val::Local(Local::Var(n)) if f.tree.k(n) == K::Property && f.own_token(n, crate::kotlin::T::Var).is_some()) {
+        return KaSym::unknown("an assignment to a declaration other than a local var");
+    }
+    match resolved {
         Val::Local(Local::Var(n)) => match f.tree.k(n) {
             K::ValueParameter => match param_owner(f, n) {
                 // A primary constructor's parameter seen from a default value after it.
@@ -841,6 +859,90 @@ mod tests {
         for (k, v) in want {
             let got = refs.iter().find(|(r, _)| r == k).map(|(_, s)| s.as_str());
             assert_eq!(got, Some(v), "{k}: {refs:?}");
+        }
+    }
+
+    /// `resolveToSymbol()` (and so `resolveToCall()`'s variable access) of every name of `src`
+    /// as `line:col name` -> the `line:col` of the declaration, or `unknown`.
+    fn every_name(src: &str) -> Vec<(String, String)> {
+        let mut ws = KtWorkspace::default();
+        ws.parse(src.as_bytes());
+        let f = KtFile::new("Test.kt", src.as_bytes(), &ws.lexed, &ws.tree);
+        let world = World::build(vec![extract(&f, 0)], Classpath::open(&[]), false);
+        let mut cache = Cache::default();
+        let mut sem = Sem::new(&f, &world, &world.files[0], &mut cache);
+        let at = |n: u32| {
+            let (l, c) = ws.lexed.line_col(src.as_bytes(), f.span(n).0);
+            format!("{l}:{c}")
+        };
+        (0..f.tree.len() as u32)
+            .filter(|&n| f.tree.k(n) == K::NameRef)
+            .map(|n| {
+                let shown = match sem.reference_symbol(n) {
+                    KaSym::Decl { node, .. } => at(node),
+                    _ => "unknown".to_string(),
+                };
+                (format!("{} {}", at(n), f.text_str(n)), shown)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_name_resolves_in_every_position_the_probe_measured_and_an_assignment_only_to_a_local_var() {
+        let src = r#"package p
+fun f(x: String, b: Boolean, l: List<Int>, e: Exception, n: Int) {
+    "$x ${x}"
+    x!!
+    -n
+    !b
+    x as Any
+    l[n]
+    when (x) { "a" -> 1 }
+    when { b -> 1 }
+    when (n) { in l -> 1 }
+    for (i in l) {}
+    throw e
+}
+fun g(p: Int) {
+    var v = p
+    v = p
+    v += p
+    v++
+    val w = p
+    w = p
+    p = 1
+    p(1)
+}
+"#;
+        let names = every_name(src);
+        let want = [
+            ("3:7 x", "2:7"),
+            ("3:11 x", "2:7"),
+            ("4:5 x", "2:7"),
+            ("5:6 n", "2:58"),
+            ("6:6 b", "2:18"),
+            ("7:5 x", "2:7"),
+            ("8:5 l", "2:30"),
+            ("8:7 n", "2:58"),
+            ("9:11 x", "2:7"),
+            ("10:12 b", "2:18"),
+            ("11:19 l", "2:30"),
+            ("12:15 l", "2:30"),
+            ("11:11 n", "2:58"),
+            ("13:11 e", "2:44"),
+            // A local `var` assigned (a write) and in a compound assignment (a read).
+            ("17:5 v", "16:5"),
+            ("18:5 v", "16:5"),
+            // `++`, a `val` or a parameter assigned (not measured; the last two do not compile),
+            // a callee.
+            ("19:5 v", "unknown"),
+            ("21:5 w", "unknown"),
+            ("22:5 p", "unknown"),
+            ("23:5 p", "unknown"),
+        ];
+        for (k, v) in want {
+            let got = names.iter().find(|(r, _)| r == k).map(|(_, s)| s.as_str());
+            assert_eq!(got, Some(v), "{k}: {names:?}");
         }
     }
 

@@ -2,10 +2,12 @@
 //! { … }`, in it `KtDeclarationWithReturnType.returnType` and the type predicates
 //! `isBooleanType`, `isStringType`, `isIntType`, `isUnitType`, `isMarkedNullable` and
 //! `isClassType(ClassId)`, `KtParameter.symbol` and its `name`, `KtReference.resolveToSymbol()`
-//! on the `mainReference` of a name expression, and the `ClassId` constructors (`ClassId(FqName,
-//! Name)`, `ClassId.topLevel`, `ClassId.fromString`). Proven by the typed probe
-//! (`tools/rulesrc/probe/typed2`, `typed2-symbol`, `PROBE-FINDINGS.md` section 11). Every other
-//! member of the session is refused by lowering (`ka_names.rs`).
+//! on the `mainReference` of a name expression, `KtElement.resolveToCall()` of a name expression
+//! with the imported `successfulVariableAccessCall()` and the call's `symbol`, and the `ClassId`
+//! constructors (`ClassId(FqName, Name)`, `ClassId.topLevel`, `ClassId.fromString`). Proven by the
+//! typed probe (`tools/rulesrc/probe/typed2`, `typed2-symbol`, `typed2-call`, `PROBE-FINDINGS.md`
+//! section 11). Every other member of the session, and of a call info, is refused by lowering
+//! (`ka_names.rs`, `Lw::session_member`).
 //!
 //! The session's rows are member extensions of `KaSession` (`Row::implicit`): lowering binds them
 //! statically where a session is an implicit receiver, and nothing else sees them. The type is
@@ -167,6 +169,55 @@ impl HostValue for KtReferenceVal {
 /// The package of `mainReference`.
 pub const REFERENCES_PKG: &str = "org.jetbrains.kotlin.idea.references";
 
+/// The package of `successfulVariableAccessCall` and the call's `symbol` (top-level extensions,
+/// `KaCallInfoKt` and `KaCallKt`: javap, both pinned releases).
+pub const RESOLUTION_PKG: &str = "org.jetbrains.kotlin.analysis.api.resolution";
+
+/// What a `KaCallInfo` stands for, as far as greenlight answers it. Part of the value so another
+/// kind of call (a function call's `KaSuccessCallInfo`, resolved from `element` when asked) can be
+/// added beside it; today `resolveToCall()` makes only this one, and withholds every other.
+pub enum CallOf {
+    /// A `KaSuccessCallInfo` whose call is a `KaVariableAccessCall` (a read or a write) of the
+    /// declaration `symbol` stands for.
+    VariableAccess { node: u32, name: Option<String> },
+}
+
+/// `KaCallInfo`: what `resolveToCall()` gives for the element `element`, valid in the session
+/// that made it. Not compared, hashed or printed (each stops).
+pub struct KaCallInfoVal {
+    pub session: u32,
+    pub element: PsiId,
+    pub call: CallOf,
+}
+
+impl HostValue for KaCallInfoVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::KaCallInfo)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// `KaVariableAccessCall`: the access of the declaration `node` of the file, valid in the session
+/// that made it. Not compared, hashed or printed (each stops).
+pub struct KaVariableAccessCallVal {
+    pub session: u32,
+    pub node: u32,
+    pub name: Option<String>,
+}
+
+impl HostValue for KaVariableAccessCallVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::KaVariableAccessCall)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
 fn bad(h: &dyn Host, what: &str) -> Unwind {
     h.stop(Stop::unsupported(format!("{what} of an argument greenlight does not model")))
 }
@@ -259,7 +310,64 @@ fn resolve_to_symbol(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     symbol_value(h, session, s, "resolveToSymbol()")
 }
 
-const PREDICATES: [&str; 6] = ["isBooleanType", "isStringType", "isIntType", "isUnitType", "isMarkedNullable", "isClassType"];
+/// `KtElement.resolveToCall()` of a name expression: the call info of a variable access, where
+/// greenlight resolves the name for certain. The probe (`PROBE-FINDINGS.md` section 11.10) shows
+/// that wherever `resolveToSymbol()` of a name in a value position gives the symbol of a
+/// parameter, a local `val` / `var` or a destructuring entry, `resolveToCall()` of it is a
+/// `KaSuccessCallInfo` of a `KaVariableAccessCall` whose `symbol` is `==` to that one; so this
+/// answers through the same resolver question (`Host::reference_symbol`). Anything else (a callee,
+/// a type, a property, `it`, an unresolved name; where detekt gives `null`, a function call or an
+/// error) stops at the call, so the rule reports nothing for the node.
+fn resolve_to_call(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let Some(session) = h.session_current() else { return Err(h.stop(Stop::unsupported("resolveToCall() outside an analysis session"))) };
+    let this = a.this();
+    let Value::Psi(p) = this else { return Err(bad(h, "resolveToCall()")) };
+    let class = h.class_of(&this);
+    if !psic::by_name("KtNameReferenceExpression").is_some_and(|n| h.is_subclass(class, ClassRef::Psi(n))) {
+        return Err(h.stop(Stop::type_unknown(format!("resolveToCall() of a {} (only a name expression's variable access is answered)", h.class_name(class)))));
+    }
+    let Some(s) = h.reference_symbol(p) else { return Err(h.stop(Stop::unsupported("resolveToCall() with no type resolver (a rule run without types)"))) };
+    match s {
+        KaSym::Decl { node, name } => Ok(Value::Host(Rc::new(KaCallInfoVal { session, element: p, call: CallOf::VariableAccess { node, name } }))),
+        KaSym::Throws(class, why) => Err(h.stop(Stop::exception(class, why))),
+        KaSym::Unknown(why) => Err(h.stop(Stop::type_unknown(format!("resolveToCall() of {why}")))),
+    }
+}
+
+/// `KaCallInfo.successfulVariableAccessCall()`: `(this as? KaSuccessCallInfo)?.call as?
+/// KaVariableAccessCall` (its body, javap, both pinned releases).
+fn successful_variable_access_call(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(info) = host_as::<KaCallInfoVal>(&this) else { return Err(bad(h, "successfulVariableAccessCall()")) };
+    if !h.session_live(info.session) {
+        return Err(h.stop(Stop::unsupported("a KaCallInfo used after its analysis session ended")));
+    }
+    match &info.call {
+        CallOf::VariableAccess { node, name } => Ok(Value::Host(Rc::new(KaVariableAccessCallVal { session: info.session, node: *node, name: name.clone() }))),
+    }
+}
+
+/// `KaCallableMemberCall.symbol` (`partiallyAppliedSymbol.signature.symbol`) of a variable access:
+/// the symbol of the declaration accessed, the same one `resolveToSymbol()` gives.
+fn call_symbol(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(c) = host_as::<KaVariableAccessCallVal>(&this) else { return Err(bad(h, "symbol")) };
+    if !h.session_live(c.session) {
+        return Err(h.stop(Stop::unsupported("a KaVariableAccessCall used after its analysis session ended")));
+    }
+    Ok(Value::Host(Rc::new(KaSymbolVal { session: c.session, node: c.node, name: c.name.clone() })))
+}
+
+/// The class a row of the subset gives, for lowering's static types (`None`: not a host class).
+pub fn row_class(name: &str) -> Option<ClassRef> {
+    Some(ClassRef::Host(match name {
+        "resolveToCall" => HostClass::KaCallInfo,
+        "successfulVariableAccessCall" => HostClass::KaVariableAccessCall,
+        _ => return None,
+    }))
+}
+
+const PREDICATES: [&str; 6] =["isBooleanType", "isStringType", "isIntType", "isUnitType", "isMarkedNullable", "isClassType"];
 
 /// The predicates on `KaType` (`data`: the index in `PREDICATES`).
 fn predicate(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
@@ -404,7 +512,13 @@ pub fn register(t: &mut Table) {
     t.add(Row { implicit: Some(HostClass::KaSession), ..row(host(HostClass::KtReference), "resolveToSymbol", Method, 0, resolve_to_symbol, 0, "a parameter, local val / var or destructuring entry of the file a name in a value position resolves to (Kotlin's scopes: the innermost wins); anything else, a null included, is unknown (the rule reports nothing for the node)") });
     if let Some(element) = psic::by_name("KtElement") {
         t.add(Row { extension: true, import: Some(REFERENCES_PKG), ..row(Owner::Class(ClassRef::Psi(element)), "mainReference", Property, 0, main_reference, 0, "a name expression's KtSimpleNameReference (every overload, javap); another element's is unknown") });
+        // `KaResolver.resolveToCall(KtElement): KaCallInfo?` (javap, alpha.5 and alpha.7).
+        t.add(Row { implicit: Some(HostClass::KaSession), ..row(Owner::Class(ClassRef::Psi(element)), "resolveToCall", Method, 0, resolve_to_call, 0, "a name expression's variable access, where the name resolves to a parameter, local val / var or destructuring entry of the file (as resolveToSymbol()); anything else, a null included, is unknown (the rule reports nothing for the node)") });
     }
+    // Top-level extensions of `org.jetbrains.kotlin.analysis.api.resolution` (`KaCallInfoKt`,
+    // `KaCallKt`): seen only where the file imports them, as Kotlin does (`session_member`).
+    t.add(Row { extension: true, import: Some(RESOLUTION_PKG), ..row(host(HostClass::KaCallInfo), "successfulVariableAccessCall", Method, 0, successful_variable_access_call, 0, "the variable access a call info of resolveToCall() holds") });
+    t.add(Row { extension: true, import: Some(RESOLUTION_PKG), ..row(host(HostClass::KaVariableAccessCall), "symbol", Property, 0, call_symbol, 0, "the accessed declaration's symbol: == to its resolveToSymbol() and, for a parameter, to its KtParameter.symbol") });
     let docs = [
         "kotlin.Boolean (aliases expanded, nullable or not); false for java.lang.Boolean, a platform Boolean!, a type parameter or a function type",
         "kotlin.String; an inferred type is not answered",

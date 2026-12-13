@@ -199,7 +199,7 @@ fn case(name: &str) {
 #[test]
 fn the_cases_are_all_listed_here() {
     let names: Vec<String> = case_dirs().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["actual-modifier", "autocorrect-guarded", "aws-toolkit-jetbrains", "bundled-config", "bundled-config-v1", "detekt-custom-rule-template", "detekt-sets", "diff2-bom", "diff2-ext-report", "diff2-null-let", "diff2-psi-names", "element-x-style", "gdiff-overload", "helper-module", "is-public-local", "is-public-local-v1", "kts-scripts", "parameter-symbol", "sets-same-id", "shared-state", "shared-state-v1", "string-let", "suppress-config", "v1-module", "v2-module"]);
+    assert_eq!(names, ["actual-modifier", "autocorrect-guarded", "aws-toolkit-jetbrains", "bundled-config", "bundled-config-v1", "detekt-custom-rule-template", "detekt-sets", "diff2-bom", "diff2-ext-report", "diff2-null-let", "diff2-psi-names", "element-x-style", "gdiff-overload", "helper-module", "is-public-local", "is-public-local-v1", "kts-scripts", "parameter-symbol", "sets-same-id", "shared-state", "shared-state-v1", "string-let", "suppress-config", "v1-module", "v2-module", "variable-access-call"]);
 }
 
 #[test]
@@ -207,6 +207,14 @@ fn a_parameter_symbol_name_matches_detekt_full_analysis() {
     // Issue 172: `parameter.symbol.name.asString()` in `analyze(parameter) { }`, detekt's full
     // analysis with the stdlib on the classpath: `input` at 3:10, nothing on `value`.
     case("parameter-symbol");
+}
+
+#[test]
+fn a_variable_access_symbol_name_matches_detekt_full_analysis() {
+    // Issue 183: `resolveToCall()?.successfulVariableAccessCall()?.symbol?.name` of every name in
+    // `analyze(expression) { }`, detekt's full analysis with the stdlib on the classpath: the read
+    // of `input` at 3:27, nothing on line 4.
+    case("variable-access-call");
 }
 
 #[test]
@@ -1148,6 +1156,118 @@ fn typed_probe_run_with_rules_and_classpath(version: &str, label: &str, rules: &
     (root, engine, run)
 }
 
+/// The call probe (`probe/typed2-call` over `probe/typed-symbol-src` and `probe/typed-call-src`,
+/// `PROBE-FINDINGS.md` 11.10): `resolveToCall()`, `successfulVariableAccessCall()` and its
+/// `symbol`. Every greenlight finding is one of detekt's, exact where nothing is withheld; the
+/// findings that need a declaration's identity (same-named declarations in nested scopes) and the
+/// positions the probe measured are reported, so the test cannot pass by withholding everything.
+fn check_call_probe(version: &str) -> Vec<String> {
+    let golden = base().join("_probe").join(version).join("typed");
+    let mut failures = Vec::new();
+    let must: &[(&str, u32, u32, &str, &str)] = &[
+        // The issue: the read of `input`, not of `value`.
+        ("typed-symbol-src/Issue.kt", 3, 27, "ParameterCheck", "Read of input"),
+        ("typed-symbol-src/Kinds.kt", 3, 40, "ParameterCheck", "Read of input"),
+        ("typed-symbol-src/Issue.kt", 4, 28, "ProbeAccessName", "reads value"),
+        // A parameter read before a local `val` of the same name, and the local after it.
+        ("typed-symbol-src/References.kt", 8, 9, "ProbeAccessIsParameter", "reads a parameter of shadowLocal"),
+        ("typed-symbol-src/References.kt", 10, 9, "ProbeAccessDeclaration", "name reads no parameter"),
+        ("typed-symbol-src/References.kt", 10, 9, "ProbeAccessName", "reads name"),
+        // A lambda parameter shadows the function's in the lambda, not after it.
+        ("typed-symbol-src/References.kt", 15, 39, "ProbeAccessDeclaration", "name reads the parameter at offset 219"),
+        ("typed-symbol-src/References.kt", 17, 31, "ProbeAccessIsParameter", "reads a parameter of shadowLambda"),
+        // Nested functions, each with a parameter `name`.
+        ("typed-symbol-src/References.kt", 22, 13, "ProbeAccessIsParameter", "reads a parameter of inner"),
+        ("typed-symbol-src/References.kt", 24, 9, "ProbeAccessIsParameter", "reads a parameter of outer"),
+        // A `for` variable and a `catch` parameter shadow the function's in their bodies.
+        ("typed-symbol-src/References.kt", 29, 33, "ProbeAccessDeclaration", "name reads the parameter at offset 464"),
+        ("typed-symbol-src/References.kt", 30, 9, "ProbeAccessIsParameter", "reads a parameter of loops"),
+        ("typed-symbol-src/References.kt", 37, 13, "ProbeAccessDeclaration", "error reads the parameter at offset 581"),
+        // A destructuring entry, a `when` subject, a constructor's plain parameter from the body.
+        ("typed-symbol-src/References.kt", 70, 9, "ProbeAccessName", "reads a"),
+        ("typed-symbol-src/References.kt", 75, 22, "ProbeAccessName", "reads s"),
+        ("typed-symbol-src/References.kt", 42, 20, "ProbeAccessDeclaration", "plain reads the parameter at offset 660"),
+        // The same symbol as the reference's.
+        ("typed-symbol-src/Issue.kt", 3, 27, "ProbeAccessSameAsReference", "access symbol same as reference: true"),
+        // An assignment to a local `var` (a write access), a read in a compound assignment.
+        ("typed-call-src/Positions.kt", 104, 5, "ProbeAccessName", "reads shadow"),
+        ("typed-call-src/Positions.kt", 105, 5, "ProbeAccessName", "reads shadow"),
+        // A constructor parameter seen from a property of its own name's initializer.
+        ("typed-call-src/Positions.kt", 110, 17, "ParameterCheck", "Read of input"),
+        // Positions the probe measured: a template, `!!`, a `when` subject, a `for` range, `throw`.
+        ("typed-call-src/Positions.kt", 32, 11, "ParameterCheck", "Read of input"),
+        ("typed-call-src/Positions.kt", 33, 9, "ParameterCheck", "Read of input"),
+        ("typed-call-src/Positions.kt", 41, 11, "ParameterCheck", "Read of input"),
+        ("typed-call-src/Positions.kt", 90, 15, "ProbeAccessName", "reads items"),
+        ("typed-call-src/Positions.kt", 99, 22, "ProbeAccessName", "reads e"),
+        ("typed-call-src/Positions.kt", 126, 5, "ParameterCheck", "Read of input"),
+        ("typed-call-src/Positions.kt", 127, 17, "ProbeAccessName", "reads n"),
+    ];
+    let has = |run: &Run, (file, line, col, rule, msg): (&str, u32, u32, &str, &str)| run.findings.iter().any(|f| run.files[f.file as usize].rel == file && f.line == line && f.col == col && run.metas[f.rule as usize].id == rule && f.msg == msg);
+    let mut runs = vec![
+        ("typed-call", "typed-symbol-src", "expected-call-no-classpath.xml", None),
+        ("typed-call-positions", "typed-call-src", "expected-call-positions-no-classpath.xml", None),
+        ("typed-call-broken", "typed-symbol-broken-src", "expected-call-broken.xml", None),
+    ];
+    match std::env::var_os("GREENLIGHT_TEST_CLASSPATH") {
+        Some(cp) => {
+            runs.push(("typed-call-cp", "typed-symbol-src", "expected-call.xml", Some(PathBuf::from(&cp))));
+            runs.push(("typed-call-positions-cp", "typed-call-src", "expected-call-positions.xml", Some(PathBuf::from(&cp))));
+        }
+        None if std::env::var_os("GREENLIGHT_REQUIRE_CLASSPATH").is_some() => failures.push(format!("_probe typed-call ({version}): GREENLIGHT_TEST_CLASSPATH is not set")),
+        None => eprintln!("_probe typed-call ({version}): the classpath runs skipped (GREENLIGHT_TEST_CLASSPATH is not set)"),
+    }
+    for (label, src, expected, classpath) in runs {
+        let name = format!("_probe {label} ({version})");
+        let (root, engine, run) = match &classpath {
+            Some(cp) => typed_probe_run_with_rules_and_classpath(version, label, "typed2-call", src, "typed2-call.yml", cp),
+            None => typed_probe_run_with(version, label, "typed2-call", src, "typed2-call.yml", "full"),
+        };
+        let expected = oracle::read_detekt(&golden.join(expected), &root).unwrap();
+        let (f, matched) = typed_differences(&engine, &run, &expected, &name);
+        failures.extend(f);
+        if std::env::var_os("GREENLIGHT_TYPED_PROBE_DEBUG").is_some() {
+            eprintln!("{name}: {matched} of {} reported", expected.len());
+        }
+        let warnings = engine.cfg.rulesrc_session.warnings();
+        if !warnings.is_empty() {
+            failures.push(format!("{name}: a source rule stopped: {warnings:?}"));
+        }
+        if src == "typed-symbol-broken-src" {
+            // An unresolved name (detekt: an error call info, no variable access) is withheld.
+            if run.findings.iter().any(|f| f.msg.contains("missingName")) {
+                failures.push(format!("{name}: reports on an unresolved name"));
+            }
+            if !engine.cfg.rulesrc_session.withheld_on("typed-symbol-broken-src/Broken.kt", "ProbeAccessName") {
+                failures.push(format!("{name}: the unresolved name is not withheld"));
+            }
+            if !has(&run, ("typed-symbol-broken-src/Broken.kt", 6, 9, "ProbeAccessName", "reads input")) {
+                failures.push(format!("{name}: no finding on a parameter of an unresolved type"));
+            }
+        } else {
+            for &m in must.iter().filter(|m| m.0.starts_with(src)) {
+                if !has(&run, m) {
+                    failures.push(format!("{name}: does not report {}:{}:{} {}: {}", m.0, m.1, m.2, m.3, m.4));
+                }
+            }
+            // Callees, types, properties, `it` and library names are withheld, never answered.
+            if engine.cfg.rulesrc_session.notes().is_empty() {
+                failures.push(format!("{name}: nothing withheld, though the probe has callees, types, properties and `it`"));
+            }
+        }
+    }
+    failures
+}
+
+#[test]
+fn variable_access_rules_report_what_detekt_reports_where_greenlight_knows_the_declaration() {
+    let mut failures = Vec::new();
+    for version in ["2.0.0-alpha.7", "2.0.0-alpha.5"] {
+        failures.extend(check_call_probe(version));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn symbol_rules_report_what_detekt_reports_where_greenlight_knows_the_declaration() {
     let mut failures = Vec::new();
@@ -1480,4 +1600,107 @@ class KeptSymbol(config: Config) : Rule(config, "A symbol after its session"), R
     let (found, warnings) = run_with("kept", issue, "KeptSymbol");
     assert!(found.is_empty(), "{found:?}");
     assert!(warnings.iter().any(|w| w.contains("KeptSymbol") && w.contains("after its analysis session ended")), "{warnings:?}");
+}
+
+/// Issue 183's chain where greenlight does not answer as detekt does (`PROBE-FINDINGS.md` 11.10):
+/// a call info kept past its session and used in another (detekt still answers: greenlight stops,
+/// never guesses), a variable access's symbol named after its session, and `==` of two call infos
+/// (not modelled: a stop). The issue's rule over the issue's input: one finding, nothing stopped.
+#[test]
+fn a_variable_access_call_stops_after_its_session_and_where_compared() {
+    let rules = r#"package vc
+
+import dev.detekt.api.Config
+import dev.detekt.api.Entity
+import dev.detekt.api.Finding
+import dev.detekt.api.RequiresAnalysisApi
+import dev.detekt.api.Rule
+import dev.detekt.api.RuleSet
+import dev.detekt.api.RuleSetId
+import dev.detekt.api.RuleSetProvider
+import org.jetbrains.kotlin.analysis.api.analyze
+import org.jetbrains.kotlin.analysis.api.resolution.successfulVariableAccessCall
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+
+class VcProvider : RuleSetProvider {
+    override val ruleSetId = RuleSetId("Vc")
+    override fun instance(): RuleSet = RuleSet(ruleSetId, listOf(::ParameterCheck, ::KeptCall, ::KeptAccess, ::SameCall))
+}
+
+class ParameterCheck(config: Config) : Rule(config, "Read check"), RequiresAnalysisApi {
+    override fun visitReferenceExpression(expression: org.jetbrains.kotlin.psi.KtReferenceExpression) {
+        super.visitReferenceExpression(expression)
+        if (expression !is KtNameReferenceExpression) return
+        val hit = analyze(expression) {
+            expression.resolveToCall()?.successfulVariableAccessCall()?.symbol?.name?.asString() == "input"
+        }
+        if (hit) report(Finding(Entity.from(expression), "Read of input"))
+    }
+}
+
+class KeptCall(config: Config) : Rule(config, "A call info in another session"), RequiresAnalysisApi {
+    override fun visitReferenceExpression(expression: org.jetbrains.kotlin.psi.KtReferenceExpression) {
+        super.visitReferenceExpression(expression)
+        if (expression !is KtNameReferenceExpression || expression.getReferencedName() != "input") return
+        if (expression.parent is org.jetbrains.kotlin.psi.KtUserType) return
+        val info = analyze(expression) { expression.resolveToCall() } ?: return
+        val hit = analyze(expression) { info.successfulVariableAccessCall() != null }
+        if (hit) report(Finding(Entity.from(expression), "kept call"))
+    }
+}
+
+class KeptAccess(config: Config) : Rule(config, "An access symbol after its session"), RequiresAnalysisApi {
+    override fun visitReferenceExpression(expression: org.jetbrains.kotlin.psi.KtReferenceExpression) {
+        super.visitReferenceExpression(expression)
+        if (expression !is KtNameReferenceExpression || expression.getReferencedName() != "input") return
+        if (expression.parent is org.jetbrains.kotlin.psi.KtUserType) return
+        val symbol = analyze(expression) { expression.resolveToCall()?.successfulVariableAccessCall()?.symbol } ?: return
+        if (symbol.name.asString() == "input") report(Finding(Entity.from(expression), "kept access"))
+    }
+}
+
+class SameCall(config: Config) : Rule(config, "Two call infos compared"), RequiresAnalysisApi {
+    override fun visitReferenceExpression(expression: org.jetbrains.kotlin.psi.KtReferenceExpression) {
+        super.visitReferenceExpression(expression)
+        if (expression !is KtNameReferenceExpression || expression.getReferencedName() != "input") return
+        if (expression.parent is org.jetbrains.kotlin.psi.KtUserType) return
+        val same = analyze(expression) { expression.resolveToCall() == expression.resolveToCall() }
+        if (same) report(Finding(Entity.from(expression), "same call"))
+    }
+}
+"#;
+    let run_with = |label: &str, active: &str| {
+        let root = std::env::temp_dir().join(format!("greenlight-rulesrc-variable-access-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let module = root.join("rules/src/main");
+        std::fs::create_dir_all(module.join("kotlin/vc")).unwrap();
+        std::fs::create_dir_all(module.join("resources/META-INF/services")).unwrap();
+        std::fs::write(module.join("kotlin/vc/Rules.kt"), rules).unwrap();
+        std::fs::write(module.join("resources/META-INF/services/dev.detekt.api.RuleSetProvider"), "vc.VcProvider\n").unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/Sample.kt"), "package sample\n\nfun echo(input: String) = input\nfun other(value: String) = value\n").unwrap();
+        std::fs::write(root.join("detekt.yml"), format!("Vc:\n  active: true\n  {active}:\n    active: true\n")).unwrap();
+        std::fs::write(root.join("greenlight.toml"), "exclude = [\"rules/**\", \"*.xml\", \"*.yml\"]\n\n[detekt]\nconfig = \"detekt.yml\"\ntype-resolution = \"full\"\nbuild-upon-default-config = false\nrule-sources = [\"rules\"]\nconfig-version = \"2.0.0-alpha.7\"\n").unwrap();
+        let mut engine = engine(&root);
+        for (m, st) in engine.metas.iter().zip(engine.states.iter_mut()) {
+            if !greenlight::rulesrc::run::is_source_meta(m) {
+                st.active = false;
+            }
+        }
+        let run = engine.run();
+        let found: Vec<String> = run.findings.iter().map(|f| format!("{}:{}:{} {}", run.files[f.file as usize].rel, f.line, f.col, f.msg)).collect();
+        let warnings = engine.cfg.rulesrc_session.warnings();
+        let _ = std::fs::remove_dir_all(&root);
+        (found, warnings)
+    };
+    // The issue's rule (through another visitor method): one finding, no warning.
+    let (found, warnings) = run_with("issue", "ParameterCheck");
+    assert_eq!(found, ["src/Sample.kt:3:27 Read of input"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    for (rule, what) in [("KeptCall", "KaCallInfo used after its analysis session ended"), ("KeptAccess", "symbol used after its analysis session ended"), ("SameCall", "== of a KaCallInfo and a KaCallInfo")] {
+        let (found, warnings) = run_with(rule, rule);
+        assert!(found.is_empty(), "{rule}: {found:?}");
+        assert!(warnings.iter().any(|w| w.contains(rule) && w.contains(what)), "{rule}: {warnings:?}");
+    }
 }

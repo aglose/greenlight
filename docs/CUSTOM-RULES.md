@@ -351,8 +351,11 @@ run's other files). So a plugin with only its XML rule on costs what a plugin of
 does: no Kotlin file is handed to it, no second pass or library read is started for it, and no
 project file list or fact is built. A rule with a project-wide hook is served in every file by
 each phase it records facts in, since its `finish` reads them from every file. All issues of one
-lint check share the check's phases (any hook of the check may report any of them). Nothing
-changes in what is found: a skipped call could only have reported rules that are off there.
+lint check share the check's phases (any hook of the check may report any of them). The phases
+are worked out when the plugin is loaded, before its rules are configured, so which hooks a rule or
+check has (`kinds`, `wants_kt_file`, `portable`, `xml_kinds`, `wants_project`) must not depend on
+its configuration. Nothing changes in what is found: a skipped call could only have reported rules
+that are off there.
 What `--no-types`, a model out of date (`[model] stale`) and baselines judge "typed" is still
 the plugin as a whole, as before.
 
@@ -401,7 +404,7 @@ newer and an empty extension, and per-rule phases written by hand).
      | `wants_project` | 0: `finish_project` is never called |
      | `check_kt_parsed`, `check_typed_parsed`, `check_xml_v2` | absent: `check`, `check_typed`, `check_xml` are called instead |
      | `finish_project` | absent: off, whatever `wants_project` says |
-     | `issue_caps` | absent (as is a null pointer): every rule is served by every phase the plugin has, and a phase is entered wherever any of its rules is on |
+     | `issue_caps` | absent (as is a null pointer, or one not aligned for `IssueCapsV1`): every rule is served by every phase the plugin has, and a phase is entered wherever any of its rules is on |
 
    - *A newer plugin* (a larger struct): the host reads the fields it knows and never looks past
      them; bits of `xml_kinds` for kinds of file it does not know are ignored too.
@@ -422,7 +425,8 @@ newer and an empty extension, and per-rule phases written by hand).
    `PluginV1::rule_count`: the plugin runs exactly as one that does not export the extension
    (custom rules, `check` called, nothing else). A null function pointer (`None` in
    `PluginExtV1`'s hooks, which are `Option<extern "C" fn …>`) turns its hook off, a null
-   `origins` makes every rule custom, and a null `issue_caps` serves every rule by every phase.
+   `origins` makes every rule custom, and a null (or misaligned) `issue_caps` serves every rule by
+   every phase.
 
 ## 4. Rules you already have as jars
 

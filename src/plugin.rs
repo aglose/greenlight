@@ -306,8 +306,8 @@ pub struct PluginExtV1 {
     /// it: whose hooks may report it, or record a fact that a project hook reporting it reads.
     /// The host enters a phase only where a rule that phase serves is on, so a plugin bundling
     /// rules of several phases costs, with some of them on, what a plugin of just those does.
-    /// Null (or not covered by `size`): every rule is served by every phase the plugin has, as
-    /// before the field was added.
+    /// Null, not aligned for `IssueCapsV1` or not covered by `size`: every rule is served by every
+    /// phase the plugin has, as before the field was added.
     pub issue_caps: *const IssueCapsV1,
 }
 
@@ -552,8 +552,14 @@ macro_rules! ext_field {
 /// all custom). `None`, as for a plugin without one: a null pointer, a `size` too small to hold
 /// `size` and `rule_count` (0 included), or a `rule_count` other than the plugin's.
 ///
+/// A null or misaligned `issue_caps` is no `issue_caps` (every rule served by every phase): a
+/// slice of a misaligned pointer would be undefined behaviour.
+///
 /// # Safety
-/// `p` is null or points at least at `size` readable bytes, its first field a `u32` `size`.
+/// `p` is null or points at least at `size` readable bytes, its first field a `u32` `size`. If
+/// `size` covers them: a non-null `origins` points at `rule_count` readable bytes, and a non-null
+/// `issue_caps` aligned for [`IssueCapsV1`] at `rule_count` readable `IssueCapsV1`; both stay
+/// valid, unchanged, for the life of the process.
 unsafe fn read_ext(p: *const PluginExtV1, rule_count: u32) -> Option<(Ext, &'static [u8])> {
     if p.is_null() {
         return None;
@@ -570,7 +576,7 @@ unsafe fn read_ext(p: *const PluginExtV1, rule_count: u32) -> Option<(Ext, &'sta
     let check_xml_v2 = ext_field!(p, size, check_xml_v2: Option<CheckXmlV2Fn>).flatten();
     let finish_project = ext_field!(p, size, finish_project: Option<FinishProjectFn>).flatten();
     let wants_project = finish_project.is_some() && ext_field!(p, size, wants_project: u8).is_some_and(|b| b != 0);
-    let issue_caps = ext_field!(p, size, issue_caps: *const IssueCapsV1).filter(|c| !c.is_null());
+    let issue_caps = ext_field!(p, size, issue_caps: *const IssueCapsV1).filter(|c| !c.is_null() && c.is_aligned());
     let issue_caps: Option<&'static [IssueCapsV1]> = issue_caps.map(|c| if rule_count == 0 { &[][..] } else { std::slice::from_raw_parts(c, rule_count as usize) });
     let ext = Ext {
         syntactic: ext_field!(p, size, syntactic: u8).map_or(true, |s| s != 0),
@@ -1235,7 +1241,8 @@ pub fn __build(
         .collect();
     // Per rule, the phases whose hooks run it (`run_kt_file`, `run_typed`, `run_xml`,
     // `__finish_project`). A check's hooks may report any of its issues, and its project hook reads
-    // what all its hooks recorded, so each of its issues gets every phase of the check.
+    // what all its hooks recorded, so each of its issues gets every phase of the check. This is
+    // before `configure`: a rule's hooks must not depend on its configuration (docs/CUSTOM-RULES.md).
     let kt_caps = registry.kt.iter().map(|r| IssueCapsV1 { phases: if r.portable().is_some() { CAP_TYPED } else { CAP_KOTLIN }, xml_kinds: 0 });
     let check_caps = registry.checks.iter().flat_map(|c| {
         let mut phases = 0;
@@ -2487,6 +2494,32 @@ mod tests {
         // Nor is it read from an extension that is not read (another rule count).
         assert_eq!(phases_of(&load_with(ABI, Some(Mirror { rule_count: 3, ..full() })).unwrap()), None);
         assert_eq!(phases_of(&load_with(ABI, None).unwrap()), None);
+    }
+
+    /// The phases of several issues together (the engine's fold over the issues on): each phase
+    /// any of them has.
+    #[test]
+    fn issue_phases_or_to_the_phases_of_any() {
+        let none = IssuePhases::default();
+        let [a, b] = [full_phases()[0], IssuePhases { kotlin: true, xml: 1 << XmlKind::Manifest as u32, ..none }];
+        assert_eq!(a | b, IssuePhases { kotlin: true, typed: true, project: true, xml: 1 << XmlKind::Layout as u32 | 1 << XmlKind::Manifest as u32 });
+        assert_eq!((a | none, none | none), (a, none));
+    }
+
+    /// Room for `CAPS` one byte off its alignment.
+    #[repr(C, align(8))]
+    struct Unaligned([u8; 1 + size_of::<[IssueCapsV1; 2]>()]);
+    static UNALIGNED: Unaligned = Unaligned([0; 1 + size_of::<[IssueCapsV1; 2]>()]);
+
+    /// A misaligned `issue_caps` (a hand-written plugin's) is not read as a slice, which would be
+    /// undefined behaviour: it is no `issue_caps`, as a null one.
+    #[test]
+    fn a_misaligned_issue_caps_is_none() {
+        let at = UNALIGNED.0.as_ptr().wrapping_add(1).cast::<IssueCapsV1>();
+        assert!(!at.is_aligned());
+        let p = load_with(ABI, Some(Mirror { issue_caps: at, ..full() })).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        assert_eq!(phases_of(&p), None);
     }
 
     static XML_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsXml", "x", "x", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);

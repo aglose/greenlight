@@ -289,6 +289,9 @@ pub struct Engine {
     /// The active checks whose hooks serve only some of their issues (`LintCheck::issue_phases`:
     /// a plugin's). Each file enters their phases only as `gate_open` says. Empty without one.
     gated: Vec<u16>,
+    /// Per lint check: whether it is among `gated` (so the per-file passes ask no other check for
+    /// its `issue_phases`).
+    check_gated: Vec<bool>,
     any_gradle: bool,
     /// The distinct path scopes among the rules (a rule's own excludes and includes, and which
     /// tool's paths narrow it), and each rule's. Hundreds of rules share a handful of scopes, so
@@ -1037,6 +1040,7 @@ impl Engine {
         let (mut xml_file_checks, mut kt_file_checks, mut kt_file_checks_scripts, mut project_checks) = (Vec::new(), Vec::new(), vec![false; registry.checks.len()], Vec::new());
         let mut check_project = vec![false; registry.checks.len()];
         let mut gated = Vec::new();
+        let mut check_gated = vec![false; registry.checks.len()];
         let mut any_gradle = false;
         let (mut lint_sem_active, mut lint_sem_file) = (Vec::new(), Vec::new());
         // With `[[detekt.sets]]` taking Kotlin sources, the main run's world leaves out those
@@ -1068,12 +1072,8 @@ impl Engine {
             // serve an issue on are entered at all (and per file, `gate_open`).
             let served = c.issue_phases().map(|phases| {
                 gated.push(ci);
-                phases.iter().zip(&states[base..base + c.issues().len()]).filter(|(_, st)| st.active).fold(IssuePhases::default(), |u, (p, _)| IssuePhases {
-                    kotlin: u.kotlin || p.kotlin,
-                    typed: u.typed || p.typed,
-                    project: u.project || p.project,
-                    xml: u.xml | p.xml,
-                })
+                check_gated[i] = true;
+                phases.iter().zip(&states[base..base + c.issues().len()]).filter(|(_, st)| st.active).fold(IssuePhases::default(), |u, (&p, _)| u | p)
             });
             if lint_sem_ok && (!c.sem_kinds().is_empty() || c.wants_sem_file()) && served.is_none_or(|u| u.typed) {
                 let no_cp = !c.sem_needs_classpath();
@@ -1205,6 +1205,7 @@ impl Engine {
             project_checks,
             check_project,
             gated,
+            check_gated,
             any_gradle,
             scopes,
             n_active_scopes,
@@ -1365,6 +1366,9 @@ impl Engine {
     /// only have reported issues that are off here, whose findings are dropped, and recorded
     /// facts no `finish` that runs reads. Any other check: always.
     fn gate_open(&self, ci: usize, on: &[bool], serves: impl Fn(&IssuePhases) -> bool) -> bool {
+        if !self.check_gated[ci] {
+            return true;
+        }
         let Some(phases) = self.registry.checks[ci].issue_phases() else { return true };
         let base = self.issue_base[ci] as usize;
         phases.iter().enumerate().any(|(j, p)| serves(p) && (on[base + j] || (p.project && self.states[base + j].active)))
@@ -2517,7 +2521,7 @@ impl<'e> Worker<'e> {
                     self.on[i] = e.states[i].active && self.scope_on[e.rule_scope[i] as usize];
                     check_on |= self.on[i] || (project_check && e.states[i].active);
                 }
-                if check_on && !e.gated.is_empty() {
+                if check_on && e.check_gated[ci as usize] {
                     check_on = e.gate_open(ci as usize, &self.on, |p| p.typed);
                 }
                 self.check_on[ci as usize] = check_on;
@@ -2838,7 +2842,7 @@ impl<'e> Worker<'e> {
                             self.check_on[ci as usize]
                                 && (has_cp || e.lint_sem_no_cp[ci as usize])
                                 && (!is_script || e.lint_sem_scripts[ci as usize])
-                                && (e.gated.is_empty() || e.gate_open(ci as usize, &self.on, |p| p.typed))
+                                && (!e.check_gated[ci as usize] || e.gate_open(ci as usize, &self.on, |p| p.typed))
                         });
                     retain_for_sem = detekt_sem || lint_sem;
                 }

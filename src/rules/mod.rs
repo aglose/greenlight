@@ -204,6 +204,15 @@ pub struct IssuePhases {
     pub xml: u32,
 }
 
+/// The phases that serve any of several issues (`Engine::new` folds those of the issues on). A
+/// phase added to `IssuePhases` is added here, and nowhere else in the fold.
+impl std::ops::BitOr for IssuePhases {
+    type Output = IssuePhases;
+    fn bitor(self, o: IssuePhases) -> IssuePhases {
+        IssuePhases { kotlin: self.kotlin || o.kotlin, typed: self.typed || o.typed, project: self.project || o.project, xml: self.xml | o.xml }
+    }
+}
+
 /// A lint detector: one piece of logic reporting one or more issues.
 ///
 /// It says which files it looks at by which hooks it asks for, exactly as a lint `Detector` does

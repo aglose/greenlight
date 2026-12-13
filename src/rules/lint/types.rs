@@ -239,57 +239,47 @@ impl Shared {
     /// The packages a `package-info.java` of the project annotates. Java source is not read
     /// further: what such a package's annotations are is unknown.
     ///
-    /// The files are looked for under the root (`find_package_infos`) in every run, never taken
+    /// The files are those of `annotated_package_infos`, looked for in every run, never taken
     /// from the run's own list of files: that list has `.java` files only when a check with a
     /// project hook is on, and leaves out those `exclude` names, which lint still reads (the
     /// exclusion is greenlight's own). So the answer is the same whichever checks are on, and an
     /// excluded `package-info.java` leaves its package unknown as any other does.
     fn java_packages(&self, cfg: &Config) -> &[Box<str>] {
-        self.java_packages.get_or_init(|| {
-            let mut files = Vec::new();
-            find_package_infos(&cfg.root, &mut String::new(), 0, &mut files);
-            let mut out: Vec<Box<str>> = Vec::new();
-            for rel in files {
-                let Ok(text) = std::fs::read(cfg.root.join(&rel)) else { continue };
-                if !text.contains(&b'@') {
-                    continue;
-                }
-                // `package a.b;` after its annotations.
-                let text = String::from_utf8_lossy(&text);
-                let package = text.lines().map(str::trim).find_map(|l| l.strip_prefix("package ")).map(|l| l.trim_end_matches(';').trim().to_string());
-                // One whose package cannot be read: any package may be meant.
-                out.push(package.unwrap_or_default().into());
-            }
-            out
-        })
+        self.java_packages.get_or_init(|| annotated_package_infos(&cfg.root).into_iter().map(|(_, package)| package).collect())
     }
 }
 
-/// Every `package-info.java` under `dir`, relative to the root, `exclude`d paths included;
-/// hidden directories and build outputs aside.
-fn find_package_infos(dir: &std::path::Path, rel: &mut String, depth: u32, out: &mut Vec<String>) {
-    if depth > 40 {
-        return;
-    }
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let name = e.file_name();
-        let Some(name) = name.to_str() else { continue };
-        let Ok(ft) = e.file_type() else { continue };
-        let len = rel.len();
-        if !rel.is_empty() {
-            rel.push('/');
+/// The project's `package-info.java` files that annotate their package: each one's path
+/// relative to the root, and its package (empty when it cannot be read: any package may be
+/// meant).
+///
+/// The whole tree is looked through, as the lint hand-off walks it (`lint_handoff::walk`: hidden
+/// directories and build outputs aside, a `build` package inside `src/` included), `exclude`d
+/// paths included. That is more than lint reads: a Gradle lint run reads only the modules'
+/// source sets, so a `package-info.java` outside them (`tools/gen/p/`) or one `exclude` names
+/// leaves a package unknown here that lint knows. Being silent there is the safe side; the
+/// hand-off keeps the checks that need types with lint whenever such a file is not one it counts
+/// as Java lint reads (`lint_handoff::plan`), so that neither misses what lint reports.
+pub fn annotated_package_infos(root: &std::path::Path) -> Vec<(String, Box<str>)> {
+    let mut files = Vec::new();
+    crate::lint_handoff::walk(root, root, &mut |rel, name| {
+        if name == "package-info.java" {
+            files.push(rel.to_string());
         }
-        rel.push_str(name);
-        if ft.is_dir() {
-            if !name.starts_with('.') && !matches!(name, "build" | "node_modules" | "Pods" | "DerivedData") {
-                find_package_infos(&e.path(), rel, depth + 1, out);
-            }
-        } else if name == "package-info.java" {
-            out.push(rel.clone());
+        true
+    });
+    let mut out = Vec::new();
+    for rel in files {
+        let Ok(text) = std::fs::read(root.join(&rel)) else { continue };
+        if !text.contains(&b'@') {
+            continue;
         }
-        rel.truncate(len);
+        // `package a.b;` after its annotations.
+        let text = String::from_utf8_lossy(&text);
+        let package = text.lines().map(str::trim).find_map(|l| l.strip_prefix("package ")).map(|l| l.trim_end_matches(';').trim().to_string());
+        out.push((rel, package.unwrap_or_default().into()));
     }
+    out
 }
 
 /// What a worker keeps from file to file.
@@ -1799,4 +1789,33 @@ fn combine_mains(per_main: &[&super::permission::GradleManifest]) -> super::perm
         first.filter(|&v| per_main[1..].iter().all(|m| m.target_sdk == Some(v)))
     };
     GradleManifest { held: Held::union_conservative(&helds), min_sdk, target_sdk }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::annotated_package_infos;
+
+    #[test]
+    fn package_infos_are_found_as_the_handoff_walks_the_tree() {
+        let root = std::env::temp_dir().join(format!("greenlight-package-infos-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let write = |rel: &str, text: &str| {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        // A package named `build` in a source set is a package; a module's `build/` is output.
+        write("app/src/main/java/a/build/package-info.java", "@Deprecated\npackage a.build;\n");
+        write("app/build/generated/g/package-info.java", "@Deprecated\npackage g;\n");
+        write(".idea/h/package-info.java", "@Deprecated\npackage h;\n");
+        // Outside every source set: looked at too (the safe side, see the doc comment).
+        write("tools/gen/p/package-info.java", "@Deprecated\npackage p;\n");
+        // No annotation: the package is known. A package that cannot be read: any may be meant.
+        write("app/src/main/java/n/package-info.java", "package n;\n");
+        write("app/src/main/java/u/package-info.java", "@Deprecated\n");
+        let found = annotated_package_infos(&root);
+        let found: Vec<(&str, &str)> = found.iter().map(|(rel, p)| (rel.as_str(), &**p)).collect();
+        assert_eq!(found, [("app/src/main/java/a/build/package-info.java", "a.build"), ("app/src/main/java/u/package-info.java", ""), ("tools/gen/p/package-info.java", "p")]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

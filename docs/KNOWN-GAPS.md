@@ -558,11 +558,14 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
   records, else `<module>/src/`) and outside `exclude`; a module the model has no Java or Kotlin
   `src-dir` for (a KMP module) is looked through whole under its `src/`, so Java in a source set
   that no variant compiles still keeps the checks.
-- **An excluded `package-info.java`.** The typed lint checks leave a package that a project
-  `package-info.java` annotates unknown, so a call into it is not reported (`CheckResult` on a
-  method there, which lint 9.3.2 reports with the package annotated `@RequiresApi`). An excluded one does
-  this too, as lint still reads it, while the generator does not count it as Java: the handed-off
-  typed checks then report neither in greenlight nor in lint for calls into that package.
+- **A `package-info.java` the generator does not count.** The typed lint checks leave a package
+  that a project `package-info.java` annotates unknown, so greenlight reports no call into it
+  (`CheckResult` on a method there, which lint 9.3.2 reports with the package annotated
+  `@Deprecated` or `@RequiresApi`). They look for those files in the whole tree, `exclude`d paths
+  and directories outside every source set included, which is more than lint reads. When such a
+  file is one the generator does not count as Java (excluded, or outside the source
+  directories), it keeps the checks of Kotlin sources that need types with lint, as greenlight
+  would miss those calls; one such file anywhere keeps them for the whole project.
 - **Flavored and JVM modules.** `lintDebug` does not run in a module with product flavors
   (`lint<Flavor>Debug`) or in a `com.android.lint` JVM module (`lint`); the deep job must name
   those tasks, and `--require-imports` does not notice a module that wrote no report.

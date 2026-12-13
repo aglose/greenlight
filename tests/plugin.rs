@@ -550,3 +550,26 @@ fn a_mixed_plugin_reports_lint_findings_in_android_modules_alone() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What a run lists does not depend on which of a plugin's rules are on: the project's `.java`
+/// files (which lint's typed checks take `package-info.java` from, and which a run that does not
+/// list them looks for itself, excluded paths included) are listed whenever a check with a project
+/// hook is active, the mixed plugin's with only its XML rule on too, as before per-rule phases.
+#[test]
+fn a_mixed_plugin_lists_java_files_whichever_of_its_rules_are_on() {
+    let _guard = PLUGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mixed) = example_library("phases_mixed", "a_mixed_plugin_lists_java_files_whichever_of_its_rules_are_on") else { return };
+    let dir = phases_project("java");
+    std::fs::write(dir.join("app/src/main/java/a/package-info.java"), "@Deprecated\npackage a;\n").unwrap();
+    let listed = |plugins: Vec<PathBuf>, only: &str| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.plugins = plugins;
+        cfg.only = vec![only.to_string()];
+        let run = Engine::new(cfg).run();
+        run.files.iter().any(|f| f.rel.ends_with(".java"))
+    };
+    assert!(listed(vec![mixed.clone()], "PhasesXmlColor"), "the plugin's project rule off");
+    assert!(listed(vec![mixed.clone()], "PhasesProjectDupe"), "the plugin's project rule on");
+    assert!(!listed(Vec::new(), "HardcodedText"), "no check with a project hook");
+    let _ = std::fs::remove_dir_all(&dir);
+}

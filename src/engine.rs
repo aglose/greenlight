@@ -292,6 +292,11 @@ pub struct Engine {
     /// Per lint check: whether it is among `gated` (so the per-file passes ask no other check for
     /// its `issue_phases`).
     check_gated: Vec<bool>,
+    /// Whether the run lists the project's `.java` files, for `lint_types` (which otherwise looks
+    /// for `package-info.java` itself, and the two differ in excluded paths): when an active check
+    /// has a project hook, whether or not its issues on need it (`gated`), as before per-rule
+    /// phases, so that a plugin's project rule being off changes nothing of what is found.
+    list_java: bool,
     any_gradle: bool,
     /// The distinct path scopes among the rules (a rule's own excludes and includes, and which
     /// tool's paths narrow it), and each rule's. Hundreds of rules share a handful of scopes, so
@@ -1041,6 +1046,7 @@ impl Engine {
         let mut check_project = vec![false; registry.checks.len()];
         let mut gated = Vec::new();
         let mut check_gated = vec![false; registry.checks.len()];
+        let mut list_java = false;
         let mut any_gradle = false;
         let (mut lint_sem_active, mut lint_sem_file) = (Vec::new(), Vec::new());
         // With `[[detekt.sets]]` taking Kotlin sources, the main run's world leaves out those
@@ -1132,6 +1138,7 @@ impl Engine {
                     xml_file_checks.push(ci);
                 }
             }
+            list_java |= c.wants_project();
             if c.wants_project() && served.is_none_or(|u| u.project) {
                 project_checks.push(ci);
                 check_project[i] = true;
@@ -1206,6 +1213,7 @@ impl Engine {
             check_project,
             gated,
             check_gated,
+            list_java,
             any_gradle,
             scopes,
             n_active_scopes,
@@ -1486,7 +1494,7 @@ impl Engine {
                 }
                 if let Some(kind) = classify_for(rel, name, model) {
                     let take = match kind {
-                        FileKind::Java => want_assets && !self.excluded(rel),
+                        FileKind::Java => self.list_java && !self.excluded(rel),
                         FileKind::Asset | FileKind::Text | FileKind::Blob => want_assets && self.wanted_aux(rel),
                         FileKind::Gradle => self.wanted(rel) || self.want_gradle_meta(rel),
                         _ => self.wanted(rel),
@@ -1731,7 +1739,7 @@ impl Engine {
             }
             if let Some(kind) = classify_for(&rel, name, model) {
                 let take = match kind {
-                    FileKind::Java => want_assets && !self.excluded(&rel),
+                    FileKind::Java => self.list_java && !self.excluded(&rel),
                     FileKind::Asset | FileKind::Text | FileKind::Blob => want_assets && self.wanted_aux(&rel),
                     FileKind::Gradle => self.wanted(&rel) || self.want_gradle_meta(&rel),
                     _ => self.wanted(&rel),
@@ -1836,8 +1844,8 @@ impl Engine {
         }
         let (run_detekt_sem, run_lint_sem) = self.active_sem_passes();
         if !self.lint_sem_active.is_empty() && run_lint_sem {
-            // Java files are listed only when a project check wants them.
-            self.lint_types.begin(!self.project_checks.is_empty(), files.iter().filter(|f| f.kind == FileKind::Java).map(|f| f.rel.as_str()));
+            // Java files are listed only when a check has a project hook (`list_java`).
+            self.lint_types.begin(self.list_java, files.iter().filter(|f| f.kind == FileKind::Java).map(|f| f.rel.as_str()));
             if self.has_libraries() {
                 let mut ann_sets: Vec<&[&str]> = Vec::new();
                 for &ci in &self.lint_sem_active {

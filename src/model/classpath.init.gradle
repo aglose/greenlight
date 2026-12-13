@@ -659,6 +659,18 @@ gradle.projectsEvaluated { g ->
             try { emitDetekt(t.name, t, Boolean.valueOf(t.enabled)) } catch (Throwable ignored) {}
         }
 
+        // The records of a configuration's external artifacts. Not
+        // `resolvedArtifacts.map(...)`: that provider carries the configuration's build dependencies
+        // (a test classpath holds the module's own classes), and Gradle refuses to read it before
+        // those tasks ran, which without the configuration cache fails every module of a KMP or
+        // JVM build ("Querying the mapped value of provider ... before task ':x:desktopMainClasses'
+        // has completed"). A plain provider has no producer, and its files are listed, not built.
+        def artifactLines = { Configuration cfg, String kind, String cn, Closure view ->
+            p.providers.provider {
+                new GreenlightArtifactMapper(kind, projPath, cn).transform(cfg.incoming.artifactView(view).artifacts.artifacts)
+            }
+        }
+
         // What the build adds that greenlight does not run from its jars: detekt plugins (the
         // compose-rules release picks `compose-rules-version`) and lint checks of the project's own
         // (`lintChecks`, `lintPublish`). Declared dependencies only: nothing is resolved for them,
@@ -680,10 +692,10 @@ gradle.projectsEvaluated { g ->
                 }
                 if (!noManifests && cn != "detektPlugins" && dc.canBeResolved) {
                     task.resolvedLines.addAll(
-                        dc.incoming.artifactView { v ->
+                        artifactLines(dc, "lint-checks-jar", cn) { v ->
                             v.lenient(true)
                             v.componentFilter(externalOnly)
-                        }.artifacts.resolvedArtifacts.map(new GreenlightArtifactMapper("lint-checks-jar", projPath, cn))
+                        }
                     )
                 }
             } catch (Throwable t) {
@@ -700,11 +712,11 @@ gradle.projectsEvaluated { g ->
                     c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord))
                 )
                 def makeView = { String type ->
-                    c.incoming.artifactView { v ->
+                    artifactLines(c, "artifact", n) { v ->
                         v.lenient(true)
                         v.attributes { a -> a.attribute(artifactType, type) }
                         v.componentFilter(externalOnly)
-                    }.artifacts.resolvedArtifacts.map(new GreenlightArtifactMapper("artifact", projPath, n))
+                    }
                 }
                 if (isAndroid) {
                     def aarJars = makeView("android-classes-jar")
@@ -734,18 +746,18 @@ gradle.projectsEvaluated { g ->
                         c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, "project-dep"))
                     )
                     task.resolvedLines.addAll(
-                        c.incoming.artifactView { v ->
+                        artifactLines(c, "manifest", n) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-manifest") }
                             v.componentFilter(externalOnly)
-                        }.artifacts.resolvedArtifacts.map(new GreenlightArtifactMapper("manifest", projPath, n))
+                        }
                     )
                     task.resolvedLines.addAll(
-                        c.incoming.artifactView { v ->
+                        artifactLines(c, "lint-jar", n) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-lint") }
                             v.componentFilter(externalOnly)
-                        }.artifacts.resolvedArtifacts.map(new GreenlightArtifactMapper("lint-jar", projPath, n))
+                        }
                     )
                 } catch (Throwable t) {
                     emit("error", projPath, n, t.message)

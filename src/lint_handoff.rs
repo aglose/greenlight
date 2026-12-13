@@ -451,17 +451,20 @@ pub const CLASS_LOOKUP: [&str; 3] = ["MissingClass", "Instantiatable", "Innercla
 /// Why greenlight's answer to [`CLASS_LOOKUP`] may not be the lint run's somewhere in the project
 /// (`None`: it is lint's everywhere): `missing_class::undecidable`, the predicate `check` decides
 /// by, for some Android module. That predicate judges each module by its debug variants, so the
-/// hand-off is for a debug lint run (`lintDebug`, `lint<Flavor>Debug`).
+/// hand-off is for a debug lint run (`lintDebug`, `lint<Flavor>Debug`); XML of a source set no
+/// debug variant builds (`src/release/res/layout`), which `check` leaves alone, keeps them with
+/// lint too (`missing_class::unjudged_xml`).
 fn class_lookup_undecidable(cfg: &crate::config::Config) -> Option<String> {
     let Some(model) = cfg.model.as_deref() else {
         return Some("there is no .greenlight/model".into());
     };
     let narrowed = cfg.narrows_walk();
-    let scope = crate::rules::lint::missing_class::RunScope { root: &cfg.root, narrowed: narrowed.as_deref() };
+    let scope = crate::rules::lint::missing_class::RunScope::new(&cfg.root, narrowed.as_deref());
     let android = |m: &crate::model::Module| m.kind.is_some() || !m.boot.is_empty() || m.source_dirs.iter().any(|d| d.kind == "res" || d.kind == "manifest");
     let mut why: Vec<String> = Vec::new();
     for m in model.modules.iter().filter(|m| android(m)) {
-        if let Some(w) = crate::rules::lint::missing_class::undecidable(model, m, &scope) {
+        let w = crate::rules::lint::missing_class::undecidable(model, m, &scope).or_else(|| crate::rules::lint::missing_class::unjudged_xml(m, &cfg.root));
+        if let Some(w) = w {
             if !why.contains(&w) {
                 why.push(w);
             }

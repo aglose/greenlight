@@ -57,7 +57,7 @@ use super::types::Typed;
 use crate::classpath::{callable_flags, class_flags as cp_class_flags, ClassKind, Classpath};
 use crate::rules::prelude::*;
 use crate::sem::stub::{flag, DeclKind, NONE};
-use crate::model::{Model, Module};
+use crate::model::{Model, Module, SourceDir};
 use crate::sem::ty;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -595,13 +595,14 @@ impl LintCheck for Check {
         // Where the model says all that lint's lookup sees (`decide`), per module, made when
         // first asked; the classpath of each variant, opened when first asked.
         let model = model_any.filter(|_| has_cp);
-        let scope = RunScope { root: &p.root, narrowed: p.narrowed.as_deref() };
+        let scope = RunScope::new(&p.root, p.narrowed.as_deref());
         let mut decided: HashMap<usize, Option<Decide>> = HashMap::new();
         let mut cps = Cps { lib_cache: self.lib_cache.as_deref(), union: None, variants: HashMap::new() };
         let mut checked: HashMap<(usize, &str), bool> = HashMap::new();
         // Per module, as lint analyses each module of a Gradle build on its own.
         let mut checked_in: HashMap<(usize, String), bool> = HashMap::new();
-        let known = Known { by_module: &by_module, proj_info: &proj_info, packages: &packages };
+        let unread = std::cell::OnceCell::new();
+        let known = Known { by_module: &by_module, proj_info: &proj_info, packages: &packages, scope: &scope, unread: &unread };
 
         for r in refs {
             let module = (p.module(r.file) as usize).min(n - 1);
@@ -610,6 +611,11 @@ impl LintCheck for Check {
             let check_inst = (r.n & CHECK_INST_BIT) != 0;
             let expected_parent = expected_parent_fq((r.n >> PARENT_SHIFT) & PARENT_MASK);
             let raw_name = p.str(r.c);
+            // XML of a source set the lint run the hand-off is for does not check (`src/release`):
+            // nothing, and the hand-off keeps the ids with lint (`unjudged_xml`).
+            if model_any.is_some_and(|m| unjudged(m, p.path(r.file))) {
+                continue;
+            }
 
             // The variants whose lookup decides this reference, if the model says all they see.
             let decide = model.and_then(|model| decided.entry(module).or_insert_with(|| decide(p, model, module, &scope)).as_ref());
@@ -752,6 +758,9 @@ struct Known<'a, 'p> {
     by_module: &'a [HashSet<&'p [u8]>],
     proj_info: &'a [HashMap<&'p str, Vec<(Option<&'p str>, ProjClassInfo<'p>)>>],
     packages: &'a HashSet<&'p [u8]>,
+    scope: &'a RunScope<'p>,
+    /// `sources_unread`, found when first asked.
+    unread: &'a std::cell::OnceCell<bool>,
 }
 
 impl Check {
@@ -761,11 +770,17 @@ impl Check {
     /// cannot see is never taken for a missing one. `at`: the module, the module count, whether
     /// this is a Gradle build, whether there is a classpath.
     ///
-    /// A library class is looked up in the module's own compile classpaths where the model has
-    /// them (lint's lookup sees no other module's libraries), and what lint checks of it is read
-    /// from the one that has it; where a model does not have them, the run's classpath says only
-    /// whether it exists. Without a model (`--classpath` alone), the run's classpath says both, as
-    /// before #186.
+    /// With a model, what lint checks of a class (`Instantiatable`, `InnerclassSeparator`) is
+    /// checked only where the class is one the lint run the hand-off is for finds: a project
+    /// class declared in `main` or a source set a judged (debug) variant of its module builds,
+    /// or a library class on a judged variant's compile classpath of this module (lint's lookup
+    /// sees no other module's libraries), read from the one that has it. A class only elsewhere
+    /// (`src/release`, a `releaseImplementation` library), or a library class of a module the
+    /// model has no debug variant of, is taken to exist and nothing more. Without a model
+    /// (`--classpath` alone), the run's classpath says both, as before #186.
+    ///
+    /// Nothing is reported missing where a source directory has a directory greenlight's walk
+    /// skips (`sources_unread`).
     #[allow(clippy::too_many_arguments)]
     fn undecided<'p>(
         &self,
@@ -778,7 +793,7 @@ impl Check {
         out: &mut ProjectSink,
     ) {
         let (module, n, gradle, has_cp) = at;
-        let Known { by_module, proj_info, packages } = *known;
+        let Known { by_module, proj_info, packages, scope, unread } = *known;
         let fqcn = p.str(r.a);
         let lookup_bytes = p.s(r.b);
         let lookup = p.str(r.b);
@@ -801,12 +816,25 @@ impl Check {
 
         let (visible, unsure) = if gradle { visible_modules(p, module, n) } else { (vec![true; n], false) };
 
-        // First look up in project Kotlin classes (including Companion / facades).
+        // Whether a judged variant of greenlight module `m` builds source set `set` (`main` and
+        // a file the model does not place: yes; a module the model does not have: no).
+        let model_any = p.model.as_deref().filter(|_| gradle);
+        let judged_builds = |m: usize, set: Option<&str>| -> bool {
+            let Some(set) = set.filter(|s| *s != "main") else { return true };
+            let Some(mm) = model_any.and_then(|md| md.find_module(p.modules.get(m)?)) else { return false };
+            judged_classpaths(mm).any(|(_, v, _)| builds(&camel_words(v), set))
+        };
+
+        // First look up in project Kotlin classes (including Companion / facades), declared in a
+        // source set the judged variants build.
         let mut found_proj: Option<&ProjClassInfo<'_>> = None;
         if has_cp {
             for (m, map) in proj_info.iter().enumerate() {
-                if (unsure || visible[m]) && map.contains_key(lookup) {
-                    found_proj = map.get(lookup).and_then(|v| v.first()).map(|(_, info)| info);
+                if !(unsure || visible[m]) {
+                    continue;
+                }
+                if let Some((_, info)) = map.get(lookup).and_then(|v| v.iter().find(|(set, _)| judged_builds(m, *set))) {
+                    found_proj = Some(info);
                     break;
                 }
             }
@@ -840,10 +868,11 @@ impl Check {
 
         // Not in project Kotlin classes: if classpath is available, try library classes.
         if has_cp {
-            // The module's own compile classpaths, where the model has them.
+            // The module's own compile classpaths of its judged (debug) variants, where the model
+            // has them.
             let own: Option<Vec<Vec<PathBuf>>> = model.and_then(|model| {
                 let m = model.find_module(p.modules.get(module)?)?;
-                let own: Vec<Vec<PathBuf>> = main_classpaths(m).map(|(_, _, ids)| variant_entries(model, m, ids)).collect();
+                let own: Vec<Vec<PathBuf>> = judged_classpaths(m).map(|(_, _, ids)| variant_entries(model, m, ids)).collect();
                 (!own.is_empty()).then_some(own)
             });
             match own {
@@ -878,8 +907,9 @@ impl Check {
             }
         }
 
-        // Not found anywhere: either missing or skipped because of unknown package / Java source.
-        if !packages.contains(package_of(lookup_bytes)) || p.java_may_declare(lookup_bytes) {
+        // Not found anywhere: either missing or skipped because of unknown package / Java source,
+        // or sources greenlight does not read.
+        if !packages.contains(package_of(lookup_bytes)) || p.java_may_declare(lookup_bytes) || *unread.get_or_init(|| sources_unread(p, model_any, scope)) {
             checked.insert(key, true);
             return;
         }
@@ -1388,6 +1418,44 @@ fn dep_sets(dep: &Module, words: &[String], root: &std::path::Path) -> Result<Ve
 pub struct RunScope<'a> {
     pub root: &'a std::path::Path,
     pub narrowed: Option<&'a str>,
+    /// Per Java or Kotlin source directory (as the model has it), a directory in it that
+    /// greenlight's walk skips (`skipped_subdir`), found when first asked.
+    skipped: std::cell::RefCell<HashMap<String, Option<String>>>,
+}
+
+impl<'a> RunScope<'a> {
+    pub fn new(root: &'a std::path::Path, narrowed: Option<&'a str>) -> Self {
+        RunScope { root, narrowed, skipped: Default::default() }
+    }
+
+    /// A directory in source directory `path` (relative to the root) that greenlight's walk
+    /// skips, as `path/…/name`; walked once per run.
+    fn skipped_in(&self, path: &str) -> Option<String> {
+        if let Some(found) = self.skipped.borrow().get(path) {
+            return found.clone();
+        }
+        let found = skipped_subdir(&self.root.join(path)).map(|s| format!("{path}/{s}"));
+        self.skipped.borrow_mut().insert(path.to_string(), found.clone());
+        found
+    }
+}
+
+/// Whether greenlight's walk skips a directory of this name (`Engine::list`): a hidden one, or
+/// `build`, `node_modules`, `Pods`, `DerivedData`, at any depth.
+fn walk_skips(name: &str) -> bool {
+    name.starts_with('.') || crate::engine::SKIP_DIRS.contains(&name)
+}
+
+/// A directory under `dir`, at any depth, that greenlight's walk skips or cannot name (not
+/// UTF-8), as a path relative to `dir`; the first in name order. Only directories are listed.
+fn skipped_subdir(dir: &std::path::Path) -> Option<String> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return None };
+    let mut subs: Vec<(String, std::path::PathBuf)> = rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect();
+    subs.sort();
+    if let Some((name, _)) = subs.iter().find(|(name, path)| walk_skips(name) || path.file_name().and_then(|n| n.to_str()).is_none()) {
+        return Some(name.clone());
+    }
+    subs.iter().find_map(|(name, path)| skipped_subdir(path).map(|s| format!("{name}/{s}")))
 }
 
 /// Why greenlight cannot decide, for the XML of module `m`, whether a class it names exists as
@@ -1416,15 +1484,18 @@ pub struct RunScope<'a> {
 ///   source directory under `build` or `generated`), and no test fixtures or directory of
 ///   classes are on its classpath;
 /// - greenlight reads every source directory of `m` and of those modules, each as theirs: none
-///   is outside the project, in a directory greenlight does not walk, or named by another module;
+///   is outside the project, in a directory greenlight does not walk, or named by another module,
+///   and no Java or Kotlin one has such a directory in it (a package `com.example.build`);
 /// - the debug variants agree: the same libraries, project modules and source sets with
 ///   sources, so that what one finds every other does;
 /// - no manifest of `m` names a class through a placeholder (`${applicationId}.Main`), which lint
 ///   resolves from the variant and greenlight does not.
 ///
 /// What a single reference can still leave undecided (a name a `.java` file may declare, `R`,
-/// `BuildConfig`, `Manifest`, a file of a test source set or of one no debug variant builds) is
-/// the check's own business: there it is as cautious as without a model.
+/// `BuildConfig`, `Manifest`, a file of a test source set) is the check's own business: there it
+/// is as cautious as without a model. A file of a source set no debug variant builds
+/// (`src/release`) is not checked at all, and the hand-off keeps the ids with lint for it
+/// (`unjudged_xml`).
 pub fn undecidable(model: &Model, m: &Module, scope: &RunScope) -> Option<String> {
     if let Some(why) = scope.narrowed {
         return Some(why.to_string());
@@ -1445,7 +1516,7 @@ pub fn undecidable(model: &Model, m: &Module, scope: &RunScope) -> Option<String
     if m.namespace.is_none() {
         return Some(format!("the model does not say the namespace of {} (made by greenlight 0.4.2 or before)", m.path));
     }
-    if let Some(why) = generates(m).or_else(|| unread_dirs(model, m, scope.root)) {
+    if let Some(why) = generates(m).or_else(|| unread_dirs(model, m, scope)) {
         return Some(why);
     }
     // What each debug variant sees, to compare.
@@ -1466,7 +1537,7 @@ pub fn undecidable(model: &Model, m: &Module, scope: &RunScope) -> Option<String
             if std::path::Path::new(&dep.dir).is_absolute() || dep.dir.starts_with("..") {
                 return Some(format!("{path}, on the classpath of {}, is outside the project", m.path));
             }
-            if let Some(why) = generates(dep).or_else(|| unread_dirs(model, dep, scope.root)) {
+            if let Some(why) = generates(dep).or_else(|| unread_dirs(model, dep, scope)) {
                 return Some(why);
             }
             match dep_sets(dep, &words, scope.root) {
@@ -1498,9 +1569,11 @@ pub fn undecidable(model: &Model, m: &Module, scope: &RunScope) -> Option<String
 
 /// Why greenlight may not read, as `m`'s, all that `m`'s source directories hold, if it may not:
 /// one outside the project, in a directory greenlight does not walk (`build`, `node_modules`, a
-/// hidden one), or named by another module too; or `m`'s directory has no build script
-/// greenlight reads (its files would be taken for another module's).
-fn unread_dirs(model: &Model, m: &Module, root: &std::path::Path) -> Option<String> {
+/// hidden one), or named by another module too; a Java or Kotlin one (not a test one) with such
+/// a directory in it, at any depth; or `m`'s directory has no build script greenlight reads (its
+/// files would be taken for another module's).
+fn unread_dirs(model: &Model, m: &Module, scope: &RunScope) -> Option<String> {
+    let root = scope.root;
     let dir = if m.dir == "." { root.to_path_buf() } else { root.join(&m.dir) };
     if !dir.join("build.gradle.kts").is_file() && !dir.join("build.gradle").is_file() {
         return Some(format!("{} has no build script of its own, so greenlight takes its files for another module's", m.path));
@@ -1517,7 +1590,90 @@ fn unread_dirs(model: &Model, m: &Module, root: &std::path::Path) -> Option<Stri
             return Some(format!("{} shares the source directory {path} with another module", m.path));
         }
     }
+    // A package directory greenlight's walk skips (`com/example/build`, a hidden one) in a Java
+    // or Kotlin source directory: lint reads its classes, greenlight does not.
+    if let Some(at) = java_dirs(m).find_map(|sd| scope.skipped_in(&sd.path)) {
+        return Some(format!("{} has sources in `{at}`, a directory greenlight does not read", m.path));
+    }
     None
+}
+
+/// The Java and Kotlin source directories of `m`, Android's or not, not its tests'.
+fn java_dirs(m: &Module) -> impl Iterator<Item = &SourceDir> {
+    m.source_dirs.iter().chain(&m.jvm_source_dirs).filter(|d| (d.kind == "java" || d.kind == "kotlin") && !is_test_name(&d.set))
+}
+
+/// Whether a Java or Kotlin source directory of the project has a directory greenlight's walk
+/// skips (`skipped_subdir`): the modules' of the model, or without one, `<module>/src/<set>/java`
+/// and `kotlin` of each module greenlight finds. lint reads the classes there and greenlight
+/// does not, so where it cannot decide a class's existence by the model it reports none missing.
+fn sources_unread(p: &Project, model: Option<&Model>, scope: &RunScope) -> bool {
+    if let Some(model) = model {
+        return model.modules.iter().flat_map(java_dirs).any(|sd| {
+            let path = sd.path.as_str();
+            !(std::path::Path::new(path).is_absolute() || path.starts_with('$') || path.split('/').any(|c| c == "..")) && scope.skipped_in(path).is_some()
+        });
+    }
+    p.modules.iter().any(|dir| {
+        let src = if dir.is_empty() { "src".to_string() } else { format!("{dir}/src") };
+        let Ok(sets) = std::fs::read_dir(scope.root.join(&src)) else { return false };
+        sets.flatten().filter_map(|e| e.file_name().to_str().map(str::to_string)).filter(|set| !is_test_name(set) && !walk_skips(set)).any(|set| ["java", "kotlin"].iter().any(|k| scope.skipped_in(&format!("{src}/{set}/{k}")).is_some()))
+    })
+}
+
+/// Whether the XML file `rel` is in a source set no judged variant of its module builds
+/// (`src/release`): the lint run the hand-off is for does not check it. Test sets aside.
+fn unjudged(model: &Model, rel: &str) -> bool {
+    let Some((m, sd)) = model.source_dir_for_file(rel) else { return false };
+    sd.set != "main" && !is_test_name(&sd.set) && !judged_classpaths(m).any(|(_, v, _)| builds(&camel_words(v), &sd.set))
+}
+
+/// Why the hand-off keeps [`crate::lint_handoff::CLASS_LOOKUP`] with lint for `m` though
+/// `undecidable` is `None`: XML that can name a class in a source set no judged variant of `m`
+/// builds (`src/release/res/layout`). The lint run the hand-off is for does not check it, and
+/// greenlight leaves it alone (`unjudged`), so the lint run of another variant (`lintRelease`,
+/// `lint`) keeps them. Such XML is what the check reads: a manifest; a file in `layout`, `menu`,
+/// `xml` or `transition`; a drawable with a `class` attribute or a tag that is a class name; an
+/// `analytics.xml` in `values`.
+pub fn unjudged_xml(m: &Module, root: &std::path::Path) -> Option<String> {
+    let judged: Vec<Vec<String>> = judged_classpaths(m).map(|(_, v, _)| camel_words(v)).collect();
+    for sd in m.source_dirs.iter().filter(|d| (d.kind == "res" || d.kind == "manifest") && d.set != "main" && !is_test_name(&d.set)) {
+        if judged.iter().any(|w| builds(w, &sd.set)) {
+            continue;
+        }
+        let path = root.join(&sd.path);
+        let holds = if sd.kind == "manifest" { path.is_file() } else { res_names_classes(&path) };
+        if holds {
+            return Some(format!("{} has XML in {} that the debug lint run does not check", m.path, sd.path));
+        }
+    }
+    None
+}
+
+/// Whether resource directory `res` has a file the check reads that can name a class
+/// (`unjudged_xml`).
+fn res_names_classes(res: &std::path::Path) -> bool {
+    let Ok(folders) = std::fs::read_dir(res) else { return false };
+    folders.flatten().any(|folder| {
+        let name = folder.file_name();
+        let Some(name) = name.to_str() else { return false };
+        let kind = name.split('-').next().unwrap_or("");
+        let files = || std::fs::read_dir(folder.path()).into_iter().flatten().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "xml"));
+        match kind {
+            "layout" | "menu" | "xml" | "transition" => files().next().is_some(),
+            "drawable" => files().any(|f| std::fs::read_to_string(f.path()).is_ok_and(|t| t.contains("class=") || tag_is_class_name(&t))),
+            "values" => files().any(|f| f.file_name() == "analytics.xml"),
+            _ => false,
+        }
+    })
+}
+
+/// Whether an XML text has an element whose tag has a `.` (`<com.example.MyDrawable`).
+fn tag_is_class_name(text: &str) -> bool {
+    text.split('<').skip(1).any(|t| {
+        let tag = t.split(|c: char| c.is_whitespace() || c == '>' || c == '/').next().unwrap_or("");
+        !tag.starts_with(['?', '!']) && tag.find('.').is_some_and(|i| i > 0)
+    })
 }
 
 /// Why `m` may have classes on lint's lookup that greenlight does not read, if it may.
@@ -1633,7 +1789,6 @@ pub(super) fn module_closure(p: &Project, root: usize) -> (Vec<bool>, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::SourceDir;
 
     #[test]
     fn variant_and_source_set_names_split_into_words() {
@@ -1747,7 +1902,7 @@ mod tests {
         let core = || Module { path: ":core".into(), dir: "core".into(), codegen: Some(Vec::new()), jvm_source_dirs: vec![sd("main", "kotlin", "core/src/main/kotlin"), sd("test", "kotlin", "core/src/test/kotlin")], ..Module::default() };
         let artifacts = || vec![crate::model::Artifact { coordinates: "a:a:1".into(), path: lib_jar.clone() }, crate::model::Artifact { coordinates: "b:b:1".into(), path: other_jar.clone() }];
         let model = |app: Module, lib: Module, core: Module| Model { artifacts: artifacts(), modules: vec![app, lib, core], ..Model::default() };
-        let scope = RunScope { root: &dir, narrowed: None };
+        let scope = RunScope::new(&dir, None);
         let why = |m: &Model| undecidable(m, &m.modules[0], &scope);
         // Release differs from debug (a library, `src/release`): only debug is judged.
         write("app/src/release/kotlin/R.kt");
@@ -1816,7 +1971,7 @@ mod tests {
         assert!(why(&model(app(), libm(), core())).is_some_and(|w| w.contains("manifest placeholder")));
         std::fs::write(dir.join("app/src/main/AndroidManifest.xml"), "<manifest />").unwrap();
         // A run that does not read every file.
-        let narrowed = RunScope { root: &dir, narrowed: Some("exclude = [\"x\"] leaves files out") };
+        let narrowed = RunScope::new(&dir, Some("exclude = [\"x\"] leaves files out"));
         let m = model(app(), libm(), core());
         assert_eq!(undecidable(&m, &m.modules[0], &narrowed).as_deref(), Some("exclude = [\"x\"] leaves files out"));
         // What Gradle could not resolve.
@@ -1828,6 +1983,37 @@ mod tests {
         let mut m = model(app(), libm(), core());
         m.failed.push(("java.base".into(), "no jmods".into()));
         assert!(why(&m).is_some_and(|w| w.contains("for the build")));
+        // A package directory greenlight's walk skips, in a source directory of a module on the
+        // classpath, then of the module itself; one in a test set is no matter. A run walks each
+        // directory once, so each case is a run of its own.
+        write("core/src/test/kotlin/a/build/T.kt");
+        let m = model(app(), libm(), core());
+        assert_eq!(undecidable(&m, &m.modules[0], &RunScope::new(&dir, None)), None);
+        write("lib/src/main/kotlin/a/.hidden/H.kt");
+        let got = undecidable(&m, &m.modules[0], &RunScope::new(&dir, None));
+        assert_eq!(got.as_deref(), Some(":lib has sources in `lib/src/main/kotlin/a/.hidden`, a directory greenlight does not read"));
+        std::fs::remove_dir_all(dir.join("lib/src/main/kotlin/a/.hidden")).unwrap();
+        write("app/src/main/kotlin/a/build/B.kt");
+        let got = undecidable(&m, &m.modules[0], &RunScope::new(&dir, None));
+        assert_eq!(got.as_deref(), Some(":app has sources in `app/src/main/kotlin/a/build`, a directory greenlight does not read"));
+        // XML of a set no debug variant builds keeps the ids with lint; values, or the debug set's
+        // layouts, do not.
+        let mut a = app();
+        a.source_dirs.extend([sd("release", "res", "app/src/release/res"), sd("debug", "res", "app/src/debug/res"), sd("release", "manifest", "app/src/release/AndroidManifest.xml")]);
+        write("app/src/release/res/values/v.xml");
+        write("app/src/release/res/mipmap-hdpi/m.xml");
+        write("app/src/debug/res/layout/d.xml");
+        std::fs::create_dir_all(dir.join("app/src/release/res/drawable")).unwrap();
+        std::fs::write(dir.join("app/src/release/res/drawable/v.xml"), "<?xml version=\"1.0\"?>\n<vector android:width=\"1dp\"><path android:name=\"p\" /></vector>\n").unwrap();
+        assert_eq!(unjudged_xml(&a, &dir), None);
+        std::fs::write(dir.join("app/src/release/res/drawable/c.xml"), "<com.example.MyDrawable />\n").unwrap();
+        assert!(unjudged_xml(&a, &dir).is_some());
+        std::fs::remove_file(dir.join("app/src/release/res/drawable/c.xml")).unwrap();
+        write("app/src/release/res/layout/r.xml");
+        assert_eq!(unjudged_xml(&a, &dir).as_deref(), Some(":app has XML in app/src/release/res that the debug lint run does not check"));
+        std::fs::remove_dir_all(dir.join("app/src/release/res/layout")).unwrap();
+        write("app/src/release/AndroidManifest.xml");
+        assert!(unjudged_xml(&a, &dir).is_some_and(|w| w.contains("app/src/release/AndroidManifest.xml")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

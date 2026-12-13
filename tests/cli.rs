@@ -1635,5 +1635,50 @@ fn missing_class_with_a_model_only_is_reported_or_left_with_lint() {
     assert_eq!(stdout(&o).trim_end(), "app/src/main/res/layout/main.xml:4:5: error: Class referenced in the layout file, `com.example.app.ReleaseView`, was not found in the project or the libraries [MissingClass]");
     assert!(handed(&dir).0);
     let _ = std::fs::remove_dir_all(&dir);
+
+    // 4. Views in package directories greenlight's walk skips (`build`, a hidden one): lintDebug
+    // finds both.
+    let files = vec![
+        ("app/src/main/java/com/example/app/App.kt", "package com.example.app\n\nclass App\n".to_string()),
+        ("app/src/main/java/com/example/app/build/BuildView.kt", view("com.example.app.build", "BuildView")),
+        ("app/src/main/java/com/example/app/.hidden/HiddenView.kt", view("com.example.app", "HiddenView")),
+        ("app/src/main/res/layout/main.xml", layout("    <com.example.app.build.BuildView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n    <com.example.app.HiddenView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n")),
+    ];
+    let dir = project("mc-model-only-skipped-dirs", &files, vec![module(":app", false, &[])]);
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    let (handed_off, err) = handed(&dir);
+    assert!(!handed_off && err.contains("a directory greenlight does not read"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 5. An undecided module (AIDL) whose release variant alone has AppCompat and `Outer`:
+    // lintDebug reports both missing, and checks neither.
+    let files = vec![
+        ("app/src/main/java/com/example/app/App.kt", "package com.example.app\n\nclass App\n".to_string()),
+        ("app/src/release/java/com/example/app/Outer.kt", format!("package com.example.app\n\n{}", VIEW.replace("class NAME", "class Outer {\n    class InnerView").replace(")\n", ")\n}\n"))),
+        ("app/src/main/res/layout/main.xml", layout("    <view class=\"androidx.appcompat.widget.ActionMenuView.LayoutParams\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n    <view class=\"com.example.app.Outer.InnerView\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n")),
+    ];
+    let mut app = module(":app", false, &["aidl"]);
+    app.classpaths[1].1 = vec![0];
+    let dir = project("mc-model-only-release-only", &files, vec![app]);
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    let (handed_off, err) = handed(&dir);
+    assert!(!handed_off && err.contains("aidl puts classes"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 6. A layout in `src/release`, which lintDebug does not check.
+    let files = vec![
+        ("app/src/main/java/com/example/app/App.kt", "package com.example.app\n\nclass App\n".to_string()),
+        ("app/src/release/res/layout/rel.xml", "<com.example.app.RelGone xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\" />\n".to_string()),
+    ];
+    let mut app = module(":app", false, &[]);
+    app.source_dirs.push(sd("release", "res", "app/src/release/res"));
+    let dir = project("mc-model-only-release-xml", &files, vec![app]);
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    let (handed_off, err) = handed(&dir);
+    assert!(!handed_off && err.contains(":app has XML in app/src/release/res that the debug lint run does not check"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&libs);
 }

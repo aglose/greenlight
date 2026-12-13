@@ -573,9 +573,11 @@ ids only where every Android module is decided, so lint keeps them otherwise.
     or a directory of classes (`files("classes")`) on a main classpath; a Java or Kotlin source
     directory under `build` or `generated`;
   - a source directory greenlight does not read as the module's: absolute, outside the project,
-    under a directory the walk skips (`build`, hidden ones), or named by another module too. The
-    model records a module's Java and Kotlin directories whether or not they exist, so a
-    directory created after `greenlight model` is still known;
+    under a directory the walk skips (`build`, hidden ones), or named by another module too; or a
+    Java or Kotlin source directory (not a test one) that has, at any depth, a directory the walk
+    skips (a package `com.example.build`, a hidden directory): lint reads the classes there,
+    greenlight does not. The model records a module's Java and Kotlin directories whether or not
+    they exist, so a directory created after `greenlight model` is still known;
   - a manifest that names a class through a placeholder (`${applicationId}.Main`): lint resolves
     it per variant, greenlight does not.
 - **Generators greenlight does not detect:** a plugin not on the list above that adds generated
@@ -586,13 +588,30 @@ ids only where every Android module is decided, so lint keeps them otherwise.
   by greenlight and not by lint after a build; none was found in the projects measured. A project
   that has one should `--keep MissingClass` and say so in an issue.
 - **Silent per reference:** a name a `.java` file of the module may declare; `R`, `BuildConfig`
-  and `Manifest` (and classes nested in them); XML in a test source set or in a source set no
-  debug variant builds. A Kotlin file in a directory the model does not place in a source set is
+  and `Manifest` (and classes nested in them); XML in a test source set. XML in a source set no
+  debug variant builds (`src/release/res/layout`) is not checked at all, as `lintDebug` does not
+  check it, and the hand-off keeps the three ids with lint wherever a module has XML there that
+  can name a class (a manifest; a file in `layout`, `menu`, `xml` or `transition`; a drawable
+  with a `class` attribute or a class-name tag; `values/analytics.xml`:
+  `missing_class::unjudged_xml`), for a lint run of another variant. A Kotlin file in a directory the model does not place in a source set is
   taken as seen by every variant.
+- **Directories the walk skips inside source directories.** Where any Java or Kotlin source
+  directory of the project (the model's; without a model, `<module>/src/<set>/java` and
+  `kotlin`) has such a directory, undecided modules report no class missing: a class there may
+  be declared in a package greenlight reads elsewhere. The walk itself still skips them (detekt,
+  ktlint and the other checks do not read those files either).
+- **Without a model** greenlight knows no variants, so XML in `src/release` (or any source set)
+  is checked like `main`'s and a project-package class missing there is reported, though
+  `lintDebug` does not check that file (as before #186). The hand-off keeps the ids with lint in
+  any run without a model.
 - **`Instantiatable` and `InnerclassSeparator`** check a class where it was found, reading its
-  details from that classpath. In an undecided module a library class is looked up in that
-  module's own compile classpaths only (none where the model has none for it: such a class is not
-  checked). With `--classpath` and no model, that one classpath is every module's, as before #186.
+  details from that classpath. In an undecided module, with a model, a library class is checked
+  only where it is on one of that module's own debug compile classpaths (none where the model has
+  no debug variant of it: such a class is taken to exist and not checked), and a project class
+  only where it is declared in `main` or a source set a debug variant of its module builds (a
+  class only in `src/release` is taken to exist and not checked; `lintDebug` reports it
+  missing, and the ids stay with lint). With `--classpath` and no model, that one classpath is
+  every module's, as before #186.
 - **Before #186**, `check` attached the model's classpath after configuring the checks, so with a
   model and no `--classpath` `MissingClass` ignored the libraries and `Instantiatable` and
   `InnerclassSeparator` did not run at all. They now read the run's classpath. These checks keep

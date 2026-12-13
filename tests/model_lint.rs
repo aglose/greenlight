@@ -3851,6 +3851,7 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
     .unwrap();
     let layout = |tag: &str| format!("<{tag} xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\" />\n");
     const NESTED: &str = "<view xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    class=\"androidx.appcompat.widget.ActionMenuView.LayoutParams\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\" />\n";
+    const TWO_NESTED: &str = "<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\">\n    <view class=\"androidx.appcompat.widget.ActionMenuView.LayoutParams\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n    <view class=\"com.example.app.Outer.InnerView\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n</LinearLayout>\n";
     const MANIFEST: &str = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <application android:label=\"x\" />\n</manifest>\n";
     const VIEW: &str = "import android.content.Context\nimport android.util.AttributeSet\nimport android.view.View\n\nclass {} (context: Context, attrs: AttributeSet?) : View(context, attrs)\n";
     let view = |pkg: &str, name: &str| format!("package {pkg}\n\n{}", VIEW.replace("{} ", name));
@@ -3885,6 +3886,18 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
         NestedUndecided,
         /// The same, `:b` decided.
         NestedDecided,
+        /// The model was made with `--build-type release`, AppCompat being `debugImplementation`:
+        /// the model's classpaths do not have it at all.
+        ReleaseModelDebugLib,
+        /// The view is in a package directory greenlight's walk skips: `…/app/build/`.
+        SkippedPackageDir,
+        /// The view's file is in a hidden directory, its package one the project reads.
+        HiddenDir,
+        /// An undecided module (AIDL) whose release variant alone has AppCompat and `Outer`, a
+        /// layout naming a nested class of each.
+        UndecidedReleaseOnly,
+        /// A layout in `src/release`, which lintDebug does not check.
+        ReleaseXml,
     }
     const MC: &str = "MissingClass";
     const INST: &str = "Instantiatable";
@@ -3929,6 +3942,11 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
         (Row::NestedUndecided, false, &[MC], &[], true),
         (Row::NestedDecided, false, &[MC], &[MC], false),
         (Row::NestedDecided, true, &[INST, INNER], &[INST, INNER], false),
+        (Row::ReleaseModelDebugLib, true, &[], &[], true),
+        (Row::SkippedPackageDir, true, &[], &[], true),
+        (Row::HiddenDir, true, &[], &[], true),
+        (Row::UndecidedReleaseOnly, false, &[MC], &[], true),
+        (Row::ReleaseXml, false, &[], &[], true),
     ];
     for (n, &(row, present, lint, reports, kept)) in rows.iter().enumerate() {
         let dir = temp_dir(&format!("missing-class-matrix-{n}"));
@@ -3943,6 +3961,10 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
             Row::Exclude | Row::LintExclude => ("app/src/main/res/layout/main.xml", layout("com.example.app.excluded.ExcludedView")),
             Row::VariantOnlyClass => ("app/src/main/res/layout/main.xml", layout(if present { "com.example.app.DebugView" } else { "com.example.app.ReleaseView" })),
             Row::NestedUndecided | Row::NestedDecided => ("b/src/main/res/layout/b.xml", NESTED.to_string()),
+            Row::SkippedPackageDir => ("app/src/main/res/layout/main.xml", layout("com.example.app.build.BuildView")),
+            Row::HiddenDir => ("app/src/main/res/layout/main.xml", layout("com.example.app.HiddenView")),
+            Row::UndecidedReleaseOnly => ("app/src/main/res/layout/main.xml", TWO_NESTED.to_string()),
+            Row::ReleaseXml => ("app/src/release/res/layout/rel.xml", layout("com.example.app.RelGone")),
             _ => ("app/src/main/res/layout/main.xml", layout("androidx.appcompat.widget.AppCompatTextView")),
         };
         write_file(&dir, at, &text);
@@ -3959,15 +3981,19 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
                 write_file(&dir, "b/src/main/AndroidManifest.xml", "<manifest />\n");
                 write_file(&dir, "b/src/main/java/com/example/b/B.kt", "package com.example.b\n\nclass B\n");
             }
+            Row::SkippedPackageDir => drop(write_file(&dir, "app/src/main/java/com/example/app/build/BuildView.kt", &view("com.example.app.build", "BuildView"))),
+            Row::HiddenDir => drop(write_file(&dir, "app/src/main/java/com/example/app/.hidden/HiddenView.kt", &view("com.example.app", "HiddenView"))),
+            Row::UndecidedReleaseOnly => drop(write_file(&dir, "app/src/release/java/com/example/app/Outer.kt", &format!("package com.example.app\n\n{}", VIEW.replace("class {} ", "class Outer {\n    class InnerView").replace(")\n", ")\n}\n")))),
             _ => {}
         }
         let dir = greenlight::paths::canonical(&dir).unwrap();
         let sd = |set: &str, kind: &str, path: &str| SourceDir { set: set.into(), kind: kind.into(), path: path.into() };
-        let has_lib = present || matches!(row, Row::ReleaseHasIt | Row::NestedUndecided | Row::NestedDecided);
+        let has_lib = (present && row != Row::ReleaseModelDebugLib) || matches!(row, Row::ReleaseHasIt | Row::NestedUndecided | Row::NestedDecided | Row::UndecidedReleaseOnly);
         let lib = has_lib.then(|| Artifact { coordinates: "androidx.appcompat:appcompat:1.7.1".into(), path: appcompat.clone() });
         let with = if present { vec![0] } else { Vec::new() };
         let (debug, release) = match row {
-            Row::ReleaseHasIt => (Vec::new(), vec![0]),
+            Row::ReleaseHasIt | Row::UndecidedReleaseOnly => (Vec::new(), vec![0]),
+            Row::ReleaseModelDebugLib => (Vec::new(), Vec::new()),
             Row::DebugHasIt => (vec![0], Vec::new()),
             _ => (with.clone(), with.clone()),
         };
@@ -3988,6 +4014,7 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
                 sd("debug", "res", "app/src/debug/res"),
                 sd("debug", "java", "app/src/debug/java"),
                 sd("release", "java", "app/src/release/java"),
+                sd("release", "res", "app/src/release/res"),
             ],
             ..Module::default()
         };
@@ -4002,8 +4029,9 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
             }
             Row::UnplacedProject => app.classpath_projects[0].1.push(":gone".into()),
             Row::Generated => app.codegen = Some(vec!["ksp".into()]),
+            Row::UndecidedReleaseOnly => app.codegen = Some(vec!["aidl".into()]),
             Row::GeneratedDir => app.source_dirs.push(sd("main", "kotlin", "app/build/generated/sqldelight/code/Db/main")),
-            Row::ReleaseModel => {
+            Row::ReleaseModel | Row::ReleaseModelDebugLib => {
                 app.classpaths.retain(|(c, _)| c.starts_with("release"));
                 app.classpath_projects.retain(|(c, _)| c.starts_with("release"));
             }

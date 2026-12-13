@@ -101,3 +101,37 @@ fn lint_modules_tables_are_checked_when_read() {
     assert!(cfg.lint_module("feature").is_none() && cfg.lint_module("app").is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// lint analyses only Android modules: a lint finding in a module that applies no Android plugin
+/// is dropped (`Engine::run_one`), which takes the plugins each module applies from its build
+/// script. Those are read whenever a lint rule is on, not only when a project check is: here two
+/// modules and no settings or root build script, with `lib` a Kotlin JVM module. `HardcodedText`
+/// alone (no project check) once reported in `lib` too.
+#[test]
+fn lint_findings_stay_in_android_modules_without_a_project_check() {
+    let dir = temp_dir("android-only");
+    write(&dir, "app/build.gradle.kts", "plugins { id(\"com.android.application\") }\n");
+    write(&dir, "lib/build.gradle.kts", "plugins { kotlin(\"jvm\") }\n");
+    for m in ["app", "lib"] {
+        write(&dir, &format!("{m}/src/main/res/layout/main.xml"), "<TextView xmlns:android=\"http://schemas.android.com/apk/res/android\" android:text=\"Hello\" />\n");
+    }
+    let run = |only: &[&str]| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = only.iter().map(|s| s.to_string()).collect();
+        let run = Engine::new(cfg).run();
+        let mut got: Vec<String> = run.findings.iter().map(|f| format!("{} {}", run.files[f.file as usize].rel, run.metas[f.rule as usize].id)).collect();
+        got.sort();
+        got
+    };
+    assert_eq!(run(&["HardcodedText"]), ["app/src/main/res/layout/main.xml HardcodedText"]);
+    // With a project check on as well: the same, as before.
+    assert_eq!(
+        run(&["HardcodedText", "UnusedResources"]),
+        ["app/src/main/res/layout/main.xml HardcodedText", "app/src/main/res/layout/main.xml UnusedResources"]
+    );
+    // A project with no Android module keeps every lint finding: nothing says which are lint's.
+    write(&dir, "app/build.gradle.kts", "plugins { kotlin(\"jvm\") }\n");
+    assert_eq!(run(&["HardcodedText"]), ["app/src/main/res/layout/main.xml HardcodedText", "lib/src/main/res/layout/main.xml HardcodedText"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

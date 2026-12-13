@@ -2681,7 +2681,10 @@ impl<'e> Worker<'e> {
         }
         // What lint does not see leaves no facts for its project checks either.
         let collect = !e.project_checks.is_empty() && !hidden;
-        let collect_gradle = !hidden && (collect || e.gradle.is_some());
+        // The build scripts' facts (the plugins each module applies) are also what keeps lint's
+        // findings to Android modules (`run_one`), whether or not a project check is on: they are
+        // collected whenever a lint rule is (`gradle` is set only then too).
+        let collect_gradle = !hidden && (collect || e.lint_on);
         if file.kind == FileKind::Gradle && !e.wanted(&file.rel) {
             if !collect_gradle {
                 return;

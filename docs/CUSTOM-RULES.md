@@ -473,12 +473,14 @@ says why:
   `KtDeclaration` too, as in a `KaSession` helper taking one),
   `KaType.isBooleanType` / `isStringType` / `isIntType` / `isUnitType` / `isMarkedNullable` /
   `isClassType(ClassId)`, `KtParameter.symbol` and its `name`, `resolveToSymbol()` of a name
-  expression's `mainReference` (compared with `==` to a parameter's `symbol`: the same declaration,
-  never just the same name), and `ClassId(FqName, Name)`, `ClassId.topLevel`, `ClassId.fromString`,
+  expression's `mainReference`, `resolveToCall()?.successfulVariableAccessCall()?.symbol` of a name
+  expression (each compared with `==` to a parameter's `symbol`: the same declaration, never just
+  the same name), and `ClassId(FqName, Name)`, `ClassId.topLevel`, `ClassId.fromString`,
   `FqName(…)`, `Name.identifier(…)` (`docs/RULESRC.md` section 18). Such a rule is gated like
   detekt's own typed rules (`[detekt] type-resolution`). Where it asks for a type or a declaration
   greenlight cannot tell for certain (inferred, a platform type, a name that does not resolve with
-  the classpath given, a name that resolves to a property, a library declaration or `it`), it
+  the classpath given, a name that resolves to a property, a library declaration or `it`, a
+  callee or a type's name given to `resolveToCall()`), it
   reports nothing for that declaration, or for the whole file when the rule keeps
   state from one visit to the next (a `var`, a mutable collection), and `check` prints a note: it
   never guesses, so it can miss findings detekt reports, never add one. A rule that also reaches
@@ -486,9 +488,11 @@ says why:
   instead (no finding, one warning): the code greenlight would skip may throw in detekt, which then
   fails the run.
 - A rule is not run when it needs type resolution beyond that subset (any other Analysis API
-  member, `symbol` of anything but a `KtParameter`, `bindingContext`, `@RequiresTypeResolution` in
-  1.x; `rules --sources` names the construct, such as `KaSession.expressionType` or
-  `KaSession.symbol`), navigates comments or whitespace, autocorrects
+  member, `symbol` of anything but a `KtParameter` or a variable access, a call info's function
+  call (`singleFunctionCallOrNull()`, `argumentMapping`), `bindingContext`,
+  `@RequiresTypeResolution` in 1.x; `rules --sources` names the construct, such as
+  `KaSession.expressionType`, `KaSession.symbol` or `KaCallInfo.singleFunctionCallOrNull(…)`),
+  navigates comments or whitespace, autocorrects
   or changes the PSI, keeps state shared across files, does I/O, reflection or concurrency,
   uses a Kotlin construct outside the verified subset (`try`/`catch`, an anonymous function, an
   inner class, a spread argument, ...), or calls a library member greenlight has not proven

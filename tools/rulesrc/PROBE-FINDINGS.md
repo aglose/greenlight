@@ -192,6 +192,7 @@ export JAVA_HOME=<a JDK 21>
 PROBES=typed     tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7
 PROBES=transform tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7
 PROBES=symbol    tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # section 11.9 only
+PROBES=call      tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # section 11.10 only
 ```
 
 | Output (`_probe/<version>/typed/`) | Run |
@@ -207,6 +208,8 @@ PROBES=symbol    tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # sec
 | `expected-platform.xml` | the parity rules over `probe/typed-platform-src`, full mode, classpath (section 11.7) |
 | `symbol-explore.xml`, `symbol-explore-no-classpath.xml`, `symbol-explore-broken.xml`, `symbol-explore-function-type.xml` | detekt only (`probe/typed2-symbol-explore`): `KtParameter.symbol` and `mainReference.resolveToSymbol()` through `runCatching`, over `probe/typed-symbol-src` (with and without `--classpath`), `probe/typed-symbol-broken-src` and `probe/typed-symbol-fntype-src` (section 11.9) |
 | `expected-symbol.xml`, `expected-symbol-no-classpath.xml`, `expected-symbol-broken.xml` | the symbol parity rules (`probe/typed2-symbol`) over `probe/typed-symbol-src` (with and without `--classpath`) and `probe/typed-symbol-broken-src` (section 11.9) |
+| `call-explore.xml`, `call-explore-positions.xml` (each also `-no-classpath`), `call-explore-broken.xml` | detekt only (`probe/typed2-call-explore`): `resolveToCall()` of every simple name, `successfulVariableAccessCall()` and its `symbol` through `runCatching`, over `probe/typed-symbol-src` and `probe/typed-call-src` (with and without `--classpath`) and `probe/typed-symbol-broken-src` (section 11.10) |
+| `expected-call.xml`, `expected-call-positions.xml` (each also `-no-classpath`), `expected-call-broken.xml` | the call parity rules (`probe/typed2-call`, issue 183's rule among them) over the same (section 11.10) |
 
 `_probe/<version>/transform/{expected.xml, baseline.xml, expected-defaults.xml}` is the
 `by config(default) { transform }` probe (`probe/transform2`, light mode, section 11.4).
@@ -439,10 +442,79 @@ greenlight (`types.rs`, `detekt/analysis.rs`): `KtParameter.symbol` answers for 
 (names as measured; another unnamed or `_` one's `name` is unknown) and stops with
 `KotlinIllegalArgumentExceptionWithAttachments` on a function type's parameter.
 `resolveToSymbol()` answers, by `Sem::resolve_value`, a name in a value position (not a callee,
-a selector, a label, a type, a callable reference) that resolves to a parameter, a local
+a selector, a label, a type, a callable reference; the positions are 11.10's) that resolves to a parameter, a local
 `val` / `var` or `when` subject, a destructuring entry, or a constructor's plain parameter from the
 class body; everything else (a constructor's `val` / `var` parameter, `it`, properties, functions,
 classes, library declarations, unresolved names) is unknown at the call, withheld. Symbols are
 `==` exactly when they stand for the same node. A symbol used after its session stops (detekt
 answers there: greenlight reports less, never more).
 
+### 11.10 `resolveToCall()`, `successfulVariableAccessCall()` and the call's `symbol` (issue 183)
+
+Declarations (javap, alpha.5 and alpha.7 alike, bodies included): `resolveToCall(KtElement):
+KaCallInfo?` is a member of `KaResolver` (a `KaSession` component; no other overload).
+`successfulVariableAccessCall(KaCallInfo): KaVariableAccessCall?` is a top-level extension of
+`org.jetbrains.kotlin.analysis.api.resolution` (`KaCallInfoKt`), whose body is `(this as?
+KaSuccessCallInfo)?.call as? KaVariableAccessCall`; the same class has `successfulCallOrNull`,
+`successfulFunctionCallOrNull`, `singleCallOrNull`, `singleFunctionCallOrNull`,
+`singleVariableAccessCall`, `singleConstructorCallOrNull`, `successfulConstructorCallOrNull`,
+`calls`. `symbol` of a call is a top-level extension of the same package on
+`KaCallableMemberCall<S, C>` (`KaCallKt`: `partiallyAppliedSymbol.symbol`, which is
+`signature.symbol`, `KaPartiallyAppliedSymbolKt`); a `KaVariableAccessCall` is a
+`KaCallableMemberCall<KaVariableSymbol, …>`, so its `symbol` is a `KaVariableSymbol`. In a session
+`x.symbol` of a variable access binds there: no `KaSymbolProvider.symbol` overload takes a call.
+`KaSimpleVariableAccessCall` and its `simpleAccess` are deprecated (use `kind`).
+
+Probe sources: `typed-symbol-src/` (section 11.9: the issue's input verbatim, every kind of
+parameter, same-named declarations in nested scopes) and `typed-call-src/Positions.kt` (names in
+the positions 11.9 did not have: imports, string templates, `!!`, `?.`, `?:`, prefix and `as`
+operands, an index (also of an indexed assignment, `a[n] = n` / `a[n] += n`), `when` subjects and conditions, a `for` range, `throw`, a callee of a
+function-typed value, a local `var` assigned and compound-assigned, `field`, enum entries, objects,
+companions, extension and delegated properties, callable references, `it` in nested lambdas, a
+constructor parameter shadowed by a property of its name, object and local class bodies), and
+`typed-symbol-broken-src/`. alpha.5 and alpha.7 report the same findings in every run.
+
+Explorer (`ProbeExploreCall`, every `KtSimpleNameExpression`):
+
+| The name | `resolveToCall()` | `successfulVariableAccessCall()` | its `symbol` |
+| --- | --- | --- | --- |
+| a read of a parameter (function, lambda, anonymous function, setter, secondary constructor, `for`, `catch`, context parameter), of a local `val` / `var`, a `when` subject `val`, a destructuring entry (also of a lambda or `for`), a primary constructor's plain parameter from an initializer, an object or local class body, in every value position above (also the indexed value and the index of `a[n] = n` / `a[n] += n`) | `KaBaseSuccessCallInfo` | `KaBaseSimpleVariableAccessCall`, kind `VariableReadAccess` | the declaration's (`KaFirValueParameterSymbol`, `KaFirLocalVariableSymbol`, `KaFirContextParameterSymbol`): `==` to `mainReference.resolveToSymbol()` of the name and, for a parameter, to its `KtParameter.symbol`, by identity in every shadowing case of 11.9 |
+| a local `var` assigned (`y = x`) | the same | kind `VariableWriteAccess` | the local's |
+| a local `var` compound-assigned (`v += 1`) or incremented (`v++`) | the same | kind `VariableReadAccess` | the local's (the operator's own reference has a `KaCompoundVariableAccessCall`) |
+| the callee of `fn(n)` (`fn` a parameter of a function type) | the same | a read | `fn`'s |
+| a property (top-level, member, a constructor `val` / `var` from the class, extension, delegated, `const`, of a library: `length`, `MAX_VALUE`), an enum entry, `field` (read or written) | the same | a read or a write | the property's, enum entry's or backing field's (`==` to no parameter's) |
+| `it` | the same with the stdlib; **`KaErrorCallInfo` with no classpath** | a read with the stdlib, else `null` | `KaFirValueParameterSymbol` named `it`, `psi` the function literal |
+| the callee of a call (a function, a constructor, `lazy`, a local function), an infix or operator reference | `KaBaseSuccessCallInfo` of a `KaBaseSimpleFunctionCall` (`KaErrorCallInfo` for a library function with no classpath) | `null` | - |
+| a package directive's name, an import's segments, `this`'s name, a class or object used as a value or qualifier (`Single`, `Unit`, `Shade.`, `Int.`), a callable reference (`::f`, `String::length`), a named argument's label, a label, `is`, `as`, `!!`, `?:`, `&&` | `null` | - | - |
+| a type's name (`String` in `input: String`, an annotation's) | `null` where the type resolves; **`KaErrorCallInfo` where it does not** (`Missing`, and `Pair` with no classpath) | `null` | - |
+| an unresolved name or call (`missingName`, `unresolvedCall`) | `KaErrorCallInfo`, no candidates | `null` | - |
+
+With no classpath, every parameter and local is answered as with it; library calls, `it` and
+library types become `KaErrorCallInfo`. Over broken source, a parameter of an unresolved type
+(`input: Missing`) is still a successful read. A call info kept past its session still answers
+`successfulVariableAccessCall()` in another session, and a symbol from it still answers `name` and
+`==` (`ProbeExploreCallLifetime`).
+
+Parity rules (`probe/typed2-call`): `ParameterCheck` (issue 183's rule, verbatim), `ProbeAccessName`
+(every name's access symbol's name, or "no variable access"), `ProbeAccessIsParameter` (`==` a
+parameter `symbol` of the nearest named function), `ProbeAccessDeclaration` (the parameter of the
+file whose `symbol` is `==`, by offset), `ProbeAccessSameAsReference` (`==` to
+`mainReference.resolveToSymbol()`), `ProbeNoCallInfo` (`resolveToCall() == null`). 616 findings over
+`typed-symbol-src` (612 with no classpath), 672 over `typed-call-src` (668), 39 over the broken
+source. The issue's case: `Read of input` at `Issue.kt:3:27`, nothing on line 4.
+
+greenlight (`detekt/analysis.rs`, `types.rs`): `resolveToCall()` of a name expression answers
+where `resolveToSymbol()` of it does (the same resolver question, `Sem::resolve_value`): a call
+info whose `successfulVariableAccessCall()` is the access of that declaration, whose `symbol` is
+that symbol. The value positions are those above (widened from 11.9's for both calls: a string
+template's entry, `!!`, a prefix `-` / `+` / `!`, `as` / `as?`, an index and the indexed value (also in an indexed assignment), a
+`when` subject and condition, a `for` range, `throw`); an assignment's target only for a local
+`var`, the one measured. Everything else is unknown at `resolveToCall()`, so the rule reports
+nothing for the node: a callee (a function call, or a variable access for `fn()`), `++` / `--`, a
+type (`null` or an error, depending on resolution), a package or import segment, a class used as a
+value, a callable reference, a label, a property, `it`, a context parameter (the resolver does not
+resolve it), an unresolved name, and any element but a name expression. No `null` is answered.
+Over the probe that is 225 of 612 (`typed-symbol-src`), 334 of 668 (`typed-call-src`) and 18 of 39
+(broken) findings, 0 extra; the same with the classpath. A call info, a variable access or a
+symbol used after its session, and `==` / `hashCode` / templates of a call info or an access, stop
+(detekt answers there: greenlight reports less, never more).

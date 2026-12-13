@@ -104,11 +104,11 @@ fn positional(args: &[Value]) -> CallArgs {
     args.iter().map(|v| (None, v.clone())).collect()
 }
 
-/// A `KaType`, `KaSession`, `KaSymbol` or `KtReference` (`detekt/analysis.rs`): what the
-/// compiler's `equals` and `hashCode` say of them is not modelled (two symbols are compared by
-/// the declaration they stand for, `equals_inner`).
+/// A `KaType`, `KaSession`, `KaSymbol`, `KtReference`, `KaCallInfo` or `KaVariableAccessCall`
+/// (`detekt/analysis.rs`): what the compiler's `equals` and `hashCode` say of them is not
+/// modelled (two symbols are compared by the declaration they stand for, `equals_inner`).
 fn ka_unmodelled(h: &Rc<dyn HostValue>) -> bool {
-    matches!(h.class(), ClassRef::Host(HostClass::KaType | HostClass::KaSession | HostClass::KaSymbol | HostClass::KaVariableSymbol | HostClass::KtReference))
+    matches!(h.class(), ClassRef::Host(HostClass::KaType | HostClass::KaSession | HostClass::KaSymbol | HostClass::KaVariableSymbol | HostClass::KtReference | HostClass::KaCallInfo | HostClass::KaVariableAccessCall))
 }
 
 /// An assignable place, its receiver and indices evaluated once.

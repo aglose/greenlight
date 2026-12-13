@@ -152,6 +152,10 @@ pub enum HostClass {
     /// `org.jetbrains.kotlin.idea.references.KtReference` (and its `KtSimpleNameReference`): what
     /// `mainReference` gives.
     KtReference,
+    /// `KaCallInfo`: what `KtElement.resolveToCall()` gives (nullable).
+    KaCallInfo,
+    /// `KaVariableAccessCall`: what `KaCallInfo.successfulVariableAccessCall()` gives (nullable).
+    KaVariableAccessCall,
 }
 
 /// Which generations a row exists in.

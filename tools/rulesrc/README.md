@@ -60,13 +60,16 @@ snippets, plus the 1.x KDoc lexer check) is in `DIFFERENTIAL-1X.md`, its harness
   PROBES=typed     tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7
   PROBES=transform tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # by config(default) { transform }
   PROBES=symbol    tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # symbols only (also part of typed)
+  PROBES=call      tools/rulesrc/run-probes.sh 2.0.0-alpha.5 2.0.0-alpha.7   # resolveToCall() only (also part of typed)
   ```
   Outputs land under `tests/fixtures/rulesrc/_probe/<version>/typed/` (the explorer
   `probe/typed2-explore`, detekt only; the parity rules `probe/typed2` over `probe/typed-src`; the
   stateful rules `probe/typed2-state` over `probe/typed-state-src`; the parity rules over
   `probe/typed-platform-src`, inferred types through Java members; the symbol explorer
   `probe/typed2-symbol-explore` and parity rules `probe/typed2-symbol` over
-  `probe/typed-symbol-src`, `typed-symbol-broken-src` and `typed-symbol-fntype-src`) and
+  `probe/typed-symbol-src`, `typed-symbol-broken-src` and `typed-symbol-fntype-src`; the call
+  explorer `probe/typed2-call-explore` and parity rules `probe/typed2-call`, issue 183's rule among
+  them, over `probe/typed-symbol-src`, `probe/typed-call-src` and `typed-symbol-broken-src`) and
   `.../transform/`. The classpath is the list `tools/ci/classpath.sh` prints. Findings: section 11
   of `PROBE-FINDINGS.md`.
 - **Analysis API session names** (`src/rulesrc/detekt/ka_names.rs`: every member and member

@@ -2657,6 +2657,18 @@ impl Lw<'_> {
     /// a `KaType` or `KaSession`, or a session name on a receiver whose class is not known), or
     /// `None` to resolve it as any other member.
     fn session_member(&mut self, cx: &Cx, n: u32, sty: STy, name: &str, call: bool, argc: usize) -> R<Option<RowId>> {
+        // A call info or a variable access (`resolveToCall()`'s): its members are top-level
+        // extensions of the resolution package (`successfulVariableAccessCall()`, `symbol`),
+        // which Kotlin sees only where the file imports them; any other member is refused, named.
+        if let STy::Class(c @ ClassRef::Host(HostClass::KaCallInfo | HostClass::KaVariableAccessCall)) = sty {
+            let ids = self.rows.member_rows(Some(c), name, call, call.then_some(argc), self.gen);
+            let imported = ids.iter().any(|&id| self.rows.ext_import(id).is_some_and(|(pkg, _)| self.import_level(cx.file, pkg, name).is_some()));
+            if imported {
+                return Ok(None);
+            }
+            let shown = format!("{}.{name}{}", admit::class_name(c), if call { "(…)" } else { "" });
+            return self.refuse(cx, n, RefusalKind::Typed, shown);
+        }
         let ka = matches!(sty, STy::Class(ClassRef::Host(HostClass::KaType | HostClass::KaSession)));
         let session = self.in_session(cx);
         if !ka && !(session && analysis::is_session_name(name)) {
@@ -3770,7 +3782,8 @@ impl Lw<'_> {
                     }
                 }
                 Callee::Ctor(c) => ETy::of(ClassRef::Project(*c)),
-                Callee::Builtin(_) | Callee::Invoke => ETy::default(),
+                Callee::Builtin(row) => self.rows.row_class(*row).map_or_else(ETy::default, ETy::of),
+                Callee::Invoke => ETy::default(),
             },
             Expr::Index { recv, .. } => {
                 let rt = self.ety_of(*recv);
@@ -3844,6 +3857,15 @@ impl Lw<'_> {
             // `KaNamedSymbol.name` (`detekt/analysis.rs`).
             ClassRef::Host(HostClass::KaVariableSymbol) => match (name, argc) {
                 ("name", None) => ETy::of(ClassRef::Host(HostClass::Name)),
+                _ => ETy::default(),
+            },
+            // `successfulVariableAccessCall()` and the call's `symbol` (`detekt/analysis.rs`).
+            ClassRef::Host(HostClass::KaCallInfo) => match (name, argc) {
+                ("successfulVariableAccessCall", Some(0)) => ETy::of(ClassRef::Host(HostClass::KaVariableAccessCall)),
+                _ => ETy::default(),
+            },
+            ClassRef::Host(HostClass::KaVariableAccessCall) => match (name, argc) {
+                ("symbol", None) => ETy::of(ClassRef::Host(HostClass::KaVariableSymbol)),
                 _ => ETy::default(),
             },
             ClassRef::Builtin(b) => builtin_ret(b, rt.elem, name, argc, ta),

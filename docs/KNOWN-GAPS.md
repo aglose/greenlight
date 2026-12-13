@@ -416,8 +416,12 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
 - Typed source rules (2.x rules that implement `RequiresAnalysisApi`) run only on the Analysis API
   subset of `docs/RULESRC.md` section 18 (`analyze`, `returnType`, the `KaType` predicates
   `isBooleanType`, `isStringType`, `isIntType`, `isUnitType`, `isMarkedNullable`, `isClassType`,
-  and `ClassId`); any other Analysis API member or `bindingContext` keeps the rule refused
-  (`typed`). Where the type is not certain to greenlight (an inferred type other than a literal
+  `ClassId`, `KtParameter.symbol`, `resolveToSymbol()`, and `resolveToCall()` with
+  `successfulVariableAccessCall()` and its `symbol`); any other Analysis API member (a call info's
+  function call: `singleFunctionCallOrNull()`, `argumentMapping`) or `bindingContext` keeps the
+  rule refused (`typed`). A symbol or a call is answered only for a name that resolves to a
+  parameter, a local or a destructuring entry of the file; a property, `it`, a callee, a type and
+  a library name are withheld. Where the type is not certain to greenlight (an inferred type other than a literal
   or what `BooleanPropertyNaming`'s port proves, a platform type, a written name that does not
   resolve: with no classpath, anything but the Kotlin built-ins and their `java.lang` boxes) the
   rule reports nothing for that declaration or file (the whole file when the rule keeps state

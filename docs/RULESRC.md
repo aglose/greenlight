@@ -763,7 +763,10 @@ the tables is this subset (`detekt/analysis.rs`, `types.rs`):
 | `KtParameter.symbol` | session member extension, gives a `KaVariableSymbol` that stands for the parameter's node; a function type's parameter (`(x: Int) -> Unit`) throws `KotlinIllegalArgumentExceptionWithAttachments` in detekt, a stop here. Only `KtParameter`'s overload of `KaSymbolProvider.symbol` has a row: a receiver statically a `KtDeclaration`, a function, a property, a class is refused |
 | `KaVariableSymbol.name` (`KaNamedSymbol`) | member: the name as written without backticks; a lambda's `_` is `<unused var>`, a destructuring lambda or `for` parameter `<destruct>` (probe); any other unnamed one is unknown |
 | `mainReference` (imported from `org.jetbrains.kotlin.idea.references`) | extension of `KtElement`: a name expression's `KtSimpleNameReference` (every overload dispatches there for one, javap); another element's is unknown |
-| `KtReference.resolveToSymbol()` | session member extension: the symbol of what a name in a value position (an argument, an operand, a receiver, an initializer, a condition, a returned or default value) resolves to, by `Sem::resolve_value` (Kotlin's scopes, the innermost declaration wins), where the probe proves it: a function's, a secondary constructor's, a lambda's, a setter's, a `for` or `catch` parameter, a context parameter, a local `val` / `var` or `when` subject, a destructuring entry, a primary constructor's plain parameter from an initializer. Anything else (a property, a constructor's `val` / `var` parameter, which detekt resolves to its property, `it`, a function, a class, a library or top-level declaration, a name that does not resolve, where detekt may give `null`) is unknown at the call, so a rule's `?: return` never runs on a guess |
+| `KtReference.resolveToSymbol()` | session member extension: the symbol of what a name in a value position (an argument, an operand, a receiver, an initializer, a condition, a `when` subject or condition, a `for` range, an index, a string template's entry, a returned, thrown or default value; an assignment's target only for a local `var`) resolves to, by `Sem::resolve_value` (Kotlin's scopes, the innermost declaration wins), where the probe proves it: a function's, a secondary constructor's, a lambda's, a setter's, a `for` or `catch` parameter, a context parameter, a local `val` / `var` or `when` subject, a destructuring entry, a primary constructor's plain parameter from an initializer. Anything else (a property, a constructor's `val` / `var` parameter, which detekt resolves to its property, `it`, a function, a class, a library or top-level declaration, a name that does not resolve, where detekt may give `null`) is unknown at the call, so a rule's `?: return` never runs on a guess |
+| `KtElement.resolveToCall()` | session member extension, gives a `KaCallInfo`: answered for a name expression where `resolveToSymbol()` of it is answered (the probe shows a `KaSuccessCallInfo` of a `KaVariableAccessCall` there, a read or a write, whose `symbol` is `==` to that one), through the same resolver question. Anything else (a callee, which is a function call or, for `fn()` of a function-typed value, a variable access; a type, a package or import segment, a class used as a value, a callable reference, a label, where detekt gives `null` or not, depending on resolution; a property, `it`, an unresolved name, an error) is unknown at the call, and so is any element that is not a name expression |
+| `KaCallInfo.successfulVariableAccessCall()` (imported from `org.jetbrains.kotlin.analysis.api.resolution`) | extension: the call info's variable access (`(this as? KaSuccessCallInfo)?.call as? KaVariableAccessCall`, javap) |
+| `KaVariableAccessCall.symbol` (imported from the same package, `KaCallKt`) | extension: a symbol (`KaSymbolVal`) of the declaration accessed: its `name` and `==` as `resolveToSymbol()`'s, `==` to a parameter's `KtParameter.symbol` |
 | `==` of two symbols | the same declaration node, never the same name; a symbol from a session that has ended stops |
 | `ClassId(FqName, Name)`, `ClassId.topLevel(FqName)`, `ClassId.fromString(String)` | constructor and statics; equal and hashed by value |
 | `FqName(String)`, `Name.identifier(String)` | `psi/names.rs` |
@@ -771,8 +774,9 @@ the tables is this subset (`detekt/analysis.rs`, `types.rs`):
 
 Every row is `Verified` with probe evidence: the typed probe (`tools/rulesrc/probe/typed2`,
 `PROBE-FINDINGS.md` section 11; goldens `tests/fixtures/rulesrc/_probe/<version>/typed/`, alpha.5
-and alpha.7 report the same findings), and for the symbol rows the symbol probe
-(`probe/typed2-symbol`, `typed2-symbol-explore`, section 11.9, `PROBES=symbol`). The 2-argument `by config(default) { transform }` row is
+and alpha.7 report the same findings), for the symbol rows the symbol probe
+(`probe/typed2-symbol`, `typed2-symbol-explore`, section 11.9, `PROBES=symbol`), and for the call
+rows the call probe (`probe/typed2-call`, `typed2-call-explore`, section 11.10, `PROBES=call`). The 2-argument `by config(default) { transform }` row is
 `Verified` too (probe `ProbeOptionsTransform`, goldens `_probe/<version>/transform/`).
 
 **What stays refused (`typed`), with the construct named.** Any other member of the session:
@@ -780,14 +784,19 @@ lowering knows every member and member extension name of `KaSession` and its com
 alpha.5 and alpha.7 (`detekt/ka_names.rs`, generated by `tools/rulesrc/gen-ka-names.sh` from the
 detekt-cli jars) and refuses such a name where a session is an implicit receiver
 (`KaSession.expressionType`, `KaSession.symbol` on anything but a `KtParameter`,
-`KaSession.resolveToSymbols(…)`, `KaSession.isPrimitive`, ...). Any member of a `KaType` or
+`KaSession.resolveToSymbols(…)`, `KaSession.isPrimitive`, `KaSession.resolveToCall(…)` on a
+receiver that is not statically a `KtElement` or with an implicit one, ...). Any member of a call
+info or a variable access but the two rows above, and either of those where the file does not
+import it (`KaCallInfo.singleFunctionCallOrNull(…)`, `KaCallInfo.successfulFunctionCallOrNull(…)`,
+`KaVariableAccessCall.partiallyAppliedSymbol`, `KaCallInfo.successfulVariableAccessCall(…)`
+without its import, ...). Any member of a `KaType` or
 `KaSession` value outside a session, `analyze` or a session row in a rule that does not
 implement `RequiresAnalysisApi` ("... in a rule that does not implement RequiresAnalysisApi"),
 any member of a symbol or a reference but the rows above (`psi`, `resolve()`, ...; a symbol's
 `returnType` is `KaSession.returnType`), symbol classes in a type or a cast
 (`org.jetbrains.kotlin.analysis.api.symbols`), `bindingContext`, `compilerResources`, 1.x's
 `@RequiresTypeResolution`, and `==` / `hashCode` / string templates of a `KaType`, `KaSession`,
-`KtReference`, and `hashCode` / string templates of a symbol (a run-time stop). The session rows are member
+`KtReference`, `KaCallInfo`, `KaVariableAccessCall`, and `hashCode` / string templates of a symbol (a run-time stop). The session rows are member
 extensions (`Row::implicit`): `Table::member` and `top_level` never return them, so a name such as
 `returnType` on a receiver outside a session resolves as it did before.
 
@@ -906,6 +915,7 @@ plain `Boolean` (a Java `boolean` result, `ArrayList.get`, `Optional.get`), is w
 skipped by a withholding that throws other than by design (a failing `as`, `first()` on an empty
 list, a stdlib call's own exception) is not seen, so where detekt would fail the run there,
 greenlight still reports the rule's other findings; `ClassId.toString()` is not modelled (stops); a
-symbol used after its session, and `resolveToSymbol()` of a name that resolves to a property,
-`it`, a library or top-level declaration, stop or are withheld where detekt answers; `isOverride` / `isConstant` beside a
+symbol, a call info or a variable access used after its session, and `resolveToSymbol()` or
+`resolveToCall()` of a name that resolves to a property, `it`, a library or top-level declaration,
+of a callee, a type or a package segment, stop or are withheld where detekt answers; `isOverride` / `isConstant` beside a
 project extension of the same name at the same scope level is `static-dispatch` (above).

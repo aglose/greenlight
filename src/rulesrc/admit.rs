@@ -301,6 +301,11 @@ pub trait Rows {
     fn needs_analysis(&self, _id: RowId) -> bool {
         false
     }
+    /// The class of what a row of the Analysis API subset gives, for lowering's static types
+    /// (`resolveToCall()`'s call info); `None` where lowering does not record one.
+    fn row_class(&self, _id: RowId) -> Option<ClassRef> {
+        None
+    }
     /// Whether this is the language-only view (`AssumeRows`): lowering then takes a lower-case
     /// name no project declaration has, on a receiver of a known library class, for a member.
     fn assumed(&self) -> bool {
@@ -407,7 +412,14 @@ impl Rows for TableRows<'_> {
 
     fn needs_analysis(&self, id: RowId) -> bool {
         let r = self.0.row(id);
-        r.implicit.is_some() || r.owner == Owner::TopLevel(super::detekt::analysis::ANALYSIS_PKG)
+        r.implicit.is_some() || r.owner == Owner::TopLevel(super::detekt::analysis::ANALYSIS_PKG) || r.import == Some(super::detekt::analysis::RESOLUTION_PKG)
+    }
+
+    fn row_class(&self, id: RowId) -> Option<ClassRef> {
+        if !self.needs_analysis(id) {
+            return None;
+        }
+        super::detekt::analysis::row_class(self.0.row(id).name)
     }
 
     fn describe(&self, id: RowId) -> String {
@@ -1910,6 +1922,54 @@ mod tests {
         }
         assert!(rows.session_member(ClassRef::Host(HostClass::KtReference), "resolveToSymbol", true, 0, ApiGen::V2).is_some());
         assert_eq!(rows.session_member(ClassRef::Host(HostClass::KtReference), "resolveToSymbol", true, 0, ApiGen::V1), None);
+    }
+
+    /// Issue 183: `resolveToCall()` of an element, `successfulVariableAccessCall()` and the call's
+    /// `symbol` (imported from `org.jetbrains.kotlin.analysis.api.resolution`), compared or named.
+    #[test]
+    fn a_variable_access_call_is_admitted_where_imported_and_nothing_else_of_a_call_info() {
+        let t = Table::global();
+        let issue = include_str!("../../tests/fixtures/rulesrc/variable-access-call/rules/src/main/kotlin/vc/Rules.kt");
+        assert_eq!(admit_src(issue, t, "vc.ParameterCheck"), Admission::Admitted);
+        let resolution = "import org.jetbrains.kotlin.analysis.api.analyze\nimport org.jetbrains.kotlin.analysis.api.resolution.successfulVariableAccessCall\nimport org.jetbrains.kotlin.analysis.api.resolution.symbol\nimport org.jetbrains.kotlin.idea.references.mainReference\n";
+        let imported = |body: &str| analysis_rule(body, true).replace("import org.jetbrains.kotlin.analysis.api.analyze\n", resolution);
+        let e = "        val e = function.bodyExpression as? KtNameReferenceExpression ?: return\n";
+        let ok = [
+            // A local, its `symbol` compared with a parameter's.
+            "        val hit = analyze(e) {\n            val read = e.resolveToCall()?.successfulVariableAccessCall() ?: return@analyze false\n            function.valueParameters.any { it.symbol == read.symbol }\n        }\n        if (hit) report(Finding(Entity.from(e), \"m\"))",
+            // Against the reference's symbol.
+            "        val same = analyze(e) { e.resolveToCall()?.successfulVariableAccessCall()?.symbol == e.mainReference.resolveToSymbol() }\n        if (same) report(Finding(Entity.from(e), \"m\"))",
+            // `resolveToCall()` of any element (greenlight answers a name expression's only).
+            "        val none = analyze(function) { function.resolveToCall() == null }\n        if (none) report(Finding(Entity.atName(function), \"m\"))",
+        ];
+        for body in ok {
+            assert_eq!(admit_src(&imported(&format!("{e}{body}")), t, "a.R"), Admission::Admitted, "{body}");
+        }
+        let refused = |src: &str| match admit_src(src, t, "a.R") {
+            Admission::Refused(r) => (r.kind, r.construct),
+            a => panic!("{a:?}: {src}"),
+        };
+        let chain = format!("{e}        val b = analyze(e) {{ e.resolveToCall()?.successfulVariableAccessCall()?.symbol?.name?.asString() == \"input\" }}");
+        // Not imported: Kotlin does not see them (the rule would not compile); refused, named.
+        let without = |import: &str| imported(&chain).replace(import, "");
+        assert_eq!(refused(&without("import org.jetbrains.kotlin.analysis.api.resolution.successfulVariableAccessCall\n")), (RefusalKind::Typed, "KaCallInfo.successfulVariableAccessCall(…)".into()));
+        assert_eq!(refused(&without("import org.jetbrains.kotlin.analysis.api.resolution.symbol\n")), (RefusalKind::Typed, "KaVariableAccessCall.symbol".into()));
+        // The rest of a call info (part of a function call: `singleFunctionCallOrNull()`,
+        // `argumentMapping`), even imported: refused, named.
+        let single = imported(&format!("{e}        val b = analyze(e) {{ e.resolveToCall()?.singleFunctionCallOrNull() }}")).replace("import org.jetbrains.kotlin.idea", "import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull\nimport org.jetbrains.kotlin.idea");
+        assert_eq!(refused(&single), (RefusalKind::Typed, "KaCallInfo.singleFunctionCallOrNull(…)".into()));
+        assert_eq!(refused(&imported(&format!("{e}        val b = analyze(e) {{ e.resolveToCall()?.successfulVariableAccessCall()?.partiallyAppliedSymbol }}"))), (RefusalKind::Typed, "KaVariableAccessCall.partiallyAppliedSymbol".into()));
+        // `resolveToCall()` of a receiver that is no `KtElement`, or outside a session.
+        assert_eq!(refused(&imported("        val b = analyze(function) { function.children.first().resolveToCall() }")), (RefusalKind::Typed, "KaSession.resolveToCall(…)".into()));
+        let (kind, _) = refused(&imported(&format!("{e}        val b = e.resolveToCall()")));
+        assert_eq!(kind, RefusalKind::Typed);
+        // The row: of a `KtElement` (and so every PSI element of Kotlin's), 2.x only.
+        let rows = TableRows(t);
+        let psi = |c: &str| ClassRef::Psi(psic::by_name(c).unwrap());
+        for c in ["KtNameReferenceExpression", "KtSimpleNameExpression", "KtElement", "KtCallExpression"] {
+            assert!(rows.session_member(psi(c), "resolveToCall", true, 0, ApiGen::V2).is_some(), "{c}");
+        }
+        assert_eq!(rows.session_member(psi("KtNameReferenceExpression"), "resolveToCall", true, 0, ApiGen::V1), None);
     }
 
     #[test]

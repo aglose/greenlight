@@ -61,14 +61,14 @@
 
 use super::admit;
 use super::allow::{Args, BuiltinClass, Host, HostClass, MemberKind, Owner, Row, RowId, RowStatus, Table};
-use super::detekt::analysis::KaSymbolVal;
+use super::detekt::analysis::{KaParamSymbolVal, KaSymbolVal};
 use super::ir::{
     Arg, AugMode, BinOp, Binding, Body, Callee, ClassId, ClassKind, ClassRef, Expr, ExprId, Factory, FunId, FunKind, GlobalId, InitStep, LValue, Lit, LoopRef, Param, Pos, Program, Recv, RecvSlot, RefTarget, ReturnTarget, RuleEntry, SuperRef, Sym, TemplatePart, ThisRef, Ty, UnOp, When, WhenCond,
 };
 use super::psi::{visit, FileCx, PsiId, VisitMethod, VisitorHost};
 use super::shared::{self, Root, Snapshot};
 use super::spec::{ApiGen, Budget, Budgets, Stop, StopKind, BUDGETS};
-use super::types::{KaSym, KaTy, Types};
+use super::types::{KaCall, KaFnCall, KaSym, KaTy, Types};
 use super::value::{check_size, host_as, HostValue, java_double_to_string, java_string_hash, Closure, EntryVal, Env, Frame, FunVal, IndexedVal, IntRange, KStr, LazyVal, MapVal, Obj, Res, SeqIter, SetVal, ThrowableVal, Unwind, Value};
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -104,11 +104,15 @@ fn positional(args: &[Value]) -> CallArgs {
     args.iter().map(|v| (None, v.clone())).collect()
 }
 
-/// A `KaType`, `KaSession`, `KaSymbol`, `KtReference`, `KaCallInfo` or `KaVariableAccessCall`
-/// (`detekt/analysis.rs`): what the compiler's `equals` and `hashCode` say of them is not
-/// modelled (two symbols are compared by the declaration they stand for, `equals_inner`).
+/// A `KaType`, `KaSession`, `KaSymbol`, `KtReference`, `KaCallInfo`, `KaVariableAccessCall`,
+/// `KaFunctionCall`, `KaFunctionSymbol` or `KaVariableSignature` (`detekt/analysis.rs`): what the
+/// compiler's `equals` and `hashCode` say of them is not modelled (two symbols are compared by
+/// the declaration they stand for, `equals_inner`).
 fn ka_unmodelled(h: &Rc<dyn HostValue>) -> bool {
-    matches!(h.class(), ClassRef::Host(HostClass::KaType | HostClass::KaSession | HostClass::KaSymbol | HostClass::KaVariableSymbol | HostClass::KtReference | HostClass::KaCallInfo | HostClass::KaVariableAccessCall))
+    matches!(
+        h.class(),
+        ClassRef::Host(HostClass::KaType | HostClass::KaSession | HostClass::KaSymbol | HostClass::KaVariableSymbol | HostClass::KtReference | HostClass::KaCallInfo | HostClass::KaVariableAccessCall | HostClass::KaFunctionCall | HostClass::KaFunctionSymbol | HostClass::KaVariableSignature)
+    )
 }
 
 /// An assignable place, its receiver and indices evaluated once.
@@ -2646,14 +2650,29 @@ impl<'a> Interp<'a> {
     /// identity hash, consistent with identity `equals` but not the JVM's number).
     /// `==` where a side is an Analysis API value (`ka_unmodelled`): two symbols are equal when
     /// they stand for the same declaration (never by name), each in a session still open; any
-    /// other comparison stops. Out of line: `equals_inner` recurses through nested values.
+    /// other comparison stops. A parameter of a function declared outside the file
+    /// (`KaParamSymbolVal` with an identity) is `==` to no declaration of the file, and to
+    /// another only of the same call, by index (`PROBE-FINDINGS.md` section 11.11). Out of
+    /// line: `equals_inner` recurses through nested values.
     #[inline(never)]
     fn ka_equals(&self, a: &Value, b: &Value) -> Res<bool> {
-        if let (Some(s), Some(t)) = (host_as::<KaSymbolVal>(a), host_as::<KaSymbolVal>(b)) {
-            if !self.session_live(s.session) || !self.session_live(t.session) {
+        let file = |v: &Value| host_as::<KaSymbolVal>(v).map(|s| (s.session, s.node));
+        let outside = |v: &Value| host_as::<KaParamSymbolVal>(v).map(|s| (s.session, s.ident));
+        let answer = match (file(a), file(b), outside(a), outside(b)) {
+            (Some((s, x)), Some((t, y)), _, _) => Some((s, t, x == y)),
+            (Some((s, _)), _, _, Some((t, Some(_)))) | (_, Some((t, _)), Some((s, Some(_))), _) => Some((s, t, false)),
+            (_, _, Some((s, Some((c, i)))), Some((t, Some((d, j))))) if c == d => Some((s, t, i == j)),
+            _ => None,
+        };
+        if let Some((s, t, eq)) = answer {
+            if !self.session_live(s) || !self.session_live(t) {
                 return Err(self.stop(Stop::unsupported("a symbol used after its analysis session ended")));
             }
-            return Ok(s.node == t.node);
+            return Ok(eq);
+        }
+        // A parameter symbol whose declaration greenlight does not know well enough to compare.
+        if outside(a).is_some() || outside(b).is_some() {
+            return Err(self.stop(Stop::type_unknown("== of a parameter symbol whose declaration greenlight does not know for certain")));
         }
         Err(self.stop(Stop::unsupported(format!("== of a {} and a {}", self.class_name(self.class_of(a)), self.class_name(self.class_of(b))))))
     }
@@ -3364,6 +3383,25 @@ impl Host for Interp<'_> {
             Some(k) => types.reference_symbol(k),
             None => KaSym::Unknown("an element with no node in greenlight's tree".into()),
         })
+    }
+
+    fn function_call(&mut self, node: PsiId) -> Option<Result<KaFnCall<PsiId>, String>> {
+        let k = self.file.and_then(|cx| cx.view.k_node(node));
+        let types = self.types.as_deref_mut()?;
+        let Some(k) = k else { return Some(Err("an element with no node in greenlight's tree".into())) };
+        let c = match types.function_call(k) {
+            KaCall::Function(c) => c,
+            KaCall::Unknown(why) => return Some(Err(why)),
+        };
+        let view = self.file?.view;
+        let mut mapping = Vec::with_capacity(c.mapping.len());
+        for (e, p) in c.mapping {
+            match view.of_k_node(e) {
+                Some(id) => mapping.push((id, p)),
+                None => return Some(Err("an argument with no element in the PSI".into())),
+            }
+        }
+        Some(Ok(KaFnCall { call: c.call, params: c.params, mapping }))
     }
 
     fn session_enter(&mut self) -> u32 {

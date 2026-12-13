@@ -475,12 +475,16 @@ says why:
   `isClassType(ClassId)`, `KtParameter.symbol` and its `name`, `resolveToSymbol()` of a name
   expression's `mainReference`, `resolveToCall()?.successfulVariableAccessCall()?.symbol` of a name
   expression (each compared with `==` to a parameter's `symbol`: the same declaration, never just
-  the same name), and `ClassId(FqName, Name)`, `ClassId.topLevel`, `ClassId.fromString`,
+  the same name), a call's `resolveToCall()?.singleFunctionCallOrNull()` with its
+  `argumentMapping` / `valueArgumentMapping` (each argument to its parameter's `name` and `symbol`,
+  so a rule can tell forwarding to the same-named parameter from passing to another overload's),
+  its `symbol` and `valueParameters`, and `ClassId(FqName, Name)`, `ClassId.topLevel`, `ClassId.fromString`,
   `FqName(…)`, `Name.identifier(…)` (`docs/RULESRC.md` section 18). Such a rule is gated like
   detekt's own typed rules (`[detekt] type-resolution`). Where it asks for a type or a declaration
   greenlight cannot tell for certain (inferred, a platform type, a name that does not resolve with
   the classpath given, a name that resolves to a property, a library declaration or `it`, a
-  callee or a type's name given to `resolveToCall()`), it
+  type's name given to `resolveToCall()`, a call through Java or an implicit `invoke`, an
+  overload greenlight cannot pick, a call that does not compile), it
   reports nothing for that declaration, or for the whole file when the rule keeps
   state from one visit to the next (a `var`, a mutable collection), and `check` prints a note: it
   never guesses, so it can miss findings detekt reports, never add one. A rule that also reaches

@@ -118,6 +118,12 @@ Each is a reason for unknown, and so for misses: types inferred from a call's ar
 a lambda's result where the resolver does not follow them; the visibility of one
 module's declarations from another; a symbol table per target of a multiplatform project.
 
+A call `r.f(…)` whose extensions named `f` cannot all be told (no classpath, an unknown import,
+an unknown receiver around it) is unknown, except where a member of `r`'s type certainly
+applies: the compiler takes such a member over every extension (`Sem::a_member_surely_applies`
+in `src/sem/solve.rs` says what "certainly" is). Where both are known, a member and an extension
+that both fit are still left to `narrow`, as before.
+
 ## Flow typing
 
 `Sem::type_of` gives a name its declared type. A rule that needs what the compiler knows at a

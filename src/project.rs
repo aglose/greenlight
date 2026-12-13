@@ -94,6 +94,9 @@ pub struct Project<'a> {
     pub model: Option<std::sync::Arc<crate::model::Model>>,
     /// The run's library classpath, when available.
     pub classpath: Vec<std::path::PathBuf>,
+    /// Why the run did not read every file of the project (`Config::narrows_walk`), if it did not:
+    /// what the project declares may then be more than the facts say.
+    pub narrowed: Option<String>,
     /// lint's options for each module (`lint.xml` and the build's `lint { }`): see `lint_option`.
     #[allow(clippy::type_complexity)]
     lint_options: Option<Box<dyn Fn(&str, &str, &str) -> Option<String> + Send + Sync + 'a>>,
@@ -160,6 +163,7 @@ impl<'a> Project<'a> {
             lint_covers: Vec::new(),
             model: None,
             classpath: Vec::new(),
+            narrowed: None,
             lint_options: None,
             lint_modules: Vec::new(),
             facts,

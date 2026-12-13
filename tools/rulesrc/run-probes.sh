@@ -15,6 +15,7 @@
 #   PROBES=transform ...                        # only the `by config(default) { transform }` probe (2.x)
 #   PROBES=symbol ...                           # only the symbol probe (2.x; also part of PROBES=typed)
 #   PROBES=call ...                             # only the resolveToCall() probe (2.x; also part of PROBES=typed)
+#   PROBES=mapping ...                          # only its function call part (2.x; also part of PROBES=call)
 #
 # The typed probe needs the classpath list of tools/ci/classpath.sh (kotlin-stdlib, coroutines,
 # java.base.jmod: the jars of the type fixtures) and a JDK 21 as --jdk-home; the first run fetches
@@ -46,7 +47,16 @@
 #                                      probe/typed-symbol-broken-src
 #   expected-call*.xml                 the resolveToCall() parity rules (probe/typed2-call, the issue
 #                                      183 rule verbatim among them) over the same five, full mode
-#   PROBES=call runs only these two groups (PROBES=typed runs them too).
+#   PROBES=call runs these two groups and the next two (PROBES=typed runs them too).
+#   mapping-explore*.xml               detekt only (probe/typed2-mapping-explore): resolveToCall() of every
+#                                      call expression and the elements around it,
+#                                      singleFunctionCallOrNull(), successfulFunctionCallOrNull(), the
+#                                      function call's symbol and valueParameters, argumentMapping, every
+#                                      read through runCatching, over probe/typed-mapping-src (also with
+#                                      no --classpath) and probe/typed-mapping-broken-src
+#   expected-mapping*.xml              the function call parity rules (probe/typed2-mapping, the issue
+#                                      183 forwarding rule among them) over the same three, full mode
+#   PROBES=mapping runs only these last two groups.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -284,6 +294,38 @@ run_call_probe_version() {
       --rules "$rules" --src "$probe_root/typed-symbol-broken-src" --config "$cfg" \
       --out-xml "$out_dir/$prefix-broken.xml" --no-baseline "$probe_root"
   done
+  run_mapping_probe_version "$ver"
+}
+
+# Function calls (issue 183, part B): `singleFunctionCallOrNull()`, `successfulFunctionCallOrNull()`,
+# the call's `symbol` and `valueParameters`, `argumentMapping`, 2.x, full mode. The source set with
+# the classpath and with none, and the broken one.
+run_mapping_probe_version() {
+  ver=$1
+  if rulesrc_is_detekt1 "$ver"; then
+    echo "=== Skipping the function call probe for detekt $ver (2.x only) ===" >&2
+    return 0
+  fi
+  out_dir="$out_root/$ver/typed"
+  mkdir -p "$out_dir"
+  echo "=== Running the function call probe for detekt $ver ===" >&2
+
+  for kind in explore parity; do
+    if [ "$kind" = explore ]; then
+      rules="$probe_root/typed2-mapping-explore"; cfg="$probe_root/typed2-mapping-explore.yml"; prefix=mapping-explore
+    else
+      rules="$probe_root/typed2-mapping"; cfg="$probe_root/typed2-mapping.yml"; prefix=expected-mapping
+    fi
+    sh "$here/oracle.sh" --version "$ver" --analysis-mode full --rules "$rules" \
+      --src "$probe_root/typed-mapping-src" --config "$cfg" \
+      --out-xml "$out_dir/$prefix.xml" --no-baseline "$probe_root"
+    sh "$here/oracle.sh" --version "$ver" --analysis-mode full --no-classpath --allow-compiler-errors \
+      --rules "$rules" --src "$probe_root/typed-mapping-src" --config "$cfg" \
+      --out-xml "$out_dir/$prefix-no-classpath.xml" --no-baseline "$probe_root"
+    sh "$here/oracle.sh" --version "$ver" --analysis-mode full --allow-compiler-errors \
+      --rules "$rules" --src "$probe_root/typed-mapping-broken-src" --config "$cfg" \
+      --out-xml "$out_dir/$prefix-broken.xml" --no-baseline "$probe_root"
+  done
 }
 
 # `by config(default) { transform }` (light mode): once with the project's values, once with none.
@@ -311,6 +353,7 @@ run_version() {
     typed) run_typed_probe_version "$1" ;;
     symbol) run_symbol_probe_version "$1" ;;
     call) run_call_probe_version "$1" ;;
+    mapping) run_mapping_probe_version "$1" ;;
     transform) run_transform_probe_version "$1" ;;
     *) run_probe_version "$1"; run_config_probe_version "$1"; run_typed_probe_version "$1"; run_transform_probe_version "$1" ;;
   esac

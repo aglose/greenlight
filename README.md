@@ -70,7 +70,8 @@ in the original tools, where they can afford to (nightly, on the main branch), a
 their reports, so every finding meets one baseline and one gate.
 
 That deep tier can be its own CI job next to the fast `greenlight check`: `greenlight rules
---lint-handoff` writes a Gradle init script that makes lint skip the checks greenlight runs, and
+--lint-handoff` writes a Gradle init script that makes lint skip the checks greenlight runs (only
+those the lint of the Android Gradle plugin each module applies knows, AGP 8.13 to 9.6), and
 `greenlight check --imported-only --require-imports --import-lint 'REPORT'` gates the report against
 the same baseline. The recipe, with the YAML for both jobs, is "Two jobs, one baseline" in
 [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md#two-jobs-one-baseline).
@@ -452,6 +453,13 @@ concerns (that module, the modules under it and those that depend on it) and mer
 model on disk. When a file every module depends on changed, the model is older than per-file hashes,
 or a changed directory has no module in the model, it resolves every module and says why; on a model
 that is not out of date it exits 0 and does nothing.
+When Gradle cannot resolve something, `model` still writes what it could and exits 1: a
+configuration that fails costs only that configuration's records (the module's other classpaths,
+lint options and source sets are kept), a module whose task never ran or wrote nothing is named as
+missing, and the summary lists the incomplete modules with what failed and the root cause of each
+(the model's `failed` records keep the whole chain of causes), and which of them have no lint.jars
+recorded. `check`, `parity` and `rules --lint-handoff` then name those modules in their warning, and
+`--require-model` fails on such a model.
 What `check` does with a model older than the build files is `--stale-model` (`[model] stale`;
 `[types] stale-model` and the names `partial` and `ignore` are still read; `hold`, `drop`, `fail` and
 the `[model]` table are the 0.3.0 spelling):
@@ -540,8 +548,9 @@ Timber, ...); greenlight has ported most of them, and the model records which `l
 has. `greenlight model --lint-jars` lists them, and for each the issue ids read from its classes,
 grouped as ported, ported but needing types (the model), and not ported; then the lint checks the
 build adds itself (`lintChecks` / `lintPublish`: a project of its own, whose ids are read from its
-sources, or a published jar), which greenlight does not run (`[import] lint` takes their findings,
-and `check` says so once). As lint does, a library's check reports only in a module one of whose
+sources, a published jar, or a local one such as `files('libs/checks.jar')`, each jar with its path
+and registries, and "its issues are unknown" where none of its ids could be read), which greenlight
+does not run (`[import] lint` takes their findings, and `check` says so once). As lint does, a library's check reports only in a module one of whose
 `lint.jar`s has its issue: `NonObservableLocale`, for one, is in Compose UI's from 1.11 on, and a
 module on Compose UI 1.10 gets none. (A model written before greenlight 0.2.4 does not say which
 module has which `lint.jar`: every library check then runs everywhere, as before.)
@@ -724,7 +733,7 @@ them and prints why. Tests that need an Android SDK or a Gradle cache skip the s
 
 ## Docs
 
-- [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md): your own rules (YAML rule packs, Rust rule crates, plugins, your detekt rules read from their Kotlin source: 170 of the 325 rules of a 46-repository corpus run), and keeping detekt and lint jars
+- [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md): your own rules (YAML rule packs, Rust rule crates, plugins, your detekt rules read from their Kotlin source: 170 of the 325 rules of a 46-repository corpus run), scaffolding a lint detector port from its Kotlin source (`cargo run --example lint_scaffold`), and keeping detekt and lint jars
 - [docs/PORTING.md](docs/PORTING.md): the Kotlin tree, and porting a detekt rule
 - [docs/PORTING-LINT.md](docs/PORTING-LINT.md): porting an Android lint detector
 - [docs/TRYING-IT-OUT.md](docs/TRYING-IT-OUT.md): checklist for trying greenlight on another repository

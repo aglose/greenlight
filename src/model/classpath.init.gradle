@@ -6,6 +6,7 @@
 //   jdk             <java.home of the Gradle daemon>
 //   module          <project path> <project directory>
 //   kind            <project path> <app|lib|feature|test>
+//   agp             <project path> <the Android Gradle plugin's version applied to it: 9.3.2>
 //   sdk             <project path> <minSdk> <targetSdk>
 //   boot            <project path> <jar of AGP's bootClasspath: android.jar>
 //   placeholder     <project path> <scope> <name> <value>          (manifestPlaceholders)
@@ -31,18 +32,40 @@
 //   artifact        <project path> <configuration> <group:name:version> <file>
 //   project-dep     <project path> <dep project path>
 //   test-project-dep <project path> <dep project path>            (of a test classpath)
+//   classpath-projects <project path> <configuration>              (a compile classpath whose
+//                   project modules follow, possibly none)
+//   classpath-project-dep <project path> <configuration> <dep project path>
+//   namespace       <project path> <android.namespace>
+//   codegen         <project path> <space-separated: kapt ksp annotationProcessor dataBinding
+//                   viewBinding aidl renderScript plugin:<id> testFixtures classDir>   (what puts
+//                   classes on lint's lookup that greenlight does not read; none when empty; the
+//                   records of a module add up)
+//   jvm-src-dir     <project path> <set> <java|kotlin> <path>     (a module that is not Android's)
 //   manifest-config <project path> <configuration>
 //   manifest        <project path> <configuration> <group:name:version> <file>
 //   lint-jar        <project path> <configuration> <group:name:version> <file>
-//   declared-dep    <project path> <detektPlugins|lintChecks|lintPublish> <project|module> <path or g:n:v>
-//   lint-checks-jar <project path> <lintChecks|lintPublish> <group:name:version> <file>
-//   error           <project path> <what> <message>
+//   declared-dep    <project path> <detektPlugins|lintChecks|lintPublish> <project|module|file> <path, g:n:v or file:<file name>>
+//                   (`file`: one file of a lintChecks / lintPublish `files(...)` dependency, named as
+//                   its lint-checks-jar record names it)
+//   lint-checks-jar <project path> <lintChecks|lintPublish> <group:name:version or file:<file name>> <file>
+//   error           <project path> <what> <message, and each cause's down to the root>
+//                   (<what>: a configuration that could not be resolved, `<configuration>: <g:n:v>`
+//                   for one of its dependencies, `android.jar`, ...)
 //   timing          resolve <start epoch ms> <end epoch ms>          (the task's own run)
+//
+// A configuration's records come out together or not at all: one that throws while it is resolved
+// has an `error` record instead, and costs the module nothing else. The task never fails the build
+// for it, so that the other modules' tasks run.
 //
 // And to `_timing.txt` under `-Dgreenlight.outDir`, for `model`'s timing line:
 //
 //   init            <epoch ms the init script ran>
 //   hook            <start epoch ms> <end epoch ms>                   (projectsEvaluated, per build)
+//
+// And to `_projects.txt` there, one line per project whose task is to write a `module` record, so
+// that `model` can tell a module whose task never ran (or wrote nothing) from one with nothing to
+// say. Every build of a composite appends to both; under a configuration cache hit neither is
+// written.
 //
 // Only external artifacts are asked for, so no project code is compiled.
 // All project/extension/configuration access happens at configuration time and is wired into
@@ -51,6 +74,7 @@
 import java.util.function.BiFunction
 import org.gradle.api.DefaultTask
 import org.gradle.api.Transformer
+import org.gradle.api.artifacts.ArtifactCollection
 import org.gradle.api.artifacts.component.ComponentIdentifier
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
@@ -61,6 +85,7 @@ import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.specs.Spec
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
@@ -70,8 +95,70 @@ class GreenlightUtil {
         String.valueOf(s).replaceAll("[\t\r\n]+", " ").trim()
     }
 
+    /** At most this many characters of an `error` record's message. */
+    static final int MAX_CAUSES = 2000
+
+    /**
+     * `t`'s message and each of its causes' (all of them, for Gradle's multi-cause exceptions),
+     * down to the root cause, on one line: "A; caused by: B; caused by: java.io.IOException: C".
+     * A message already said is not said again; an exception's class is named where it says
+     * something (no message, or not one of Gradle's or a bare RuntimeException).
+     */
+    static String causes(Throwable t) {
+        def parts = new ArrayList<String>()
+        collectCauses(t, parts, Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>()))
+        def text = parts.join("; caused by: ")
+        text.length() > MAX_CAUSES ? text.substring(0, MAX_CAUSES) + "…" : text
+    }
+
+    private static void collectCauses(Throwable t, List<String> parts, Set<Throwable> seen) {
+        if (t == null || !seen.add(t) || parts.size() >= 30) {
+            return
+        }
+        def msg = t.message == null ? "" : clean(t.message)
+        def cls = t.class.name
+        def named = msg.isEmpty() || !(cls.startsWith("org.gradle.") || cls == "java.lang.RuntimeException" || cls == "java.lang.Exception")
+        def part = msg.isEmpty() ? cls : (named ? cls + ": " + msg : msg)
+        if (!parts.any { it.contains(msg.isEmpty() ? part : msg) }) {
+            parts.add(part)
+        }
+        def more = null
+        try {
+            if (t.metaClass.respondsTo(t, "getCauses")) {
+                more = t.getCauses()
+            }
+        } catch (Throwable ignored) {}
+        if (more instanceof Collection && !more.isEmpty()) {
+            more.each { collectCauses(it as Throwable, parts, seen) }
+        } else {
+            collectCauses(t.cause, parts, seen)
+        }
+    }
+
     static String line(Object... fields) {
         fields.collect { clean(it) }.join("\t")
+    }
+
+    /**
+     * Whether `t`, a lenient artifact view's failure, is one of the dependency graph (a module
+     * Gradle could not find or resolve), which the graph's own `error` record says.
+     */
+    static boolean isGraphFailure(Throwable t) {
+        for (Class c = t.class; c != null; c = c.superclass) {
+            if (c.name == "org.gradle.internal.resolve.ModuleVersionResolveException") {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Whether a configuration or source set name is a test's, by word (`test`, `androidTest`,
+     * `debugUnitTest…`, `testFixtures`, `kaptTest`), not a name that merely holds the letters
+     * (`latest`, `contest`).
+     */
+    static boolean isTestName(String n) {
+        (n =~ /(^test|Test)([A-Z0-9]|$)/).find()
     }
 
     static String safeFileName(String projPath) {
@@ -87,6 +174,14 @@ class GreenlightExternalOnlySpec implements Spec<ComponentIdentifier> {
     @Override
     boolean isSatisfiedBy(ComponentIdentifier id) {
         !(id instanceof ProjectComponentIdentifier)
+    }
+}
+
+/** The files a build names itself (`files(...)`): neither a project nor a module of a repository. */
+class GreenlightFilesOnlySpec implements Spec<ComponentIdentifier> {
+    @Override
+    boolean isSatisfiedBy(ComponentIdentifier id) {
+        !(id instanceof ProjectComponentIdentifier) && !(id instanceof ModuleComponentIdentifier)
     }
 }
 
@@ -109,18 +204,52 @@ class GreenlightArtifactMapper implements Transformer<List<String>, Set<Resolved
             def name = id instanceof ModuleComponentIdentifier
                 ? "${id.group}:${id.module}:${id.version}"
                 : "file:${art.file.name}"
-            if (art.file.isFile()) {
+            if (recordKind == "classDir") {
+                // A directory of classes on a compile classpath (`files("classes")`): lint finds
+                // its classes, greenlight reads no directory. Its files are the other views'.
+                if (art.file.isDirectory()) {
+                    out.add(GreenlightUtil.line("codegen", projPath, "classDir"))
+                }
+            } else if (art.file.isFile()) {
                 out.add(GreenlightUtil.line(recordKind, projPath, configName, name, art.file.absolutePath))
+            }
+        }
+        return out
+    }
+
+    /**
+     * The records of a lenient view's artifacts, and an `error` record for each artifact it could
+     * not give (a download or a transform that failed), so that a model lacking a library says
+     * it is incomplete. A dependency Gradle could not resolve at all is the dependency graph's
+     * `error` record (`GreenlightDepMapper`), not said again here.
+     */
+    List<String> lines(ArtifactCollection coll) {
+        def out = transform(coll.artifacts)
+        for (Throwable t : coll.failures) {
+            if (GreenlightUtil.isGraphFailure(t)) {
+                continue
+            }
+            def line = GreenlightUtil.line("error", projPath, configName + ": artifacts", GreenlightUtil.causes(t))
+            if (!out.contains(line)) {
+                out.add(line)
             }
         }
         return out
     }
 }
 
+/** The AAR view's records, or the plain-jar view's when the first has no artifact; the other records of both. */
 class GreenlightFallbackCombiner implements BiFunction<List<String>, List<String>, List<String>> {
     @Override
     List<String> apply(List<String> primary, List<String> fallback) {
-        primary.isEmpty() ? fallback : primary
+        def isArtifact = { String l -> l.startsWith("artifact\t") }
+        def out = new ArrayList<String>(primary.any(isArtifact) ? primary : fallback.findAll(isArtifact))
+        (primary + fallback).each { l ->
+            if (!isArtifact(l) && !out.contains(l)) {
+                out.add(l)
+            }
+        }
+        return out
     }
 }
 
@@ -128,11 +257,18 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
     final String projPath
     final String configName
     final String depRecord
+    /** Also a `classpath-project-dep` record per project, for a compile classpath. */
+    final boolean perConfig
 
     GreenlightDepMapper(String projPath, String configName, String depRecord) {
+        this(projPath, configName, depRecord, false)
+    }
+
+    GreenlightDepMapper(String projPath, String configName, String depRecord, boolean perConfig) {
         this.projPath = projPath
         this.configName = configName
         this.depRecord = depRecord
+        this.perConfig = perConfig
     }
 
     @Override
@@ -146,9 +282,7 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
             def cur = queue.poll()
             for (def d : cur.dependencies) {
                 if (d instanceof UnresolvedDependencyResult) {
-                    def f = d.failure
-                    def msg = f.cause == null ? f.message : "${f.message} ${f.cause.message}"
-                    out.add(GreenlightUtil.line("error", projPath, configName + ": " + d.attempted.displayName, msg))
+                    out.add(GreenlightUtil.line("error", projPath, configName + ": " + d.attempted.displayName, GreenlightUtil.causes(d.failure)))
                 } else if (d instanceof ResolvedDependencyResult) {
                     def sel = d.selected
                     if (visited.add(sel.id)) {
@@ -164,6 +298,20 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
                             }
                             if (depPath != projPath) {
                                 out.add(GreenlightUtil.line(depRecord, projPath, depPath))
+                                if (perConfig) {
+                                    out.add(GreenlightUtil.line("classpath-project-dep", projPath, configName, depPath))
+                                }
+                            }
+                            // A project's test fixtures (`testFixtures(project(":lib"))`) on a main
+                            // compile classpath: classes of a source set greenlight counts as tests.
+                            if (perConfig && depRecord == "project-dep") {
+                                try {
+                                    if (d.resolvedVariant.capabilities.any { it.name.endsWith("-test-fixtures") }) {
+                                        out.add(GreenlightUtil.line("codegen", projPath, "testFixtures"))
+                                    }
+                                } catch (Throwable ignored) {
+                                    out.add(GreenlightUtil.line("codegen", projPath, "testFixtures"))
+                                }
                             }
                         }
                         queue.add(sel)
@@ -175,7 +323,42 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
     }
 }
 
+/**
+ * What one configuration resolves to: `head` (its `config` record) and the records of `lines`, all
+ * of them or, when one throws, an `error` record naming `what`. The providers stay apart from every
+ * other configuration's and are read one by one in the task's action, so that a throw is caught
+ * there and costs only this configuration. Under the configuration cache Gradle computes them when
+ * it stores the entry, and one that throws fails the store as a whole (nothing is cached, and
+ * `model` runs Gradle again without the cache), so no caught failure is ever cached.
+ */
+class GreenlightPart {
+    final String projPath
+    final String what
+    final List<String> head
+    final List<Provider<List<String>>> lines = new ArrayList<>()
+
+    GreenlightPart(String projPath, String what, List<String> head) {
+        this.projPath = projPath
+        this.what = what
+        this.head = head
+    }
+
+    List<String> read() {
+        def out = new ArrayList<String>(head)
+        try {
+            for (Provider<List<String>> p : lines) {
+                out.addAll(p.get())
+            }
+        } catch (Exception e) {
+            return [GreenlightUtil.line("error", projPath, what, GreenlightUtil.causes(e))]
+        }
+        return out
+    }
+}
+
 abstract class GreenlightModelTask extends DefaultTask {
+    private final List<GreenlightPart> parts = new ArrayList<>()
+
     @Internal
     abstract Property<File> getOutFile()
 
@@ -185,15 +368,20 @@ abstract class GreenlightModelTask extends DefaultTask {
     @Internal
     abstract ListProperty<String> getStaticLines()
 
+    /** Each configuration's records, apart. */
     @Internal
-    abstract ListProperty<String> getResolvedLines()
+    List<GreenlightPart> getParts() {
+        parts
+    }
 
     @TaskAction
     void writeModelLines() {
         def start = System.currentTimeMillis()
         def lines = new ArrayList<String>()
-        lines.addAll(getStaticLines().get())
-        lines.addAll(getResolvedLines().get())
+        lines.addAll(getStaticLines().getOrElse([]))
+        for (GreenlightPart part : parts) {
+            lines.addAll(part.read())
+        }
         if (lines.isEmpty()) {
             return
         }
@@ -247,7 +435,7 @@ gradle.projectsEvaluated { g ->
     // `model --only-stale`: the project paths to resolve; the others' tasks do nothing.
     def onlyPaths = splitList(sysProp("greenlight.only")).toSet()
     // As `test-project-dep` records tell them apart.
-    def isTestConfig = { String cfgName -> cfgName.toLowerCase(Locale.ROOT).contains("test") }
+    def isTestConfig = { String cfgName -> GreenlightUtil.isTestName(cfgName) }
 
     def matchesScope = { String cfgName, boolean isAndroid ->
         if (!hasScopeFilter || !isAndroid) { return true }
@@ -313,8 +501,11 @@ gradle.projectsEvaluated { g ->
         }
     } catch (Throwable ignored) {}
 
+    // The project paths whose task is to write a `module` record (`_projects.txt`).
+    def expected = new ArrayList<String>()
     def artifactType = Attribute.of("artifactType", String)
     def externalOnly = new GreenlightExternalOnlySpec()
+    def filesOnly = new GreenlightFilesOnlySpec()
     def fallbackCombiner = new GreenlightFallbackCombiner()
 
     g.allprojects { p ->
@@ -437,6 +628,95 @@ gradle.projectsEvaluated { g ->
         if (!wanted.isEmpty() || android != null || detektExt != null || !detektTasks.isEmpty()) {
             emit("jdk", System.getProperty("java.home"))
             emit("module", projPath, p.projectDir.absolutePath)
+            expected.add(projPath)
+            // The Android Gradle plugin's version, as the plugin applied here says it: `rules
+            // --lint-handoff` leaves out the lint ids an older lint does not know. Never fails
+            // the export: a module whose version cannot be read has no record.
+            try {
+                def agpPlugin = ["com.android.application", "com.android.library", "com.android.dynamic-feature", "com.android.test",
+                                 "com.android.kotlin.multiplatform.library", "com.android.lint"].collect { p.plugins.findPlugin(it) }.find { it != null }
+                def agp = null
+                if (agpPlugin != null) {
+                    try {
+                        agp = agpPlugin.class.classLoader.loadClass("com.android.Version").getField("ANDROID_GRADLE_PLUGIN_VERSION").get(null)
+                    } catch (Throwable ignored) {}
+                    if (agp == null && components != null) {
+                        try {
+                            def v = components.pluginVersion
+                            agp = "${v.major}.${v.minor}.${v.micro}"
+                        } catch (Throwable ignored) {}
+                    }
+                }
+                if (agp != null && !GreenlightUtil.clean(agp).isEmpty()) {
+                    emit("agp", projPath, agp)
+                }
+            } catch (Throwable ignored) {}
+            // What generates classes the module's lint sees and greenlight does not read: an
+            // annotation processor or KSP (the kapt and KSP plugins whenever applied, as kapt also
+            // runs the processors of the compile classpath), AGP's own data binding, view
+            // binding, AIDL and RenderScript, and the plugins below, known to generate sources
+            // (they may add them through the variant API, which leaves no trace in the DSL's
+            // source sets). Declared dependencies and applied plugins only: nothing is resolved.
+            // No record when this cannot be told: `MissingClass` then stays as cautious as
+            // without a model.
+            try {
+                def gens = new TreeSet<String>()
+                [
+                    "androidx.navigation.safeargs", "androidx.navigation.safeargs.kotlin",
+                    "app.cash.sqldelight", "com.squareup.sqldelight",
+                    "com.squareup.wire",
+                    "com.google.protobuf",
+                    "com.apollographql.apollo", "com.apollographql.apollo3",
+                    "com.github.gmazzo.buildconfig", "com.codingfeline.buildkonfig",
+                    "org.openapi.generator",
+                    "dev.icerock.mobile.multiplatform-resources",
+                    "org.jetbrains.compose",
+                ].each { id ->
+                    if (p.pluginManager.hasPlugin(id)) { gens << "plugin:" + id }
+                }
+                p.configurations.each { c ->
+                    def n = c.name
+                    if (GreenlightUtil.isTestName(n)) { return }
+                    if (n == "kapt" || n == "ksp") {
+                        gens << n
+                    } else if ((n.startsWith("kapt") || n.startsWith("ksp")) && !c.dependencies.isEmpty()) {
+                        gens << (n.startsWith("kapt") ? "kapt" : "ksp")
+                    } else if (n.toLowerCase(Locale.ROOT).endsWith("annotationprocessor") && !c.dependencies.isEmpty()) {
+                        gens << "annotationProcessor"
+                    }
+                }
+                if (android != null) {
+                    def features = prop(android, "buildFeatures")
+                    ["dataBinding", "viewBinding", "aidl", "renderScript"].each { feature ->
+                        def on = asBool(features, feature)
+                        if (on == null) {
+                            on = String.valueOf(p.findProperty("android.defaults.buildfeatures." + feature.toLowerCase(Locale.ROOT))) == "true"
+                        }
+                        if (on) { gens << feature }
+                    }
+                    if (asBool(prop(android, "dataBinding"), "enable") == true) { gens << "dataBinding" }
+                    if (asBool(prop(android, "viewBinding"), "enable") == true) { gens << "viewBinding" }
+                }
+                emit("codegen", projPath, gens.join(" "))
+            } catch (Throwable ignored) {}
+            // The source sets of a module that is not Android's (the `java` plugin's, and the
+            // Kotlin plugin's, a multiplatform module's included): what of it another module's
+            // lint finds. Whether or not each directory exists.
+            if (!isAndroid) {
+                def emitJvm = { String setName, String skind, Object dirSet ->
+                    try {
+                        dirSet?.srcDirs?.each { File f ->
+                            if (f != null) { emit("jvm-src-dir", projPath, setName, skind, f.absolutePath) }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                try {
+                    p.extensions.findByName("sourceSets")?.each { ss -> emitJvm(ss.name, "java", prop(ss, "java")) }
+                } catch (Throwable ignored) {}
+                try {
+                    prop(p.extensions.findByName("kotlin"), "sourceSets")?.each { ss -> emitJvm(ss.name, "kotlin", prop(ss, "kotlin")) }
+                } catch (Throwable ignored) {}
+            }
         }
 
         if (isAndroid && (!wanted.isEmpty() || android != null)) {
@@ -539,12 +819,21 @@ gradle.projectsEvaluated { g ->
                     }
                 } catch (Throwable ignored) {}
                 try {
+                    def ns = unwrapVal(prop(android, "namespace"))
+                    if (ns != null && !GreenlightUtil.clean(ns).isEmpty()) {
+                        emit("namespace", projPath, ns)
+                    }
+                } catch (Throwable ignored) {}
+                try {
                     android.sourceSets?.each { ss ->
                         def setName = ss.name
+                        // Java and Kotlin directories whether or not they exist (but a test's):
+                        // one a task of the build fills (under `build/`) does not on a clean
+                        // checkout, and one made after the model holds classes of its set.
                         def emitDirs = { String skind, Object dirSet ->
                             try {
                                 dirSet?.srcDirs?.each { File f ->
-                                    if (f != null && f.exists()) {
+                                    if (f != null && (f.exists() || ((skind == "java" || skind == "kotlin") && !GreenlightUtil.isTestName(setName)))) {
                                         emit("src-dir", projPath, setName, skind, f.absolutePath)
                                     }
                                 }
@@ -594,13 +883,13 @@ gradle.projectsEvaluated { g ->
                 try {
                     boot = components.sdkComponents.bootClasspath.get().collect { it.asFile }
                 } catch (Throwable t) {
-                    why = t.message
+                    why = GreenlightUtil.causes(t)
                 }
                 if (boot == null) {
                     try {
                         boot = android.bootClasspath.collect { it }
                     } catch (Throwable t) {
-                        why = t.message
+                        why = GreenlightUtil.causes(t)
                     }
                 }
                 if (boot == null || boot.isEmpty()) {
@@ -667,7 +956,7 @@ gradle.projectsEvaluated { g ->
         // has completed"). A plain provider has no producer, and its files are listed, not built.
         def artifactLines = { Configuration cfg, String kind, String cn, Closure view ->
             p.providers.provider {
-                new GreenlightArtifactMapper(kind, projPath, cn).transform(cfg.incoming.artifactView(view).artifacts.artifacts)
+                new GreenlightArtifactMapper(kind, projPath, cn).lines(cfg.incoming.artifactView(view).artifacts)
             }
         }
 
@@ -686,30 +975,40 @@ gradle.projectsEvaluated { g ->
                             try { dp = d.dependencyProject.path } catch (Throwable ignored2) {}
                         }
                         if (dp != null) { emit("declared-dep", projPath, cn, "project", dp) }
+                    } else if (d instanceof org.gradle.api.artifacts.FileCollectionDependency) {
+                        // A local jar (`lintChecks files('libs/checks.jar')`): each file, named as
+                        // GreenlightArtifactMapper names it. Never fails the export.
+                        if (cn != "detektPlugins") {
+                            try {
+                                d.files.files.each { File f -> emit("declared-dep", projPath, cn, "file", "file:${f.name}") }
+                            } catch (Throwable ignored) {}
+                        }
                     } else if (d.group != null && d.version != null) {
                         emit("declared-dep", projPath, cn, "module", "${d.group}:${d.name}:${d.version}")
                     }
                 }
                 if (!noManifests && cn != "detektPlugins" && dc.canBeResolved) {
-                    task.resolvedLines.addAll(
+                    def part = new GreenlightPart(projPath, cn, [])
+                    part.lines.add(
                         artifactLines(dc, "lint-checks-jar", cn) { v ->
                             v.lenient(true)
                             v.componentFilter(externalOnly)
                         }
                     )
+                    task.parts.add(part)
                 }
             } catch (Throwable t) {
-                emit("error", projPath, cn, t.message)
+                emit("error", projPath, cn, GreenlightUtil.causes(t))
             }
         }
 
         wanted.each { c ->
             def n = c.name
             try {
-                emit("config", projPath, n)
-                def depRecord = n.toLowerCase(Locale.ROOT).contains("test") ? "test-project-dep" : "project-dep"
-                task.resolvedLines.addAll(
-                    c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord))
+                def part = new GreenlightPart(projPath, n, [GreenlightUtil.line("config", projPath, n), GreenlightUtil.line("classpath-projects", projPath, n)])
+                def depRecord = isTestConfig(n) ? "test-project-dep" : "project-dep"
+                part.lines.add(
+                    c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord, true))
                 )
                 def makeView = { String type ->
                     artifactLines(c, "artifact", n) { v ->
@@ -721,12 +1020,21 @@ gradle.projectsEvaluated { g ->
                 if (isAndroid) {
                     def aarJars = makeView("android-classes-jar")
                     def plainJars = makeView("jar")
-                    task.resolvedLines.addAll(aarJars.zip(plainJars, fallbackCombiner))
+                    part.lines.add(aarJars.zip(plainJars, fallbackCombiner))
                 } else {
-                    task.resolvedLines.addAll(makeView("jar"))
+                    part.lines.add(makeView("jar"))
                 }
+                // The build's own files, whatever their type, for a directory among them: the
+                // views above ask for jars. Only file dependencies: nothing to transform.
+                if (!isTestConfig(n)) {
+                    part.lines.add(artifactLines(c, "classDir", n) { v ->
+                        v.lenient(true)
+                        v.componentFilter(filesOnly)
+                    })
+                }
+                task.parts.add(part)
             } catch (Throwable t) {
-                emit("error", projPath, n, t.message)
+                emit("error", projPath, n, GreenlightUtil.causes(t))
             }
         }
 
@@ -741,26 +1049,27 @@ gradle.projectsEvaluated { g ->
             runtimeWanted.each { c ->
                 def n = c.name
                 try {
-                    emit("manifest-config", projPath, n)
-                    task.resolvedLines.addAll(
+                    def part = new GreenlightPart(projPath, n, [GreenlightUtil.line("manifest-config", projPath, n)])
+                    part.lines.add(
                         c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, "project-dep"))
                     )
-                    task.resolvedLines.addAll(
+                    part.lines.add(
                         artifactLines(c, "manifest", n) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-manifest") }
                             v.componentFilter(externalOnly)
                         }
                     )
-                    task.resolvedLines.addAll(
+                    part.lines.add(
                         artifactLines(c, "lint-jar", n) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-lint") }
                             v.componentFilter(externalOnly)
                         }
                     )
+                    task.parts.add(part)
                 } catch (Throwable t) {
-                    emit("error", projPath, n, t.message)
+                    emit("error", projPath, n, GreenlightUtil.causes(t))
                 }
             }
         }
@@ -777,6 +1086,7 @@ gradle.projectsEvaluated { g ->
                         GreenlightUtil.line("hook", hookStartMs, System.currentTimeMillis()) + "\n",
                     "UTF-8"
                 )
+                new File(outDir, "_projects.txt").append(expected.collect { GreenlightUtil.clean(it) + "\n" }.join(""), "UTF-8")
             }
         } catch (Throwable ignored) {}
     }

@@ -1,0 +1,918 @@
+{
+  "tool": "lint_scaffold",
+  "kotlinSources": [
+    "src/main/kotlin/com/example/lint/DesignSystemDetector.kt",
+    "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+    "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+    "src/main/kotlin/com/example/lint/SemanticColorDetector.kt",
+    "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
+    "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt"
+  ],
+  "notRead": [
+    {
+      "path": "src/main/java/com/example/lint/LegacyDetector.java",
+      "kind": "Java source"
+    },
+    {
+      "path": "src/main/java/com/example/lint/legacy.gradle",
+      "kind": "Groovy source"
+    }
+  ],
+  "registries": [
+    {
+      "name": "SampleIssueRegistry",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+        "line": 8,
+        "column": 1
+      },
+      "issues": [
+        {
+          "issue": "DesignSystemComposable",
+          "declaredAs": "DesignSystemDetector.COMPOSABLE"
+        },
+        {
+          "issue": "DesignSystemDialog",
+          "declaredAs": "DesignSystemDetector.DIALOG"
+        },
+        {
+          "issue": "RawPaletteColor",
+          "declaredAs": "SemanticColorDetector.RAW_COLOR"
+        },
+        {
+          "issue": "RawPaletteColorText",
+          "declaredAs": "SemanticColorDetector.RAW_COLOR_TEXT"
+        },
+        {
+          "issue": "ExternalConstants",
+          "declaredAs": "ExternalConstantDetector.ISSUE"
+        },
+        {
+          "issue": "ViewModelScope",
+          "declaredAs": "ViewModelScopeDetector.ISSUE"
+        },
+        {
+          "issue": "TaskWiring",
+          "declaredAs": "TaskWiringDetector.ISSUE"
+        },
+        {
+          "unresolved": {
+            "location": {
+              "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+              "line": 18,
+              "column": 13
+            },
+            "reason": "`LegacyDetector` is not defined in the given sources (`src/main/java/com/example/lint/LegacyDetector.java` is Java, which is not read)",
+            "text": "LegacyDetector.ISSUE"
+          }
+        },
+        {
+          "unresolved": {
+            "location": {
+              "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+              "line": 19,
+              "column": 13
+            },
+            "reason": "`MissingDetector` is not defined in the given sources",
+            "text": "MissingDetector.ISSUE"
+          }
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/DesignSystemDetector.kt",
+        "line": 39,
+        "column": 9
+      },
+      "declaredAs": "DesignSystemDetector.COMPOSABLE",
+      "id": {
+        "value": "DesignSystemComposable"
+      },
+      "briefDescription": {
+        "value": "Use the design system's composable"
+      },
+      "explanation": {
+        "value": "The design system wraps Material's components with the app's theme, spacing and accessibility defaults.\nUse the design system's composable instead, so that it \\n stays\nconsistent: \"quoted\" and tab\\there."
+      },
+      "category": {
+        "value": {
+          "lint": "CORRECTNESS",
+          "greenlight": "CORRECTNESS"
+        }
+      },
+      "priority": {
+        "value": 6
+      },
+      "severity": {
+        "value": {
+          "lint": "WARNING",
+          "greenlight": "Warning"
+        }
+      },
+      "enabledByDefault": {
+        "value": true
+      },
+      "implementation": {
+        "value": {
+          "detector": "DesignSystemDetector",
+          "scopes": [
+            {
+              "value": [
+                "JAVA_FILE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "DesignSystemDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 11,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "COMPOSABLE"
+    },
+    {
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/DesignSystemDetector.kt",
+        "line": 54,
+        "column": 9
+      },
+      "declaredAs": "DesignSystemDetector.DIALOG",
+      "id": {
+        "value": "DesignSystemDialog"
+      },
+      "briefDescription": {
+        "value": "Use the design system's dialog"
+      },
+      "explanation": {
+        "value": "Dialogs built with `AlertDialog.Builder` do not follow the design system; use `DsDialog`."
+      },
+      "category": {
+        "value": {
+          "lint": "CORRECTNESS",
+          "greenlight": "CORRECTNESS"
+        }
+      },
+      "priority": {
+        "value": 5
+      },
+      "severity": {
+        "value": {
+          "lint": "ERROR",
+          "greenlight": "Error"
+        }
+      },
+      "enabledByDefault": {
+        "value": false
+      },
+      "implementation": {
+        "value": {
+          "detector": "DesignSystemDetector",
+          "scopes": [
+            {
+              "value": [
+                "JAVA_FILE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "DesignSystemDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 12,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "DIALOG"
+    },
+    {
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/SemanticColorDetector.kt",
+        "line": 32,
+        "column": 9
+      },
+      "declaredAs": "SemanticColorDetector.RAW_COLOR",
+      "id": {
+        "value": "RawPaletteColor"
+      },
+      "briefDescription": {
+        "value": "Raw palette colour"
+      },
+      "explanation": {
+        "value": "Colours must come from the theme.\nA raw palette colour does not follow dark mode."
+      },
+      "category": {
+        "value": {
+          "lint": "USABILITY",
+          "greenlight": "USABILITY"
+        }
+      },
+      "priority": {
+        "value": 4
+      },
+      "severity": {
+        "value": {
+          "lint": "FATAL",
+          "greenlight": "Error"
+        }
+      },
+      "enabledByDefault": {
+        "value": true
+      },
+      "implementation": {
+        "value": {
+          "detector": "SemanticColorDetector",
+          "scopes": [
+            {
+              "value": [
+                "RESOURCE_FILE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "SemanticColorDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 13,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "RAW_COLOR"
+    },
+    {
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/SemanticColorDetector.kt",
+        "line": 43,
+        "column": 9
+      },
+      "declaredAs": "SemanticColorDetector.RAW_COLOR_TEXT",
+      "id": {
+        "value": "RawPaletteColorText"
+      },
+      "briefDescription": {
+        "value": "Raw palette colour in text"
+      },
+      "explanation": {
+        "value": "Text colours must come from the theme."
+      },
+      "category": {
+        "value": {
+          "lint": "A11Y",
+          "greenlight": "ACCESSIBILITY"
+        }
+      },
+      "priority": {
+        "value": 3
+      },
+      "severity": {
+        "value": {
+          "lint": "INFORMATIONAL",
+          "greenlight": "Info"
+        }
+      },
+      "enabledByDefault": {
+        "value": true
+      },
+      "implementation": {
+        "value": {
+          "detector": "SemanticColorDetector",
+          "scopes": [
+            {
+              "value": [
+                "RESOURCE_FILE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "SemanticColorDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 14,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "RAW_COLOR_TEXT"
+    },
+    {
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+        "line": 26,
+        "column": 9
+      },
+      "declaredAs": "ExternalConstantDetector.ISSUE",
+      "id": {
+        "value": "ExternalConstants"
+      },
+      "briefDescription": {
+        "unresolved": {
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+            "line": 28,
+            "column": 32
+          },
+          "reason": "`Strings` is not defined in the given sources",
+          "text": "Strings.BRIEF"
+        }
+      },
+      "explanation": {
+        "unresolved": {
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+            "line": 29,
+            "column": 27
+          },
+          "reason": "call to `computeExplanation(…)` is not evaluated",
+          "text": "computeExplanation()"
+        }
+      },
+      "category": {
+        "value": {
+          "lint": "TYPOGRAPHY",
+          "greenlight": "TYPOGRAPHY"
+        }
+      },
+      "priority": {
+        "unresolved": {
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+            "line": 31,
+            "column": 24
+          },
+          "reason": "`Priorities` is not defined in the given sources",
+          "text": "Priorities.NORMAL"
+        }
+      },
+      "severity": {
+        "value": {
+          "lint": "WARNING",
+          "greenlight": "Warning"
+        }
+      },
+      "enabledByDefault": {
+        "value": true
+      },
+      "implementation": {
+        "value": {
+          "detector": "ExternalConstantDetector",
+          "scopes": [
+            {
+              "value": [
+                "RESOURCE_FILE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "ExternalConstantDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 15,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "ISSUE"
+    },
+    {
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+        "line": 28,
+        "column": 9
+      },
+      "declaredAs": "ViewModelScopeDetector.ISSUE",
+      "id": {
+        "value": "ViewModelScope"
+      },
+      "briefDescription": {
+        "value": "ViewModels must be scoped"
+      },
+      "explanation": {
+        "value": "Obtain ViewModels from the navigation graph."
+      },
+      "category": {
+        "value": {
+          "lint": "CORRECTNESS",
+          "greenlight": "CORRECTNESS"
+        }
+      },
+      "priority": {
+        "value": 6
+      },
+      "severity": {
+        "value": {
+          "lint": "WARNING",
+          "greenlight": "Warning"
+        }
+      },
+      "enabledByDefault": {
+        "value": true
+      },
+      "implementation": {
+        "value": {
+          "detector": "ViewModelScopeDetector",
+          "scopes": [
+            {
+              "value": [
+                "JAVA_FILE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "ViewModelScopeDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 16,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "ISSUE"
+    },
+    {
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
+        "line": 17,
+        "column": 9
+      },
+      "declaredAs": "TaskWiringDetector.ISSUE",
+      "id": {
+        "value": "TaskWiring"
+      },
+      "briefDescription": {
+        "value": "Eager task wiring"
+      },
+      "explanation": {
+        "value": "Wire tasks lazily."
+      },
+      "category": {
+        "value": {
+          "lint": "PERFORMANCE",
+          "greenlight": "PERFORMANCE"
+        }
+      },
+      "priority": {
+        "value": 5
+      },
+      "severity": {
+        "value": {
+          "lint": "WARNING",
+          "greenlight": "Warning"
+        }
+      },
+      "enabledByDefault": {
+        "value": true
+      },
+      "implementation": {
+        "value": {
+          "detector": "TaskWiringDetector",
+          "scopes": [
+            {
+              "value": [
+                "CLASS_FILE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "TaskWiringDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 17,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "ISSUE"
+    }
+  ],
+  "detectors": [
+    {
+      "name": "DesignSystemDetector",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/DesignSystemDetector.kt",
+        "line": 16,
+        "column": 1
+      },
+      "supertypes": [
+        "Detector",
+        "SourceCodeScanner"
+      ],
+      "issues": [
+        "DesignSystemComposable",
+        "DesignSystemDialog"
+      ],
+      "overrides": [
+        {
+          "name": "getApplicableMethodNames",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/DesignSystemDetector.kt",
+            "line": 17,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        },
+        {
+          "name": "visitMethodCall",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/DesignSystemDetector.kt",
+            "line": 19,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        }
+      ],
+      "starter": "design_system_detector.rs"
+    },
+    {
+      "name": "SemanticColorDetector",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/SemanticColorDetector.kt",
+        "line": 14,
+        "column": 1
+      },
+      "supertypes": [
+        "ResourceXmlDetector"
+      ],
+      "issues": [
+        "RawPaletteColor",
+        "RawPaletteColorText"
+      ],
+      "overrides": [
+        {
+          "name": "appliesTo",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/SemanticColorDetector.kt",
+            "line": 15,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        },
+        {
+          "name": "getApplicableAttributes",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/SemanticColorDetector.kt",
+            "line": 18,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        },
+        {
+          "name": "visitAttribute",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/SemanticColorDetector.kt",
+            "line": 20,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        }
+      ],
+      "starter": "semantic_color_detector.rs"
+    },
+    {
+      "name": "ExternalConstantDetector",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+        "line": 16,
+        "column": 1
+      },
+      "supertypes": [
+        "Detector",
+        "XmlScanner"
+      ],
+      "issues": [
+        "ExternalConstants"
+      ],
+      "overrides": [
+        {
+          "name": "getApplicableAttributes",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+            "line": 17,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        },
+        {
+          "name": "visitAttribute",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+            "line": 19,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        }
+      ],
+      "starter": "external_constant_detector.rs"
+    },
+    {
+      "name": "ViewModelScopeDetector",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+        "line": 16,
+        "column": 1
+      },
+      "supertypes": [
+        "Detector",
+        "SourceCodeScanner"
+      ],
+      "issues": [
+        "ViewModelScope"
+      ],
+      "overrides": [
+        {
+          "name": "getApplicableUastTypes",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+            "line": 17,
+            "column": 5
+          },
+          "status": "not-scaffolded",
+          "reason": "UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)"
+        },
+        {
+          "name": "createUastHandler",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+            "line": 19,
+            "column": 5
+          },
+          "status": "not-scaffolded",
+          "reason": "UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)"
+        },
+        {
+          "name": "applicableSuperClasses",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+            "line": 25,
+            "column": 5
+          },
+          "status": "not-scaffolded",
+          "reason": "`applicableSuperClasses` is not in greenlight::api::lint: use `visit_class` and `cx.is_subtype_of` (port by hand)"
+        }
+      ],
+      "starter": null
+    },
+    {
+      "name": "TaskWiringDetector",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
+        "line": 12,
+        "column": 1
+      },
+      "supertypes": [
+        "Detector",
+        "ClassScanner",
+        "GradleScanner"
+      ],
+      "issues": [
+        "TaskWiring"
+      ],
+      "overrides": [
+        {
+          "name": "checkClass",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
+            "line": 13,
+            "column": 5
+          },
+          "status": "unsupported",
+          "reason": "class-file, Gradle, other-file and resource-folder scanners are not in greenlight::api::lint"
+        }
+      ],
+      "starter": null
+    }
+  ],
+  "diagnostics": [
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/java/com/example/lint/LegacyDetector.java",
+        "line": 1,
+        "column": 1
+      },
+      "subject": "src/main/java/com/example/lint/LegacyDetector.java",
+      "message": "Java source: greenlight does not parse Java or Groovy; the file was not read (port it by hand, or leave the detector to Android Lint)",
+      "text": "",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/java/com/example/lint/legacy.gradle",
+        "line": 1,
+        "column": 1
+      },
+      "subject": "src/main/java/com/example/lint/legacy.gradle",
+      "message": "Groovy source: greenlight does not parse Java or Groovy; the file was not read (port it by hand, or leave the detector to Android Lint)",
+      "text": "",
+      "blocksStarter": false
+    },
+    {
+      "kind": "note",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+        "line": 16,
+        "column": 1
+      },
+      "subject": "ExternalConstantDetector",
+      "message": "`appliesTo` is not overridden: the starter relies on a default that is a guess to REVIEW: lint's `Detector.appliesTo` accepts every resource folder type (lint-api 32.5.3), and greenlight's default is every resource file but the manifest",
+      "text": "",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unresolved",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+        "line": 17,
+        "column": 53
+      },
+      "subject": "ExternalConstantDetector",
+      "message": "getApplicableAttributes: `ATTR_TEXT_SIZE` is not defined in the given sources",
+      "text": "ATTR_TEXT_SIZE",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unresolved",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+        "line": 28,
+        "column": 32
+      },
+      "subject": "ExternalConstants",
+      "message": "briefDescription: `Strings` is not defined in the given sources",
+      "text": "Strings.BRIEF",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unresolved",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+        "line": 29,
+        "column": 27
+      },
+      "subject": "ExternalConstants",
+      "message": "explanation: call to `computeExplanation(…)` is not evaluated",
+      "text": "computeExplanation()",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unresolved",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+        "line": 31,
+        "column": 24
+      },
+      "subject": "ExternalConstants",
+      "message": "priority: `Priorities` is not defined in the given sources",
+      "text": "Priorities.NORMAL",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unresolved",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+        "line": 18,
+        "column": 13
+      },
+      "subject": "SampleIssueRegistry",
+      "message": "`LegacyDetector` is not defined in the given sources (`src/main/java/com/example/lint/LegacyDetector.java` is Java, which is not read)",
+      "text": "LegacyDetector.ISSUE",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unresolved",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+        "line": 19,
+        "column": 13
+      },
+      "subject": "SampleIssueRegistry",
+      "message": "`MissingDetector` is not defined in the given sources",
+      "text": "MissingDetector.ISSUE",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
+        "line": 12,
+        "column": 40
+      },
+      "subject": "TaskWiringDetector",
+      "message": "scanner interface `ClassScanner` (class-file, Gradle, other-file and resource-folder scanning is not in greenlight::api::lint)",
+      "text": "Detector.ClassScanner",
+      "blocksStarter": true
+    },
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
+        "line": 12,
+        "column": 63
+      },
+      "subject": "TaskWiringDetector",
+      "message": "scanner interface `GradleScanner` (class-file, Gradle, other-file and resource-folder scanning is not in greenlight::api::lint)",
+      "text": "Detector.GradleScanner",
+      "blocksStarter": true
+    },
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
+        "line": 13,
+        "column": 18
+      },
+      "subject": "TaskWiringDetector",
+      "message": "`checkClass`: class-file, Gradle, other-file and resource-folder scanners are not in greenlight::api::lint",
+      "text": "checkClass",
+      "blocksStarter": true
+    },
+    {
+      "kind": "note",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
+        "line": 17,
+        "column": 9
+      },
+      "subject": "TaskWiring",
+      "message": "scope `Scope.CLASS_FILE_SCOPE` is not one greenlight scans as such (class files, Gradle and other files are out of scope)",
+      "text": "",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+        "line": 17,
+        "column": 18
+      },
+      "subject": "ViewModelScopeDetector",
+      "message": "`getApplicableUastTypes`: UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)",
+      "text": "getApplicableUastTypes",
+      "blocksStarter": true
+    },
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+        "line": 19,
+        "column": 18
+      },
+      "subject": "ViewModelScopeDetector",
+      "message": "`createUastHandler`: UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)",
+      "text": "createUastHandler",
+      "blocksStarter": true
+    },
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+        "line": 21,
+        "column": 83
+      },
+      "subject": "ViewModelScopeDetector",
+      "message": "quick fix (`LintFix`): greenlight has no fixes; the starter reports without one",
+      "text": "LintFix",
+      "blocksStarter": false
+    },
+    {
+      "kind": "unsupported",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
+        "line": 25,
+        "column": 18
+      },
+      "subject": "ViewModelScopeDetector",
+      "message": "`applicableSuperClasses`: `applicableSuperClasses` is not in greenlight::api::lint: use `visit_class` and `cx.is_subtype_of` (port by hand)",
+      "text": "applicableSuperClasses",
+      "blocksStarter": true
+    }
+  ]
+}

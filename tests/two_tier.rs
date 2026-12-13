@@ -495,12 +495,14 @@ fn lint_handoff_lists_the_lint_issues_greenlight_runs() {
     let enabled = rules.iter().find(|r| !r.default_active && !r.typed && !library.contains(r.id.as_str()) && !model.contains(r.id.as_str())).expect("an issue off by default").id.clone();
     let dir = handoff_project("handoff-list", &format!("disable = [\"DefaultLocale\"]\nenable = [\"{enabled}\"]\n"));
     // Library checks stay with lint: no model says which modules have their lint.jars. So do the
-    // checks that read the model.
+    // checks that read the model, and those of the classes XML names (#186: only a model says all
+    // that lint's class lookup sees).
     let expected = |typed: bool, keep: &[&str]| -> Vec<String> {
         let mut v: Vec<String> = rules
             .iter()
             .filter(|r| (r.default_active || r.id == enabled) && r.id != "DefaultLocale")
             .filter(|r| !library.contains(r.id.as_str()) && !model.contains(r.id.as_str()) && (typed || !r.typed) && !keep.contains(&r.id.as_str()))
+            .filter(|r| !greenlight::lint_handoff::CLASS_LOOKUP.contains(&r.id.as_str()))
             .map(|r| r.id.clone())
             .collect();
         v.sort();
@@ -569,6 +571,57 @@ fn lint_handoff_formats_match_their_golden_files() {
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let written = std::fs::read_to_string(&out).unwrap().replace(&format!("greenlight {} lint hand-off", env!("CARGO_PKG_VERSION")), "greenlight VERSION lint hand-off");
     assert_eq!(written, std::fs::read_to_string(golden.join("greenlight-lint.init.gradle")).unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #189: `--lint-version 9.3.2` leaves out the ids AGP 9.3's lint does not know, in every format,
+/// and disables `SquareAndRoundTilePreviews` in place of `TilePreviews`; without it, the static
+/// formats say which ids not every lint knows.
+#[test]
+fn lint_handoff_lint_version_leaves_out_the_ids_that_lint_does_not_know() {
+    let dir = handoff_project("handoff-lint-version", "");
+    let cp = dir.join("classpath.txt");
+    let six = "CompileTimeConstant,MissingExplicitUriGrant,StaticInitializerThreadConstraint,SynchronizeOnValueBasedClass,ThreadPriorityConfusion,TilePreviews";
+    let only = format!("{six},DefaultLocale,TextConcatSpace");
+    let base = ["rules", "--lint-handoff", s(&dir), "--classpath", s(&cp), "--only", &only];
+    let o = run(&[&base[..], &["--format", "ids"]].concat());
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let mut want: Vec<&str> = six.split(',').chain(["DefaultLocale", "TextConcatSpace"]).collect();
+    want.sort_unstable();
+    assert_eq!(stdout(&o).lines().collect::<Vec<_>>(), want, "{}", stderr(&o));
+    assert!(stderr(&o).contains("TilePreviews (9.5)") && stderr(&o).contains("--lint-version"), "{}", stderr(&o));
+    for version in ["9.3.2", "32.3.2", "9.3"] {
+        let o = run(&[&base[..], &["--format", "ids", "--lint-version", version]].concat());
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        assert_eq!(stdout(&o), "DefaultLocale\nSquareAndRoundTilePreviews\nTextConcatSpace\n", "{version}");
+        assert!(stderr(&o).contains("greenlight: note: AGP 9.3's lint does not know CompileTimeConstant, MissingExplicitUriGrant, StaticInitializerThreadConstraint, SynchronizeOnValueBasedClass, ThreadPriorityConfusion, TilePreviews: left out"), "{}", stderr(&o));
+    }
+    let o = run(&[&base[..], &["--format", "gradle-kts", "--lint-version", "9.3.2"]].concat());
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let kts = stdout(&o);
+    assert!(kts.ends_with("        disable += listOf(\n            \"DefaultLocale\",\n            \"SquareAndRoundTilePreviews\",\n            \"TextConcatSpace\",\n        )\n        abortOnError = false\n    }\n}\n"), "{kts}");
+    assert!(kts.contains("// Note: Made for AGP 9.3's lint: --lint-version.\n"), "{kts}");
+    // The init script lists the same, and swaps the name back where the AGP applied is 9.5 or later.
+    let o = run(&[&base[..], &["--lint-version", "9.3.2"]].concat());
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let script = stdout(&o);
+    assert!(script.contains("def greenlightSkip = [\n    'DefaultLocale',\n    'SquareAndRoundTilePreviews',\n    'TextConcatSpace',\n]\n"), "{script}");
+    assert!(script.contains("def greenlightSince = [\n    'TextConcatSpace': ['9.0'],\n]\n"), "{script}");
+    assert!(script.contains("def greenlightUntil = [\n    'SquareAndRoundTilePreviews': ['9.5', 'TilePreviews'],\n]\n"), "{script}");
+    assert!(script.contains("def greenlightVersion = '9.3'\n"), "{script}");
+    assert!(!script.contains("'UnknownIssueId'"), "{script}");
+    // Below the floor: as for 8.13, said so.
+    let o = run(&[&base[..], &["--format", "ids", "--lint-version", "8.10.1"]].concat());
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(stdout(&o), "DefaultLocale\nSquareAndRoundTilePreviews\n");
+    assert!(stderr(&o).contains("only from AGP 8.13 on"), "{}", stderr(&o));
+    // Nonsense is refused, and the flag goes with --lint-handoff only.
+    let o = run(&[&base[..], &["--lint-version", "nine"]].concat());
+    assert_eq!(code(&o), 2);
+    assert!(stderr(&o).contains("--lint-version takes the version of the Android Gradle plugin"), "{}", stderr(&o));
+    let o = run(&["rules", "--lint-version", "9.3.2"]);
+    assert_eq!(code(&o), 2);
+    assert!(stderr(&o).contains("--lint-handoff"), "{}", stderr(&o));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -691,6 +744,11 @@ fn lint_handoff_keeps_the_checks_that_read_the_model_when_there_is_none() {
         let (ids, err) = bare_handoff(&dir, extra);
         assert!(!ids.is_empty() && !ids.iter().any(|id| model.contains(id.as_str())), "{ids:?}");
         assert!(err.contains("No .greenlight/model: the ") && err.contains("find less or nothing without it"), "{err}");
+        // #186: lint reports a class it does not find whatever its package; greenlight knows what
+        // it finds only from a model.
+        assert!(!ids.iter().any(|id| greenlight::lint_handoff::CLASS_LOOKUP.contains(&id.as_str())), "{ids:?}");
+        // Without libraries they stay as checks that need types; with them, for want of the model.
+        assert!(extra.is_empty() || err.contains("MissingClass, Instantiatable, InnerclassSeparator stay with lint") && err.contains("there is no .greenlight/model"), "{err}");
     }
     // Typed checks handed off with --classpath: the fast job needs it too.
     let (ids, err) = bare_handoff(&dir, &["--classpath", s(&cp)]);

@@ -71,6 +71,55 @@ impl KaSym {
     }
 }
 
+/// A parameter of the function a call resolves to (a `KaValueParameterSymbol`: an element of the
+/// function symbol's `valueParameters`, or the `symbol` of a `KaVariableSignature` of
+/// `argumentMapping`): its name, and how far greenlight knows which declaration it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KaParam {
+    /// `name.asString()`: as declared, without backticks.
+    pub name: String,
+    pub ident: ParamIdent,
+}
+
+/// Which declaration a [`KaParam`] stands for (`PROBE-FINDINGS.md` section 11.11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParamIdent {
+    /// The parameter node of the file: its symbol is `==` exactly to that node's
+    /// `KtParameter.symbol` (and to every other symbol of the node).
+    Node(u32),
+    /// The parameter at this index of a function declared outside the file (a library's, another
+    /// file's of the project): `==` to no symbol of a declaration of the file, and to another
+    /// such only within the same call (the same function), by index.
+    Elsewhere(usize),
+    /// Not known: the resolver keeps candidates that are different declarations (all of them
+    /// agree on the names), or a declaration it cannot find the node of (a local function).
+    Unknown,
+}
+
+/// A function call `resolveToCall()` gives (a `KaFunctionCall` that `singleFunctionCallOrNull()`
+/// returns), as far as greenlight answers it. `K` is how an argument expression is named: a node
+/// of greenlight's tree here, a PSI element for the evaluator (`Host::function_call`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KaFnCall<K> {
+    /// The call expression node (what [`ParamIdent::Elsewhere`] compares within).
+    pub call: u32,
+    /// `symbol.valueParameters`, in order; `None` where the candidates do not agree on them.
+    pub params: Option<Vec<KaParam>>,
+    /// `argumentMapping` (`valueArgumentMapping`) in its order: the arguments as written, a
+    /// trailing lambda last; each argument's expression (`getArgumentExpression()`: after `name =`
+    /// and `*`, parentheses and a label kept) and its parameter. A default is not in it.
+    pub mapping: Vec<(K, KaParam)>,
+}
+
+/// What `resolveToCall()` of a call gives, as far as greenlight can tell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KaCall {
+    Function(KaFnCall<u32>),
+    /// Not known for certain (a `null`, an error or a variable access detekt may give
+    /// included): why.
+    Unknown(String),
+}
+
 /// The resolver typed source rules ask. `Sem` in a run; a table in tests.
 pub trait Types {
     /// `returnType` of the declaration node `k` of the file (greenlight's tree).
@@ -83,6 +132,9 @@ pub trait Types {
     /// `mainReference.resolveToSymbol()` of the name expression node `k` of the file. Never a
     /// `null`: a name greenlight cannot resolve for certain is `Unknown`.
     fn reference_symbol(&mut self, k: u32) -> KaSym;
+    /// `resolveToCall()` of the node `k` of the file (a call expression, its callee name, or a
+    /// qualified expression whose selector is a call), where it is a function call.
+    fn function_call(&mut self, k: u32) -> KaCall;
 }
 
 /// The packages of the classes whose package is certain without the libraries.
@@ -134,6 +186,10 @@ impl Types for Sem<'_> {
 
     fn reference_symbol(&mut self, k: u32) -> KaSym {
         reference_symbol(self, k)
+    }
+
+    fn function_call(&mut self, k: u32) -> KaCall {
+        function_call(self, k)
     }
 }
 
@@ -280,6 +336,141 @@ fn reference_symbol(cx: &mut Sem, e: u32) -> KaSym {
         Val::Unknown(_) => KaSym::unknown("a name greenlight's resolver does not resolve"),
         _ => KaSym::unknown("a member, a top-level or library declaration, or a class"),
     }
+}
+
+/// `resolveToCall()` of a call expression, of its callee name or of the qualified expression it
+/// is the selector of (the probe shows the same call for all three, `PROBE-FINDINGS.md` section
+/// 11.11): a function call, where greenlight's resolver resolves it as `NamedArguments` and
+/// `UnnamedParameterUse` do (`call_args::resolve`: every candidate it keeps agrees on the
+/// parameter of each argument, and the compiler can choose among them). Not answered: a call
+/// the resolver does not resolve so, of a Java declaration (its parameter names), the `invoke`
+/// of a function-typed value or an `operator fun invoke` (an implicit invoke: its callee name is
+/// a variable access), a callee that is not a name, an annotated argument or a trailing lambda
+/// with a label or annotation (not measured), a trailing lambda passed to a `vararg` (does not
+/// compile), anything in a script.
+fn function_call(cx: &mut Sem, k: u32) -> KaCall {
+    use crate::rules::detekt::call_args;
+    use crate::sem::stub::flag;
+    use crate::sem::{Cls, SigKind};
+    let f = cx.f;
+    let unknown = |why: &str| KaCall::Unknown(why.to_string());
+    if f.tree.ancestor(k, &[K::Script]).is_some() {
+        return unknown("a call in a script");
+    }
+    let call = match f.tree.k(k) {
+        K::Call => k,
+        K::NameRef => match f.tree.parent_of(k) {
+            Some(p) if f.tree.k(p) == K::Call && f.tree.first_child(p) == Some(k) => p,
+            _ => return unknown("a name that is no call's callee"),
+        },
+        K::DotQualified | K::SafeQualified => match psi::qualified_parts(f, k) {
+            Some((_, sel)) if f.tree.k(sel) == K::Call => sel,
+            _ => return unknown("a qualified expression whose selector is no call"),
+        },
+        _ => return unknown("an element other than a call, its callee or a qualified call"),
+    };
+    let Some(callee) = psi::callee_name(f, call) else { return unknown("a call whose callee is not a name") };
+    let callee = crate::sem::name_str(callee).to_string();
+    let args: Vec<u32> = psi::value_args(f, call).collect();
+    let mut keys = Vec::with_capacity(args.len() + 1);
+    for &a in &args {
+        match psi::arg_expression(f, a) {
+            Some(e) if f.tree.k(e) != K::Annotated => keys.push(e),
+            Some(_) => return unknown("an annotated argument (not measured)"),
+            None => return unknown("an argument with no expression"),
+        }
+    }
+    let lambdas: Vec<u32> = f.tree.children(call).filter(|&c| f.tree.k(c) == K::LambdaArgument).collect();
+    let lambda = match lambdas.as_slice() {
+        [] => None,
+        [la] => match f.tree.first_child(*la) {
+            Some(e) if f.tree.k(e) == K::Lambda => Some(e),
+            _ => return unknown("a trailing lambda with a label or annotation (not measured)"),
+        },
+        _ => return unknown("several trailing lambdas"),
+    };
+    let Some(r) = call_args::resolve(cx, call) else { return unknown("a call greenlight's resolver does not resolve to one function for certain") };
+    if r.java {
+        return unknown("a call of a Java declaration");
+    }
+    if !r.stable {
+        return unknown("the invoke of a function-typed value");
+    }
+    // Each candidate: the index of the parameter of each argument, in the mapping's order.
+    let mut positions: Vec<Vec<usize>> = Vec::with_capacity(r.cands.len());
+    let mut names: Option<Vec<&str>> = None;
+    for c in &r.cands {
+        let s = &c.sig;
+        if s.flags & flag::FN_INVOKE != 0 {
+            return unknown("the invoke of a function-typed value");
+        }
+        match s.kind {
+            SigKind::Ctor => {}
+            SigKind::Fun if *s.name == *callee => {}
+            _ => return unknown("an implicit invoke, or a call of a property"),
+        }
+        let Some(mapped) = call_args::map_args(f, s, &args) else { return unknown("arguments the compiler does not map as written") };
+        let mut idx = Vec::with_capacity(keys.len() + 1);
+        for p in mapped {
+            let Some(i) = p.and_then(|p| s.params.iter().position(|x| x.name == p.name)) else { return unknown("an argument mapped to no parameter") };
+            idx.push(i);
+        }
+        if lambda.is_some() {
+            let Some(last) = s.params.len().checked_sub(1) else { return unknown("a trailing lambda with no parameter to take it") };
+            if s.params[last].vararg || idx.contains(&last) {
+                return unknown("a trailing lambda the probe does not show mapped");
+            }
+            idx.push(last);
+        }
+        let these: Vec<&str> = idx.iter().map(|&i| &*s.params[i].name).collect();
+        match &names {
+            None => names = Some(these),
+            Some(n) if *n == these => {}
+            Some(_) => return unknown("candidates that map an argument to differently named parameters"),
+        }
+        positions.push(idx);
+    }
+    let Some(first) = r.cands.first() else { return unknown("a call with no candidate") };
+    let (w, file) = (cx.w, cx.fs.file);
+    let here = |id: crate::sem::stub::DeclId| w.files[id.0 as usize].file == file;
+    // Where the function is declared: the parameter nodes of this file, or outside the file.
+    let decl = first.sig.decl.filter(|&d| r.cands.iter().all(|c| c.sig.decl == Some(d)));
+    let nodes: Option<Vec<u32>> = decl.filter(|&d| here(d)).and_then(|d| {
+        let n = w.decl(d).node;
+        let ns: Vec<u32> = psi::value_params(f, n).collect();
+        let named = ns.iter().zip(&first.sig.params).all(|(&p, sp)| matches!(parameter_symbol(f, p), KaSym::Decl { name: Some(ref x), .. } if *x == *sp.name));
+        (matches!(f.tree.k(n), K::Fun | K::PrimaryConstructor | K::SecondaryConstructor) && ns.len() == first.sig.params.len() && named).then_some(ns)
+    });
+    let mut library = |c: &crate::sem::infer::Cand| {
+        let s = &c.sig;
+        s.decl.is_none()
+            && !s.owner.is_empty()
+            && match cx.class(&s.owner) {
+                Some(Cls::Lib(_)) => true,
+                Some(Cls::Proj(_)) => false,
+                None => !s.member,
+            }
+    };
+    let mut outside = true;
+    for c in &r.cands {
+        let o = match c.sig.decl {
+            Some(d) => !here(d),
+            None => library(c),
+        };
+        outside &= o;
+    }
+    let same_positions = positions.windows(2).all(|w| w[0] == w[1]);
+    let ident = |i: usize| match &nodes {
+        Some(ns) => ParamIdent::Node(ns[i]),
+        None if outside && same_positions => ParamIdent::Elsewhere(i),
+        None => ParamIdent::Unknown,
+    };
+    let param = |i: usize| KaParam { name: first.sig.params[i].name.to_string(), ident: ident(i) };
+    let mapping = keys.into_iter().chain(lambda).zip(&positions[0]).map(|(e, &i)| (e, param(i))).collect();
+    let all_names = |c: &crate::sem::infer::Cand| c.sig.params.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+    let agree = r.cands.iter().all(|c| all_names(c) == all_names(first));
+    let params = agree.then(|| (0..first.sig.params.len()).map(param).collect());
+    KaCall::Function(KaFnCall { call, params, mapping })
 }
 
 /// A resolved type as a `KaTy` of `origin`. A platform type (`Boolean!`) or a Java collection of

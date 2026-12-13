@@ -357,3 +357,68 @@ fn lint_classpath_opens_and_caches_cleanly() {
 
     let _ = std::fs::remove_dir_all(&kept);
 }
+
+/// A typed lint check's findings do not depend on which project checks are on (#208). The run's
+/// list of files has `.java` files only while a check with a project hook is on, and leaves out
+/// those `exclude` names; the typed checks take a package's `package-info.java` from neither, so a
+/// `package-info.java` in an excluded path leaves its package unknown (lint still reads it: the
+/// exclusion is greenlight's own) whether or not `UnusedResources` is on. A call into that package
+/// is silent; without the file the same calls are reported, in both runs alike.
+#[test]
+fn typed_findings_do_not_depend_on_project_checks() {
+    let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {
+        println!("typed findings and project checks: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
+        return;
+    };
+    let cp_text = std::fs::read_to_string(&cp).unwrap_or_default();
+    let libs = classpath_for_case(&cp_text, &["annotation-jvm"]);
+    if !libs.iter().any(|l| l.file_name().is_some_and(|n| n.to_string_lossy().starts_with("annotation-jvm"))) {
+        println!("typed findings and project checks: skipped (the classpath has no annotation-jvm)");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("greenlight-test-{}-typed-project-checks", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let write = |rel: &str, text: &str| {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("AndroidManifest.xml", "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"com.ex\">\n    <uses-sdk android:minSdkVersion=\"21\" />\n    <application />\n</manifest>\n");
+    write("src/p/Api.kt", "package p\n\nimport androidx.annotation.CheckResult\n\nclass Api {\n    @CheckResult\n    fun compute(): Int = 1\n}\n");
+    write("src/p/Use.kt", "package p\n\nfun use(a: Api) {\n    a.compute()\n}\n");
+    write("src/q/Other.kt", "package q\n\nimport p.Api\n\nfun other(a: Api) {\n    a.compute()\n}\n");
+    let info = "src/p/package-info.java";
+    let run = |only: &str, exclude: &[&str]| {
+        let mut cfg = Config::new(root.clone());
+        cfg.only = only.split(',').map(str::to_string).collect();
+        cfg.exclude = exclude.iter().map(|s| s.to_string()).collect();
+        cfg.detekt_enabled = false;
+        cfg.threads = 1;
+        cfg.classpath = libs.clone();
+        let engine = Engine::new(cfg);
+        let run = engine.run();
+        let listed = run.files.iter().any(|f| f.rel == info);
+        let mut found: Vec<String> = run.findings.iter().map(|f| format!("{}:{}:{} {} [{}]", run.files[f.file as usize].rel, f.line, f.col, f.msg, engine.metas[f.rule as usize].id)).collect();
+        found.sort();
+        (found, listed)
+    };
+    let reported = ["src/p/Use.kt:4:5 The result of `compute` is not used [CheckResult]", "src/q/Other.kt:6:5 The result of `compute` is not used [CheckResult]"];
+    let none: &[&str] = &[];
+    for (with_info, exclude) in [(false, none), (true, none), (true, &[info][..]), (true, &["src/**/package-info.java"][..])] {
+        if with_info {
+            write(info, "@Deprecated\npackage p;\n");
+        } else {
+            let _ = std::fs::remove_file(root.join(info));
+        }
+        let (alone, listed_alone) = run("CheckResult", exclude);
+        let (with_project, listed_with_project) = run("CheckResult,UnusedResources", exclude);
+        // The two runs do take different paths: only the one with a project check lists the
+        // project's `.java` files, and only those not excluded.
+        assert!(!listed_alone, "exclude {exclude:?}: listed without a project check");
+        assert_eq!(listed_with_project, with_info && exclude.is_empty(), "exclude {exclude:?}: listed with UnusedResources");
+        assert_eq!(alone, with_project, "package-info.java {with_info}, exclude {exclude:?}: the findings depend on UnusedResources being on");
+        let expected: Vec<String> = if with_info { Vec::new() } else { reported.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(alone, expected, "package-info.java {with_info}, exclude {exclude:?}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

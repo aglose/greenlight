@@ -217,7 +217,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
 /// lint would analyse (relative to the root), and whether there are Groovy module scripts
 /// (`build.gradle`). A `.java` file counts only in a module's source directories: the Java and
 /// Kotlin ones the model records (`src-dir`), or `<module>/src/` for a module it records none
-/// for, or without a model (a module being a directory with a build script). Files `exclude`
+/// for, or without a model (a module being a directory with a build script; the whole tree when
+/// there is none). Files `exclude`
 /// names, build outputs and hidden directories aside: a tool's source outside every module
 /// (`tools/x/X.java`) is not lint's.
 fn unread_files(cfg: &crate::config::Config) -> (Option<String>, bool) {
@@ -243,6 +244,8 @@ fn unread_files(cfg: &crate::config::Config) -> (Option<String>, bool) {
                 }
             }
         }
+        // No Gradle module at all (lint run on a directory): the whole tree.
+        None if module_dirs.is_empty() => dirs.push(root.to_path_buf()),
         None => dirs.extend(module_dirs.iter().map(|d| root.join(d).join("src"))),
     }
     let excluded = |rel: &str| cfg.exclude.iter().any(|g| crate::glob::glob_match(g.as_bytes(), rel.as_bytes()));

@@ -49,6 +49,20 @@ inputs:
   cache-key-prefix:
     description: The start of every cache key the action saves (change it to start the caches afresh).
     default: greenlight
+  model:
+    description: >
+      Check with library types: keep `.greenlight/model` and a bundle of the libraries it names
+      (`greenlight model --bundle`) with actions/cache, keyed on `greenlight model --print-key`
+      (the build files); on a miss, make both (this runs the project's Gradle wrapper, so set up a
+      JDK first). `check` then reads the libraries from the bundle alone, with `--require-model`:
+      a model that is missing, out of date or incomplete fails the step (exit 2) instead of
+      checking with library types unknown.
+    default: 'false'
+  model-args:
+    description: >
+      More arguments for `greenlight model` when `model` is true (`--no-tests`, `--variant debug`,
+      `-- --offline`), split as the shell splits them.
+    default: ''
   sarif-file:
     description: >
       Write the findings as SARIF to this file (relative to the workspace) instead of as
@@ -85,6 +99,7 @@ runs:
         GREENLIGHT_REPO: ${{ inputs.repository }}
         GREENLIGHT_WORKDIR: ${{ inputs.working-directory }}
         GREENLIGHT_CACHE: ${{ inputs.cache }}
+        GREENLIGHT_MODEL: ${{ inputs.model }}
       run: |
         set -euo pipefail
         die() { echo "::error title=greenlight::$*" >&2; exit 1; }
@@ -142,6 +157,7 @@ runs:
         temp="$(mixed "$RUNNER_TEMP")"
         bin_dir="${temp}/greenlight/${version}/${target}"
         lib_dir="${temp}/greenlight/libs"
+        bundle_dir="${temp}/greenlight/bundle"
 
         # The working directory relative to the repository root, for annotation paths and the
         # cache key's file globs ('' when it is the root, or outside the workspace).
@@ -162,7 +178,7 @@ runs:
         # The library cache is worth its round trip only when greenlight reads libraries: with a
         # project model.
         libs=false
-        if [ "$GREENLIGHT_CACHE" = true ] && [ -f "$wd/.greenlight/model" ]; then
+        if [ "$GREENLIGHT_CACHE" = true ] && { [ -f "$wd/.greenlight/model" ] || [ "$GREENLIGHT_MODEL" = true ]; }; then
           libs=true
           mkdir -p "$lib_dir"
           echo "GREENLIGHT_CACHE_DIR=$(native "$lib_dir")" >> "$GITHUB_ENV"
@@ -177,6 +193,7 @@ runs:
           echo "binary-path=$(native "$bin_dir/$exe")"
           echo "repo-prefix=$rel"
           echo "libs=$libs"
+          echo "bundle-dir=$bundle_dir"
         } >> "$GITHUB_OUTPUT"
 
     - name: Download greenlight
@@ -237,6 +254,48 @@ runs:
         chmod +x "$GREENLIGHT_BIN_DIR/$GREENLIGHT_EXE"
         rm -rf "$dl"
 
+    - name: Key greenlight's model
+      id: model-key
+      if: inputs.model == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GREENLIGHT: ${{ steps.setup.outputs.binary-path }}
+      run: |
+        set -euo pipefail
+        echo "key=$("$GREENLIGHT" model --print-key .)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore greenlight's model and library bundle
+      id: model-cache
+      if: inputs.model == 'true'
+      uses: actions/cache@v6
+      with:
+        path: |
+          ${{ steps.setup.outputs.repo-prefix }}.greenlight/model
+          ${{ steps.setup.outputs.bundle-dir }}
+        # The key says what the build files say: another key, another model.
+        key: ${{ inputs.cache-key-prefix }}-model-${{ runner.os }}-${{ steps.model-key.outputs.key }}
+
+    - name: Make greenlight's model and library bundle
+      if: inputs.model == 'true' && steps.model-cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GREENLIGHT: ${{ steps.setup.outputs.binary-path }}
+        GREENLIGHT_BUNDLE: ${{ steps.setup.outputs.bundle-dir }}
+        GREENLIGHT_MODEL_ARGS: ${{ inputs.model-args }}
+      run: |
+        set -euo pipefail
+        eval "set -- $GREENLIGHT_MODEL_ARGS"
+        # Options before any `--` (Gradle's own arguments come after it).
+        rest=()
+        opts=()
+        seen=false
+        for a in "$@"; do
+          if [ "$seen" = true ] || [ "$a" = -- ]; then seen=true; rest+=("$a"); else opts+=("$a"); fi
+        done
+        "$GREENLIGHT" model . --bundle "$GREENLIGHT_BUNDLE" ${opts[@]+"${opts[@]}"} ${rest[@]+"${rest[@]}"}
+
     - name: Restore greenlight's library cache
       if: steps.setup.outputs.libs == 'true'
       uses: actions/cache@v6
@@ -261,10 +320,16 @@ runs:
         GREENLIGHT_ARGS: ${{ inputs.args }}
         GREENLIGHT_SARIF: ${{ inputs.sarif-file }}
         GREENLIGHT_PREFIX: ${{ steps.setup.outputs.repo-prefix }}
+        GREENLIGHT_MODEL: ${{ inputs.model }}
+        GREENLIGHT_BUNDLE: ${{ steps.setup.outputs.bundle-dir }}
       run: |
         set -euo pipefail
         # `args` is split (and its quotes read) as the shell would.
         eval "set -- $GREENLIGHT_ARGS"
+        # With `model`: the libraries from the bundle alone, and no check without them.
+        if [ "$GREENLIGHT_MODEL" = true ] && [ "${1:-}" = check ]; then
+          set -- "$@" --require-model --libraries "$GREENLIGHT_BUNDLE"
+        fi
 
         user_output=false
         for a in "$@"; do [ "$a" = --output ] && user_output=true; done

@@ -475,6 +475,12 @@ fn require_model_fails_without_a_fresh_model() {
         let refs: Vec<&str> = a.iter().map(String::as_str).collect();
         run(&refs)
     };
+    let go_with = |extra: &[String]| {
+        let mut a = args(&[]);
+        a.extend(extra.iter().cloned());
+        let refs: Vec<&str> = a.iter().map(String::as_str).collect();
+        run(&refs)
+    };
 
     // Without --require-model, a missing model is a warning and the run goes on.
     let lenient = go(&[]);
@@ -502,6 +508,24 @@ fn require_model_fails_without_a_fresh_model() {
     std::fs::write(dir.join(MODEL_FILE), fresh.write()).unwrap();
     let ok = go(&["--require-model"]);
     assert_eq!(code(&ok), 1, "{}", stderr(&ok));
+
+    // Fresh, but a library it names is not on disk: a warning, or with --require-model exit 2,
+    // giving the count and the fix.
+    let gone = dir.join("gone/lib.jar");
+    let incomplete = Model { key: key::staleness_key(&dir), artifacts: vec![greenlight::model::Artifact { coordinates: "g:lib:1".into(), path: gone }], ..Model::default() };
+    std::fs::write(dir.join(MODEL_FILE), incomplete.write()).unwrap();
+    let lenient = go(&[]);
+    assert_eq!(code(&lenient), 1, "{}", stderr(&lenient));
+    assert!(stderr(&lenient).contains("1 of its 1 libraries are not on disk"), "{}", stderr(&lenient));
+    let strict = go(&["--require-model"]);
+    assert_eq!(code(&strict), 2, "{}", stderr(&strict));
+    assert!(stderr(&strict).contains("--require-model: .greenlight/model is incomplete (1 of its 1 libraries are not on disk): run `greenlight model`"), "{}", stderr(&strict));
+    // A bundle that is not there: the writer's directories do not stand in for it.
+    let bundle = dir.join("no-bundle");
+    let strict = go_with(&["--require-model".into(), "--libraries".into(), s(&bundle).to_string()]);
+    assert_eq!(code(&strict), 2, "{}", stderr(&strict));
+    assert!(stderr(&strict).contains("does not exist") && stderr(&strict).contains("greenlight model --bundle"), "{}", stderr(&strict));
+    std::fs::write(dir.join(MODEL_FILE), fresh.write()).unwrap();
 
     // From greenlight.toml; the command line's --no-types over it; both on the command line clash.
     std::fs::remove_file(dir.join(MODEL_FILE)).unwrap();

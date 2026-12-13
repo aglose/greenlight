@@ -44,6 +44,16 @@ use std::path::{Path, PathBuf};
 /// The placeholders, in the order a path is matched against them.
 pub const NAMES: [&str; 4] = ["GRADLE_USER_HOME", "ANDROID_HOME", "JAVA_HOME", "ROOT"];
 
+/// The placeholders whose files a library bundle holds, each in a directory of that name: the
+/// project's own (`$ROOT`) come with its checkout.
+pub const BUNDLED: [&str; 3] = ["GRADLE_USER_HOME", "ANDROID_HOME", "JAVA_HOME"];
+
+/// The placeholder a path as [`Homes::portable`] writes it starts with, and the rest after it
+/// (from its `/`).
+pub fn split(field: &str) -> Option<(&'static str, &str)> {
+    placeholder(field)
+}
+
 /// The directories the placeholders stand for on one machine.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Homes {
@@ -160,6 +170,16 @@ impl Homes {
         if !(t.is_empty() || (t.len() == 2 && is_windows_path(t))) {
             self.homes.push((name, dir, Vec::new()));
         }
+    }
+
+    /// A library bundle's directories (`greenlight model --bundle DIR`): each placeholder of
+    /// [`BUNDLED`] stands for `dir/<NAME>`.
+    pub fn bundle(dir: &Path) -> Homes {
+        let mut h = Homes::default();
+        for name in BUNDLED {
+            h.homes.push((name, dir.join(name).to_string_lossy().into_owned(), Vec::new()));
+        }
+        h
     }
 
     /// The directory placeholder `name` (`"JAVA_HOME"`) stands for here, if any.

@@ -479,8 +479,9 @@ parallelism, caching, the console), the wrapper's checksum, a `*.gradle(.kts)` s
 applies and the build files of directories the settings do not include change nothing.
 `model --print-key` prints that key, for a CI cache.
 Two switches make the choice of model explicit: `--require-model` (`[types] require-model = true`)
-exits 2 when the model is missing, unreadable or out of date (also for some modules only), for a CI
-gate that wants the type rules whole;
+exits 2 when the model is missing, unreadable or out of date (also for some modules only), or
+incomplete (libraries it names are not on disk, or not in the `--libraries` bundle; the message gives
+how many and the command that fixes it), for a CI gate that wants the type rules whole;
 `--no-types` (`[types] enabled = false`) turns every rule that needs types off and never reads the
 libraries, for a fast syntax-only gate (`--stats` then says `type rules: off`). Whether a rule needs
 types is decided under its configuration (`ForbiddenMethodCall` does with methods to forbid, as it
@@ -521,6 +522,17 @@ and `model` ends with how long Gradle took to start, to configure the build (and
 that), and to resolve the classpaths.
 The format is described in [src/model/mod.rs](src/model/mod.rs). `--classpath FILE` or
 `[types] classpath` name the libraries by hand instead.
+
+A library bundle carries the libraries with the model, for a CI cache or another machine.
+`greenlight model --bundle DIR` makes the model, then copies every library file it names into `DIR`
+under its placeholder (`DIR/GRADLE_USER_HOME/caches/…`, `DIR/ANDROID_HOME/platforms/…`,
+`DIR/JAVA_HOME/jmods/java.base.jmod` with the JDK's `release`; a file already there with the same
+size is kept). `check --libraries DIR` (`[model] libraries = "DIR"`, relative to the root) then reads
+the model's libraries from the bundle, wherever it is, and from nowhere else: a file the bundle
+lacks is not looked for in this machine's caches or the writer's, so a bundle that is missing or
+incomplete is reported (and fails `--require-model`) instead of being made up for on the machine
+that wrote it. The project's own files (`$ROOT`) come with the checkout; a library outside the Gradle
+user home, the SDK and `JAVA_HOME` is left out of the bundle, with a warning.
 
 Library lint checks. Libraries ship lint checks in their AARs (`lint.jar`: Compose, AndroidX,
 Timber, ...); greenlight has ported most of them, and the model records which `lint.jar`s each module
@@ -627,6 +639,8 @@ path in `args`: annotation paths are corrected for the first only).
 | `repository` | `aglose/greenlight` | Where releases are downloaded from. |
 | `cache` | `true` | Keep the library type index (`GREENLIGHT_CACHE_DIR`) between runs with `actions/cache`, when the working directory has a `.greenlight/model`. |
 | `cache-key-prefix` | `greenlight` | The start of every cache key the action saves. |
+| `model` | `false` | Check with library types: keep `.greenlight/model` and its library bundle with `actions/cache`, keyed on `greenlight model --print-key`; on a miss make both (`greenlight model . --bundle DIR`, which runs the Gradle wrapper: set up a JDK first); run `check` with `--require-model --libraries DIR`. |
+| `model-args` | | More arguments for `greenlight model` (`--no-tests`, `-- --offline`). |
 | `sarif-file` | | Write the findings as SARIF to this file (relative to the workspace) instead of annotations: adds `--format sarif --output FILE`. |
 
 | Output | |
@@ -646,6 +660,27 @@ with another HASH of the same release is restored when there is no exact one. Wi
 greenlight reads no library, so there is nothing to keep and no cache step runs.
 `GREENLIGHT_CACHE_DIR` stays set for the rest of the job, and takes precedence over `[types] cache`
 in `greenlight.toml`.
+
+With library types (the rules that need them, and the library lint checks the model records):
+
+```yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5     # `greenlight model` runs the Gradle wrapper on a cache miss
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: aglose/greenlight@v0
+        with:
+          model: true
+```
+
+The model and the bundle of the libraries it names are cached together under
+`greenlight-model-OS-KEY`, KEY being `greenlight model --print-key` (what the build files say), so a
+change to the build files makes them again and nothing else does. The bundle is read from where
+the cache restores it, whatever the runner's Gradle cache holds, and `check` runs with
+`--require-model`: a model that cannot be made, or a bundle that lacks a library, fails the step
+(exit 2) instead of passing with library types unknown.
 
 Code Scanning, with the findings kept in the repository's Security tab instead of annotations:
 

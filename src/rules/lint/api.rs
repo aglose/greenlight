@@ -140,8 +140,11 @@ const NEW_API_FACT: u16 = 5;
 /// `a` = target, `c` = optional exclusive upper bound, `n` = `(since << 32) | guard_min`.
 const INLINED_API_FACT: u16 = 6;
 /// A candidate `UnusedAttribute` deferred to `finish` for per-module `minSdk`:
-/// `a` = attribute local name, `n` = `(since << 32) | folder_api`.
+/// `a` = attribute local name, `b` = [`IF_NO_APPCOMPAT`] where lint leaves the attribute alone in
+/// a module that depends on AppCompat, `n` = `(since << 32) | folder_api`.
 const UNUSED_ATTR_FACT: u16 = 7;
+/// The mark of an `UNUSED_ATTR_FACT` lint reports only without AppCompat.
+const IF_NO_APPCOMPAT: &[u8] = b"appcompat";
 
 #[derive(Default)]
 pub struct Check {
@@ -204,7 +207,10 @@ impl LintCheck for Check {
             }
             cur = f.parent(el);
         }
-        out.fact(UNUSED_ATTR_FACT, e, a.name_start, local.as_bytes(), b"", b"", ((since as u64) << 32) | (folder_api as u64));
+        // lint leaves `fillType` and the attributes of a gradient alone when the module depends
+        // on AppCompat (`isAttributeOfGradientOrGradientItem`), which `finish` knows.
+        let mark = if local == "fillType" || is_attribute_of_gradient_or_gradient_item(f, e) { IF_NO_APPCOMPAT } else { b"" };
+        out.fact(UNUSED_ATTR_FACT, e, a.name_start, local.as_bytes(), mark, b"", ((since as u64) << 32) | (folder_api as u64));
     }
 
     fn kinds(&self) -> &'static [K] {
@@ -372,9 +378,19 @@ impl LintCheck for Check {
 
         let unused_attrs = p.own(UNUSED_ATTR_FACT);
         if out.is_enabled(&UNUSED_ATTRIBUTE) && !unused_attrs.is_empty() {
+            let (mut cli_appcompat, mut classpath_appcompat) = (None, None);
             for fact in unused_attrs {
                 if gradle && p.in_test_sources(fact.file) {
                     continue;
+                }
+                // `dependsOnAppCompat(project)` of the file's module. A Gradle build without a
+                // model: a classpath without AppCompat says no module depends on it.
+                if p.s(fact.b) == IF_NO_APPCOMPAT {
+                    let appcompat = super::app_compat_resource::module_depends_on_appcompat(p, fact.file, &mut cli_appcompat)
+                        .or_else(|| if gradle && p.model.is_none() { *classpath_appcompat.get_or_insert_with(|| super::app_compat_resource::cli_has_appcompat(p)) } else { None });
+                    if appcompat != Some(false) {
+                        continue;
+                    }
                 }
                 let Some(min_sdk) = resolve_min(fact.file) else { continue };
                 let since = (fact.n >> 32) as u32;
@@ -1631,6 +1647,20 @@ fn is_unused_attr_exempt(local: &str) -> bool {
 /// lint's `isAlreadyWarnedDrawableFile`: an attribute of API level 21 in a drawable whose element,
 /// or one around it, is a `<ripple>`, `<vector>`, `<animated-vector>` or `<animated-selector>`
 /// (which the drawable checks already report below API level 21).
+/// lint's `ApiDetector.isAttributeOfGradientOrGradientItem`: the element is a `<gradient>` (by
+/// its node name), or an `<item>` whose parent's local name is `gradient`.
+fn is_attribute_of_gradient_or_gradient_item(f: &XmlFile, e: u32) -> bool {
+    match f.name(e) {
+        b"gradient" => true,
+        b"item" => f.parent(e).is_some_and(|p| {
+            let name = f.name(p);
+            let local = name.iter().position(|&b| b == b':').map_or(name, |i| &name[i + 1..]);
+            local == b"gradient"
+        }),
+        _ => false,
+    }
+}
+
 fn is_already_warned_drawable(f: &XmlFile, e: u32, since: u32) -> bool {
     let folder = f.folder();
     if since != 21 || !(folder == "drawable" || folder.starts_with("drawable-")) {

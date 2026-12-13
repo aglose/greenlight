@@ -49,11 +49,16 @@ tools, run off the pull request path) still catches.
   fixed `InvalidAnalyticsName` on non-2-arg `logEvent`/`put*` and shadowed local `Bundle`
   variables. Remaining limitations are syntactic misses (cross-file type aliases, inferred
   receivers without type resolution).
-- **UnusedAttribute in gradients.** lint 9.6 leaves alone, in a project that depends on
-  AppCompat, every attribute of a `<gradient>` (or of an `<item>` in one) and `android:fillType`
-  (`ApiDetector.isAttributeOfGradientOrGradientItem`); greenlight reports them where the minSdk
-  is lower than their API level (`fillType`, `startX`, `offset`: 24). Read from lint's bytecode,
-  not measured. Its other exemptions are greenlight's too (`is_unused_attr_exempt`, by name, and
+- **UnusedAttribute in gradients.** lint 9.6 leaves alone, in a module that depends on AppCompat,
+  every attribute of a `<gradient>` (or of an `<item>` in one) and `android:fillType`
+  (`ApiDetector.isAttributeOfGradientOrGradientItem`); greenlight does too, measured with AGP
+  9.3.2 in `lint-model/unused_attribute_appcompat`. Whether a module depends on AppCompat comes
+  from the model (`Model::depends_on`), or from the classpath in lint's command-line layout. Where
+  greenlight cannot tell, it leaves them alone: a miss, never an over-report. That is a module the
+  model has no classpaths for, and a Gradle build with no model whose classpath has AppCompat
+  (there it cannot tell which modules depend on it; with no model the hand-off keeps
+  `UnusedAttribute` with lint unless the minSdk is known without one, from `[lint] min-sdk`, say).
+  Its other exemptions are greenlight's too (`is_unused_attr_exempt`, by name, and
   `isAlreadyWarnedDrawableFile`, measured in `lint-types/api/unused_attribute_benign` and
   `unused_attribute_reported`).
 - **Gradle script checks** (`gradle_dsl.rs`): a script that declares its own `String.invoke`

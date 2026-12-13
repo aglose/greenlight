@@ -51,7 +51,8 @@ fn folder_api_version(folder: &str) -> u32 {
     0
 }
 
-fn cli_has_appcompat(p: &Project) -> Option<bool> {
+/// Whether the run's classpath has AppCompat (`None`: there is no classpath).
+pub(crate) fn cli_has_appcompat(p: &Project) -> Option<bool> {
     if p.classpath.is_empty() {
         return None;
     }
@@ -61,7 +62,9 @@ fn cli_has_appcompat(p: &Project) -> Option<bool> {
     Some(has)
 }
 
-fn module_depends_on_appcompat(p: &Project, file: u32, cli_cache: &mut Option<Option<bool>>) -> Option<bool> {
+/// lint's `dependsOnAppCompat(project)` for the module of `file`: from the model in a Gradle
+/// build, from the classpath in lint's command-line layout; `None` where greenlight cannot tell.
+pub(crate) fn module_depends_on_appcompat(p: &Project, file: u32, cli_cache: &mut Option<Option<bool>>) -> Option<bool> {
     if p.modules.is_empty() {
         return *cli_cache.get_or_insert_with(|| cli_has_appcompat(p));
     }

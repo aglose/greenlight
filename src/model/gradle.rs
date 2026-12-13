@@ -1103,6 +1103,16 @@ fn write_model(target: &Path, model: &Model, root: &Path) -> Result<(), String> 
 
 #[cfg(test)]
 mod tests {
+    /// Without the configuration cache, Gradle refuses to read a `resolvedArtifacts.map(...)`
+    /// provider before the tasks that build the configuration's own files ran (a test classpath
+    /// holds its module's classes), and every module of a KMP or JVM build failed. Artifacts are
+    /// read through a plain provider instead.
+    #[test]
+    fn artifacts_are_not_read_through_a_provider_that_waits_for_tasks() {
+        assert!(!super::INIT_SCRIPT.contains(".resolvedArtifacts.map(new"));
+        assert_eq!(super::INIT_SCRIPT.matches("artifactLines(").count(), 4);
+    }
+
     /// `--only-stale`: the modules resolved again replace theirs, and the model is the one a full
     /// run would have written.
     #[test]

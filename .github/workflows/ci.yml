@@ -37,6 +37,15 @@ jobs:
             "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35"
           fi
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+      # A Gradle for tests/model_gradle.rs, which runs `greenlight model` against real composite
+      # builds (and skips without GREENLIGHT_TEST_GRADLE). Its projects need nothing from the network.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.7.1'
+          cache-disabled: true
+          add-job-summary: never
+      - name: Gradle for the real-Gradle model tests
+        run: echo "GREENLIGHT_TEST_GRADLE=$(command -v gradle)" >> "$GITHUB_ENV"
       # Build with warnings as errors, then every test binary: the library's unit tests, every
       # file in tests/, and the type + lint-type fixtures.
       - name: Build and test everything

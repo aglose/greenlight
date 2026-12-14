@@ -558,8 +558,14 @@ module has which `lint.jar`: every library check then runs everywhere, as before
 The model also records the detekt plugins the build adds: compose-rules' release sets `[detekt]
 compose-rules-version` unless greenlight.toml says it.
 
-Not in the model yet: the classpaths of included builds and `buildSrc`, each module's classpath on
-its own (the rules see their union), merged manifests and compiler plugins.
+The modules of included builds are in the model as the root build's are: `includeBuild(...)`, a
+plugin build's (`pluginManagement { includeBuild(...) }`), and those an included build includes.
+A module that builds Gradle plugins (`java-gradle-plugin`, `kotlin-dsl`) brings the build's own
+libraries (AGP, KGP, …): where the other modules have one of them too, the rules see it at the
+other modules' versions only, not at the plugin build's.
+
+Not in the model yet: the classpath of `buildSrc`, each module's classpath on its own (the rules
+see their union), merged manifests and compiler plugins.
 
 ### Taking over existing baselines
 

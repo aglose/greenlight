@@ -7,6 +7,7 @@
 //   module          <project path> <project directory>
 //   kind            <project path> <app|lib|feature|test>
 //   agp             <project path> <the Android Gradle plugin's version applied to it: 9.3.2>
+//   gradle-plugin   <project path>                                 (it applies java-gradle-plugin)
 //   sdk             <project path> <minSdk> <targetSdk>
 //   boot            <project path> <jar of AGP's bootClasspath: android.jar>
 //   placeholder     <project path> <scope> <name> <value>          (manifestPlaceholders)
@@ -64,8 +65,8 @@
 //
 // And to `_projects.txt` there, one line per project whose task is to write a `module` record, so
 // that `model` can tell a module whose task never ran (or wrote nothing) from one with nothing to
-// say. Every build of a composite appends to both; under a configuration cache hit neither is
-// written.
+// say. Every build of a composite appends to both (a `buildSrc` build, whose task nothing runs,
+// names no project); under a configuration cache hit neither is written.
 //
 // Only external artifacts are asked for, so no project code is compiled.
 // All project/extension/configuration access happens at configuration time and is wired into
@@ -403,8 +404,45 @@ abstract class GreenlightModelTask extends DefaultTask {
 
 def greenlightInitMs = System.currentTimeMillis()
 
+// Every included build of the build tree, as `IncludedBuild`s: plugin builds
+// (`pluginManagement { includeBuild(...) }`) and builds included by an included build too, which
+// `gradle.includedBuilds` (a build's own, not its included builds') leaves out. Not `buildSrc`,
+// whose tasks no other build can run. Null when this Gradle's registry cannot be read.
+def greenlightTreeBuilds = { gr ->
+    try {
+        return gr.services.get(org.gradle.internal.build.BuildStateRegistry).includedBuilds.collect { it.model }
+    } catch (Throwable ignored) {
+        return null
+    }
+}
+
 allprojects { p ->
-    p.tasks.register("greenlightModel", GreenlightModelTask)
+    p.tasks.register("greenlightModel", GreenlightModelTask) { t ->
+        // The command line's `greenlightModel` names the root build's tasks only: the root build's
+        // root task runs every included build's, and an included build's root task runs its other
+        // projects'. Each build's own included builds are not followed from there: two builds may
+        // include each other, and their tasks would depend on each other. Said here and computed
+        // when Gradle schedules the task, not in `projectsEvaluated`: under configure-on-demand
+        // Gradle has scheduled the root build's tasks by then, and a dependency added later is
+        // never run.
+        if (p == p.rootProject) {
+            t.dependsOn {
+                def deps = []
+                try {
+                    if (p.gradle.parent == null) {
+                        def builds = new ArrayList(p.gradle.includedBuilds)
+                        builds.addAll(greenlightTreeBuilds(p.gradle) ?: [])
+                        builds.each { inc ->
+                            try { deps.add(inc.task(":greenlightModel")) } catch (Throwable ignored) {}
+                        }
+                    } else {
+                        p.subprojects.each { sub -> deps.add(sub.path + ":greenlightModel") }
+                    }
+                } catch (Throwable ignored) {}
+                deps
+            }
+        }
+    }
 }
 
 gradle.projectsEvaluated { g ->
@@ -482,27 +520,29 @@ gradle.projectsEvaluated { g ->
         return proj.path
     }
 
-    try {
-        def rootTask = g.rootProject.tasks.findByName("greenlightModel")
-        if (rootTask != null) {
-            if (g.parent == null) {
-                g.includedBuilds.each { inc ->
-                    try {
-                        rootTask.dependsOn(inc.task(":greenlightModel"))
-                    } catch (Throwable ignored) {}
-                }
-            } else {
-                g.rootProject.subprojects.each { sub ->
-                    try {
-                        rootTask.dependsOn(sub.path + ":greenlightModel")
-                    } catch (Throwable ignored) {}
+    // The project paths whose task is to write a `module` record (`_projects.txt`): none of a build
+    // whose tasks nothing runs (`buildSrc`, its own or an included build's), which the root build's
+    // root task does not depend on. Only a build shown to be a `buildSrc` is left out: its build
+    // directory (where its settings are, which its root project may have been moved away from) is
+    // named `buildSrc`, a name Gradle does not give an included build, and it is none of the
+    // registry's included builds. Any build that cannot be told apart stays expected, so a task of
+    // it that does not run is named as failed rather than its modules silently missing.
+    def expected = new ArrayList<String>()
+    def tasksRun = true
+    if (g.parent != null) {
+        try {
+            def dir = null
+            try { dir = g.settings.settingsDir.canonicalFile } catch (Throwable ignored) {}
+            if (dir == null) { dir = g.rootProject.projectDir.canonicalFile }
+            def isBuildSrc = dir.name == "buildSrc"
+            if (isBuildSrc) {
+                isBuildSrc = !(greenlightTreeBuilds(g) ?: []).any { inc ->
+                    try { inc.projectDir.canonicalFile == dir } catch (Throwable ignored) { true }
                 }
             }
-        }
-    } catch (Throwable ignored) {}
-
-    // The project paths whose task is to write a `module` record (`_projects.txt`).
-    def expected = new ArrayList<String>()
+            tasksRun = !isBuildSrc
+        } catch (Throwable ignored) {}
+    }
     def artifactType = Attribute.of("artifactType", String)
     def externalOnly = new GreenlightExternalOnlySpec()
     def filesOnly = new GreenlightFilesOnlySpec()
@@ -628,7 +668,14 @@ gradle.projectsEvaluated { g ->
         if (!wanted.isEmpty() || android != null || detektExt != null || !detektTasks.isEmpty()) {
             emit("jdk", System.getProperty("java.home"))
             emit("module", projPath, p.projectDir.absolutePath)
-            expected.add(projPath)
+            if (tasksRun) { expected.add(projPath) }
+            // A module of Gradle plugins (a plugin build's): its classpath is the build's (AGP,
+            // KGP, …), whose library versions the app's code is not compiled against.
+            try {
+                if (p.plugins.hasPlugin("java-gradle-plugin")) {
+                    emit("gradle-plugin", projPath)
+                }
+            } catch (Throwable ignored) {}
             // The Android Gradle plugin's version, as the plugin applied here says it: `rules
             // --lint-handoff` leaves out the lint ids an older lint does not know. Never fails
             // the export: a module whose version cannot be read has no record.

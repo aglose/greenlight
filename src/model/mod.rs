@@ -1034,23 +1034,22 @@ pub(crate) fn default_wrapper() -> &'static str {
 }
 
 fn project_and_config(what: &str, why: &str) -> Option<(String, String)> {
-    if what.starts_with(':') {
-        if let Some((proj, rest)) = what.split_once(' ') {
-            let cfg = rest.split(':').next().unwrap_or(rest).trim();
-            if !cfg.is_empty() {
-                return Some((proj.to_string(), cfg.to_string()));
-            }
-        }
+    // A compile provider can fail while Gradle resolves its *runtime* graph. Keep the
+    // requesting module in the failure record, but diagnose the graph Gradle named.
+    let requested = what.split_once(' ').filter(|(project, _)| project.starts_with(':'));
+    let graph = why.split_once(" has no target nodes")?.0.rsplit_once("configuration '")
+        .and_then(|(_, tail)| tail.split_once('\''))
+        .and_then(|(path, _)| path.rsplit_once(':'))
+        .filter(|(path, config)| (path.is_empty() || path.starts_with(':')) && !config.is_empty());
+    if let Some((path, config)) = graph {
+        let project = if path.is_empty() { ":" } else { path };
+        // Gradle may print a build-local path, omitting the composite's prefix.
+        let qualified = requested.map(|(p, _)| p).filter(|p| p.ends_with(project)).unwrap_or(project);
+        return Some((qualified.to_string(), config.to_string()));
     }
-    let marker = "configuration '";
-    let start = why.find(marker)? + marker.len();
-    let full = why[start..].split('\'').next()?;
-    let (proj, cfg) = full.rsplit_once(':')?;
-    if cfg.is_empty() {
-        return None;
-    }
-    let project = if proj.is_empty() { ":" } else { proj };
-    Some((project.to_string(), cfg.to_string()))
+    let (project, rest) = requested?;
+    let config = rest.split(':').next()?.trim();
+    (!config.is_empty()).then(|| (project.to_string(), config.to_string()))
 }
 
 /// `names` joined by commas, the first `cap` of them: ":a, :b, :c and 4 more".
@@ -2854,6 +2853,13 @@ classpath\tdebugCompileClasspath\t1
             parsed.diagnostic_command("./gradlew"),
             "./gradlew :included:lib:dependencyInsight --configuration debugRuntimeClasspath --dependency androidx.transition:transition:1.6.0"
         );
+
+        let compile = ":included:lib debugCompileClasspath";
+        assert_eq!(BinaryStoreEdgeError::parse(compile, why).unwrap(), parsed);
+        let local = why.replace("configuration ':included:lib:", "configuration ':lib:");
+        assert_eq!(BinaryStoreEdgeError::parse(compile, &local).unwrap(), parsed);
+        let other = why.replace("configuration ':included:lib:", "configuration ':other:");
+        assert_eq!(BinaryStoreEdgeError::parse(compile, &other).unwrap().project, ":other");
 
         // Sub-label (`: artifacts`), root project `:`, build-level `Gradle` fallback, and missing `->`.
         let sub = BinaryStoreEdgeError::parse(":included:lib debugRuntimeClasspath: artifacts", why).unwrap();

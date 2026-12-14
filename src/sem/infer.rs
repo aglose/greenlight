@@ -1315,7 +1315,7 @@ impl<'a> Sem<'a> {
                         }
                     }
                     let exts: Vec<Mem> = mems.into_iter().filter(|m| m.sig.recv.is_some()).collect();
-                    if exts.is_empty() && !complete {
+                    if exts.is_empty() && !complete && !self.ignore_unresolved_supers {
                         return Err(self.why(Why::Supertype));
                     }
                     out.extend(exts);

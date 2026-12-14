@@ -1208,7 +1208,7 @@ impl Plugin {
         // A finding at the cookie is about the call, as in a rule crate (what suppresses it);
         // elsewhere, the innermost node there.
         let node = |off: u32| if off == raw.call_start { m.call } else { node_at(f, off) };
-        self.report(c, f.src.len(), node, out);
+        self.report(c, f.src.len(), false, node, out);
     }
 
     /// The `enabled` bytes for `check_gradle_dependency` (`serves`: `p.gradle`) or

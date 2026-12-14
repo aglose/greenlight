@@ -36,6 +36,7 @@ static EXT: PluginExtV1 = PluginExtV1 {
     finish_project: None,
     issue_caps: CAPS.as_ptr(),
     check_gradle_dependency: None,
+    check_gradle_method_call: None,
 };
 
 extern "C" fn check_typed(_: *const u8, _: usize, _: *const u8, _: usize, _: *const u8, report: ReportFn, ctx: *mut c_void, _: QueryFn, _: *mut c_void) {

@@ -33,7 +33,7 @@ use crate::rulesrc::psi::classes as psic;
 use crate::rulesrc::psi::names::NameValue;
 use crate::rulesrc::psi::PsiId;
 use crate::rulesrc::spec::{ApiGen, Stop};
-use crate::rulesrc::types::{KaFnCall, KaParam, KaSym, KaTy, ParamIdent, TyOrigin};
+use crate::rulesrc::types::{KaCallableId, KaFnCall, KaParam, KaSym, KaTy, ParamIdent, TyOrigin};
 use crate::rulesrc::value::{host_as, HostValue, MapVal, Unwind, Value};
 use std::any::Any;
 use std::rc::Rc;
@@ -135,6 +135,46 @@ impl HostValue for ClassIdVal {
     fn host_hash(&self) -> Option<u64> {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         for b in self.pkg.bytes().chain([b'/']).chain(self.rel.bytes()) {
+            h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+        Some(h)
+    }
+}
+
+/// `org.jetbrains.kotlin.name.CallableId`: a package (dotted, `""` for the root), an optional
+/// enclosing class name relative to it (`None` for top-level callables), and the callable's simple
+/// name. Equal by value, as the compiler's class.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CallableIdVal {
+    pub pkg: String,
+    pub class_name: Option<String>,
+    pub callable_name: String,
+}
+
+impl HostValue for CallableIdVal {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::CallableId)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn host_eq(&self, other: &dyn HostValue) -> Option<bool> {
+        Some(other.as_any().downcast_ref::<CallableIdVal>().is_some_and(|o| o == self))
+    }
+
+    fn host_hash(&self) -> Option<u64> {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in self.pkg.bytes().chain([b'/']) {
+            h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+        if let Some(c) = &self.class_name {
+            for b in c.bytes().chain([b'.']) {
+                h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        for b in self.callable_name.bytes() {
             h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
         }
         Some(h)
@@ -516,6 +556,44 @@ fn value_parameters(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     Ok(Value::list(items))
 }
 
+/// `KaCallableSymbol.callableId` of a function symbol: `CallableId` for a top-level or member
+/// function, `null` for a constructor or local function, and `TypeUnknown` where candidates
+/// disagree or the package is not certain.
+fn callable_id(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(s) = host_as::<KaFunctionSymbolVal>(&this) else { return Err(bad(h, "callableId")) };
+    if !h.session_live(s.session) {
+        return Err(h.stop(Stop::unsupported("a KaFunctionSymbol used after its analysis session ended")));
+    }
+    match &s.call.callable_id {
+        KaCallableId::Id { pkg, class_name, callable_name } => Ok(Value::Host(Rc::new(CallableIdVal {
+            pkg: pkg.clone(),
+            class_name: class_name.clone(),
+            callable_name: callable_name.clone(),
+        }))),
+        KaCallableId::None => Ok(Value::Null),
+        KaCallableId::Unknown => Err(h.stop(Stop::type_unknown("callableId of a function whose package or owner greenlight does not know for certain"))),
+    }
+}
+
+/// `CallableId.packageName` (0), `className` (1), `callableName` (2), `classId` (3).
+fn callable_id_member(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(c) = host_as::<CallableIdVal>(&this) else { return Err(bad(h, "a CallableId member")) };
+    Ok(match a.data {
+        0 => Value::Host(Rc::new(NameValue { fq: true, s: c.pkg.clone() })),
+        1 => match &c.class_name {
+            Some(n) => Value::Host(Rc::new(NameValue { fq: true, s: n.clone() })),
+            None => Value::Null,
+        },
+        2 => Value::Host(Rc::new(NameValue { fq: false, s: c.callable_name.clone() })),
+        _ => match &c.class_name {
+            Some(rel) => Value::Host(Rc::new(ClassIdVal { pkg: c.pkg.clone(), rel: rel.clone() })),
+            None => Value::Null,
+        },
+    })
+}
+
 /// `KaVariableSignature.name` (0) and `symbol` (1) of a mapped argument's signature.
 fn signature_member(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     let this = a.this();
@@ -709,6 +787,11 @@ pub fn register(t: &mut Table) {
     t.add(row(host(HostClass::KaFunctionCall), "argumentMapping", Property, 0, argument_mapping, 0, mapping_doc));
     t.add(row(host(HostClass::KaFunctionCall), "valueArgumentMapping", Property, 0, argument_mapping, 0, mapping_doc));
     t.add(row(host(HostClass::KaFunctionSymbol), "valueParameters", Property, 0, value_parameters, 0, "the parameters' symbols, in order: == to KtParameter.symbol of a parameter of the file; one of a library's or another file's function is == to none of the file's"));
+    t.add(row(host(HostClass::KaFunctionSymbol), "callableId", Property, 0, callable_id, 0, "the called function's CallableId (null for a constructor or local function; unknown where candidates disagree or the package is not certain)"));
+    t.add(row(host(HostClass::CallableId), "packageName", Property, 0, callable_id_member, 0, "the callable's package FqName (empty for the root package)"));
+    t.add(row(host(HostClass::CallableId), "className", Property, 0, callable_id_member, 1, "the enclosing class's relative FqName, or null for a top-level callable"));
+    t.add(row(host(HostClass::CallableId), "callableName", Property, 0, callable_id_member, 2, "the callable's Name"));
+    t.add(row(host(HostClass::CallableId), "classId", Property, 0, callable_id_member, 3, "the enclosing class's ClassId, or null for a top-level callable"));
     t.add(row(host(HostClass::KaVariableSignature), "name", Property, 0, signature_member, 0, "the parameter's name, as declared"));
     t.add(row(host(HostClass::KaVariableSignature), "symbol", Property, 0, signature_member, 1, "the parameter's symbol, as valueParameters gives it"));
     let docs = [

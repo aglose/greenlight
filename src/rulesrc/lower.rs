@@ -229,6 +229,15 @@ fn helper_class(fq: &str) -> Option<HostClass> {
         "org.jetbrains.kotlin.analysis.api.KaSession" => HostClass::KaSession,
         "org.jetbrains.kotlin.analysis.api.types.KaType" => HostClass::KaType,
         "org.jetbrains.kotlin.name.ClassId" => HostClass::ClassId,
+        "org.jetbrains.kotlin.name.CallableId" => HostClass::CallableId,
+        "org.jetbrains.kotlin.analysis.api.resolution.KaCallInfo" => HostClass::KaCallInfo,
+        "org.jetbrains.kotlin.analysis.api.resolution.KaVariableAccessCall" => HostClass::KaVariableAccessCall,
+        "org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall" => HostClass::KaFunctionCall,
+        "org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol" => HostClass::KaFunctionSymbol,
+        "org.jetbrains.kotlin.analysis.api.signatures.KaVariableSignature" => HostClass::KaVariableSignature,
+        "org.jetbrains.kotlin.analysis.api.symbols.KaSymbol" => HostClass::KaSymbol,
+        "org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol" => HostClass::KaVariableSymbol,
+        "org.jetbrains.kotlin.idea.references.KtReference" | "org.jetbrains.kotlin.idea.references.KtSimpleNameReference" => HostClass::KtReference,
         _ => return None,
     })
 }
@@ -2479,16 +2488,41 @@ impl Lw<'_> {
         self.foreign.iter().any(|p| p == pkg).then(|| imp.path.clone())
     }
 
+    /// Whether `cr` is an Analysis API host class that has a visible property row `name` in `cx`.
+    fn ka_host_prop(&self, cx: &Cx, cr: ClassRef, name: &str) -> bool {
+        if !matches!(
+            cr,
+            ClassRef::Host(
+                HostClass::KaCallInfo
+                    | HostClass::KaVariableAccessCall
+                    | HostClass::KaFunctionCall
+                    | HostClass::KaFunctionSymbol
+                    | HostClass::KaVariableSignature
+            )
+        ) {
+            return false;
+        }
+        let ids = self.rows.member_rows(Some(cr), name, false, None, self.gen);
+        ids.iter().any(|&id| match self.rows.ext_import(id) {
+            Some((pkg, _)) => self.import_level(cx.file, pkg, name).is_some(),
+            None => true,
+        })
+    }
+
     /// Whether a name could be a value here (so `a.b` is not a type path).
     fn is_value_name(&self, cx: &Cx, name: &str) -> bool {
         if self.lookup_local(cx, name).is_some() {
             return true;
         }
         for (_, r) in self.receivers(cx) {
-            if let STy::Class(ClassRef::Project(c)) = r.ty {
-                if self.class_prop(c, name).is_some() {
-                    return true;
+            match r.ty {
+                STy::Class(ClassRef::Project(c)) => {
+                    if self.class_prop(c, name).is_some() {
+                        return true;
+                    }
                 }
+                STy::Class(cr) if self.ka_host_prop(cx, cr, name) => return true,
+                _ => {}
             }
         }
         if self.static_scopes(cx).iter().any(|&o| self.class_prop(o, name).is_some()) {
@@ -2548,7 +2582,18 @@ impl Lw<'_> {
                     }
                 }
                 STy::Class(cr) => {
-                    if self.lib_member(cr, name, false, None) {
+                    let ka_host = matches!(
+                        cr,
+                        ClassRef::Host(
+                            HostClass::KaCallInfo
+                                | HostClass::KaVariableAccessCall
+                                | HostClass::KaFunctionCall
+                                | HostClass::KaFunctionSymbol
+                                | HostClass::KaVariableSignature
+                        )
+                    );
+                    let has = if ka_host { self.ka_host_prop(cx, cr, name) } else { self.lib_member(cr, name, false, None) };
+                    if has {
                         if maybe.is_some() {
                             return self.refuse(cx, n, RefusalKind::StaticDispatch, name);
                         }
@@ -2689,6 +2734,12 @@ impl Lw<'_> {
                 None => true,
             });
             if seen {
+                return Ok(None);
+            }
+            // A project extension on this Analysis API type (e.g. `private fun KaFunctionCall<*>.isAllowed()`):
+            // let `member_call_target` / `qualified` resolve it as a project extension.
+            let exts = self.exts_in_scope(cx, name, argc, !call);
+            if exts.iter().any(|&f| self.p.funs[f as usize].receiver.is_some_and(|r| self.is_sub(c, r.class))) {
                 return Ok(None);
             }
             let shown = format!("{}.{name}{}", admit::class_name(c), if call { "(…)" } else { "" });
@@ -3899,6 +3950,13 @@ impl Lw<'_> {
             },
             ClassRef::Host(HostClass::KaFunctionSymbol) => match (name, argc) {
                 ("valueParameters", None) => ETy::coll(ClassRef::Builtin(BuiltinClass::List), Some(ClassRef::Host(HostClass::KaVariableSymbol))),
+                ("callableId", None) => ETy::of(ClassRef::Host(HostClass::CallableId)),
+                _ => ETy::default(),
+            },
+            ClassRef::Host(HostClass::CallableId) => match (name, argc) {
+                ("packageName" | "className", None) => ETy::of(ClassRef::Host(HostClass::FqName)),
+                ("callableName", None) => ETy::of(ClassRef::Host(HostClass::Name)),
+                ("classId", None) => ETy::of(ClassRef::Host(HostClass::ClassId)),
                 _ => ETy::default(),
             },
             ClassRef::Host(HostClass::KaVariableSignature) => match (name, argc) {

@@ -96,6 +96,22 @@ pub enum ParamIdent {
     Unknown,
 }
 
+/// `CallableId` of a called function (`KaCallableSymbol.callableId`), as far as greenlight can
+/// tell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KaCallableId {
+    /// A top-level or member function's `CallableId`: `pkg` (dotted, `""` for the root package),
+    /// `class_name` (relative to `pkg`, e.g. `"C"` or `"Outer.Inner"`, `None` for top-level), and
+    /// `callable_name` (the function's simple name).
+    Id { pkg: String, class_name: Option<String>, callable_name: String },
+    /// Definitely `null` in Kotlin (constructors, local functions, members of local/anonymous
+    /// classes).
+    None,
+    /// Not known for certain (e.g. candidates disagree on package/owner, or the owner class's
+    /// package is not known): reading `callableId` stops `TypeUnknown`.
+    Unknown,
+}
+
 /// A function call `resolveToCall()` gives (a `KaFunctionCall` that `singleFunctionCallOrNull()`
 /// returns), as far as greenlight answers it. `K` is how an argument expression is named: a node
 /// of greenlight's tree here, a PSI element for the evaluator (`Host::function_call`).
@@ -105,6 +121,8 @@ pub struct KaFnCall<K> {
     pub call: u32,
     /// `symbol.valueParameters`, in order; `None` where the candidates do not agree on them.
     pub params: Option<Vec<KaParam>>,
+    /// `symbol.callableId`: the called function's `CallableId`.
+    pub callable_id: KaCallableId,
     /// `argumentMapping` (`valueArgumentMapping`) in its order: the arguments as written, a
     /// trailing lambda last; each argument's expression (`getArgumentExpression()`: after `name =`
     /// and `*`, parentheses and a label kept) and its parameter. A default is not in it.
@@ -470,7 +488,69 @@ fn function_call(cx: &mut Sem, k: u32) -> KaCall {
     let all_names = |c: &crate::sem::infer::Cand| c.sig.params.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
     let agree = r.cands.iter().all(|c| all_names(c) == all_names(first));
     let params = agree.then(|| (0..first.sig.params.len()).map(param).collect());
-    KaCall::Function(KaFnCall { call, params, mapping })
+    let mut callable_id = cand_callable_id(cx, call, first);
+    if callable_id != KaCallableId::Unknown {
+        for c in &r.cands[1..] {
+            if cand_callable_id(cx, call, c) != callable_id {
+                callable_id = KaCallableId::Unknown;
+                break;
+            }
+        }
+    }
+    KaCall::Function(KaFnCall { call, params, callable_id, mapping })
+}
+
+/// `KaCallableSymbol.callableId` of one resolved candidate of `call`.
+fn cand_callable_id(cx: &mut Sem, call: u32, c: &crate::sem::infer::Cand) -> KaCallableId {
+    use crate::sem::SigKind;
+    let s = &c.sig;
+    if s.kind == SigKind::Ctor {
+        return KaCallableId::None;
+    }
+    if s.kind != SigKind::Fun {
+        return KaCallableId::Unknown;
+    }
+    if !s.member {
+        if let Some(d) = s.decl {
+            let pkg = cx.w.files[d.0 as usize].package.to_string();
+            return KaCallableId::Id { pkg, class_name: None, callable_name: s.name.to_string() };
+        }
+        if !s.owner.is_empty() {
+            return KaCallableId::Id { pkg: s.owner.to_string(), class_name: None, callable_name: s.name.to_string() };
+        }
+        // `decl.is_none() && owner.is_empty()`: a local function declared in an enclosing block
+        // has `callableId == null`.
+        let f = cx.f;
+        let qualified = f.tree.parent_of(call).is_some_and(|p| matches!(f.tree.k(p), K::DotQualified | K::SafeQualified) && f.tree.last_child(p) == Some(call));
+        if !qualified {
+            let mut cur = f.tree.parent_of(call);
+            while let Some(p) = cur {
+                if f.tree.k(p) == K::Block && f.tree.children(p).any(|ch| f.tree.k(ch) == K::Fun && f.name(ch) == Some(s.name.as_bytes())) {
+                    return KaCallableId::None;
+                }
+                cur = f.tree.parent_of(p);
+            }
+        }
+        return KaCallableId::Unknown;
+    }
+    if s.owner.is_empty() {
+        return KaCallableId::None;
+    }
+    let pkg = if let Some(d) = s.decl {
+        cx.w.files[d.0 as usize].package.to_string()
+    } else {
+        let Some(p) = cx.package_of(&s.owner) else { return KaCallableId::Unknown };
+        p
+    };
+    let rel = if pkg.is_empty() {
+        Some(s.owner.as_ref())
+    } else {
+        s.owner.strip_prefix(&pkg).and_then(|r| r.strip_prefix('.'))
+    };
+    match rel {
+        Some(r) if !r.is_empty() => KaCallableId::Id { pkg, class_name: Some(r.to_string()), callable_name: s.name.to_string() },
+        _ => KaCallableId::Unknown,
+    }
 }
 
 /// A resolved type as a `KaTy` of `origin`. A platform type (`Boolean!`) or a Java collection of
@@ -1165,5 +1245,46 @@ fun g(p: Int) {
         assert_eq!(int_literal("1_000L"), Some("kotlin.Long"));
         assert_eq!(int_literal("1u"), None);
         assert_eq!(int_literal("99999999999999999999"), None);
+    }
+
+    #[test]
+    fn function_call_callable_ids_cover_top_level_ctor_and_local() {
+        let files = [
+            ("Widgets.kt", "package widgets\n\nfun render(enabled: Boolean) {}\nclass Panel\n"),
+            ("Sample.kt", "package sample\n\nimport widgets.Panel\nimport widgets.render\n\nfun show(enabled: Boolean) {\n    render(enabled)\n    Panel()\n    fun local(enabled: Boolean) {}\n    local(enabled)\n}\n"),
+        ];
+        let mut parsed = Vec::new();
+        let mut stubs = Vec::new();
+        for (i, (name, src)) in files.iter().enumerate() {
+            let mut ws = KtWorkspace::default();
+            ws.parse(src.as_bytes());
+            let f = KtFile::new(name, src.as_bytes(), &ws.lexed, &ws.tree);
+            stubs.push(extract(&f, i as u32));
+            parsed.push((name, src, ws));
+        }
+        let world = World::build(stubs, Classpath::open(&[]), false);
+        let (name, src, ws) = &parsed[1];
+        let f = KtFile::new(name, src.as_bytes(), &ws.lexed, &ws.tree);
+        let mut cache = Cache::default();
+        let mut sem = Sem::new(&f, &world, &world.files[1], &mut cache);
+        let mut got = Vec::new();
+        for n in 0..f.tree.len() as u32 {
+            if f.tree.k(n) == K::Call {
+                let text = f.text_str(n).to_string();
+                let id = match sem.function_call(n) {
+                    KaCall::Function(c) => c.callable_id,
+                    KaCall::Unknown(w) => panic!("expected resolved call for {text}: {w}"),
+                };
+                got.push((text, id));
+            }
+        }
+        assert_eq!(
+            got,
+            vec![
+                ("render(enabled)".to_string(), KaCallableId::Id { pkg: "widgets".into(), class_name: None, callable_name: "render".into() }),
+                ("Panel()".to_string(), KaCallableId::None),
+                ("local(enabled)".to_string(), KaCallableId::None),
+            ]
+        );
     }
 }

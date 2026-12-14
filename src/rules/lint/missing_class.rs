@@ -37,8 +37,8 @@
 //!   model has none for the module: a class only another module sees is not checked. With
 //!   `--classpath` and no model, the one classpath is every module's, as before #186.
 //!
-//! The classpath is `Project::classpath` (the run's, which `check` attaches from the model after
-//! the checks are configured), not the configured one. With it, `Instantiatable` and
+//! The classpath is `Project::classpath` (the run's: `--classpath`, else the model's), not one
+//! kept from `configure`. With it, `Instantiatable` and
 //! `InnerclassSeparator` also check resolved project and library classes on the first XML
 //! reference to each class (`fqcn`), matching `MissingClassDetector`'s `checkedClasses` cache:
 //! visibility, staticness of inner classes, default/no-arg/`@javax.inject.Inject` constructors,
@@ -275,8 +275,7 @@ impl LintCheck for Check {
     }
 
     fn sem_file(&self, cx: &mut Typed, out: &mut Sink) {
-        // The run's classpath, which `check` attaches from the model after the checks are
-        // configured: what the second pass reads.
+        // The run's classpath (`--classpath`, else the model's): what the second pass reads.
         if !cx.sem.w.has_cp || (!out.is_enabled(&INSTANTIATABLE) && !out.is_enabled(&INNERCLASS)) {
             return;
         }
@@ -552,7 +551,7 @@ impl LintCheck for Check {
             places.entry(p.s(c.a)).or_default().push((m, set_of(c.file)));
         }
 
-        // The run's classpath (the model's, attached after the checks are configured).
+        // The run's classpath (`--classpath`, else the model's).
         let has_cp = !p.classpath.is_empty();
         // Per module and name, each declaration's source set and what lint checks of it.
         let mut proj_info: Vec<HashMap<&str, Vec<(Option<&str>, ProjClassInfo<'_>)>>> = vec![Default::default(); n];

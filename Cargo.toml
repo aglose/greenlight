@@ -1,6 +1,6 @@
 [package]
 name = "greenlight"
-version = "0.3.4"
+version = "0.4.2"
 edition = "2021"
 # The oldest toolchain CI builds and tests with (the MSRV job): `<[T]>::as_chunks` is 1.88.
 rust-version = "1.88"
@@ -72,4 +72,38 @@ crate-type = ["cdylib"]
 [[example]]
 name = "abi_plugin_ext_empty"
 path = "examples/abi/ext_empty.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "abi_plugin_ext_caps"
+path = "examples/abi/ext_caps.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "abi_plugin_ext_undeclared"
+path = "examples/abi/ext_undeclared.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "phases_mixed"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "phases_xml"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "phases_kotlin"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "phases_typed"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "phases_project"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "phases_xml_facts"
 crate-type = ["cdylib"]

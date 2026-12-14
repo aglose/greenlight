@@ -9,6 +9,9 @@ use std::process::{Command, Output};
 
 const BIN: &str = env!("CARGO_BIN_EXE_greenlight");
 
+#[path = "support/jar.rs"]
+mod jar_support;
+
 fn run(args: &[&str]) -> Output {
     Command::new(BIN).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", "").output().expect("run greenlight")
 }
@@ -475,6 +478,12 @@ fn require_model_fails_without_a_fresh_model() {
         let refs: Vec<&str> = a.iter().map(String::as_str).collect();
         run(&refs)
     };
+    let go_with = |extra: &[String]| {
+        let mut a = args(&[]);
+        a.extend(extra.iter().cloned());
+        let refs: Vec<&str> = a.iter().map(String::as_str).collect();
+        run(&refs)
+    };
 
     // Without --require-model, a missing model is a warning and the run goes on.
     let lenient = go(&[]);
@@ -502,6 +511,44 @@ fn require_model_fails_without_a_fresh_model() {
     std::fs::write(dir.join(MODEL_FILE), fresh.write()).unwrap();
     let ok = go(&["--require-model"]);
     assert_eq!(code(&ok), 1, "{}", stderr(&ok));
+
+    // Fresh, but a library it names is not on disk: a warning, or with --require-model exit 2,
+    // giving the count and the fix.
+    let gone = dir.join("gone/lib.jar");
+    let incomplete = Model { key: key::staleness_key(&dir), artifacts: vec![greenlight::model::Artifact { coordinates: "g:lib:1".into(), path: gone }], ..Model::default() };
+    std::fs::write(dir.join(MODEL_FILE), incomplete.write()).unwrap();
+    let lenient = go(&[]);
+    assert_eq!(code(&lenient), 1, "{}", stderr(&lenient));
+    assert!(stderr(&lenient).contains("1 of its 1 libraries are not on disk"), "{}", stderr(&lenient));
+    let strict = go(&["--require-model"]);
+    assert_eq!(code(&strict), 2, "{}", stderr(&strict));
+    assert!(stderr(&strict).contains("--require-model: .greenlight/model is incomplete (1 of its 1 libraries are not on disk): run `greenlight model`"), "{}", stderr(&strict));
+    // A bundle that is not there: the writer's directories do not stand in for it.
+    let bundle = dir.join("no-bundle");
+    let strict = go_with(&["--require-model".into(), "--libraries".into(), s(&bundle).to_string()]);
+    assert_eq!(code(&strict), 2, "{}", stderr(&strict));
+    assert!(stderr(&strict).contains("does not exist") && stderr(&strict).contains("greenlight model --bundle"), "{}", stderr(&strict));
+
+    // Fresh, but Gradle could not resolve something when it was made (`model` exited 1): a
+    // warning, or with --require-model exit 2, naming what failed and saying to fix the build.
+    let text = format!("{}failed\t:app debugCompileClasspath: org.example:absent:1.0\tCould not find org.example:absent:1.0.\n", fresh.write());
+    std::fs::write(dir.join(MODEL_FILE), text).unwrap();
+    let lenient = go(&[]);
+    assert_eq!(code(&lenient), 1, "{}", stderr(&lenient));
+    assert!(stderr(&lenient).contains("warning: .greenlight/model is incomplete (Gradle could not resolve 1 thing for :app when it was made)"), "{}", stderr(&lenient));
+    let strict = go(&["--require-model", "--exit-zero"]);
+    assert_eq!(code(&strict), 2, "{}", stderr(&strict));
+    assert!(
+        stderr(&strict).contains("--require-model: .greenlight/model is incomplete (Gradle could not resolve 1 thing for :app when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :app debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0."),
+        "{}",
+        stderr(&strict)
+    );
+    std::fs::write(dir.join("greenlight.toml"), "[types]\nrequire-model = true\n").unwrap();
+    let strict = go(&[]);
+    assert_eq!(code(&strict), 2, "{}", stderr(&strict));
+    assert!(stderr(&strict).contains("Gradle could not resolve 1 thing"), "{}", stderr(&strict));
+    std::fs::remove_file(dir.join("greenlight.toml")).unwrap();
+    std::fs::write(dir.join(MODEL_FILE), fresh.write()).unwrap();
 
     // From greenlight.toml; the command line's --no-types over it; both on the command line clash.
     std::fs::remove_file(dir.join(MODEL_FILE)).unwrap();
@@ -835,6 +882,12 @@ fn parity_loads_model_before_engine_and_honors_require_model() {
     assert_eq!(code(&detekt_out), 0, "stdout:\n{}\nstderr:\n{}", stdout(&detekt_out), stderr(&detekt_out));
     assert!(stdout(&detekt_out).contains("ForbiddenComment"), "{}", stdout(&detekt_out));
 
+    // A model with something Gradle could not resolve fails --require-model too.
+    write_file(&dir.join(MODEL_FILE), &format!("{}failed\t:app debugCompileClasspath\tnot found\n", model.write()));
+    let incomplete = run(&["parity", s(&dir), "--require-model", "--lint-report", s(&lint_report)]);
+    assert_eq!(code(&incomplete), 2, "stdout:\n{}\nstderr:\n{}", stdout(&incomplete), stderr(&incomplete));
+    assert!(stderr(&incomplete).contains("Gradle could not resolve 1 thing for :app when it was made") && stderr(&incomplete).contains(":app debugCompileClasspath: not found"), "{}", stderr(&incomplete));
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -928,7 +981,9 @@ fn parity_accepts_repeatable_and_glob_reports() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A Gradle wrapper that records its arguments and writes what the init script would.
+/// A Gradle wrapper that records its arguments and writes what the init script would (and the
+/// records of `extra.tsv` beside it, when there is one, and `projects.txt` as the projects it
+/// expects a module record of).
 #[cfg(unix)]
 fn fake_gradle(dir: &Path) {
     let script = r#"#!/bin/sh
@@ -938,6 +993,8 @@ for a in "$@"; do
 done
 mkdir -p "$out"
 printf 'jdk\t/no/jdk\nmodule\t:app\t%s/app\nconfig\t:app\tdebugCompileClasspath\ntiming\tresolve\t1000\t3000\n' "$(pwd)" > "$out/app.tsv"
+if [ -f "$(dirname "$0")/extra.tsv" ]; then cat "$(dirname "$0")/extra.tsv" >> "$out/app.tsv"; fi
+if [ -f "$(dirname "$0")/projects.txt" ]; then cp "$(dirname "$0")/projects.txt" "$out/_projects.txt"; fi
 printf 'init\t500\nhook\t800\t900\n' > "$out/_timing.txt"
 "#;
     write_file(&dir.join("gradlew"), script);
@@ -967,6 +1024,129 @@ fn model_passes_its_options_to_gradle_and_says_how_long_each_phase_took() {
     assert!(!stderr(&o).contains("Gradle started"), "{}", stderr(&o));
     let help = stdout(&run(&["model", "--help"]));
     assert!(help.contains("--no-tests"), "{help}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #188: a jar the build adds with `lintChecks files('libs/checks.jar')` is listed by
+/// `--lint-jars` and counted, with no library lint.jar in the model.
+#[cfg(unix)]
+#[test]
+fn model_lint_jars_lists_a_local_lint_checks_jar() {
+    let dir = temp_dir("model-local-lint-checks");
+    write_file(&dir.join("settings.gradle.kts"), "include(\":app\")\n");
+    write_file(&dir.join("app/build.gradle.kts"), "plugins { id(\"com.android.application\") }\n");
+    let checks = dir.join("app/libs/checks.jar");
+    write_file(&checks, "not a zip");
+    let entry = |out: &str| format!("Lint checks the build adds itself (greenlight does not run them; `[import] lint` takes their findings):\n{out}");
+
+    // As greenlight 0.4.0 wrote it: the jar, and no declared record for it.
+    let model = Model {
+        key: key::staleness_key(&dir),
+        modules: vec![greenlight::model::Module {
+            path: ":app".into(),
+            dir: "app".into(),
+            lint_check_jars: vec![greenlight::model::Artifact { coordinates: "file:checks.jar".into(), path: checks.clone() }],
+            ..Default::default()
+        }],
+        ..Model::default()
+    };
+    let text = model.write();
+    assert!(text.contains("\nlint-checks-jar\tfile:checks.jar\t") && !text.contains("declared-dep"), "{text}");
+    write_file(&dir.join(MODEL_FILE), &text);
+    let o = run(&["model", s(&dir), "--lint-jars"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let canonical = dir.canonicalize().unwrap().join("app/libs/checks.jar");
+    assert_eq!(stdout(&o), entry(&format!(":app\tlintChecks/lintPublish\tfile:checks.jar\t{}\n  not readable; its issues are unknown\n", checks.display())));
+    assert!(stderr(&o).contains("greenlight: 0 library lint.jars, 1 lint check jar of the build's own in "), "{}", stderr(&o));
+
+    // As `model` writes it now: with the declared record, under its configuration.
+    fake_gradle(&dir);
+    write_file(
+        &dir.join("extra.tsv"),
+        &format!("declared-dep\t:app\tlintChecks\tfile\tfile:checks.jar\nlint-checks-jar\t:app\tlintChecks\tfile:checks.jar\t{}\n", canonical.display()),
+    );
+    let o = run(&["model", s(&dir)]);
+    // The JDK the fake names has no java.base: a model with a part missing.
+    assert_eq!(code(&o), 1, "{}", stderr(&o));
+    assert!(stderr(&o).contains(" library files, 0 library lint.jars, 1 lint check jar of the build's own, in "), "{}", stderr(&o));
+    let o = run(&["model", s(&dir), "--lint-jars"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(stdout(&o), entry(&format!(":app\tlintChecks\tfile:checks.jar\t{}\n  not readable; its issues are unknown\n", canonical.display())));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #187: what one configuration could not resolve, with its causes, and a module whose task
+/// wrote nothing (named in `_projects.txt`, absent from the output) are `failed` records; `model`
+/// sums them up by module and exits 1; `check --require-model` and the lint hand-off name the
+/// modules, and the hand-off keeps the checks that need types or the model with lint.
+#[cfg(unix)]
+#[test]
+fn model_names_the_modules_it_could_not_resolve_and_the_hand_off_says_so() {
+    let dir = temp_dir("model-incomplete-modules");
+    write_file(&dir.join("settings.gradle.kts"), "include(\":app\")\nincludeBuild(\"inc\")\n");
+    write_file(&dir.join("app/build.gradle.kts"), "plugins { id(\"com.android.application\") }\n");
+    write_file(&dir.join("A.kt"), "package p\n\nabstract class A { fun f() = 1 }\n");
+    fake_gradle(&dir);
+    write_file(
+        &dir.join("extra.tsv"),
+        "kind\t:app\tapp\n\
+         sdk\t:app\t24\t35\n\
+         error\t:app\tdebugRuntimeClasspath\tCould not resolve all dependencies for configuration ':app:debugRuntimeClasspath'.; caused by: Problems writing to Binary store in /t/gradle1.bin (exist: true); caused by: java.nio.channels.ClosedByInterruptException\n",
+    );
+    write_file(&dir.join("projects.txt"), ":app\n:inc:lib\n");
+    let o = run(&["model", s(&dir)]);
+    assert_eq!(code(&o), 1, "{}", stderr(&o));
+    let err = stderr(&o);
+    assert!(
+        err.contains(
+            "greenlight: warning: 2 of 2 modules are incomplete (what Gradle could not resolve, or nothing at all):\n  \
+             :app\n    \
+             debugRuntimeClasspath: Could not resolve all dependencies for configuration ':app:debugRuntimeClasspath'. … caused by: java.nio.channels.ClosedByInterruptException\n  \
+             :inc:lib\n    \
+             greenlightModel: the task did not run, or wrote nothing; Gradle's output says why\n  \
+             no lint.jars recorded for 2 of them: :app, :inc:lib\n\
+             greenlight: warning: 1 thing could not be resolved for the build as a whole:\n  \
+             java.base: no jmods/java.base.jmod or rt.jar in the JDK /no/jdk\n\
+             greenlight: the model is incomplete;"
+        ),
+        "{err}"
+    );
+    // The model has it all, the cause chain whole.
+    let text = std::fs::read_to_string(dir.join(MODEL_FILE)).unwrap();
+    assert!(text.contains("\nfailed\t:app debugRuntimeClasspath\tCould not resolve all dependencies for configuration ':app:debugRuntimeClasspath'.; caused by: Problems writing to Binary store in /t/gradle1.bin (exist: true); caused by: java.nio.channels.ClosedByInterruptException\n"), "{text}");
+    assert!(text.contains("\nfailed\t:inc:lib greenlightModel\tthe task did not run, or wrote nothing; Gradle's output says why\n"), "{text}");
+    // `--if-stale` does not take it for complete.
+    assert!(!stderr(&run(&["model", s(&dir), "--if-stale"])).contains("is up to date"));
+
+    // `check --require-model` fails, naming the modules.
+    let o = run(&["check", s(&dir), "--only", TYPED_RULE, "--no-baseline", "--require-model"]);
+    assert_eq!(code(&o), 2, "{}", stderr(&o));
+    assert!(stderr(&o).contains("--require-model: .greenlight/model is incomplete (Gradle could not resolve 3 things for :app, :inc:lib when it was made)"), "{}", stderr(&o));
+    let o = run(&["check", s(&dir), "--only", TYPED_RULE, "--no-baseline"]);
+    assert!(stderr(&o).contains("warning: .greenlight/model is incomplete (Gradle could not resolve 3 things for :app, :inc:lib when it was made)"), "{}", stderr(&o));
+
+    // The lint hand-off: a warning, a note naming the modules, and the typed checks kept.
+    let typed = ["CommitPrefEdits", "DefaultLocale"];
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--format", "ids", "--only", &typed.join(",")]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(stdout(&o), "DefaultLocale\n");
+    assert!(stderr(&o).contains("greenlight: warning: .greenlight/model is incomplete (Gradle could not resolve 3 things for :app, :inc:lib when it was made)"), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("greenlight: note: .greenlight/model is incomplete: Gradle could not resolve everything for 2 modules (:app, :inc:lib) when it was made. greenlight finds less there: the 1 active checks that need types or read the model stay with lint."),
+        "{}",
+        stderr(&o)
+    );
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--only", &typed.join(",")]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert!(stdout(&o).contains("// Note: .greenlight/model is incomplete: Gradle could not resolve everything for 2 modules (:app,\n// :inc:lib) when it was made."), "{}", stdout(&o));
+    assert!(stderr(&o).contains("greenlight: warning: .greenlight/model is incomplete"), "{}", stderr(&o));
+    // With --require-model (or `[types] require-model = true`) it fails as `check` does.
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--require-model"]);
+    assert_eq!(code(&o), 2, "{}", stderr(&o));
+    assert!(stderr(&o).contains("--require-model: .greenlight/model is incomplete (Gradle could not resolve 3 things for :app, :inc:lib when it was made)"), "{}", stderr(&o));
+    write_file(&dir.join("greenlight.toml"), "[types]\nrequire-model = true\n");
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--format", "ids"]);
+    assert_eq!(code(&o), 2, "{}", stderr(&o));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1321,4 +1501,184 @@ fn parse_check_parses_a_script_as_a_script() {
     assert_eq!(code(&o), 1, "{}", stdout(&o));
     assert!(stdout(&o).contains("B.kt:1:1"), "{}", stdout(&o));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #186, through the command line with a model and no `--classpath` (the run's classpath is the
+/// model's): `check` reports what `lintDebug` reports (AGP 9.3.2,
+/// measured on these projects) or `rules --lint-handoff` keeps the id with lint, and `check`
+/// reports nothing lint does not.
+///
+/// 1. `exclude` leaves out the file declaring the view a layout names: lint reports nothing;
+///    `check` neither, and the ids stay with lint (with the file read, the control, they go).
+/// 2. An undecided module (`:b`, AIDL on) names a nested class of a library only `:app` has: lint
+///    on `:b` reports `MissingClass` alone; `check` reports neither `Instantiatable` nor
+///    `InnerclassSeparator` (the module's own classpath lacks the class), and the ids stay with
+///    lint. With `:b` decided and the library its own, both are reported, as lint does.
+/// 3. A view declared only in `src/release`, named from `main`: `lintDebug` reports it missing,
+///    and so does `check`; the one in `src/debug` it finds.
+#[test]
+fn missing_class_with_a_model_only_is_reported_or_left_with_lint() {
+    use greenlight::model::{Artifact, Module, SourceDir};
+    use jar_support::{class_file, jar};
+    let libs = temp_dir("mc-model-only-libs");
+    let boot = libs.join("android.jar");
+    std::fs::write(&boot, jar(&[("java/lang/Object.class", class_file("java/lang/Object", None, &[])), ("android/view/View.class", class_file("android/view/View", Some("java/lang/Object"), &[]))])).unwrap();
+    let appcompat = libs.join("appcompat.jar");
+    let menu = ("androidx/appcompat/widget/ActionMenuView$LayoutParams", "androidx/appcompat/widget/ActionMenuView", "LayoutParams");
+    std::fs::write(
+        &appcompat,
+        jar(&[
+            ("androidx/appcompat/widget/ActionMenuView.class", class_file(menu.1, Some("android/view/View"), &[menu])),
+            ("androidx/appcompat/widget/ActionMenuView$LayoutParams.class", class_file(menu.0, Some("androidx/appcompat/Root"), &[menu])),
+            ("androidx/appcompat/Root.class", class_file("androidx/appcompat/Root", None, &[])),
+        ]),
+    )
+    .unwrap();
+    let ids = "MissingClass,Instantiatable,InnerclassSeparator";
+    const VIEW: &str = "import android.content.Context\nimport android.util.AttributeSet\nimport android.view.View\n\nclass NAME(context: Context, attrs: AttributeSet?) : View(context, attrs)\n";
+    let view = |pkg: &str, name: &str| format!("package {pkg}\n\n{}", VIEW.replace("NAME", name));
+    let layout = |inner: &str| format!("<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\">\n{inner}</LinearLayout>\n");
+    let sd = |set: &str, kind: &str, path: &str| SourceDir { set: set.into(), kind: kind.into(), path: path.into() };
+    // An Android module of the model: debug and release, `with` AppCompat, `codegen` as given.
+    let module = |path: &str, with: bool, codegen: &[&str]| {
+        let dir = path.trim_start_matches(':');
+        let ids = if with { vec![0] } else { Vec::new() };
+        Module {
+            path: path.into(),
+            dir: dir.into(),
+            kind: Some(if path == ":app" { "app" } else { "lib" }.into()),
+            min_sdk: Some(25),
+            boot: vec![boot.clone()],
+            classpaths: vec![("debugCompileClasspath".into(), ids.clone()), ("releaseCompileClasspath".into(), ids)],
+            classpath_projects: vec![("debugCompileClasspath".into(), Vec::new()), ("releaseCompileClasspath".into(), Vec::new())],
+            namespace: Some(format!("com.example.{dir}")),
+            codegen: Some(codegen.iter().map(|s| s.to_string()).collect()),
+            source_dirs: ["main", "debug", "release"]
+                .iter()
+                .flat_map(|set| [sd(set, "java", &format!("{dir}/src/{set}/java")), sd(set, "kotlin", &format!("{dir}/src/{set}/kotlin"))])
+                .chain([sd("main", "res", &format!("{dir}/src/main/res")), sd("main", "manifest", &format!("{dir}/src/main/AndroidManifest.xml"))])
+                .collect(),
+            ..Module::default()
+        }
+    };
+    let project = |tag: &str, files: &[(&str, String)], modules: Vec<Module>| -> PathBuf {
+        let dir = temp_dir(tag);
+        let names: Vec<String> = modules.iter().map(|m| format!("\"{}\"", m.path)).collect();
+        write_file(&dir.join("settings.gradle.kts"), &format!("include({})\n", names.join(", ")));
+        for m in &modules {
+            write_file(&dir.join(&m.dir).join("build.gradle.kts"), "plugins { id(\"com.android.library\") }\n");
+            write_file(&dir.join(&m.dir).join("src/main/AndroidManifest.xml"), "<manifest />\n");
+        }
+        for (rel, text) in files {
+            write_file(&dir.join(rel), text);
+        }
+        let dir = greenlight::paths::canonical(&dir).unwrap();
+        let model = Model { key: key::staleness_key(&dir), artifacts: vec![Artifact { coordinates: "androidx.appcompat:appcompat:1.7.1".into(), path: appcompat.clone() }], modules, ..Model::default() };
+        write_file(&dir.join(MODEL_FILE), &model.write());
+        dir
+    };
+    let check = |dir: &Path| run(&["check", s(dir), "--only", ids, "--no-baseline", "--format", "text"]);
+    let handed = |dir: &Path| {
+        let o = run(&["rules", "--lint-handoff", s(dir), "--format", "ids", "--only", ids]);
+        assert_eq!(code(&o), 0, "{}", stderr(&o));
+        let out = stdout(&o);
+        let handed: Vec<&str> = ["MissingClass", "Instantiatable", "InnerclassSeparator"].into_iter().filter(|id| out.lines().any(|l| l == *id)).collect();
+        assert!(handed.is_empty() || handed.len() == 3, "{out}");
+        (!handed.is_empty(), stderr(&o))
+    };
+
+    // 1. `exclude`.
+    let files = vec![
+        ("app/src/main/java/com/example/app/excluded/ExcludedView.kt", view("com.example.app.excluded", "ExcludedView")),
+        ("app/src/main/res/layout/main.xml", layout("    <com.example.app.excluded.ExcludedView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n")),
+    ];
+    let dir = project("mc-model-only-exclude", &files, vec![module(":app", false, &[])]);
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    assert!(handed(&dir).0, "the control: every file read, the ids handed off");
+    write_file(&dir.join("greenlight.toml"), "exclude = [\"**/excluded/**\"]\n");
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    let (handed_off, err) = handed(&dir);
+    assert!(!handed_off, "{err}");
+    assert!(err.contains("MissingClass, Instantiatable, InnerclassSeparator stay with lint") && err.contains("exclude = [\"**/excluded/**\"]"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 2. A nested library class in an undecided module, the library another module's.
+    let nested = layout("    <view class=\"androidx.appcompat.widget.ActionMenuView.LayoutParams\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n");
+    let files = vec![("b/src/main/res/layout/b.xml", nested.clone()), ("b/src/main/java/com/example/b/B.kt", "package com.example.b\n\nclass B\n".to_string())];
+    let dir = project("mc-model-only-nested", &files, vec![module(":app", true, &[]), module(":b", false, &["aidl"])]);
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    let (handed_off, err) = handed(&dir);
+    assert!(!handed_off && err.contains("aidl puts classes greenlight does not read on the class lookup of :b"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+    let dir = project("mc-model-only-nested-decided", &files, vec![module(":app", true, &[]), module(":b", true, &[])]);
+    let o = check(&dir);
+    assert_eq!(code(&o), 1, "{}", stderr(&o));
+    let out = stdout(&o);
+    assert!(out.contains("b/src/main/res/layout/b.xml:4:18: error: `LayoutParams` must extend android.view.View [Instantiatable]"), "{out}");
+    assert!(out.contains("b/src/main/res/layout/b.xml:4:18: warning: Use '$' instead of '.' for inner classes; replace \"androidx.appcompat.widget.ActionMenuView.LayoutParams\" with \"androidx.appcompat.widget.ActionMenuView$LayoutParams\" [InnerclassSeparator]"), "{out}");
+    assert_eq!(out.lines().count(), 2, "{out}");
+    assert!(handed(&dir).0);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 3. A view only `src/release` declares.
+    let files = vec![
+        ("app/src/release/java/com/example/app/ReleaseView.kt", view("com.example.app", "ReleaseView")),
+        ("app/src/debug/java/com/example/app/DebugView.kt", view("com.example.app", "DebugView")),
+        ("app/src/main/res/layout/main.xml", layout("    <com.example.app.ReleaseView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n    <com.example.app.DebugView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n")),
+    ];
+    let dir = project("mc-model-only-variant", &files, vec![module(":app", false, &[])]);
+    let o = check(&dir);
+    assert_eq!(code(&o), 1, "{}", stderr(&o));
+    assert_eq!(stdout(&o).trim_end(), "app/src/main/res/layout/main.xml:4:5: error: Class referenced in the layout file, `com.example.app.ReleaseView`, was not found in the project or the libraries [MissingClass]");
+    assert!(handed(&dir).0);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 4. Views in package directories greenlight's walk skips (`build`, a hidden one): lintDebug
+    // finds both.
+    let files = vec![
+        ("app/src/main/java/com/example/app/App.kt", "package com.example.app\n\nclass App\n".to_string()),
+        ("app/src/main/java/com/example/app/build/BuildView.kt", view("com.example.app.build", "BuildView")),
+        ("app/src/main/java/com/example/app/.hidden/HiddenView.kt", view("com.example.app", "HiddenView")),
+        ("app/src/main/res/layout/main.xml", layout("    <com.example.app.build.BuildView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n    <com.example.app.HiddenView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n")),
+    ];
+    let dir = project("mc-model-only-skipped-dirs", &files, vec![module(":app", false, &[])]);
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    let (handed_off, err) = handed(&dir);
+    assert!(!handed_off && err.contains("a directory greenlight does not read"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 5. An undecided module (AIDL) whose release variant alone has AppCompat and `Outer`:
+    // lintDebug reports both missing, and checks neither.
+    let files = vec![
+        ("app/src/main/java/com/example/app/App.kt", "package com.example.app\n\nclass App\n".to_string()),
+        ("app/src/release/java/com/example/app/Outer.kt", format!("package com.example.app\n\n{}", VIEW.replace("class NAME", "class Outer {\n    class InnerView").replace(")\n", ")\n}\n"))),
+        ("app/src/main/res/layout/main.xml", layout("    <view class=\"androidx.appcompat.widget.ActionMenuView.LayoutParams\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n    <view class=\"com.example.app.Outer.InnerView\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\" />\n")),
+    ];
+    let mut app = module(":app", false, &["aidl"]);
+    app.classpaths[1].1 = vec![0];
+    let dir = project("mc-model-only-release-only", &files, vec![app]);
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    let (handed_off, err) = handed(&dir);
+    assert!(!handed_off && err.contains("aidl puts classes"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 6. A layout in `src/release`, which lintDebug does not check.
+    let files = vec![
+        ("app/src/main/java/com/example/app/App.kt", "package com.example.app\n\nclass App\n".to_string()),
+        ("app/src/release/res/layout/rel.xml", "<com.example.app.RelGone xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\" />\n".to_string()),
+    ];
+    let mut app = module(":app", false, &[]);
+    app.source_dirs.push(sd("release", "res", "app/src/release/res"));
+    let dir = project("mc-model-only-release-xml", &files, vec![app]);
+    let o = check(&dir);
+    assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
+    let (handed_off, err) = handed(&dir);
+    assert!(!handed_off && err.contains(":app has XML in app/src/release/res that the debug lint run does not check"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&libs);
 }

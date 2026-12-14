@@ -199,7 +199,7 @@ fn case(name: &str) {
 #[test]
 fn the_cases_are_all_listed_here() {
     let names: Vec<String> = case_dirs().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["actual-modifier", "autocorrect-guarded", "aws-toolkit-jetbrains", "bundled-config", "bundled-config-v1", "detekt-custom-rule-template", "detekt-sets", "diff2-bom", "diff2-ext-report", "diff2-null-let", "diff2-psi-names", "element-x-style", "gdiff-overload", "helper-module", "is-public-local", "is-public-local-v1", "kts-scripts", "parameter-symbol", "sets-same-id", "shared-state", "shared-state-v1", "string-let", "suppress-config", "v1-module", "v2-module"]);
+    assert_eq!(names, ["actual-modifier", "autocorrect-guarded", "aws-toolkit-jetbrains", "bundled-config", "bundled-config-v1", "detekt-custom-rule-template", "detekt-sets", "diff2-bom", "diff2-ext-report", "diff2-null-let", "diff2-psi-names", "element-x-style", "forwarding-call", "gdiff-overload", "helper-module", "is-public-local", "is-public-local-v1", "kts-scripts", "parameter-symbol", "sets-same-id", "shared-state", "shared-state-v1", "string-let", "suppress-config", "v1-module", "v2-module", "variable-access-call"]);
 }
 
 #[test]
@@ -207,6 +207,23 @@ fn a_parameter_symbol_name_matches_detekt_full_analysis() {
     // Issue 172: `parameter.symbol.name.asString()` in `analyze(parameter) { }`, detekt's full
     // analysis with the stdlib on the classpath: `input` at 3:10, nothing on `value`.
     case("parameter-symbol");
+}
+
+#[test]
+fn a_variable_access_symbol_name_matches_detekt_full_analysis() {
+    // Issue 183: `resolveToCall()?.successfulVariableAccessCall()?.symbol?.name` of every name in
+    // `analyze(expression) { }`, detekt's full analysis with the stdlib on the classpath: the read
+    // of `input` at 3:27, nothing on line 4.
+    case("variable-access-call");
+}
+
+#[test]
+fn a_forwarded_parameter_matches_detekt_full_analysis() {
+    // Issue 183: the enclosing call's `singleFunctionCallOrNull()?.argumentMapping` of a parameter
+    // passed on, in `analyze(expression) { }`, detekt's full analysis with the stdlib on the
+    // classpath: forwarding to the same-named parameter (10:33, 12:51, 13:75) told apart from
+    // another overload's parameter (11:39) and another name (12:58, 13:60); nothing for a local.
+    case("forwarding-call");
 }
 
 #[test]
@@ -1191,6 +1208,237 @@ fn typed_probe_run_with_rules_and_classpath(version: &str, label: &str, rules: &
     (root, engine, run)
 }
 
+/// The call probe (`probe/typed2-call` over `probe/typed-symbol-src` and `probe/typed-call-src`,
+/// `PROBE-FINDINGS.md` 11.10): `resolveToCall()`, `successfulVariableAccessCall()` and its
+/// `symbol`. Every greenlight finding is one of detekt's, exact where nothing is withheld; the
+/// findings that need a declaration's identity (same-named declarations in nested scopes) and the
+/// positions the probe measured are reported, so the test cannot pass by withholding everything.
+fn check_call_probe(version: &str) -> Vec<String> {
+    let golden = base().join("_probe").join(version).join("typed");
+    let mut failures = Vec::new();
+    let must: &[(&str, u32, u32, &str, &str)] = &[
+        // The issue: the read of `input`, not of `value`.
+        ("typed-symbol-src/Issue.kt", 3, 27, "ParameterCheck", "Read of input"),
+        ("typed-symbol-src/Kinds.kt", 3, 40, "ParameterCheck", "Read of input"),
+        ("typed-symbol-src/Issue.kt", 4, 28, "ProbeAccessName", "reads value"),
+        // A parameter read before a local `val` of the same name, and the local after it.
+        ("typed-symbol-src/References.kt", 8, 9, "ProbeAccessIsParameter", "reads a parameter of shadowLocal"),
+        ("typed-symbol-src/References.kt", 10, 9, "ProbeAccessDeclaration", "name reads no parameter"),
+        ("typed-symbol-src/References.kt", 10, 9, "ProbeAccessName", "reads name"),
+        // A lambda parameter shadows the function's in the lambda, not after it.
+        ("typed-symbol-src/References.kt", 15, 39, "ProbeAccessDeclaration", "name reads the parameter at offset 219"),
+        ("typed-symbol-src/References.kt", 17, 31, "ProbeAccessIsParameter", "reads a parameter of shadowLambda"),
+        // Nested functions, each with a parameter `name`.
+        ("typed-symbol-src/References.kt", 22, 13, "ProbeAccessIsParameter", "reads a parameter of inner"),
+        ("typed-symbol-src/References.kt", 24, 9, "ProbeAccessIsParameter", "reads a parameter of outer"),
+        // A `for` variable and a `catch` parameter shadow the function's in their bodies.
+        ("typed-symbol-src/References.kt", 29, 33, "ProbeAccessDeclaration", "name reads the parameter at offset 464"),
+        ("typed-symbol-src/References.kt", 30, 9, "ProbeAccessIsParameter", "reads a parameter of loops"),
+        ("typed-symbol-src/References.kt", 37, 13, "ProbeAccessDeclaration", "error reads the parameter at offset 581"),
+        // A destructuring entry, a `when` subject, a constructor's plain parameter from the body.
+        ("typed-symbol-src/References.kt", 70, 9, "ProbeAccessName", "reads a"),
+        ("typed-symbol-src/References.kt", 75, 22, "ProbeAccessName", "reads s"),
+        ("typed-symbol-src/References.kt", 42, 20, "ProbeAccessDeclaration", "plain reads the parameter at offset 660"),
+        // The same symbol as the reference's.
+        ("typed-symbol-src/Issue.kt", 3, 27, "ProbeAccessSameAsReference", "access symbol same as reference: true"),
+        // An assignment to a local `var` (a write access), a read in a compound assignment.
+        ("typed-call-src/Positions.kt", 104, 5, "ProbeAccessName", "reads shadow"),
+        ("typed-call-src/Positions.kt", 105, 5, "ProbeAccessName", "reads shadow"),
+        // A constructor parameter seen from a property of its own name's initializer.
+        ("typed-call-src/Positions.kt", 110, 17, "ParameterCheck", "Read of input"),
+        // Positions the probe measured: a template, `!!`, a `when` subject, a `for` range, `throw`.
+        ("typed-call-src/Positions.kt", 32, 11, "ParameterCheck", "Read of input"),
+        ("typed-call-src/Positions.kt", 33, 9, "ParameterCheck", "Read of input"),
+        ("typed-call-src/Positions.kt", 41, 11, "ParameterCheck", "Read of input"),
+        ("typed-call-src/Positions.kt", 90, 15, "ProbeAccessName", "reads items"),
+        ("typed-call-src/Positions.kt", 99, 22, "ProbeAccessName", "reads e"),
+        ("typed-call-src/Positions.kt", 126, 5, "ParameterCheck", "Read of input"),
+        ("typed-call-src/Positions.kt", 127, 17, "ProbeAccessName", "reads n"),
+    ];
+    let has = |run: &Run, (file, line, col, rule, msg): (&str, u32, u32, &str, &str)| run.findings.iter().any(|f| run.files[f.file as usize].rel == file && f.line == line && f.col == col && run.metas[f.rule as usize].id == rule && f.msg == msg);
+    let mut runs = vec![
+        ("typed-call", "typed-symbol-src", "expected-call-no-classpath.xml", None),
+        ("typed-call-positions", "typed-call-src", "expected-call-positions-no-classpath.xml", None),
+        ("typed-call-broken", "typed-symbol-broken-src", "expected-call-broken.xml", None),
+    ];
+    match std::env::var_os("GREENLIGHT_TEST_CLASSPATH") {
+        Some(cp) => {
+            runs.push(("typed-call-cp", "typed-symbol-src", "expected-call.xml", Some(PathBuf::from(&cp))));
+            runs.push(("typed-call-positions-cp", "typed-call-src", "expected-call-positions.xml", Some(PathBuf::from(&cp))));
+        }
+        None if std::env::var_os("GREENLIGHT_REQUIRE_CLASSPATH").is_some() => failures.push(format!("_probe typed-call ({version}): GREENLIGHT_TEST_CLASSPATH is not set")),
+        None => eprintln!("_probe typed-call ({version}): the classpath runs skipped (GREENLIGHT_TEST_CLASSPATH is not set)"),
+    }
+    for (label, src, expected, classpath) in runs {
+        let name = format!("_probe {label} ({version})");
+        let (root, engine, run) = match &classpath {
+            Some(cp) => typed_probe_run_with_rules_and_classpath(version, label, "typed2-call", src, "typed2-call.yml", cp),
+            None => typed_probe_run_with(version, label, "typed2-call", src, "typed2-call.yml", "full"),
+        };
+        let expected = oracle::read_detekt(&golden.join(expected), &root).unwrap();
+        let (f, matched) = typed_differences(&engine, &run, &expected, &name);
+        failures.extend(f);
+        if std::env::var_os("GREENLIGHT_TYPED_PROBE_DEBUG").is_some() {
+            eprintln!("{name}: {matched} of {} reported", expected.len());
+        }
+        let warnings = engine.cfg.rulesrc_session.warnings();
+        if !warnings.is_empty() {
+            failures.push(format!("{name}: a source rule stopped: {warnings:?}"));
+        }
+        if src == "typed-symbol-broken-src" {
+            // An unresolved name (detekt: an error call info, no variable access) is withheld.
+            if run.findings.iter().any(|f| f.msg.contains("missingName")) {
+                failures.push(format!("{name}: reports on an unresolved name"));
+            }
+            if !engine.cfg.rulesrc_session.withheld_on("typed-symbol-broken-src/Broken.kt", "ProbeAccessName") {
+                failures.push(format!("{name}: the unresolved name is not withheld"));
+            }
+            if !has(&run, ("typed-symbol-broken-src/Broken.kt", 6, 9, "ProbeAccessName", "reads input")) {
+                failures.push(format!("{name}: no finding on a parameter of an unresolved type"));
+            }
+        } else {
+            for &m in must.iter().filter(|m| m.0.starts_with(src)) {
+                if !has(&run, m) {
+                    failures.push(format!("{name}: does not report {}:{}:{} {}: {}", m.0, m.1, m.2, m.3, m.4));
+                }
+            }
+            // Callees, types, properties, `it` and library names are withheld, never answered.
+            if engine.cfg.rulesrc_session.notes().is_empty() {
+                failures.push(format!("{name}: nothing withheld, though the probe has callees, types, properties and `it`"));
+            }
+        }
+    }
+    failures
+}
+
+/// The function call probe (`probe/typed2-mapping` over `probe/typed-mapping-src` and
+/// `probe/typed-mapping-broken-src`, `PROBE-FINDINGS.md` 11.11): `resolveToCall()` of a call,
+/// `singleFunctionCallOrNull()`, the call's `symbol` and its `valueParameters`, `argumentMapping`
+/// and its signatures' `name` and `symbol`, and issue 183's forwarding rule. Every greenlight
+/// finding is one of detekt's, exact where nothing is withheld; the findings `must` lists (the
+/// issue's use case, overloads told apart by identity, positional, named, vararg, spread and
+/// trailing lambda arguments, constructors, a library function's parameter names) are reported,
+/// so the test cannot pass by withholding everything.
+fn check_mapping_probe(version: &str) -> Vec<String> {
+    let golden = base().join("_probe").join(version).join("typed");
+    let mut failures = Vec::new();
+    // `true`: only with the libraries: the call is the standard library's, or picking the overload,
+    // the extension's receiver or the enclosing lambda's scope needs `String` (without them
+    // greenlight withholds these).
+    let must: &[(bool, &str, u32, u32, &str, &str)] = &[
+        // The issue: forwarding to the same-named parameter, and to another overload's parameter.
+        (true, "typed-mapping-src/Mapping.kt", 24, 37, "ForwardCheck", "Forwards input to the same-named parameter"),
+        (true, "typed-mapping-src/Mapping.kt", 25, 37, "ForwardCheck", "Forwards other to the same-named parameter"),
+        (true, "typed-mapping-src/Mapping.kt", 26, 41, "ForwardCheck", "Forwards input to parameter other"),
+        (true, "typed-mapping-src/Mapping.kt", 24, 37, "ProbeMappedParameter", "input is mapped to the parameter at offset 28"),
+        (true, "typed-mapping-src/Mapping.kt", 26, 41, "ProbeMappedParameter", "input is mapped to the parameter at offset 125"),
+        (false, "typed-mapping-src/Mapping.kt", 27, 60, "ProbeMappedParameter", "count is mapped to the parameter at offset 89"),
+        // Named arguments, swapped: the mapping is in written order.
+        (false, "typed-mapping-src/Mapping.kt", 29, 53, "ProbeMappingEntries", "mapping [first=second; second=first]"),
+        (false, "typed-mapping-src/Mapping.kt", 29, 68, "ForwardCheck", "Forwards first to parameter second"),
+        (false, "typed-mapping-src/Mapping.kt", 29, 83, "ForwardCheck", "Forwards second to parameter first"),
+        // Each vararg argument maps to the vararg parameter; a default is not in the mapping.
+        (false, "typed-mapping-src/Mapping.kt", 31, 65, "ForwardCheck", "Forwards more to parameter items"),
+        (false, "typed-mapping-src/Mapping.kt", 34, 45, "ProbeMappingEntries", "mapping [head=head; rest=rest; rest=rest; true=tail]"),
+        (false, "typed-mapping-src/Mapping.kt", 30, 37, "ProbeMappingEntries", "mapping [first=first]"),
+        (false, "typed-mapping-src/Mapping.kt", 51, 28, "ProbeMappingEntries", "mapping []"),
+        // Constructors, members, extensions, a safe call.
+        (false, "typed-mapping-src/Mapping.kt", 40, 47, "ForwardCheck", "Forwards content to the same-named parameter"),
+        (false, "typed-mapping-src/Mapping.kt", 41, 47, "ProbeMappedParameter", "b is mapped to the parameter at offset 722"),
+        (true, "typed-mapping-src/Mapping.kt", 38, 53, "ProbeMappedParameter", "item is mapped to the parameter at offset 798"),
+        (true, "typed-mapping-src/Mapping.kt", 36, 65, "ForwardCheck", "Forwards suffix to the same-named parameter"),
+        (true, "typed-mapping-src/Mapping.kt", 39, 53, "ForwardCheck", "Forwards item to the same-named parameter"),
+        // Lambdas: trailing, named first, labeled; the argument expression is the key.
+        (false, "typed-mapping-src/Mapping.kt", 44, 38, "ProbeMappingEntries", "mapping [input=input; { single(it) }=block]"),
+        (false, "typed-mapping-src/Mapping.kt", 46, 41, "ProbeMappingEntries", "mapping [{ single(it) }=block; input=input]"),
+        (false, "typed-mapping-src/Mapping.kt", 47, 39, "ProbeMappingEntries", "mapping [head=head; {}=blocks; {}=blocks]"),
+        (false, "typed-mapping-src/Mapping.kt", 49, 37, "ProbeMappingEntries", "mapping [input=input; block@{ single(it) }=block]"),
+        (false, "typed-mapping-src/Mapping.kt", 48, 43, "ProbeMappingEntries", "mapping [(input)=value]"),
+        // A function of another file: names, and no parameter of this file.
+        (false, "typed-mapping-src/Mapping.kt", 59, 49, "ForwardCheck", "Forwards input to the same-named parameter"),
+        (false, "typed-mapping-src/Mapping.kt", 59, 49, "ProbeMappedParameter", "input is mapped to no parameter of the file"),
+        // Nested calls, an explicit type argument, a call in a lambda.
+        (false, "typed-mapping-src/Mapping.kt", 60, 50, "ForwardCheck", "Forwards input to parameter value"),
+        (false, "typed-mapping-src/Mapping.kt", 66, 57, "ForwardCheck", "Forwards item to the same-named parameter"),
+        (true, "typed-mapping-src/Mapping.kt", 67, 48, "ForwardCheck", "Forwards input to parameter value"),
+        // The standard library's parameters: names only.
+        (true, "typed-mapping-src/Mapping.kt", 53, 43, "ProbeMappingEntries", "mapping [3=length]"),
+        (true, "typed-mapping-src/Mapping.kt", 55, 43, "ForwardCheck", "Forwards input to parameter elements"),
+        (true, "typed-mapping-src/Mapping.kt", 56, 45, "ForwardCheck", "Forwards input to parameter message"),
+        (true, "typed-mapping-src/Mapping.kt", 56, 45, "ProbeMappedParameter", "input is mapped to no parameter of the file"),
+    ];
+    let has = |run: &Run, (file, line, col, rule, msg): (&str, u32, u32, &str, &str)| run.findings.iter().any(|f| run.files[f.file as usize].rel == file && f.line == line && f.col == col && run.metas[f.rule as usize].id == rule && f.msg == msg);
+    let mut runs = vec![
+        ("typed-mapping", "typed-mapping-src", "expected-mapping-no-classpath.xml", None),
+        ("typed-mapping-broken", "typed-mapping-broken-src", "expected-mapping-broken.xml", None),
+    ];
+    match std::env::var_os("GREENLIGHT_TEST_CLASSPATH") {
+        Some(cp) => {
+            runs.push(("typed-mapping-cp", "typed-mapping-src", "expected-mapping.xml", Some(PathBuf::from(&cp))));
+            runs.push(("typed-mapping-broken-cp", "typed-mapping-broken-src", "expected-mapping-broken.xml", Some(PathBuf::from(&cp))));
+        }
+        None if std::env::var_os("GREENLIGHT_REQUIRE_CLASSPATH").is_some() => failures.push(format!("_probe typed-mapping ({version}): GREENLIGHT_TEST_CLASSPATH is not set")),
+        None => eprintln!("_probe typed-mapping ({version}): the classpath runs skipped (GREENLIGHT_TEST_CLASSPATH is not set)"),
+    }
+    for (label, src, expected, classpath) in runs {
+        let name = format!("_probe {label} ({version})");
+        let (root, engine, run) = match &classpath {
+            Some(cp) => typed_probe_run_with_rules_and_classpath(version, label, "typed2-mapping", src, "typed2-mapping.yml", cp),
+            None => typed_probe_run_with(version, label, "typed2-mapping", src, "typed2-mapping.yml", "full"),
+        };
+        // `successfulFunctionCallOrNull` differs from `singleFunctionCallOrNull` only where the call
+        // does not compile and has one candidate (a type mismatch), which greenlight's resolver does
+        // not see: the rule that calls it is refused by name, so it reports nothing.
+        let mut expected = oracle::read_detekt(&golden.join(expected), &root).unwrap();
+        expected.retain(|f| f.rule != "ProbeSuccessfulFunctionCall");
+        let loaded = engine.cfg.rulesrc_session.loaded(&engine.cfg);
+        let refusals: Vec<String> = loaded.modules.iter().flat_map(|m| &m.sets).flat_map(|s| &s.rules).filter_map(|r| r.refusal()).map(|r| format!("{r:?}")).collect();
+        if refusals.len() != 1 || !refusals[0].contains("successfulFunctionCallOrNull") {
+            failures.push(format!("{name}: only ProbeSuccessfulFunctionCall is refused, by name: {refusals:?}"));
+        }
+        let (f, matched) = typed_differences(&engine, &run, &expected, &name);
+        failures.extend(f);
+        if std::env::var_os("GREENLIGHT_TYPED_PROBE_DEBUG").is_some() {
+            eprintln!("{name}: {matched} of {} reported", expected.len());
+            for f in &run.findings {
+                eprintln!("got: {}:{}:{} {}: {}", run.files[f.file as usize].rel, f.line, f.col, run.metas[f.rule as usize].id, f.msg);
+            }
+        }
+        let warnings = engine.cfg.rulesrc_session.warnings();
+        if !warnings.is_empty() {
+            failures.push(format!("{name}: a source rule stopped: {warnings:?}"));
+        }
+        let with_classpath = classpath.is_some();
+        for &(_, file, line, col, rule, msg) in must.iter().filter(|m| m.1.starts_with(src) && (with_classpath || !m.0)) {
+            if !has(&run, (file, line, col, rule, msg)) {
+                failures.push(format!("{name}: does not report {file}:{line}:{col} {rule}: {msg}"));
+            }
+        }
+        if engine.cfg.rulesrc_session.notes().is_empty() {
+            failures.push(format!("{name}: nothing withheld, though the probe has implicit invokes, Java and unresolved calls"));
+        }
+    }
+    failures
+}
+
+#[test]
+fn function_call_rules_report_what_detekt_reports_where_greenlight_resolves_the_call() {
+    let mut failures = Vec::new();
+    for version in ["2.0.0-alpha.7", "2.0.0-alpha.5"] {
+        failures.extend(check_mapping_probe(version));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn variable_access_rules_report_what_detekt_reports_where_greenlight_knows_the_declaration() {
+    let mut failures = Vec::new();
+    for version in ["2.0.0-alpha.7", "2.0.0-alpha.5"] {
+        failures.extend(check_call_probe(version));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn symbol_rules_report_what_detekt_reports_where_greenlight_knows_the_declaration() {
     let mut failures = Vec::new();
@@ -1523,4 +1771,240 @@ class KeptSymbol(config: Config) : Rule(config, "A symbol after its session"), R
     let (found, warnings) = run_with("kept", issue, "KeptSymbol");
     assert!(found.is_empty(), "{found:?}");
     assert!(warnings.iter().any(|w| w.contains("KeptSymbol") && w.contains("after its analysis session ended")), "{warnings:?}");
+}
+
+/// Issue 183's chain where greenlight does not answer as detekt does (`PROBE-FINDINGS.md` 11.10):
+/// a call info kept past its session and used in another (detekt still answers: greenlight stops,
+/// never guesses), a variable access's symbol named after its session, and `==` of two call infos
+/// (not modelled: a stop). The issue's rule over the issue's input: one finding, nothing stopped.
+#[test]
+fn a_variable_access_call_stops_after_its_session_and_where_compared() {
+    let rules = r#"package vc
+
+import dev.detekt.api.Config
+import dev.detekt.api.Entity
+import dev.detekt.api.Finding
+import dev.detekt.api.RequiresAnalysisApi
+import dev.detekt.api.Rule
+import dev.detekt.api.RuleSet
+import dev.detekt.api.RuleSetId
+import dev.detekt.api.RuleSetProvider
+import org.jetbrains.kotlin.analysis.api.analyze
+import org.jetbrains.kotlin.analysis.api.resolution.successfulVariableAccessCall
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+
+class VcProvider : RuleSetProvider {
+    override val ruleSetId = RuleSetId("Vc")
+    override fun instance(): RuleSet = RuleSet(ruleSetId, listOf(::ParameterCheck, ::KeptCall, ::KeptAccess, ::SameCall))
+}
+
+class ParameterCheck(config: Config) : Rule(config, "Read check"), RequiresAnalysisApi {
+    override fun visitReferenceExpression(expression: org.jetbrains.kotlin.psi.KtReferenceExpression) {
+        super.visitReferenceExpression(expression)
+        if (expression !is KtNameReferenceExpression) return
+        val hit = analyze(expression) {
+            expression.resolveToCall()?.successfulVariableAccessCall()?.symbol?.name?.asString() == "input"
+        }
+        if (hit) report(Finding(Entity.from(expression), "Read of input"))
+    }
+}
+
+class KeptCall(config: Config) : Rule(config, "A call info in another session"), RequiresAnalysisApi {
+    override fun visitReferenceExpression(expression: org.jetbrains.kotlin.psi.KtReferenceExpression) {
+        super.visitReferenceExpression(expression)
+        if (expression !is KtNameReferenceExpression || expression.getReferencedName() != "input") return
+        if (expression.parent is org.jetbrains.kotlin.psi.KtUserType) return
+        val info = analyze(expression) { expression.resolveToCall() } ?: return
+        val hit = analyze(expression) { info.successfulVariableAccessCall() != null }
+        if (hit) report(Finding(Entity.from(expression), "kept call"))
+    }
+}
+
+class KeptAccess(config: Config) : Rule(config, "An access symbol after its session"), RequiresAnalysisApi {
+    override fun visitReferenceExpression(expression: org.jetbrains.kotlin.psi.KtReferenceExpression) {
+        super.visitReferenceExpression(expression)
+        if (expression !is KtNameReferenceExpression || expression.getReferencedName() != "input") return
+        if (expression.parent is org.jetbrains.kotlin.psi.KtUserType) return
+        val symbol = analyze(expression) { expression.resolveToCall()?.successfulVariableAccessCall()?.symbol } ?: return
+        if (symbol.name.asString() == "input") report(Finding(Entity.from(expression), "kept access"))
+    }
+}
+
+class SameCall(config: Config) : Rule(config, "Two call infos compared"), RequiresAnalysisApi {
+    override fun visitReferenceExpression(expression: org.jetbrains.kotlin.psi.KtReferenceExpression) {
+        super.visitReferenceExpression(expression)
+        if (expression !is KtNameReferenceExpression || expression.getReferencedName() != "input") return
+        if (expression.parent is org.jetbrains.kotlin.psi.KtUserType) return
+        val same = analyze(expression) { expression.resolveToCall() == expression.resolveToCall() }
+        if (same) report(Finding(Entity.from(expression), "same call"))
+    }
+}
+"#;
+    let run_with = |label: &str, active: &str| {
+        let root = std::env::temp_dir().join(format!("greenlight-rulesrc-variable-access-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let module = root.join("rules/src/main");
+        std::fs::create_dir_all(module.join("kotlin/vc")).unwrap();
+        std::fs::create_dir_all(module.join("resources/META-INF/services")).unwrap();
+        std::fs::write(module.join("kotlin/vc/Rules.kt"), rules).unwrap();
+        std::fs::write(module.join("resources/META-INF/services/dev.detekt.api.RuleSetProvider"), "vc.VcProvider\n").unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/Sample.kt"), "package sample\n\nfun echo(input: String) = input\nfun other(value: String) = value\n").unwrap();
+        std::fs::write(root.join("detekt.yml"), format!("Vc:\n  active: true\n  {active}:\n    active: true\n")).unwrap();
+        std::fs::write(root.join("greenlight.toml"), "exclude = [\"rules/**\", \"*.xml\", \"*.yml\"]\n\n[detekt]\nconfig = \"detekt.yml\"\ntype-resolution = \"full\"\nbuild-upon-default-config = false\nrule-sources = [\"rules\"]\nconfig-version = \"2.0.0-alpha.7\"\n").unwrap();
+        let mut engine = engine(&root);
+        for (m, st) in engine.metas.iter().zip(engine.states.iter_mut()) {
+            if !greenlight::rulesrc::run::is_source_meta(m) {
+                st.active = false;
+            }
+        }
+        let run = engine.run();
+        let found: Vec<String> = run.findings.iter().map(|f| format!("{}:{}:{} {}", run.files[f.file as usize].rel, f.line, f.col, f.msg)).collect();
+        let warnings = engine.cfg.rulesrc_session.warnings();
+        let _ = std::fs::remove_dir_all(&root);
+        (found, warnings)
+    };
+    // The issue's rule (through another visitor method): one finding, no warning.
+    let (found, warnings) = run_with("issue", "ParameterCheck");
+    assert_eq!(found, ["src/Sample.kt:3:27 Read of input"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    for (rule, what) in [("KeptCall", "KaCallInfo used after its analysis session ended"), ("KeptAccess", "symbol used after its analysis session ended"), ("SameCall", "== of a KaCallInfo and a KaCallInfo")] {
+        let (found, warnings) = run_with(rule, rule);
+        assert!(found.is_empty(), "{rule}: {found:?}");
+        assert!(warnings.iter().any(|w| w.contains(rule) && w.contains(what)), "{rule}: {warnings:?}");
+    }
+}
+
+/// Issue 183's function call where greenlight does not answer as detekt does
+/// (`PROBE-FINDINGS.md` 11.11): a function call, a signature or a callee symbol kept past its
+/// session (detekt still answers: greenlight stops, never guesses), `==` of two function calls (not
+/// modelled: a stop), and `==` of a parameter symbol greenlight cannot place (withheld, no warning).
+/// The use case's rule over its input: the forwarding findings, nothing stopped.
+#[test]
+fn a_function_call_stops_after_its_session_and_where_compared() {
+    let rules = r#"package fc
+
+import dev.detekt.api.Config
+import dev.detekt.api.Entity
+import dev.detekt.api.Finding
+import dev.detekt.api.RequiresAnalysisApi
+import dev.detekt.api.Rule
+import dev.detekt.api.RuleSet
+import dev.detekt.api.RuleSetId
+import dev.detekt.api.RuleSetProvider
+import org.jetbrains.kotlin.analysis.api.analyze
+import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.psi.KtCallExpression
+
+class FcProvider : RuleSetProvider {
+    override val ruleSetId = RuleSetId("Fc")
+    override fun instance(): RuleSet = RuleSet(ruleSetId, listOf(::Mapped, ::KeptCall, ::KeptSignature, ::KeptCallee, ::SameCall, ::CalleeParameter))
+}
+
+class Mapped(config: Config) : Rule(config, "Mapped names"), RequiresAnalysisApi {
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        val names = analyze(expression) {
+            expression.resolveToCall()?.singleFunctionCallOrNull()?.argumentMapping?.values?.joinToString { it.name.asString() }
+        } ?: return
+        report(Finding(Entity.from(expression), "maps to $names"))
+    }
+}
+
+class KeptCall(config: Config) : Rule(config, "A function call in another session"), RequiresAnalysisApi {
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        val call = analyze(expression) { expression.resolveToCall()?.singleFunctionCallOrNull() } ?: return
+        val size = analyze(expression) { call.argumentMapping.size }
+        report(Finding(Entity.from(expression), "kept call $size"))
+    }
+}
+
+class KeptSignature(config: Config) : Rule(config, "A signature after its session"), RequiresAnalysisApi {
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        val signature = analyze(expression) { expression.resolveToCall()?.singleFunctionCallOrNull()?.argumentMapping?.values?.firstOrNull() } ?: return
+        report(Finding(Entity.from(expression), "kept signature ${signature.name.asString()}"))
+    }
+}
+
+class KeptCallee(config: Config) : Rule(config, "A callee symbol after its session"), RequiresAnalysisApi {
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        val callee = analyze(expression) { expression.resolveToCall()?.singleFunctionCallOrNull()?.symbol } ?: return
+        report(Finding(Entity.from(expression), "kept callee ${callee.valueParameters.size}"))
+    }
+}
+
+class SameCall(config: Config) : Rule(config, "Two function calls compared"), RequiresAnalysisApi {
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        val same = analyze(expression) { expression.resolveToCall()?.singleFunctionCallOrNull() == expression.resolveToCall()?.singleFunctionCallOrNull() }
+        if (same) report(Finding(Entity.from(expression), "same call"))
+    }
+}
+
+class CalleeParameter(config: Config) : Rule(config, "A mapped parameter is the callee's"), RequiresAnalysisApi {
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        val hit = analyze(expression) {
+            val call = expression.resolveToCall()?.singleFunctionCallOrNull() ?: return@analyze false
+            call.argumentMapping.values.any { signature -> call.symbol.valueParameters.any { it == signature.symbol } }
+        }
+        if (hit) report(Finding(Entity.from(expression), "callee parameter"))
+    }
+}
+"#;
+    let run_with = |label: &str, active: &str, sample: &str| {
+        let root = std::env::temp_dir().join(format!("greenlight-rulesrc-function-call-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let module = root.join("rules/src/main");
+        std::fs::create_dir_all(module.join("kotlin/fc")).unwrap();
+        std::fs::create_dir_all(module.join("resources/META-INF/services")).unwrap();
+        std::fs::write(module.join("kotlin/fc/Rules.kt"), rules).unwrap();
+        std::fs::write(module.join("resources/META-INF/services/dev.detekt.api.RuleSetProvider"), "fc.FcProvider\n").unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/Sample.kt"), sample).unwrap();
+        std::fs::write(root.join("detekt.yml"), format!("Fc:\n  active: true\n  {active}:\n    active: true\n")).unwrap();
+        std::fs::write(root.join("greenlight.toml"), "exclude = [\"rules/**\", \"*.xml\", \"*.yml\"]\n\n[detekt]\nconfig = \"detekt.yml\"\ntype-resolution = \"full\"\nbuild-upon-default-config = false\nrule-sources = [\"rules\"]\nconfig-version = \"2.0.0-alpha.7\"\n").unwrap();
+        let mut engine = engine(&root);
+        for (m, st) in engine.metas.iter().zip(engine.states.iter_mut()) {
+            if !greenlight::rulesrc::run::is_source_meta(m) {
+                st.active = false;
+            }
+        }
+        let run = engine.run();
+        let found: Vec<String> = run.findings.iter().map(|f| format!("{}:{}:{} {}", run.files[f.file as usize].rel, f.line, f.col, f.msg)).collect();
+        let warnings = engine.cfg.rulesrc_session.warnings();
+        let notes = engine.cfg.rulesrc_session.notes();
+        let _ = std::fs::remove_dir_all(&root);
+        (found, warnings, notes)
+    };
+    let sample = "package sample\n\nclass Name\n\nfun save(input: Name) {}\nfun forward(input: Name) = save(input)\n";
+    // The mapping's names and the callee's own parameters, answered: no warning.
+    let (found, warnings, _) = run_with("mapped", "Mapped", sample);
+    assert_eq!(found, ["src/Sample.kt:6:28 maps to input"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let (found, warnings, _) = run_with("callee", "CalleeParameter", sample);
+    assert_eq!(found, ["src/Sample.kt:6:28 callee parameter"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    for (rule, what) in [
+        ("KeptCall", "KaFunctionCall used after its analysis session ended"),
+        ("KeptSignature", "KaVariableSignature used after its analysis session ended"),
+        ("KeptCallee", "KaFunctionSymbol used after its analysis session ended"),
+        ("SameCall", "== of a KaFunctionCall and a KaFunctionCall"),
+    ] {
+        let (found, warnings, _) = run_with(rule, rule, sample);
+        assert!(found.is_empty(), "{rule}: {found:?}");
+        assert!(warnings.iter().any(|w| w.contains(rule) && w.contains(what)), "{rule}: {warnings:?}");
+    }
+    // A local function's parameters: greenlight does not place them, so `==` is withheld (no
+    // finding, no warning), where detekt answers true.
+    let local = "package sample\n\nclass Name\n\nfun forward(input: Name) {\n    fun save(value: Name) {}\n    save(input)\n}\n";
+    let (found, warnings, notes) = run_with("local", "CalleeParameter", local);
+    assert!(found.is_empty(), "{found:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(notes.iter().any(|n| n.contains("CalleeParameter")), "{notes:?}");
 }

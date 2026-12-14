@@ -70,7 +70,8 @@ in the original tools, where they can afford to (nightly, on the main branch), a
 their reports, so every finding meets one baseline and one gate.
 
 That deep tier can be its own CI job next to the fast `greenlight check`: `greenlight rules
---lint-handoff` writes a Gradle init script that makes lint skip the checks greenlight runs, and
+--lint-handoff` writes a Gradle init script that makes lint skip the checks greenlight runs (only
+those the lint of the Android Gradle plugin each module applies knows, AGP 8.13 to 9.6), and
 `greenlight check --imported-only --require-imports --import-lint 'REPORT'` gates the report against
 the same baseline. The recipe, with the YAML for both jobs, is "Two jobs, one baseline" in
 [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md#two-jobs-one-baseline).
@@ -201,7 +202,7 @@ lint = ["build/reports/lint-results-debug.xml"]   # literal paths; the --import-
 # classpath = ["build/classpath.txt"] # the jars the code compiles against, by hand (default: the model, see below)
 # cache = false                       # or a directory; see below
 # enabled = false                     # turn the rules that need types off (as --no-types does)
-# require-model = true                # fail when .greenlight/model is missing or out of date (--require-model)
+# require-model = true                # fail when .greenlight/model is missing, out of date or incomplete (--require-model)
 
 [model]
 # stale = "hold"                      # what an out-of-date model does: "hold", "drop" or "fail" (--stale-model)
@@ -452,6 +453,13 @@ concerns (that module, the modules under it and those that depend on it) and mer
 model on disk. When a file every module depends on changed, the model is older than per-file hashes,
 or a changed directory has no module in the model, it resolves every module and says why; on a model
 that is not out of date it exits 0 and does nothing.
+When Gradle cannot resolve something, `model` still writes what it could and exits 1: a
+configuration that fails costs only that configuration's records (the module's other classpaths,
+lint options and source sets are kept), a module whose task never ran or wrote nothing is named as
+missing, and the summary lists the incomplete modules with what failed and the root cause of each
+(the model's `failed` records keep the whole chain of causes), and which of them have no lint.jars
+recorded. `check`, `parity` and `rules --lint-handoff` then name those modules in their warning, and
+`--require-model` fails on such a model.
 What `check` does with a model older than the build files is `--stale-model` (`[model] stale`;
 `[types] stale-model` and the names `partial` and `ignore` are still read; `hold`, `drop`, `fail` and
 the `[model]` table are the 0.3.0 spelling):
@@ -479,17 +487,20 @@ parallelism, caching, the console), the wrapper's checksum, a `*.gradle(.kts)` s
 applies and the build files of directories the settings do not include change nothing.
 `model --print-key` prints that key, for a CI cache.
 Two switches make the choice of model explicit: `--require-model` (`[types] require-model = true`)
-exits 2 when the model is missing, unreadable or out of date (also for some modules only), for a CI
-gate that wants the type rules whole;
+exits 2 when the model is missing, unreadable or out of date (also for some modules only), or
+incomplete (libraries it names are not on disk, or not in the `--libraries` bundle, or Gradle could
+not resolve something when it was made, so that `greenlight model` exited 1; the message gives how
+many, what Gradle could not resolve, and what fixes it), for a CI gate that wants the type rules whole;
 `--no-types` (`[types] enabled = false`) turns every rule that needs types off and never reads the
 libraries, for a fast syntax-only gate (`--stats` then says `type rules: off`). Whether a rule needs
 types is decided under its configuration (`ForbiddenMethodCall` does with methods to forbid, as it
 has by default; `ForbiddenSuperclass` only with parent classes to forbid), in `[[detekt.sets]]` runs
 too. A lint check with a part that needs types (or that reads the `--classpath` libraries) is off
-whole, so nothing reports from half its evidence; the baseline entries of those rules are held, not
-reported gone, and `baseline` refuses to rewrite a baseline that holds some (in a `[[detekt.sets]]`
-run's files, as that run decides). `greenlight explain RULE` says whether a rule needs types under
-its default configuration (a check reading the `--classpath` libraries among them).
+whole, so nothing reports from half its evidence (a plugin that says which phases serve each of its
+rules is judged rule by rule: docs/CUSTOM-RULES.md, "Per-rule phases"); the baseline entries of those
+rules are held, not reported gone, and `baseline` refuses to rewrite a baseline that holds some (in a
+`[[detekt.sets]]` run's files, as that run decides). `greenlight explain RULE` says whether a rule
+needs types under its default configuration (a check reading the `--classpath` libraries among them).
 The file holds paths into the Gradle cache, the SDK, the JDK and the project; it is not committed.
 They are written portably: a path under the Gradle user home, the Android SDK, `JAVA_HOME` or the
 project's root starts with `$GRADLE_USER_HOME`, `$ANDROID_HOME`, `$JAVA_HOME` or `$ROOT` (the first
@@ -522,13 +533,25 @@ that), and to resolve the classpaths.
 The format is described in [src/model/mod.rs](src/model/mod.rs). `--classpath FILE` or
 `[types] classpath` name the libraries by hand instead.
 
+A library bundle carries the libraries with the model, for a CI cache or another machine.
+`greenlight model --bundle DIR` makes the model, then copies every library file it names into `DIR`
+under its placeholder (`DIR/GRADLE_USER_HOME/caches/…`, `DIR/ANDROID_HOME/platforms/…`,
+`DIR/JAVA_HOME/jmods/java.base.jmod` with the JDK's `release`; a file already there with the same
+size is kept). `check --libraries DIR` (`[model] libraries = "DIR"`, relative to the root) then reads
+the model's libraries from the bundle, wherever it is, and from nowhere else: a file the bundle
+lacks is not looked for in this machine's caches or the writer's, so a bundle that is missing or
+incomplete is reported (and fails `--require-model`) instead of being made up for on the machine
+that wrote it. The project's own files (`$ROOT`) come with the checkout; a library outside the Gradle
+user home, the SDK and `JAVA_HOME` is left out of the bundle, with a warning.
+
 Library lint checks. Libraries ship lint checks in their AARs (`lint.jar`: Compose, AndroidX,
 Timber, ...); greenlight has ported most of them, and the model records which `lint.jar`s each module
 has. `greenlight model --lint-jars` lists them, and for each the issue ids read from its classes,
 grouped as ported, ported but needing types (the model), and not ported; then the lint checks the
 build adds itself (`lintChecks` / `lintPublish`: a project of its own, whose ids are read from its
-sources, or a published jar), which greenlight does not run (`[import] lint` takes their findings,
-and `check` says so once). As lint does, a library's check reports only in a module one of whose
+sources, a published jar, or a local one such as `files('libs/checks.jar')`, each jar with its path
+and registries, and "its issues are unknown" where none of its ids could be read), which greenlight
+does not run (`[import] lint` takes their findings, and `check` says so once). As lint does, a library's check reports only in a module one of whose
 `lint.jar`s has its issue: `NonObservableLocale`, for one, is in Compose UI's from 1.11 on, and a
 module on Compose UI 1.10 gets none. (A model written before greenlight 0.2.4 does not say which
 module has which `lint.jar`: every library check then runs everywhere, as before.)
@@ -536,8 +559,14 @@ module has which `lint.jar`: every library check then runs everywhere, as before
 The model also records the detekt plugins the build adds: compose-rules' release sets `[detekt]
 compose-rules-version` unless greenlight.toml says it.
 
-Not in the model yet: the classpaths of included builds and `buildSrc`, each module's classpath on
-its own (the rules see their union), merged manifests and compiler plugins.
+The modules of included builds are in the model as the root build's are: `includeBuild(...)`, a
+plugin build's (`pluginManagement { includeBuild(...) }`), and those an included build includes.
+A module that builds Gradle plugins (`java-gradle-plugin`, `kotlin-dsl`) brings the build's own
+libraries (AGP, KGP, …): where the other modules have one of them too, the rules see it at the
+other modules' versions only, not at the plugin build's.
+
+Not in the model yet: the classpath of `buildSrc`, each module's classpath on its own (the rules
+see their union), merged manifests and compiler plugins.
 
 ### Taking over existing baselines
 
@@ -627,6 +656,8 @@ path in `args`: annotation paths are corrected for the first only).
 | `repository` | `aglose/greenlight` | Where releases are downloaded from. |
 | `cache` | `true` | Keep the library type index (`GREENLIGHT_CACHE_DIR`) between runs with `actions/cache`, when the working directory has a `.greenlight/model`. |
 | `cache-key-prefix` | `greenlight` | The start of every cache key the action saves. |
+| `model` | `false` | Check with library types: keep `.greenlight/model` and its library bundle with `actions/cache`, keyed on `greenlight model --print-key`; on a miss make both (`greenlight model . --bundle DIR`, which runs the Gradle wrapper: set up a JDK first); run `check` with `--require-model --libraries DIR`. |
+| `model-args` | | More arguments for `greenlight model` (`--no-tests`, `-- --offline`). |
 | `sarif-file` | | Write the findings as SARIF to this file (relative to the workspace) instead of annotations: adds `--format sarif --output FILE`. |
 
 | Output | |
@@ -646,6 +677,28 @@ with another HASH of the same release is restored when there is no exact one. Wi
 greenlight reads no library, so there is nothing to keep and no cache step runs.
 `GREENLIGHT_CACHE_DIR` stays set for the rest of the job, and takes precedence over `[types] cache`
 in `greenlight.toml`.
+
+With library types (the rules that need them, and the library lint checks the model records):
+
+```yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5     # `greenlight model` runs the Gradle wrapper on a cache miss
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: aglose/greenlight@v0
+        with:
+          model: true
+```
+
+The model and the bundle of the libraries it names are cached together under
+`greenlight-model-OS-KEY`, KEY being `greenlight model --print-key` (what the build files say), so a
+change to the build files makes them again and nothing else does. The bundle is read from where
+the cache restores it, whatever the runner's Gradle cache holds, and `check` runs with
+`--require-model`: a model that cannot be made, one made while Gradle could not resolve a
+dependency, or a bundle that lacks a library, fails the step (exit 2) instead of passing with
+library types unknown.
 
 Code Scanning, with the findings kept in the repository's Security tab instead of annotations:
 
@@ -687,7 +740,7 @@ them and prints why. Tests that need an Android SDK or a Gradle cache skip the s
 
 ## Docs
 
-- [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md): your own rules (YAML rule packs, Rust rule crates, plugins, your detekt rules read from their Kotlin source: 170 of the 325 rules of a 46-repository corpus run), and keeping detekt and lint jars
+- [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md): your own rules (YAML rule packs, Rust rule crates, plugins, your detekt rules read from their Kotlin source: 170 of the 325 rules of a 46-repository corpus run), scaffolding a lint detector port from its Kotlin source (`cargo run --example lint_scaffold`), and keeping detekt and lint jars
 - [docs/PORTING.md](docs/PORTING.md): the Kotlin tree, and porting a detekt rule
 - [docs/PORTING-LINT.md](docs/PORTING-LINT.md): porting an Android lint detector
 - [docs/TRYING-IT-OUT.md](docs/TRYING-IT-OUT.md): checklist for trying greenlight on another repository

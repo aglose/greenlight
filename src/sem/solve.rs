@@ -1404,6 +1404,152 @@ impl<'a> Sem<'a> {
         true
     }
 
+    /// Whether the call `r.name(…)`, on a receiver of type `t`, certainly calls one of `members`
+    /// (the member functions of that name `t` has), whatever extensions of the name there are:
+    /// the compiler takes a member that applies over every extension. Certainly: the receiver is
+    /// not null (or the call is `?.`), and a public member function, neither generic nor with a
+    /// `vararg` nor `@Deprecated` at level `HIDDEN`, takes every argument as it is written: each
+    /// one's type is known and is a subtype of the parameter's, each lambda has a function type
+    /// of its arity and no parameter type written, and every parameter without a default is
+    /// given once. Anything less is `false`.
+    pub(crate) fn a_member_surely_applies(&mut self, call: u32, name: &str, t: &Ty, members: &[Cand], shape: &super::infer::ArgShape) -> bool {
+        let f = self.f;
+        // `@HidesMembers`: the standard library's `forEach` extensions win over members.
+        if name == "forEach" {
+            return false;
+        }
+        let safe = f.tree.parent_of(call).is_some_and(|p| f.tree.k(p) == K::SafeQualified);
+        if !safe && !matches!(t, Ty::Class { null: Null::NotNull, .. }) {
+            return false;
+        }
+        members.iter().any(|c| self.surely_applies(call, c, shape))
+    }
+
+    fn surely_applies(&mut self, call: u32, c: &Cand, shape: &super::infer::ArgShape) -> bool {
+        use super::stub::flag;
+        let f = self.f;
+        let s = &c.sig;
+        let hidden = flag::PRIVATE | flag::PROTECTED | flag::INTERNAL | flag::STATIC | flag::CONTEXT | flag::HIDDEN;
+        if s.kind != SigKind::Fun || !s.member || s.recv.is_some() || s.flags & hidden != 0 || !s.tparams.is_empty() || s.params.iter().any(|p| p.vararg) {
+            return false;
+        }
+        if !self.fits(s, shape) {
+            return false;
+        }
+        let mut given = vec![false; s.params.len()];
+        let mut i = 0usize;
+        let mut named = false;
+        let mut args: Vec<(usize, u32)> = Vec::new();
+        for a in psi::value_args(f, call).collect::<Vec<_>>() {
+            if f.own_token(a, T::Mul).is_some() {
+                return false;
+            }
+            let at = match f.tree.child(a, K::ValueArgumentName) {
+                Some(nm) => {
+                    named = true;
+                    let nm = name_str(f.text(nm));
+                    match s.params.iter().position(|p| &*p.name == nm) {
+                        Some(k) => k,
+                        None => return false,
+                    }
+                }
+                // A positional argument after a named one: not worked out.
+                None if named => return false,
+                None => {
+                    i += 1;
+                    i - 1
+                }
+            };
+            let Some(e) = psi::arg_expression(f, a) else { return false };
+            args.push((at, e));
+        }
+        if let Some(la) = f.tree.child(call, K::LambdaArgument) {
+            let Some(e) = f.tree.last_child(la) else { return false };
+            args.push((s.params.len().wrapping_sub(1), e));
+        }
+        for (at, e) in args {
+            if at >= s.params.len() || given[at] {
+                return false;
+            }
+            given[at] = true;
+            let pt = self.param_type_assumed(s, at, &c.env);
+            if !self.surely_passes(e, &pt) {
+                return false;
+            }
+        }
+        s.params.iter().zip(&given).all(|(p, &g)| g || p.has_default)
+    }
+
+    /// The type of parameter `k` of `s`. With no classpath, a project declaration's is read
+    /// again with Kotlin's built-in classes taken as existing (`type_of_ref_builtins`), in its own
+    /// file's context: `String` is `kotlin.String` there unless that file or the project gives the
+    /// name another meaning. Not kept: the signature the worker keeps stays as it was.
+    fn param_type_assumed(&mut self, s: &super::Sig, k: usize, env: &Env) -> Ty {
+        let t = subst(&s.params[k].ty, env);
+        let Some(id) = s.decl.filter(|_| !self.w.has_cp) else { return t };
+        let text = {
+            let d = self.w.decl(id);
+            match d.params.get(k) {
+                Some(p) if p.name == s.params[k].name => p.ty.clone(),
+                _ => return t,
+            }
+        };
+        let ctx = self.decl_ctx(id, false);
+        let was = std::mem::replace(&mut self.builtins, true);
+        let t = self.resolve_text(&text, &ctx);
+        self.builtins = was;
+        subst(&t, env)
+    }
+
+    /// Whether the argument `e` can certainly be passed to a parameter of type `pt`.
+    fn surely_passes(&mut self, e: u32, pt: &Ty) -> bool {
+        let f = self.f;
+        let e = psi::deparenthesize(f, e);
+        if mentions_param(pt) {
+            return false;
+        }
+        if f.tree.k(e) == K::Lambda {
+            let Some((_, params, _)) = ty::fn_parts(pt) else { return false };
+            let list = f.tree.child(e, K::FunctionLiteral).and_then(|l| f.tree.child(l, K::ValueParameterList));
+            // A parameter written with its type (`{ s: String -> }`, or inside a destructuring
+            // `{ (a: Int, b) -> }`) makes the member inapplicable when the type differs from the
+            // parameter's; that is not compared, so it is never sure.
+            if list.is_some_and(|l| f.tree.descendants(l).any(|d| f.tree.k(d) == K::TypeReference)) {
+                return false;
+            }
+            let written = list.map(|l| f.tree.children(l).filter(|&c| f.tree.k(c) == K::ValueParameter).count());
+            return match written {
+                Some(n) => n == params.len(),
+                None => params.len() <= 1,
+            };
+        }
+        let Ty::Class { fq: pfq, null: pnull, args: pargs, .. } = pt else { return false };
+        if ty::fn_parts(pt).is_some() {
+            return false;
+        }
+        match self.value_of(e) {
+            Value::Ilt => matches!(&**pfq, "kotlin.Int" | "kotlin.Long" | "kotlin.Number" | "kotlin.Any"),
+            Value::Null => *pnull == Null::Nullable,
+            Value::Ty(at) => {
+                let Ty::Class { null: anull, .. } = &at else { return false };
+                if *anull == Null::Nullable && *pnull != Null::Nullable {
+                    return false;
+                }
+                if ty::fn_parts(&at).is_some() {
+                    return false;
+                }
+                if &**pfq == "kotlin.Any" && pargs.is_empty() {
+                    return true;
+                }
+                match self.as_super(&ty::with_null(at, Null::NotNull), pfq) {
+                    Ok(Some(sup)) => pargs.is_empty() || platform_free(&sup) == platform_free(&ty::with_null(pt.clone(), Null::NotNull)),
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
     /// The type of `a[i, …]`: what the `get` operators of `a`'s class with that many
     /// parameters agree on.
     pub(crate) fn index_type(&mut self, e: u32) -> Ty {

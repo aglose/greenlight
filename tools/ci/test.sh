@@ -26,6 +26,9 @@ GREENLIGHT_TEST_CLASSPATH=$(tools/ci/classpath.sh)
 export GREENLIGHT_TEST_CLASSPATH
 export GREENLIGHT_REQUIRE_CLASSPATH=1
 
+# tests/model_gradle.rs runs `greenlight model` against real Gradle builds when
+# GREENLIGHT_TEST_GRADLE names a Gradle launcher (CI sets it up); without it they say so and pass.
+
 if [ -z "${GREENLIGHT_TEST_LINT_CLASSPATH:-}" ]; then
   _sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   if [ -n "$_sdk" ] && [ -f "$_sdk/platforms/android-35/android.jar" ]; then

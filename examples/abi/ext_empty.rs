@@ -7,9 +7,11 @@
 mod common;
 
 use common::*;
-use greenlight::plugin::{PluginExtV1, PluginV1, ABI};
+use greenlight::plugin::{IssueCapsV1, PluginExtV1, PluginV1, ABI};
 
 static API: PluginV1 = plugin(ABI);
+/// `AbiProbe` served by no phase: were it read, `check` would never be called.
+static NO_PHASES: [IssueCapsV1; 1] = [IssueCapsV1 { phases: 0, xml_kinds: 0 }];
 // Everything after `size` the opposite of running as a plugin without the extension.
 static EXT: PluginExtV1 = PluginExtV1 {
     size: 0,
@@ -26,6 +28,9 @@ static EXT: PluginExtV1 = PluginExtV1 {
     check_typed_parsed: None,
     check_xml_v2: None,
     finish_project: None,
+    issue_caps: NO_PHASES.as_ptr(),
+    check_gradle_dependency: Some(never_check_gradle_dependency),
+    check_gradle_method_call: Some(never_check_gradle_method_call),
 };
 
 #[no_mangle]

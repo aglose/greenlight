@@ -487,8 +487,26 @@ impl<'a> Sem<'a> {
         c
     }
 
+    /// The project class, object or typealias `fq` as this file sees it
+    /// (`World::classifier_from`).
+    pub fn classifier(&self, fq: &str) -> Option<DeclId> {
+        self.w.classifier_from(fq, self.w.file_index(self.fs.file))
+    }
+
+    /// The key of a class in the worker's caches, which outlive the file: a name the project
+    /// declares more than once means the declaration this file sees, so it is keyed with that.
+    pub fn class_key(&self, fq: &str) -> Box<str> {
+        if !self.w.is_ambiguous(fq) {
+            return fq.into();
+        }
+        match self.classifier(fq) {
+            Some((file, decl)) => format!("{fq}\u{0}{file}.{decl}").into(),
+            None => format!("{fq}\u{0}").into(),
+        }
+    }
+
     pub fn class(&mut self, fq: &str) -> Option<Cls> {
-        if let Some(id) = self.w.classifier(fq) {
+        if let Some(id) = self.classifier(fq) {
             return if self.w.decl(id).kind == DeclKind::TypeAlias { None } else { Some(Cls::Proj(id)) };
         }
         if self.w.is_ambiguous(fq) {
@@ -498,7 +516,7 @@ impl<'a> Sem<'a> {
     }
 
     fn classifier_exists(&mut self, fq: &str) -> bool {
-        self.w.classifier(fq).is_some() || self.w.is_ambiguous(fq) || self.lib_class(fq).is_some() || (self.w.has_cp && self.w.cp.typealias(fq).is_some())
+        self.classifier(fq).is_some() || self.w.is_ambiguous(fq) || self.lib_class(fq).is_some() || (self.w.has_cp && self.w.cp.typealias(fq).is_some())
     }
 
     pub fn class_tparams(&self, c: &Cls) -> Vec<Box<str>> {
@@ -849,7 +867,7 @@ impl<'a> Sem<'a> {
                 None => return TypeRes::Unknown,
             }
         }
-        if let Some(id) = self.w.classifier(&fq) {
+        if let Some(id) = self.classifier(&fq) {
             return if self.w.decl(id).kind == DeclKind::TypeAlias { TypeRes::AliasProj(id) } else { TypeRes::Class(fq) };
         }
         if self.w.is_ambiguous(&fq) {
@@ -1037,7 +1055,7 @@ impl<'a> Sem<'a> {
 
     /// A class with all its supertypes.
     pub fn lin(&mut self, fq: &str) -> Rc<Lin> {
-        if let Some(l) = self.c.lins.get(fq) {
+        if let Some(l) = self.c.lins.get(&*self.class_key(fq)) {
             return l.clone();
         }
         // The worker's cache outlives the file and the question: never `type_of_ref_builtins`'
@@ -1050,7 +1068,8 @@ impl<'a> Sem<'a> {
 
     fn lin_inner(&mut self, fq: &str) -> Rc<Lin> {
         // While this one is being worked out, a cycle through it sees it as incomplete.
-        self.c.lins.insert(fq.into(), Rc::new(Lin { items: vec![cls(fq)], complete: false, any_missing: false }));
+        let key = self.class_key(fq);
+        self.c.lins.insert(key.clone(), Rc::new(Lin { items: vec![cls(fq)], complete: false, any_missing: false }));
         let me = self.self_type(fq);
         let mut items: Vec<Ty> = vec![me];
         let mut complete = true;
@@ -1095,7 +1114,7 @@ impl<'a> Sem<'a> {
         }
         let any_missing = self.class("kotlin.Any").is_none();
         let l = Rc::new(Lin { items, complete, any_missing });
-        self.c.lins.insert(fq.into(), l.clone());
+        self.c.lins.insert(key, l.clone());
         l
     }
 
@@ -1133,7 +1152,7 @@ impl<'a> Sem<'a> {
         let (kind, ret, tparams) = match d.kind {
             DeclKind::Ctor => {
                 let me = self.self_type(&owner);
-                let class_params = match self.w.classifier(&owner) {
+                let class_params = match self.classifier(&owner) {
                     Some(cid) => self.w.decl(cid).type_params.clone(),
                     None => Vec::new(),
                 };
@@ -1161,7 +1180,7 @@ impl<'a> Sem<'a> {
             }
         };
         let parent_fq = if d.parent == NONE { None } else { Some(fsd.decls[d.parent as usize].fq.clone()) };
-        let bounds = match parent_fq.and_then(|fq| self.w.classifier(&fq)) {
+        let bounds = match parent_fq.and_then(|fq| self.classifier(&fq)) {
             Some(cid) => {
                 let cctx = self.decl_ctx(cid, false);
                 self.bounds_of(cid, &cctx)
@@ -1323,7 +1342,7 @@ impl<'a> Sem<'a> {
         };
         let fq = if package.is_empty() { name.to_string() } else { format!("{package}.{name}") };
         let (lib, exists) = if own {
-            (self.c.empty.clone(), self.w.classifier(&fq).is_some() || self.w.is_ambiguous(&fq))
+            (self.c.empty.clone(), self.classifier(&fq).is_some() || self.w.is_ambiguous(&fq))
         } else {
             let all = self.lib_top(package, name);
             let lib = if all.iter().all(|s| s.flags & flag::PRIVATE == 0) { all } else { Rc::new(all.iter().filter(|s| s.flags & flag::PRIVATE == 0).cloned().collect()) };
@@ -1444,14 +1463,15 @@ impl<'a> Sem<'a> {
         // The member table of `fq` (expressed in `fq`'s own type parameters) is kept from file
         // to file; when `t` supplies type arguments, substitute them into each matching member's
         // env instead of re-walking the supertype linearization.
-        let all = match self.c.members.get(&**fq).and_then(|m| m.get(name)) {
+        let key = self.class_key(fq);
+        let all = match self.c.members.get(&*key).and_then(|m| m.get(name)) {
             Some(m) => m.clone(),
             None => {
                 let m = Rc::new(self.members_walk(&cls(fq), name, false));
-                if !self.c.members.contains_key(&**fq) {
-                    self.c.members.insert((&**fq).into(), FxMap::default());
+                if !self.c.members.contains_key(&*key) {
+                    self.c.members.insert(key.clone(), FxMap::default());
                 }
-                self.c.members.get_mut(&**fq).unwrap().insert(name.into(), m.clone());
+                self.c.members.get_mut(&*key).unwrap().insert(name.into(), m.clone());
                 m
             }
         };
@@ -1743,7 +1763,7 @@ impl<'a> Sem<'a> {
             return r.clone();
         }
         let r = match self.class_fq_of_node(class) {
-            Some(fq) if self.w.classifier(&fq).is_some() => Recv { ty: self.self_type(&fq), node: Some(class) },
+            Some(fq) if self.classifier(&fq).is_some() => Recv { ty: self.self_type(&fq), node: Some(class) },
             _ => Recv { ty: Ty::Unknown, node: Some(class) },
         };
         self.recvs.insert(class, r.clone());

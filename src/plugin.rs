@@ -37,10 +37,20 @@
 //!   without the extension" (custom rules, `check` called, no typed or XML hooks); of a newer
 //!   plugin (a larger one) it reads the fields it knows and ignores the rest. Bits of
 //!   [`PluginExtV1::xml_kinds`] for kinds of file the host does not know are ignored too.
+//! - **Per-rule data is an array whose element never changes.** [`PluginExtV1::issue_caps`] has
+//!   one [`IssueCapsV1`] per rule: the phases that serve it (`CAP_*`) and the kinds of XML file.
+//!   Bits the host does not know are ignored; without the field (or with a null pointer) every rule
+//!   is served by every phase the plugin has. A later phase is a new bit (its hook a new field at
+//!   the end); other per-rule data, an array of its own.
 //! - **An extension that cannot be read is no extension.** A null pointer, a `size` too small for
 //!   `size` and `rule_count` (0 included), or a `rule_count` other than [`PluginV1::rule_count`]:
 //!   the plugin runs as one without the extension. A `None` (null) function pointer turns its hook
 //!   off.
+//!
+//! What the engine does with `issue_caps`: `LintCheck::issue_phases`, intersected with the issues
+//! on, once in `Engine::new` (which phases the run enters at all) and per file (`Engine::gate_open`);
+//! and `LintCheck::typed_issues`, the rules the typed phase serves, which are all `Registry::typed`
+//! counts as needing types (`--no-types`, a module whose model is out of date, the lint hand-off).
 
 use crate::api::{ClassProperty, Method, MethodKind, ResolvedType, Resolver, SemResolver};
 use crate::editorconfig::Props;
@@ -49,7 +59,7 @@ use crate::kotlin::token::{Comment, Tok};
 use crate::kotlin::{KtFile, KtWorkspace, K};
 use crate::project::{Project, ProjectSink};
 use crate::rules::lint::types::Typed;
-use crate::rules::{Fact, LintCheck, Origin, Registry, RuleMeta, Severity, Sink, XmlKind, ALL_XML};
+use crate::rules::{Fact, IssuePhases, LintCheck, Origin, Registry, RuleMeta, Severity, Sink, XmlKind, ALL_XML};
 use crate::xml::{XmlDoc, XmlFile};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
@@ -294,7 +304,197 @@ pub struct PluginExtV1 {
     /// Run project-level `after_check_project` hooks with all recorded facts.
     /// `None` (a null pointer in C): project-level finish hook is off.
     pub finish_project: Option<FinishProjectFn>,
+    /// Per rule (`rule_count` of them, in the order of `PluginV1::rules`), the phases that serve
+    /// it: whose hooks may report it, or record a fact that a project hook reporting it reads.
+    /// The host enters a phase only where a rule that phase serves is on, so a plugin bundling
+    /// rules of several phases costs, with some of them on, what a plugin of just those does.
+    /// Null, not aligned for `IssueCapsV1` or not covered by `size`: every rule is served by every
+    /// phase the plugin has, as before the field was added.
+    ///
+    /// A rule whose typed hook may report it, or record a fact for it, must carry [`CAP_TYPED`]:
+    /// the host judges "needs types" (`--no-types`, a module whose model is out of date, the lint
+    /// hand-off) from that bit. The host also drops what the typed hook reports for a rule
+    /// without it, and the facts it records when no rule has both `CAP_TYPED` and `CAP_PROJECT`.
+    pub issue_caps: *const IssueCapsV1,
+    /// The dependency declarations of the modules' Kotlin build scripts (`build.gradle.kts`), one
+    /// call per declaration greenlight's build-script analysis recognises, in the walk it already
+    /// makes of each: the rules served by it (`CAP_GRADLE`) port lint's `GradleScanner`
+    /// (`checkDslPropertyAssignment` in `dependencies { }`). Findings come back through `report`
+    /// as `PluginV1::check`'s do, at byte offsets in the script. `None` (a null pointer in C), or
+    /// not covered by `size`: off, and no declaration is handed over. Nothing is handed over for
+    /// a Groovy `build.gradle`.
+    pub check_gradle_dependency: Option<CheckGradleDependencyFn>,
+    /// The calls of the dependency blocks of the same scripts (lint's `checkMethodCall`: a call in
+    /// `dependencies { }`, `declarativeDependencies { }` or a block directly inside
+    /// `dependencies { }`, named arguments, several arguments and trailing lambdas included), one
+    /// call per call greenlight names as lint does, in the same walk, before the declaration of
+    /// the same call: the rules served by it (`CAP_GRADLE_CALLS`). Findings come back through
+    /// `report`, at byte offsets in the script. `None`, or not covered by `size`: off, and no call
+    /// is handed over.
+    pub check_gradle_method_call: Option<CheckGradleMethodCallFn>,
 }
+
+/// One dependency declaration of a Kotlin build script ([`PluginExtV1::check_gradle_dependency`]).
+/// Its layout never changes: a later need is a new struct with a hook of its own. Every string is
+/// UTF-8, borrowed for the call; offsets are bytes into the script as greenlight read it (line
+/// ends `\n`).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct GradleDependencyV1 {
+    /// The script, relative to the project's root, `/`-separated.
+    pub path: PluginStrV1,
+    /// The configuration as written (lint's `property`): `implementation`, `ksp`, …
+    pub property: PluginStrV1,
+    /// The argument as written (lint's `value`): `libs.example.images`, `"g:a:1.0"` with its quotes.
+    pub value: PluginStrV1,
+    /// A catalog accessor as written (outside parentheses), or `group:artifact` of a string.
+    pub notation: PluginStrV1,
+    /// The block the statement is in (lint's `parent`): `dependencies`, …
+    pub parent: PluginStrV1,
+    /// The receiver of that block's call or the block around it (lint's `parentParent`); empty
+    /// when there is none.
+    pub parent_parent: PluginStrV1,
+    /// The whole call (lint's `statementCookie`): bytes `statement_start..statement_end`.
+    pub statement_start: u32,
+    pub statement_end: u32,
+    /// Its name (`propertyCookie`).
+    pub property_start: u32,
+    pub property_end: u32,
+    /// Its argument (`valueCookie`).
+    pub value_start: u32,
+    pub value_end: u32,
+    /// [`DEP_CATALOG`] or [`DEP_COORDINATE`]; a plugin skips a kind it does not know.
+    pub kind: u32,
+}
+
+// `GradleDependencyV1` is frozen: an edit that moves a field or changes the size fails to build.
+// Six strings of two words each, then seven `u32`s; padded to a word.
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+    const S: usize = size_of::<PluginStrV1>();
+    assert!(S == 2 * size_of::<usize>() && align_of::<PluginStrV1>() == align_of::<usize>());
+    assert!(offset_of!(PluginStrV1, p) == 0 && offset_of!(PluginStrV1, len) == size_of::<usize>());
+    assert!(offset_of!(GradleDependencyV1, path) == 0);
+    assert!(offset_of!(GradleDependencyV1, property) == S);
+    assert!(offset_of!(GradleDependencyV1, value) == 2 * S);
+    assert!(offset_of!(GradleDependencyV1, notation) == 3 * S);
+    assert!(offset_of!(GradleDependencyV1, parent) == 4 * S);
+    assert!(offset_of!(GradleDependencyV1, parent_parent) == 5 * S);
+    assert!(offset_of!(GradleDependencyV1, statement_start) == 6 * S);
+    assert!(offset_of!(GradleDependencyV1, statement_end) == 6 * S + 4);
+    assert!(offset_of!(GradleDependencyV1, property_start) == 6 * S + 8);
+    assert!(offset_of!(GradleDependencyV1, property_end) == 6 * S + 12);
+    assert!(offset_of!(GradleDependencyV1, value_start) == 6 * S + 16);
+    assert!(offset_of!(GradleDependencyV1, value_end) == 6 * S + 20);
+    assert!(offset_of!(GradleDependencyV1, kind) == 6 * S + 24);
+    assert!(size_of::<GradleDependencyV1>() == (6 * S + 28).next_multiple_of(align_of::<usize>()));
+    assert!(align_of::<GradleDependencyV1>() == align_of::<usize>());
+};
+
+/// [`GradleDependencyV1::kind`]: a version-catalog accessor.
+pub const DEP_CATALOG: u32 = 1;
+/// [`GradleDependencyV1::kind`]: a string coordinate.
+pub const DEP_COORDINATE: u32 = 2;
+
+/// [`PluginExtV1::check_gradle_dependency`]: one declaration, the rest as `PluginV1::check`.
+pub type CheckGradleDependencyFn = extern "C" fn(dep: *const GradleDependencyV1, enabled: *const u8, report: ReportFn, ctx: *mut c_void);
+
+/// One call of a dependency block of a Kotlin build script ([`PluginExtV1::check_gradle_method_call`]):
+/// what lint's `checkMethodCall` is handed. Its layout never changes: a later need is a new struct
+/// with a hook of its own. Every string is UTF-8 and every array borrowed for the call; offsets are
+/// bytes into the script as greenlight read it (line ends `\n`).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct GradleMethodCallV1 {
+    /// The script, relative to the project's root, `/`-separated.
+    pub path: PluginStrV1,
+    /// The call's name (lint's `statement`): `implementation`, `exclude`, `platform`, …
+    pub statement: PluginStrV1,
+    /// The block the call is in (lint's `parent`): `dependencies`, `constraints`, …
+    pub parent: PluginStrV1,
+    /// The receiver of that block's call or the block around it (lint's `parentParent`); empty
+    /// when there is none.
+    pub parent_parent: PluginStrV1,
+    /// lint's `namedArguments`, `named_len` of them in the order written: name (without
+    /// backticks) and expression as written. Null when there are none.
+    pub named: *const GradleNamedArgumentV1,
+    /// lint's `unnamedArguments`, `unnamed_len` of them, each as written; the trailing lambda
+    /// last. Null when there are none.
+    pub unnamed: *const PluginStrV1,
+    pub named_len: u32,
+    pub unnamed_len: u32,
+    /// The call (lint's `cookie`): bytes `call_start..call_end`.
+    pub call_start: u32,
+    pub call_end: u32,
+}
+
+/// One named argument of a [`GradleMethodCallV1`]. Its layout never changes.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct GradleNamedArgumentV1 {
+    pub name: PluginStrV1,
+    pub value: PluginStrV1,
+}
+
+// `GradleMethodCallV1` and `GradleNamedArgumentV1` are frozen: an edit that moves a field or
+// changes the size fails to build. Four strings of two words each, two pointers, four `u32`s: no
+// padding on 32- or 64-bit targets.
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+    const S: usize = size_of::<PluginStrV1>();
+    const W: usize = size_of::<usize>();
+    assert!(offset_of!(GradleNamedArgumentV1, name) == 0 && offset_of!(GradleNamedArgumentV1, value) == S);
+    assert!(size_of::<GradleNamedArgumentV1>() == 2 * S && align_of::<GradleNamedArgumentV1>() == align_of::<usize>());
+    assert!(offset_of!(GradleMethodCallV1, path) == 0);
+    assert!(offset_of!(GradleMethodCallV1, statement) == S);
+    assert!(offset_of!(GradleMethodCallV1, parent) == 2 * S);
+    assert!(offset_of!(GradleMethodCallV1, parent_parent) == 3 * S);
+    assert!(offset_of!(GradleMethodCallV1, named) == 4 * S);
+    assert!(offset_of!(GradleMethodCallV1, unnamed) == 4 * S + W);
+    assert!(offset_of!(GradleMethodCallV1, named_len) == 4 * S + 2 * W);
+    assert!(offset_of!(GradleMethodCallV1, unnamed_len) == 4 * S + 2 * W + 4);
+    assert!(offset_of!(GradleMethodCallV1, call_start) == 4 * S + 2 * W + 8);
+    assert!(offset_of!(GradleMethodCallV1, call_end) == 4 * S + 2 * W + 12);
+    assert!(size_of::<GradleMethodCallV1>() == 4 * S + 2 * W + 16);
+    assert!(align_of::<GradleMethodCallV1>() == align_of::<usize>());
+};
+
+/// [`PluginExtV1::check_gradle_method_call`]: one call, the rest as `PluginV1::check`.
+pub type CheckGradleMethodCallFn = extern "C" fn(call: *const GradleMethodCallV1, enabled: *const u8, report: ReportFn, ctx: *mut c_void);
+
+/// What phases serve one rule of a plugin ([`PluginExtV1::issue_caps`]). This layout never
+/// changes: a new phase is a new bit of `phases` (with its hook, if it has one, at the end of
+/// [`PluginExtV1`]), and other per-rule data a later version needs is an array of its own there.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct IssueCapsV1 {
+    /// `CAP_*` bits. Bits this greenlight does not know are ignored, as is a bit for a phase the
+    /// plugin as a whole does not run (`syntactic`, `typed`, `wants_project` 0, or its hook null).
+    pub phases: u32,
+    /// Bit `1 << (XmlKind as u32)` for each kind of XML file whose hook (`check_xml_v2`,
+    /// `check_xml`) may report the rule or record a fact for it; only bits also in
+    /// [`PluginExtV1::xml_kinds`] count, and kinds this greenlight does not know are ignored.
+    pub xml_kinds: u32,
+}
+
+/// [`IssueCapsV1::phases`]: the first pass over Kotlin files (`check_kt_parsed`, `check`).
+pub const CAP_KOTLIN: u32 = 1 << 0;
+/// [`IssueCapsV1::phases`]: the second pass, with type queries (`check_typed_parsed`, `check_typed`).
+/// A rule whose typed hook may report it, or record a fact for it, must carry this bit: the host
+/// judges "needs types" from it, and drops what that hook reports for a rule without it.
+pub const CAP_TYPED: u32 = 1 << 1;
+/// [`IssueCapsV1::phases`]: once after every file (`finish_project`). A rule with it gets every
+/// other phase it has entered in every file its project hook may read facts of, whether the rule
+/// itself is on in that file or not.
+pub const CAP_PROJECT: u32 = 1 << 2;
+/// [`IssueCapsV1::phases`]: the dependency declarations of Kotlin build scripts
+/// (`check_gradle_dependency`).
+pub const CAP_GRADLE: u32 = 1 << 3;
+/// [`IssueCapsV1::phases`]: the calls of the dependency blocks of Kotlin build scripts
+/// (`check_gradle_method_call`).
+pub const CAP_GRADLE_CALLS: u32 = 1 << 4;
+/// The `CAP_*` bits this greenlight knows.
+pub const CAP_KNOWN: u32 = CAP_KOTLIN | CAP_TYPED | CAP_PROJECT | CAP_GRADLE | CAP_GRADLE_CALLS;
 
 impl PluginExtV1 {
     /// What a plugin built against this `greenlight` puts in [`PluginExtV1::size`]: the end of the
@@ -302,20 +502,29 @@ impl PluginExtV1 {
     /// padding, and a field added later may be laid out inside it; a plugin that counted the
     /// padding would then seem to have that field, and the host would read its padding as the
     /// field instead of taking the default. A field added to the struct is added here too.
-    pub const SIZE: u32 = (std::mem::offset_of!(PluginExtV1, finish_project) + std::mem::size_of::<Option<FinishProjectFn>>()) as u32;
+    pub const SIZE: u32 = (std::mem::offset_of!(PluginExtV1, check_gradle_method_call) + std::mem::size_of::<Option<CheckGradleMethodCallFn>>()) as u32;
 }
 
 // The first layout of the extension has no trailing padding, so the plugins built before `SIZE`
 // replaced `size_of` in the contract (they put `size_of::<PluginExtV1>()` in `size`) report what
 // `SIZE` says. A later field may add padding, and this then no longer holds: delete it, and keep
-// `SIZE` the end of the last field.
+// `SIZE` the end of the last field. (`issue_caps`, `check_gradle_dependency` and
+// `check_gradle_method_call`, pointers after a pointer, added none.)
 const _: () = assert!(PluginExtV1::SIZE as usize == std::mem::size_of::<PluginExtV1>());
+// The per-rule array's stride is fixed.
+const _: () = assert!(std::mem::size_of::<IssueCapsV1>() == 8 && std::mem::align_of::<IssueCapsV1>() == 4);
 // A null function pointer is `None`: `Option<extern "C" fn>` is a plain pointer in C.
 const _: () = assert!(std::mem::size_of::<Option<CheckXmlFn>>() == std::mem::size_of::<*const c_void>());
 const _: () = assert!(std::mem::size_of::<Option<CheckKtParsedFn>>() == std::mem::size_of::<*const c_void>());
 const _: () = assert!(std::mem::size_of::<Option<CheckTypedParsedFn>>() == std::mem::size_of::<*const c_void>());
 const _: () = assert!(std::mem::size_of::<Option<CheckXmlV2Fn>>() == std::mem::size_of::<*const c_void>());
 const _: () = assert!(std::mem::size_of::<Option<FinishProjectFn>>() == std::mem::size_of::<*const c_void>());
+const _: () = assert!(std::mem::size_of::<Option<CheckGradleDependencyFn>>() == std::mem::size_of::<*const c_void>());
+// The new field lies after the end of every earlier layout: a plugin built before it never covers it.
+const _: () = assert!(std::mem::offset_of!(PluginExtV1, check_gradle_dependency) == std::mem::offset_of!(PluginExtV1, issue_caps) + std::mem::size_of::<*const IssueCapsV1>());
+const _: () = assert!(std::mem::size_of::<Option<CheckGradleMethodCallFn>>() == std::mem::size_of::<*const c_void>());
+const _: () =
+    assert!(std::mem::offset_of!(PluginExtV1, check_gradle_method_call) == std::mem::offset_of!(PluginExtV1, check_gradle_dependency) + std::mem::size_of::<Option<CheckGradleDependencyFn>>());
 
 /// A type query from a plugin: `op` (`Q_*`) about the node of the checked file at bytes
 /// `start..end` (or about the name `arg`). Each answer comes back through `answer`, with `actx`;
@@ -358,6 +567,11 @@ unsafe impl Sync for PluginExtV1 {}
 
 fn xml_kinds_of(mask: u32) -> Vec<XmlKind> {
     ALL_XML.iter().copied().filter(|&k| mask & (1u32 << k as u32) != 0).collect()
+}
+
+/// The bits of the kinds of XML file this greenlight knows.
+fn known_xml() -> u32 {
+    ALL_XML.iter().fold(0u32, |m, &k| m | 1u32 << k as u32)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -446,6 +660,17 @@ pub struct Plugin {
     ext: Option<Ext>,
     metas: &'static [&'static RuleMeta],
     xml_kinds: &'static [XmlKind],
+    /// Per rule, the phases that serve it, from `issue_caps`: `None` for a plugin without it.
+    phases: Option<&'static [IssuePhases]>,
+    /// The rules the second pass serves (`typed_issues`), from `phases`: `None` without them.
+    typed_metas: Option<&'static [&'static RuleMeta]>,
+    /// With `issue_caps`, per rule whether the second pass may report it (`phases[i].typed`);
+    /// `sem_file` drops what it collects for any other rule (a plugin that under-declares).
+    typed_rule: Option<&'static [bool]>,
+    /// With `issue_caps`, whether some rule has both `CAP_TYPED` and `CAP_PROJECT`: only then can
+    /// a fact recorded by the second pass be read by a rule that is typed, so `sem_file` drops
+    /// those facts otherwise.
+    typed_facts: bool,
     pub name: String,
     pub version: String,
 }
@@ -478,6 +703,12 @@ struct Ext {
     check_typed_parsed: Option<CheckTypedParsedFn>,
     check_xml_v2: Option<CheckXmlV2Fn>,
     finish_project: Option<FinishProjectFn>,
+    /// Default `None`, as is a null pointer: every rule served by every phase the plugin has.
+    issue_caps: Option<&'static [IssueCapsV1]>,
+    /// Default `None`: no dependency declaration is handed over.
+    check_gradle_dependency: Option<CheckGradleDependencyFn>,
+    /// Default `None`: no call of a dependency block is handed over.
+    check_gradle_method_call: Option<CheckGradleMethodCallFn>,
 }
 
 /// Field `$field` (of type `$ty`) of the plugin's extension at `$p`, if the plugin's `$size`
@@ -500,8 +731,14 @@ macro_rules! ext_field {
 /// all custom). `None`, as for a plugin without one: a null pointer, a `size` too small to hold
 /// `size` and `rule_count` (0 included), or a `rule_count` other than the plugin's.
 ///
+/// A null or misaligned `issue_caps` is no `issue_caps` (every rule served by every phase): a
+/// slice of a misaligned pointer would be undefined behaviour.
+///
 /// # Safety
-/// `p` is null or points at least at `size` readable bytes, its first field a `u32` `size`.
+/// `p` is null or points at least at `size` readable bytes, its first field a `u32` `size`. If
+/// `size` covers them: a non-null `origins` points at `rule_count` readable bytes, and a non-null
+/// `issue_caps` aligned for [`IssueCapsV1`] at `rule_count` readable `IssueCapsV1`; both stay
+/// valid, unchanged, for the life of the process.
 unsafe fn read_ext(p: *const PluginExtV1, rule_count: u32) -> Option<(Ext, &'static [u8])> {
     if p.is_null() {
         return None;
@@ -518,6 +755,10 @@ unsafe fn read_ext(p: *const PluginExtV1, rule_count: u32) -> Option<(Ext, &'sta
     let check_xml_v2 = ext_field!(p, size, check_xml_v2: Option<CheckXmlV2Fn>).flatten();
     let finish_project = ext_field!(p, size, finish_project: Option<FinishProjectFn>).flatten();
     let wants_project = finish_project.is_some() && ext_field!(p, size, wants_project: u8).is_some_and(|b| b != 0);
+    let issue_caps = ext_field!(p, size, issue_caps: *const IssueCapsV1).filter(|c| !c.is_null() && c.is_aligned());
+    let issue_caps: Option<&'static [IssueCapsV1]> = issue_caps.map(|c| if rule_count == 0 { &[][..] } else { std::slice::from_raw_parts(c, rule_count as usize) });
+    let check_gradle_dependency = ext_field!(p, size, check_gradle_dependency: Option<CheckGradleDependencyFn>).flatten();
+    let check_gradle_method_call = ext_field!(p, size, check_gradle_method_call: Option<CheckGradleMethodCallFn>).flatten();
     let ext = Ext {
         syntactic: ext_field!(p, size, syntactic: u8).map_or(true, |s| s != 0),
         typed: (check_typed.is_some() || check_typed_parsed.is_some()) && ext_field!(p, size, typed: u8).is_some_and(|t| t != 0),
@@ -529,6 +770,9 @@ unsafe fn read_ext(p: *const PluginExtV1, rule_count: u32) -> Option<(Ext, &'sta
         check_typed_parsed,
         check_xml_v2,
         finish_project,
+        issue_caps,
+        check_gradle_dependency,
+        check_gradle_method_call,
     };
     let origins = ext_field!(p, size, origins: *const u8).unwrap_or(std::ptr::null());
     let origins: &'static [u8] = if origins.is_null() || rule_count == 0 { &[] } else { std::slice::from_raw_parts(origins, rule_count as usize) };
@@ -625,7 +869,36 @@ unsafe fn from_entries(what: &str, entry: &dyn Fn() -> *const PluginV1, ext_entr
         })
         .collect();
     let xml_kinds: &'static [XmlKind] = Box::leak(xml_kinds_of(ext.map_or(0, |e| e.xml_kinds)).into_boxed_slice());
-    Ok(Plugin { api, ext, metas: Box::leak(metas.into_boxed_slice()), xml_kinds, version: cstr(api.version), name })
+    let metas: &'static [&'static RuleMeta] = Box::leak(metas.into_boxed_slice());
+    let phases = ext.and_then(issue_phases).map(|p| &*Box::leak(p.into_boxed_slice()));
+    // A rule no typed hook serves is decided without types (`Registry::typed`): `--no-types`, a
+    // module whose model is out of date and the lint hand-off treat it as the syntax, XML or
+    // project rule it is, not as the rest of the plugin. `phases[i].typed` is already masked by
+    // the plugin-wide `typed` flag (and its hook being there).
+    let typed_metas = phases.map(|p| &*Box::leak(metas.iter().zip(p).filter(|(_, ph)| ph.typed).map(|(&m, _)| m).collect::<Vec<_>>().into_boxed_slice()));
+    let typed_rule = phases.map(|p| &*Box::leak(p.iter().map(|ph| ph.typed).collect::<Vec<_>>().into_boxed_slice()));
+    let typed_facts = phases.is_some_and(|p| p.iter().any(|ph| ph.typed && ph.project));
+    Ok(Plugin { api, ext, metas, xml_kinds, phases, typed_metas, typed_rule, typed_facts, version: cstr(api.version), name })
+}
+
+/// What the host makes of a plugin's `issue_caps`: per rule, the phases it knows that serve it,
+/// each only if the plugin as a whole runs it (its flag on and its hook there). `None` without
+/// `issue_caps`.
+fn issue_phases(e: Ext) -> Option<Vec<IssuePhases>> {
+    let xml = e.xml_kinds & known_xml();
+    Some(
+        e.issue_caps?
+            .iter()
+            .map(|c| IssuePhases {
+                kotlin: e.syntactic && c.phases & CAP_KOTLIN != 0,
+                typed: e.typed && c.phases & CAP_TYPED != 0,
+                project: e.wants_project && c.phases & CAP_PROJECT != 0,
+                xml: xml & c.xml_kinds,
+                gradle: e.check_gradle_dependency.is_some() && c.phases & CAP_GRADLE != 0,
+                gradle_calls: e.check_gradle_method_call.is_some() && c.phases & CAP_GRADLE_CALLS != 0,
+            })
+            .collect(),
+    )
 }
 
 struct Collected {
@@ -685,10 +958,16 @@ impl Plugin {
         enabled.iter().any(|&e| e != 0).then_some(enabled)
     }
 
-    /// Report what the plugin found, each about the node (or element) `node_at` says.
-    fn report(&self, c: Collected, len: usize, node_at: impl Fn(u32) -> u32, out: &mut Sink) {
+    /// Report what the plugin found, each about the node (or element) `node_at` says. `typed`: from
+    /// the second pass, whose findings and facts are kept only for a rule `issue_caps` says it serves
+    /// (a hand-written plugin may declare less than its hook does; the host judges "needs types"
+    /// from `CAP_TYPED`, so a rule without it must not report from a pass that runs with types).
+    fn report(&self, c: Collected, len: usize, typed: bool, node_at: impl Fn(u32) -> u32, out: &mut Sink) {
         for (rule, off, line, col, msg) in c.found {
             let Some(&meta) = self.metas.get(rule as usize) else { continue };
+            if typed && !self.typed_rule.is_none_or(|t| t.get(rule as usize).copied().unwrap_or(false)) {
+                continue;
+            }
             let off = off.min(len as u32);
             let node = if meta.origin == Origin::Ktlint { u32::MAX } else { node_at(off) };
             if line == 0 {
@@ -697,7 +976,9 @@ impl Plugin {
                 out.report_line_col(meta, node, line, col, msg);
             }
         }
-        for (owner, tag, off, a, b, c_bytes, n) in c.facts {
+        // A fact of the second pass is read by a rule that is typed (`typed_facts`).
+        let facts = if typed && self.typed_rule.is_some() && !self.typed_facts { Vec::new() } else { c.facts };
+        for (owner, tag, off, a, b, c_bytes, n) in facts {
             let off = off.min(len as u32);
             let node = node_at(off);
             let packed = ((owner & 0xFF) << 8) | (tag & 0xFF);
@@ -891,13 +1172,65 @@ fn decode_file_kind(v: u8) -> FileKind {
 impl Plugin {
     fn enabled_kt(&self, script: bool, out: &Sink) -> Option<Vec<u8>> {
         let enabled: Vec<u8> = self.metas.iter().map(|m| (!(script && m.origin == Origin::Lint) && out.is_enabled(m)) as u8).collect();
-        enabled.iter().any(|&e| e != 0).then_some(enabled)
+        // A build script enters the Kotlin pass of a plugin whose dependency rule alone is on there
+        // (`Engine::gate_open` opens it for either): call `check` only for a rule it serves.
+        let any = match self.phases.filter(|_| script) {
+            Some(phases) => enabled.iter().zip(phases).any(|(&e, p)| e != 0 && p.kotlin),
+            None => enabled.iter().any(|&e| e != 0),
+        };
+        any.then_some(enabled)
+    }
+
+    /// `check_gradle_method_call` for the call `n`, if it is one of a dependency block
+    /// (`lint::gradle::method_call`) and a rule it serves is on.
+    fn gradle_method_call_node(&self, f: &KtFile, n: u32, out: &mut Sink) {
+        let Some(hook) = self.ext.and_then(|e| e.check_gradle_method_call) else { return };
+        let Some(m) = crate::rules::lint::gradle::method_call(f, n) else { return };
+        let Some(enabled) = self.enabled_gradle(out, |p| p.gradle_calls) else { return };
+        let call = crate::api::lint::GradleMethodCall::of(f, &m);
+        let s = |x: &str| PluginStrV1::from_bytes(x.as_bytes());
+        let named: Vec<GradleNamedArgumentV1> = call.named_arguments.iter().map(|&(name, value)| GradleNamedArgumentV1 { name: s(name), value: s(value) }).collect();
+        let unnamed: Vec<PluginStrV1> = call.unnamed_arguments.iter().map(|&v| s(v)).collect();
+        let raw = GradleMethodCallV1 {
+            path: s(call.path),
+            statement: s(call.statement),
+            parent: s(call.parent),
+            parent_parent: s(call.parent_parent.unwrap_or("")),
+            named: if named.is_empty() { std::ptr::null() } else { named.as_ptr() },
+            unnamed: if unnamed.is_empty() { std::ptr::null() } else { unnamed.as_ptr() },
+            named_len: named.len() as u32,
+            unnamed_len: unnamed.len() as u32,
+            call_start: call.call.start,
+            call_end: call.call.end,
+        };
+        let mut c = Collected::new();
+        hook(&raw, enabled.as_ptr(), collect, &mut c as *mut Collected as *mut c_void);
+        // A finding at the cookie is about the call, as in a rule crate (what suppresses it);
+        // elsewhere, the innermost node there.
+        let node = |off: u32| if off == raw.call_start { m.call } else { node_at(f, off) };
+        self.report(c, f.src.len(), false, node, out);
+    }
+
+    /// The `enabled` bytes for `check_gradle_dependency` (`serves`: `p.gradle`) or
+    /// `check_gradle_method_call` (`p.gradle_calls`), when a rule on is served by it. A lint issue
+    /// is on here as anywhere: the declarations and calls are lint's `GradleScanner`'s.
+    fn enabled_gradle(&self, out: &Sink, serves: impl Fn(&IssuePhases) -> bool) -> Option<Vec<u8>> {
+        let enabled: Vec<u8> = self.metas.iter().map(|m| out.is_enabled(m) as u8).collect();
+        let any = match self.phases {
+            Some(phases) => enabled.iter().zip(phases).any(|(&e, p)| e != 0 && serves(p)),
+            None => enabled.iter().any(|&e| e != 0),
+        };
+        any.then_some(enabled)
     }
 }
 
 impl LintCheck for Plugin {
     fn issues(&self) -> &'static [&'static RuleMeta] {
         self.metas
+    }
+
+    fn issue_phases(&self) -> Option<&[IssuePhases]> {
+        self.phases
     }
 
     fn wants_kt_file(&self) -> bool {
@@ -941,11 +1274,16 @@ impl LintCheck for Plugin {
         } else {
             (self.api.check)(f.path.as_ptr(), f.path.len(), f.src.as_ptr(), f.src.len(), f.script as u8, enabled.as_ptr(), collect, &mut c as *mut Collected as *mut c_void);
         }
-        self.report(c, f.src.len(), |off| node_at(f, off), out);
+        self.report(c, f.src.len(), false, |off| node_at(f, off), out);
     }
 
     fn wants_sem_file(&self) -> bool {
         self.ext.is_some_and(|e| e.typed)
+    }
+
+    /// With `issue_caps`, the rules a typed hook serves; without, every rule (`None`), as before.
+    fn typed_issues(&self) -> Option<&'static [&'static RuleMeta]> {
+        self.typed_metas
     }
 
     fn sem_needs_classpath(&self) -> bool {
@@ -991,7 +1329,7 @@ impl LintCheck for Plugin {
                 &mut q as *mut HostQuery as *mut c_void,
             );
         }
-        self.report(c, f.src.len(), |off| node_at(f, off), out);
+        self.report(c, f.src.len(), true, |off| node_at(f, off), out);
     }
 
     fn xml_kinds(&self) -> &'static [XmlKind] {
@@ -1030,7 +1368,68 @@ impl LintCheck for Plugin {
         } else if let Some(check_xml) = ext.check_xml {
             check_xml(f.path.as_ptr(), f.path.len(), f.src.as_ptr(), f.src.len(), f.kind as u32, enabled.as_ptr(), collect, &mut c as *mut Collected as *mut c_void);
         }
-        self.report(c, f.src.len(), |off| element_at(f, off), out);
+        self.report(c, f.src.len(), false, |off| element_at(f, off), out);
+    }
+
+    fn gradle_kinds(&self) -> &'static [K] {
+        if self.wants_gradle_dependencies() || self.wants_gradle_method_calls() {
+            &[K::Call]
+        } else {
+            &[]
+        }
+    }
+
+    // Its Gradle hooks are the dependency declarations and the calls of the dependency blocks:
+    // the engine runs them only in a script of a module lint analyses (`lint::gradle::lint_analyses`).
+    fn wants_gradle_dependencies(&self) -> bool {
+        self.ext.is_some_and(|e| e.check_gradle_dependency.is_some())
+    }
+
+    fn wants_gradle_method_calls(&self) -> bool {
+        self.ext.is_some_and(|e| e.check_gradle_method_call.is_some())
+    }
+
+    // lint's order: `checkMethodCall`, then `checkDslPropertyAssignment` for the same call.
+    fn gradle_node(&self, f: &KtFile, n: u32, out: &mut Sink) {
+        self.gradle_method_call_node(f, n, out);
+        let Some(hook) = self.ext.and_then(|e| e.check_gradle_dependency) else { return };
+        let Some(d) = crate::rules::lint::gradle::declared_dependency(f, n) else { return };
+        let Some(enabled) = self.enabled_gradle(out, |p| p.gradle) else { return };
+        let dep = crate::api::lint::GradleDependency::of(f, &d);
+        let s = |x: &str| PluginStrV1::from_bytes(x.as_bytes());
+        let raw = GradleDependencyV1 {
+            path: s(dep.path),
+            property: s(dep.property),
+            value: s(dep.value),
+            notation: s(dep.notation),
+            parent: s(dep.parent),
+            parent_parent: s(dep.parent_parent.unwrap_or("")),
+            statement_start: dep.statement.start,
+            statement_end: dep.statement.end,
+            property_start: dep.property_range.start,
+            property_end: dep.property_range.end,
+            value_start: dep.value_range.start,
+            value_end: dep.value_range.end,
+            kind: match dep.kind {
+                crate::api::lint::DependencyKind::Catalog => DEP_CATALOG,
+                crate::api::lint::DependencyKind::Coordinate => DEP_COORDINATE,
+            },
+        };
+        let mut c = Collected::new();
+        hook(&raw, enabled.as_ptr(), collect, &mut c as *mut Collected as *mut c_void);
+        // A finding at one of the three cookies is about that node, as in a rule crate (what
+        // suppresses it); elsewhere, the innermost node there.
+        let st = &d.statement;
+        let node = |off: u32| {
+            if off == raw.value_start {
+                st.value
+            } else if off == raw.statement_start {
+                st.call
+            } else {
+                node_at(f, off)
+            }
+        };
+        self.report(c, f.src.len(), false, node, out);
     }
 
     fn wants_project(&self) -> bool {
@@ -1098,6 +1497,7 @@ pub struct Exported {
     /// The index of each check's first issue among the rules.
     check_base: Vec<usize>,
     origins: Vec<u8>,
+    issue_caps: Vec<IssueCapsV1>,
     api: PluginV1,
     ext: PluginExtV1,
 }
@@ -1125,6 +1525,8 @@ pub fn __build(
     check_typed_parsed: CheckTypedParsedFn,
     check_xml_v2: CheckXmlV2Fn,
     finish_project: FinishProjectFn,
+    check_gradle_dependency: CheckGradleDependencyFn,
+    check_gradle_method_call: CheckGradleMethodCallFn,
 ) -> Exported {
     let mut registry = Registry { kt: Vec::new(), checks: Vec::new() };
     register(&mut registry);
@@ -1154,9 +1556,39 @@ pub fn __build(
             _ => 0,
         })
         .collect();
+    // Per rule, the phases whose hooks run it (`run_kt_file`, `run_typed`, `run_xml`,
+    // `__finish_project`). A check's hooks may report any of its issues, and its project hook reads
+    // what all its hooks recorded, so each of its issues gets every phase of the check. This is
+    // before `configure`: a rule's hooks must not depend on its configuration (docs/CUSTOM-RULES.md).
+    let kt_caps = registry.kt.iter().map(|r| IssueCapsV1 { phases: if r.portable().is_some() { CAP_TYPED } else { CAP_KOTLIN }, xml_kinds: 0 });
+    let check_caps = registry.checks.iter().flat_map(|c| {
+        let mut phases = 0;
+        if !c.kinds().is_empty() || c.wants_kt_file() {
+            phases |= CAP_KOTLIN;
+        }
+        if c.portable().is_some() {
+            phases |= CAP_TYPED;
+        }
+        if c.wants_project() {
+            phases |= CAP_PROJECT;
+        }
+        if c.wants_gradle_dependencies() {
+            phases |= CAP_GRADLE;
+        }
+        if c.wants_gradle_method_calls() {
+            phases |= CAP_GRADLE_CALLS;
+        }
+        let xml_kinds = c.xml_kinds().iter().fold(0u32, |m, &k| m | 1u32 << k as u32);
+        std::iter::repeat(IssueCapsV1 { phases, xml_kinds }).take(c.issues().len())
+    });
+    let issue_caps: Vec<IssueCapsV1> = kt_caps.chain(check_caps).collect();
+    // The plugin as a whole (a host without `issue_caps` reads only these).
     let syntactic = registry.kt.iter().any(|r| r.portable().is_none()) || registry.checks.iter().any(|c| !c.kinds().is_empty() || c.wants_kt_file());
     let typed = registry.kt.iter().any(|r| r.portable().is_some()) || registry.checks.iter().any(|c| c.portable().is_some());
     let wants_project = registry.checks.iter().any(|c| c.wants_project());
+    // Exported only when a check subscribes: a host then has nothing to hand over otherwise.
+    let gradle = registry.checks.iter().any(|c| c.wants_gradle_dependencies());
+    let gradle_calls = registry.checks.iter().any(|c| c.wants_gradle_method_calls());
     let xml_kinds = registry.checks.iter().flat_map(|c| c.xml_kinds().iter()).fold(0u32, |m, &k| m | 1u32 << k as u32);
     let api = PluginV1 { abi: ABI, name: leak(name), version: leak(version), rule_count: infos.len() as u32, rules: std::ptr::null(), configure, check };
     let ext = PluginExtV1 {
@@ -1174,10 +1606,14 @@ pub fn __build(
         check_typed_parsed: Some(check_typed_parsed),
         check_xml_v2: Some(check_xml_v2),
         finish_project: Some(finish_project),
+        issue_caps: std::ptr::null(),
+        check_gradle_dependency: gradle.then_some(check_gradle_dependency),
+        check_gradle_method_call: gradle_calls.then_some(check_gradle_method_call),
     };
-    let mut e = Exported { registry: std::sync::RwLock::new(registry), infos, check_base, origins, api, ext };
+    let mut e = Exported { registry: std::sync::RwLock::new(registry), infos, check_base, origins, issue_caps, api, ext };
     e.api.rules = e.infos.as_ptr();
     e.ext.origins = e.origins.as_ptr();
+    e.ext.issue_caps = e.issue_caps.as_ptr();
     e
 }
 
@@ -1721,6 +2157,59 @@ impl Exported {
             }
         }
     }
+
+    /// `PluginExtV1::check_gradle_dependency`: hand one dependency declaration to the checks that
+    /// subscribe (`wants_gradle_dependencies`) and have an issue on.
+    #[doc(hidden)]
+    pub fn __check_gradle_dependency(&self, dep: &GradleDependencyV1, enabled: &[u8], report: ReportFn, ctx: *mut c_void) {
+        use crate::api::lint::{DependencyKind, GradleDependency};
+        let kind = match dep.kind {
+            DEP_CATALOG => DependencyKind::Catalog,
+            DEP_COORDINATE => DependencyKind::Coordinate,
+            _ => return,
+        };
+        // SAFETY: the host's strings live for the call.
+        let s = |x: PluginStrV1| std::str::from_utf8(unsafe { x.as_bytes() }).unwrap_or("");
+        let parent_parent = Some(s(dep.parent_parent)).filter(|p| !p.is_empty());
+        let ranges = [dep.statement_start..dep.statement_end, dep.property_start..dep.property_end, dep.value_start..dep.value_end];
+        let ev = GradleDependency::detached(s(dep.path), s(dep.property), s(dep.value), s(dep.notation), kind, s(dep.parent), parent_parent, ranges);
+        let reg = self.registry.read().unwrap_or_else(|e| e.into_inner());
+        let mut sink = Self::sink(enabled);
+        for (ci, c) in reg.checks.iter().enumerate() {
+            if c.wants_gradle_dependencies() && self.enter(&reg, ci, enabled, &mut sink) {
+                c.gradle_dependency(&ev, &mut sink);
+            }
+        }
+        Self::send(&mut sink, report, ctx);
+    }
+
+    /// `PluginExtV1::check_gradle_method_call`: hand one call of a dependency block to the checks
+    /// that subscribe (`wants_gradle_method_calls`) and have an issue on.
+    #[doc(hidden)]
+    pub fn __check_gradle_method_call(&self, call: &GradleMethodCallV1, enabled: &[u8], report: ReportFn, ctx: *mut c_void) {
+        // SAFETY: the host's strings and arrays live for the call, each array holding its length's
+        // elements when it is not null.
+        let s = |x: PluginStrV1| std::str::from_utf8(unsafe { x.as_bytes() }).unwrap_or("");
+        let named: &[GradleNamedArgumentV1] = if call.named.is_null() || call.named_len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(call.named, call.named_len as usize) } };
+        let unnamed: &[PluginStrV1] = if call.unnamed.is_null() || call.unnamed_len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(call.unnamed, call.unnamed_len as usize) } };
+        let ev = crate::api::lint::GradleMethodCall::detached(
+            s(call.path),
+            s(call.statement),
+            s(call.parent),
+            Some(s(call.parent_parent)).filter(|p| !p.is_empty()),
+            named.iter().map(|a| (s(a.name), s(a.value))).collect(),
+            unnamed.iter().map(|&v| s(v)).collect(),
+            call.call_start..call.call_end,
+        );
+        let reg = self.registry.read().unwrap_or_else(|e| e.into_inner());
+        let mut sink = Self::sink(enabled);
+        for (ci, c) in reg.checks.iter().enumerate() {
+            if c.wants_gradle_method_calls() && self.enter(&reg, ci, enabled, &mut sink) {
+                c.gradle_method_call(&ev, &mut sink);
+            }
+        }
+        Self::send(&mut sink, report, ctx);
+    }
 }
 
 /// Export this crate's rules as a greenlight plugin. In a `cdylib` crate:
@@ -1772,6 +2261,8 @@ macro_rules! export_plugin {
                     __greenlight_check_typed_parsed,
                     __greenlight_check_xml_v2,
                     __greenlight_finish_project,
+                    __greenlight_check_gradle_dependency,
+                    __greenlight_check_gradle_method_call,
                 )
             })
         }
@@ -1934,6 +2425,26 @@ macro_rules! export_plugin {
             e.__finish_project(files, min_sdk, facts, enabled, report, ctx);
         }
 
+        extern "C" fn __greenlight_check_gradle_dependency(dep: *const $crate::plugin::GradleDependencyV1, enabled: *const u8, report: $crate::plugin::ReportFn, ctx: *mut std::ffi::c_void) {
+            let e = __greenlight_get();
+            if dep.is_null() {
+                return;
+            }
+            // SAFETY: the host passes valid pointers for the duration of the call.
+            let (dep, enabled) = unsafe { (&*dep, if e.rule_count() == 0 || enabled.is_null() { &[] } else { std::slice::from_raw_parts(enabled, e.rule_count()) }) };
+            e.__check_gradle_dependency(dep, enabled, report, ctx);
+        }
+
+        extern "C" fn __greenlight_check_gradle_method_call(call: *const $crate::plugin::GradleMethodCallV1, enabled: *const u8, report: $crate::plugin::ReportFn, ctx: *mut std::ffi::c_void) {
+            let e = __greenlight_get();
+            if call.is_null() {
+                return;
+            }
+            // SAFETY: the host passes valid pointers for the duration of the call.
+            let (call, enabled) = unsafe { (&*call, if e.rule_count() == 0 || enabled.is_null() { &[] } else { std::slice::from_raw_parts(enabled, e.rule_count()) }) };
+            e.__check_gradle_method_call(call, enabled, report, ctx);
+        }
+
         #[no_mangle]
         pub extern "C" fn greenlight_plugin_v1() -> *const $crate::plugin::PluginV1 {
             __greenlight_get().api()
@@ -1976,6 +2487,8 @@ mod tests {
     extern "C" fn check_typed_parsed(_: *const u8, _: usize, _: *const u8, _: usize, _: *const ParsedKtV1, _: *const u8, _: ReportFn, _: *mut c_void, _: QueryFn, _: *mut c_void, _: FactFn, _: *mut c_void) {}
     extern "C" fn check_xml_v2(_: *const u8, _: usize, _: *const u8, _: usize, _: u32, _: *const u8, _: ReportFn, _: *mut c_void, _: FactFn, _: *mut c_void) {}
     extern "C" fn finish_project(_: *const PluginFileV1, _: usize, _: u32, _: *const PluginFactV1, _: usize, _: *const u8, _: ReportProjectFn, _: *mut c_void) {}
+    extern "C" fn check_gradle_dependency(_: *const GradleDependencyV1, _: *const u8, _: ReportFn, _: *mut c_void) {}
+    extern "C" fn check_gradle_method_call(_: *const GradleMethodCallV1, _: *const u8, _: ReportFn, _: *mut c_void) {}
 
     fn api(abi: u32) -> &'static PluginV1 {
         Box::leak(Box::new(PluginV1 { abi, name: c"abi-test".as_ptr(), version: c"1.0".as_ptr(), rule_count: 2, rules: RULES.as_ptr(), configure, check }))
@@ -2001,6 +2514,9 @@ mod tests {
         check_typed_parsed: Option<CheckTypedParsedFn>,
         check_xml_v2: Option<CheckXmlV2Fn>,
         finish_project: Option<FinishProjectFn>,
+        issue_caps: *const IssueCapsV1,
+        check_gradle_dependency: Option<CheckGradleDependencyFn>,
+        check_gradle_method_call: Option<CheckGradleMethodCallFn>,
         later: [u32; 2],
     }
 
@@ -2019,11 +2535,34 @@ mod tests {
         assert!(offset_of!(Mirror, check_typed_parsed) == offset_of!(PluginExtV1, check_typed_parsed));
         assert!(offset_of!(Mirror, check_xml_v2) == offset_of!(PluginExtV1, check_xml_v2));
         assert!(offset_of!(Mirror, finish_project) == offset_of!(PluginExtV1, finish_project));
+        assert!(offset_of!(Mirror, issue_caps) == offset_of!(PluginExtV1, issue_caps));
+        assert!(offset_of!(Mirror, check_gradle_dependency) == offset_of!(PluginExtV1, check_gradle_dependency));
+        assert!(offset_of!(Mirror, check_gradle_method_call) == offset_of!(PluginExtV1, check_gradle_method_call));
         assert!(offset_of!(Mirror, later) == size_of::<PluginExtV1>());
     };
 
+    /// Per rule: the first typed, with a project hook, reading layouts and build scripts'
+    /// dependency declarations and calls; the second Kotlin (which `full` as a whole does not run),
+    /// manifests, values (which it does not read) and bits of a later greenlight.
+    static CAPS: [IssueCapsV1; 2] = [
+        IssueCapsV1 { phases: CAP_TYPED | CAP_PROJECT | CAP_GRADLE | CAP_GRADLE_CALLS, xml_kinds: 1 << XmlKind::Layout as u32 },
+        IssueCapsV1 { phases: CAP_KOTLIN | 1 << 31 | 1 << 30, xml_kinds: 1 << XmlKind::Manifest as u32 | 1 << XmlKind::Values as u32 | 1 << 31 },
+    ];
+
+    /// What the host makes of `CAPS` in `full`: the phases the plugin runs, of those it knows.
+    fn full_phases() -> Vec<IssuePhases> {
+        vec![
+            IssuePhases { kotlin: false, typed: true, project: true, xml: 1 << XmlKind::Layout as u32, gradle: true, gradle_calls: true },
+            IssuePhases { kotlin: false, typed: false, project: false, xml: 1 << XmlKind::Manifest as u32, gradle: false, gradle_calls: false },
+        ]
+    }
+
+    fn phases_of(p: &Plugin) -> Option<Vec<IssuePhases>> {
+        p.issue_phases().map(|ph| ph.to_vec())
+    }
+
     /// An extension that says the opposite of every default: lint origins, no syntactic rules,
-    /// typed rules, layouts and manifests; and garbage in the field after it.
+    /// typed rules, layouts and manifests, per-rule phases; and garbage in the field after it.
     fn full() -> Mirror {
         Mirror {
             size: PluginExtV1::SIZE,
@@ -2040,6 +2579,9 @@ mod tests {
             check_typed_parsed: Some(check_typed_parsed),
             check_xml_v2: Some(check_xml_v2),
             finish_project: Some(finish_project),
+            issue_caps: CAPS.as_ptr(),
+            check_gradle_dependency: Some(check_gradle_dependency),
+            check_gradle_method_call: Some(check_gradle_method_call),
             later: [u32::MAX; 2],
         }
     }
@@ -2177,8 +2719,13 @@ mod tests {
                 && ext.check_typed_parsed.is_none()
                 && ext.check_xml_v2.is_none()
                 && ext.finish_project.is_none()
+                && ext.issue_caps.is_none()
+                && ext.check_gradle_dependency.is_none()
+                && ext.check_gradle_method_call.is_none()
         );
-        assert_eq!(seen(&load_with(ABI, Some(m)).unwrap()), no_ext());
+        let p = load_with(ABI, Some(m)).unwrap();
+        assert_eq!((seen(&p), phases_of(&p)), (no_ext(), None));
+        assert!(p.gradle_kinds().is_empty());
     }
 
     /// An older plugin's extension, cut after each field in turn: the fields it has are read, the
@@ -2200,12 +2747,31 @@ mod tests {
             (offset_of!(PluginExtV1, check_typed_parsed) + size_of::<Option<CheckTypedParsedFn>>(), expect(lint, false, true, xml, false)),
             (offset_of!(PluginExtV1, check_xml_v2) + size_of::<Option<CheckXmlV2Fn>>(), expect(lint, false, true, xml, false)),
             (offset_of!(PluginExtV1, finish_project) + size_of::<Option<FinishProjectFn>>(), expect(lint, false, true, xml, true)),
+            (offset_of!(PluginExtV1, issue_caps) + size_of::<*const IssueCapsV1>(), expect(lint, false, true, xml, true)),
+            (offset_of!(PluginExtV1, check_gradle_dependency) + size_of::<Option<CheckGradleDependencyFn>>(), expect(lint, false, true, xml, true)),
+            (offset_of!(PluginExtV1, check_gradle_method_call) + size_of::<Option<CheckGradleMethodCallFn>>(), expect(lint, false, true, xml, true)),
         ];
-        for (size, expected) in cases {
-            assert_eq!(seen(&load_with(ABI, Some(sized(size))).unwrap()), expected, "size {size}");
+        let last = cases.len() - 1;
+        for (i, (size, expected)) in cases.into_iter().enumerate() {
+            let p = load_with(ABI, Some(sized(size))).unwrap();
+            assert_eq!(seen(&p), expected, "size {size}");
+            // A plugin built before `issue_caps`: every rule served by every phase it has. One
+            // built before `check_gradle_dependency` or `check_gradle_method_call`: no rule served
+            // by it, as it has no such hook.
+            let phases = match last - i {
+                0 => Some(full_phases()),
+                1 => Some(full_phases().into_iter().map(|p| IssuePhases { gradle_calls: false, ..p }).collect()),
+                2 => Some(full_phases().into_iter().map(|p| IssuePhases { gradle: false, gradle_calls: false, ..p }).collect()),
+                _ => None,
+            };
+            assert_eq!(phases_of(&p), phases, "size {size}");
+            // And no build script's declaration or call is handed over unless the plugin has the
+            // hook.
+            assert_eq!(p.gradle_kinds().is_empty(), i + 1 < last, "size {size}");
+            assert_eq!((p.wants_gradle_dependencies(), p.wants_gradle_method_calls()), (i + 1 >= last, i == last), "size {size}");
         }
         // The last of them is this build's: every field.
-        assert_eq!(PluginExtV1::SIZE as usize, offset_of!(PluginExtV1, finish_project) + size_of::<Option<FinishProjectFn>>());
+        assert_eq!(PluginExtV1::SIZE as usize, offset_of!(PluginExtV1, check_gradle_method_call) + size_of::<Option<CheckGradleMethodCallFn>>());
 
         // Mismatched `tree_abi` disables parsed tree hooks without rejecting v1 or fact-only v2 hooks.
         let wrong_tree = Mirror { tree_abi: TREE_ABI + 1, ..full() };
@@ -2257,6 +2823,9 @@ mod tests {
             check_typed_parsed: None,
             check_xml_v2: None,
             finish_project: None,
+            issue_caps: std::ptr::null(),
+            check_gradle_dependency: None,
+            check_gradle_method_call: None,
         };
         let v11 = V11 { v1, a: 7 };
         let p = &v11 as *const V11;
@@ -2287,6 +2856,9 @@ mod tests {
             check_typed_parsed: None,
             check_xml_v2: None,
             finish_project: None,
+            issue_caps: std::ptr::null(),
+            check_gradle_dependency: None,
+            check_gradle_method_call: None,
         }));
         let api = api(ABI);
         let entry = || api as *const PluginV1;
@@ -2294,6 +2866,7 @@ mod tests {
         // SAFETY: `api` and `ext` live as long as the process; `ext` holds `SIZE` bytes.
         let p = unsafe { from_entries("hooks-off", &entry, Some(&ext_entry)) }.unwrap();
         assert_eq!(seen(&p), expect(&[Origin::Lint, Origin::Custom], true, false, &[], false));
+        assert!(p.gradle_kinds().is_empty());
     }
 
     /// A newer plugin's extension, with a field this host does not know: the ones it knows are
@@ -2301,7 +2874,12 @@ mod tests {
     #[test]
     fn a_newer_extension_reads_what_the_host_knows() {
         let newer = sized(size_of::<Mirror>());
-        assert_eq!(seen(&load_with(ABI, Some(newer)).unwrap()), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        let p = load_with(ABI, Some(newer)).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        assert_eq!(p.gradle_kinds(), &[K::Call]);
+        // Bits of `issue_caps` it does not know (a later phase, a later kind of XML file) are
+        // ignored like the fields.
+        assert_eq!(phases_of(&p), Some(full_phases()));
         // And kinds of XML file it does not know are not asked for.
         let p = load_with(ABI, Some(Mirror { xml_kinds: 1 << 31 | 1 << XmlKind::Values as u32, ..newer })).unwrap();
         assert_eq!(p.xml_kinds(), &[XmlKind::Values]);
@@ -2318,8 +2896,365 @@ mod tests {
             check_typed_parsed: None,
             check_xml_v2: None,
             finish_project: None,
+            check_gradle_dependency: None,
+            check_gradle_method_call: None,
             ..full()
         };
-        assert_eq!(seen(&load_with(ABI, Some(m)).unwrap()), expect(&[Origin::Custom, Origin::Custom], false, false, &[], false));
+        let p = load_with(ABI, Some(m)).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Custom, Origin::Custom], false, false, &[], false));
+        assert!(p.gradle_kinds().is_empty());
+        // A rule's phase whose hook is null is off with it.
+        assert_eq!(phases_of(&p), Some(vec![IssuePhases::default(); 2]));
+    }
+
+    /// `issue_caps` read: each rule's phases, as far as the plugin as a whole runs them.
+    #[test]
+    fn issue_caps_are_read_as_far_as_the_plugin_runs_them() {
+        assert_eq!(phases_of(&load_with(ABI, Some(full())).unwrap()), Some(full_phases()));
+        // With Kotlin files checked, the second rule's Kotlin phase is on.
+        let p = load_with(ABI, Some(Mirror { syntactic: 1, ..full() })).unwrap();
+        let mut expected = full_phases();
+        expected[1].kotlin = true;
+        assert_eq!(phases_of(&p), Some(expected));
+        // Without a project hook wanted, no rule has one.
+        let p = load_with(ABI, Some(Mirror { wants_project: 0, ..full() })).unwrap();
+        assert!(phases_of(&p).unwrap().iter().all(|ph| !ph.project));
+    }
+
+    /// A null `issue_caps` is a plugin without it: every rule served by every phase it has, and the
+    /// engine gates nothing of it per rule.
+    #[test]
+    fn a_null_issue_caps_is_none() {
+        let p = load_with(ABI, Some(Mirror { issue_caps: std::ptr::null(), ..full() })).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        assert_eq!(phases_of(&p), None);
+        // Nor is it read from an extension that is not read (another rule count).
+        assert_eq!(phases_of(&load_with(ABI, Some(Mirror { rule_count: 3, ..full() })).unwrap()), None);
+        assert_eq!(phases_of(&load_with(ABI, None).unwrap()), None);
+    }
+
+    /// What `Registry::typed` (`--no-types`, a module whose model is out of date, baselines, the
+    /// lint hand-off) says of a plugin's rules, issue #206: with `issue_caps`, a rule is typed when
+    /// the typed phase serves it (`full`'s first, typed and project, and not its second); without,
+    /// every rule of a plugin with a typed hook, as before; with the typed hook off, none, whatever
+    /// `issue_caps` says.
+    #[test]
+    fn a_plugins_rules_are_typed_by_their_phases() {
+        let typed = |ext: Option<Mirror>| {
+            let mut r = Registry { kt: Vec::new(), checks: Vec::new() };
+            r.checks.push(Box::new(load_with(ABI, ext).unwrap()));
+            r.typed()
+        };
+        assert_eq!(typed(Some(full())), [true, false]);
+        let p = load_with(ABI, Some(full())).unwrap();
+        assert_eq!(p.typed_issues().map(|t| t.iter().map(|m| m.id).collect::<Vec<_>>()), Some(vec![p.issues()[0].id]));
+        // A plugin built before `issue_caps` (or with a null one): the plugin as a whole.
+        assert_eq!(typed(Some(Mirror { issue_caps: std::ptr::null(), ..full() })), [true, true]);
+        assert_eq!(typed(Some(sized(offset_of!(PluginExtV1, issue_caps)))), [true, true]);
+        // No typed hook: nothing is typed, the rule whose `issue_caps` says `CAP_TYPED` included.
+        assert_eq!(typed(Some(Mirror { typed: 0, ..full() })), [false, false]);
+        assert_eq!(typed(Some(Mirror { check_typed: None, check_typed_parsed: None, ..full() })), [false, false]);
+        assert_eq!(typed(Some(Mirror { typed: 0, issue_caps: std::ptr::null(), ..full() })), [false, false]);
+        assert_eq!(typed(None), [false, false]);
+    }
+
+    /// The phases of several issues together (the engine's fold over the issues on): each phase
+    /// any of them has.
+    #[test]
+    fn issue_phases_or_to_the_phases_of_any() {
+        let none = IssuePhases::default();
+        let [a, b] = [full_phases()[0], IssuePhases { kotlin: true, xml: 1 << XmlKind::Manifest as u32, ..none }];
+        assert_eq!(a | b, IssuePhases { kotlin: true, typed: true, project: true, xml: 1 << XmlKind::Layout as u32 | 1 << XmlKind::Manifest as u32, gradle: true, gradle_calls: true });
+        assert_eq!((a | none, none | none), (a, none));
+    }
+
+    /// Room for `CAPS` one byte off its alignment.
+    #[repr(C, align(8))]
+    struct Unaligned([u8; 1 + size_of::<[IssueCapsV1; 2]>()]);
+    static UNALIGNED: Unaligned = Unaligned([0; 1 + size_of::<[IssueCapsV1; 2]>()]);
+
+    /// A misaligned `issue_caps` (a hand-written plugin's) is not read as a slice, which would be
+    /// undefined behaviour: it is no `issue_caps`, as a null one.
+    #[test]
+    fn a_misaligned_issue_caps_is_none() {
+        let at = UNALIGNED.0.as_ptr().wrapping_add(1).cast::<IssueCapsV1>();
+        assert!(!at.is_aligned());
+        let p = load_with(ABI, Some(Mirror { issue_caps: at, ..full() })).unwrap();
+        assert_eq!(seen(&p), expect(&[Origin::Lint, Origin::Custom], false, true, &[XmlKind::Manifest, XmlKind::Layout], true));
+        assert_eq!(phases_of(&p), None);
+    }
+
+    static XML_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsXml", "x", "x", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static TYPED_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsTyped", "t", "t", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static FACT_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsFacts", "p", "p", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static REPORT_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsProject", "p", "p", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static XML_ISSUES: [&crate::api::lint::Issue; 1] = [&XML_ISSUE];
+    static TYPED_ISSUES: [&crate::api::lint::Issue; 1] = [&TYPED_ISSUE];
+    static PROJECT_ISSUES: [&crate::api::lint::Issue; 2] = [&FACT_ISSUE, &REPORT_ISSUE];
+
+    struct XmlOnly;
+    impl crate::api::lint::Detector for XmlOnly {
+        fn issues(&self) -> &'static [&'static crate::api::lint::Issue] {
+            &XML_ISSUES
+        }
+        fn applies_to(&self) -> &'static [XmlKind] {
+            &[XmlKind::Drawable, XmlKind::Values]
+        }
+        fn applicable_attributes(&self) -> &'static [&'static str] {
+            &["fillColor"]
+        }
+    }
+
+    struct TypedOnly;
+    impl crate::api::lint::Detector for TypedOnly {
+        fn issues(&self) -> &'static [&'static crate::api::lint::Issue] {
+            &TYPED_ISSUES
+        }
+        fn applicable_method_names(&self) -> &'static [&'static str] {
+            &["f"]
+        }
+    }
+
+    /// Two issues; facts recorded in the second pass, read by its project hook.
+    struct Project;
+    impl crate::api::lint::Detector for Project {
+        fn issues(&self) -> &'static [&'static crate::api::lint::Issue] {
+            &PROJECT_ISSUES
+        }
+        fn applicable_uast_types(&self) -> &'static [crate::api::lint::Uast] {
+            &[crate::api::lint::Uast::Class]
+        }
+        fn wants_project(&self) -> bool {
+            true
+        }
+    }
+
+    static SYNTAX_META: RuleMeta = RuleMeta { id: "CapsSyntax", origin: Origin::Custom, set: "caps", default_active: true, severity: Severity::Warning, default_excludes: &[], aliases: &[] };
+    struct Syntax;
+    impl crate::rules::KtRule for Syntax {
+        fn meta(&self) -> &'static RuleMeta {
+            &SYNTAX_META
+        }
+        fn kinds(&self) -> &'static [K] {
+            &[K::Call]
+        }
+    }
+
+    fn register_mixed(r: &mut Registry) {
+        r.kt.push(Box::new(Syntax));
+        r.checks.push(crate::api::lint::detector(XmlOnly));
+        r.checks.push(crate::api::lint::detector(TypedOnly));
+        r.checks.push(crate::api::lint::detector(Project));
+    }
+
+    /// What `export_plugin!` says of each rule, from the rules alone: the phases whose hooks run it;
+    /// for a check of several issues every phase of the check, the one its facts are recorded in
+    /// included; and the plugin as a whole what any of its rules has, as before `issue_caps`.
+    #[test]
+    fn export_plugin_derives_each_rules_phases_from_its_hooks() {
+        let e: &'static Exported = Box::leak(Box::new(__build("caps", "1.0", register_mixed, configure, check, check_typed, check_xml, check_kt_parsed, check_typed_parsed, check_xml_v2, finish_project, check_gradle_dependency, check_gradle_method_call)));
+        let ids: Vec<&str> = e.infos.iter().map(|i| cstr(i.id)).map(|s| &*Box::leak(s.into_boxed_str())).collect();
+        assert_eq!(ids, ["CapsSyntax", "CapsXml", "CapsTyped", "CapsFacts", "CapsProject"]);
+        let xml = 1 << XmlKind::Drawable as u32 | 1 << XmlKind::Values as u32;
+        assert_eq!(
+            e.issue_caps,
+            [
+                IssueCapsV1 { phases: CAP_KOTLIN, xml_kinds: 0 },
+                IssueCapsV1 { phases: 0, xml_kinds: xml },
+                IssueCapsV1 { phases: CAP_TYPED, xml_kinds: 0 },
+                IssueCapsV1 { phases: CAP_TYPED | CAP_PROJECT, xml_kinds: 0 },
+                IssueCapsV1 { phases: CAP_TYPED | CAP_PROJECT, xml_kinds: 0 },
+            ]
+        );
+        let ext = &e.ext;
+        assert_eq!((ext.size, ext.syntactic, ext.typed, ext.wants_project, ext.xml_kinds), (PluginExtV1::SIZE, 1, 1, 1, xml));
+        assert_eq!(ext.issue_caps, e.issue_caps.as_ptr());
+        // No check subscribes to build scripts' dependency declarations: the hook is not exported.
+        assert!(ext.check_gradle_dependency.is_none() && ext.check_gradle_method_call.is_none());
+        // And the host reads them back as they were meant.
+        let api = e.api();
+        let entry = || api;
+        let ext_entry = || e.ext();
+        // SAFETY: `e` lives as long as the process.
+        let p = unsafe { from_entries("caps", &entry, Some(&ext_entry)) }.unwrap();
+        let none = IssuePhases::default();
+        assert_eq!(
+            phases_of(&p),
+            Some(vec![
+                IssuePhases { kotlin: true, ..none },
+                IssuePhases { xml, ..none },
+                IssuePhases { typed: true, ..none },
+                IssuePhases { typed: true, project: true, ..none },
+                IssuePhases { typed: true, project: true, ..none },
+            ])
+        );
+        // So the syntax and XML rules are decided without types; the typed rule and the project
+        // check whose facts come from the typed pass are not (issue #206).
+        let mut r = Registry { kt: Vec::new(), checks: Vec::new() };
+        r.checks.push(Box::new(p));
+        assert_eq!(r.typed(), [false, false, true, true, true]);
+    }
+
+    static GRADLE_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsGradle", "g", "g", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static GRADLE_ISSUES: [&crate::api::lint::Issue; 1] = [&GRADLE_ISSUE];
+
+    /// Subscribes to the dependency declarations; reports each at its value.
+    struct GradleOnly;
+    impl crate::api::lint::Detector for GradleOnly {
+        fn issues(&self) -> &'static [&'static crate::api::lint::Issue] {
+            &GRADLE_ISSUES
+        }
+        fn wants_gradle_dependencies(&self) -> bool {
+            true
+        }
+        fn check_dsl_property_assignment(&self, cx: &mut crate::api::lint::GradleContext, dep: &crate::api::lint::GradleDependency) {
+            let at = cx.value_location(dep);
+            cx.report(&GRADLE_ISSUE, at, format!("{} {} {} {:?} {:?}", dep.path, dep.property, dep.notation, dep.kind, dep.parent_parent));
+        }
+    }
+
+    fn register_with_gradle(r: &mut Registry) {
+        register_mixed(r);
+        r.checks.push(crate::api::lint::detector(GradleOnly));
+    }
+
+    extern "C" fn gather_reports(ctx: *mut c_void, rule: u32, off: u32, _: u32, _: u32, msg: *const u8, len: usize) {
+        // SAFETY: `ctx` is the `Vec` the test passes; `msg` holds `len` bytes for the call.
+        let out = unsafe { &mut *(ctx as *mut Vec<(u32, u32, String)>) };
+        out.push((rule, off, String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(msg, len) }).into_owned()));
+    }
+
+    /// A check subscribing to the dependency declarations: `export_plugin!` exports the hook and
+    /// serves only that check's issues by it (`CAP_GRADLE`); the host reads it back as such; and
+    /// a declaration handed across reaches the check, which reports at the offset it was given.
+    #[test]
+    fn export_plugin_exports_the_gradle_hook_for_a_subscribing_check_alone() {
+        let e: &'static Exported = Box::leak(Box::new(__build("gradle", "1.0", register_with_gradle, configure, check, check_typed, check_xml, check_kt_parsed, check_typed_parsed, check_xml_v2, finish_project, check_gradle_dependency, check_gradle_method_call)));
+        assert_eq!(e.issue_caps.iter().map(|c| c.phases & CAP_GRADLE != 0).collect::<Vec<_>>(), [false, false, false, false, false, true]);
+        assert!(e.ext.check_gradle_dependency.is_some());
+        let api = e.api();
+        let entry = || api;
+        let ext_entry = || e.ext();
+        // SAFETY: `e` lives as long as the process.
+        let p = unsafe { from_entries("gradle", &entry, Some(&ext_entry)) }.unwrap();
+        assert_eq!(p.gradle_kinds(), &[K::Call]);
+        let phases = phases_of(&p).unwrap();
+        assert_eq!(phases.iter().map(|ph| ph.gradle).collect::<Vec<_>>(), [false, false, false, false, false, true]);
+        assert_eq!(phases[5], IssuePhases { gradle: true, ..IssuePhases::default() });
+
+        let st = |x: &str| PluginStrV1::from_bytes(x.as_bytes());
+        let dep = GradleDependencyV1 {
+            path: st("samples/a/build.gradle.kts"),
+            property: st("implementation"),
+            value: st("libs.example.images"),
+            notation: st("libs.example.images"),
+            parent: st("dependencies"),
+            parent_parent: st(""),
+            statement_start: 20,
+            statement_end: 55,
+            property_start: 20,
+            property_end: 34,
+            value_start: 35,
+            value_end: 54,
+            kind: DEP_CATALOG,
+        };
+        let mut found: Vec<(u32, u32, String)> = Vec::new();
+        let ctx = &mut found as *mut Vec<(u32, u32, String)> as *mut c_void;
+        e.__check_gradle_dependency(&dep, &[0, 0, 0, 0, 0, 1], gather_reports, ctx);
+        assert_eq!(found, [(5, 35, "samples/a/build.gradle.kts implementation libs.example.images Catalog None".to_string())]);
+        // The rule off: nothing reported. A kind this build does not know: skipped.
+        found.clear();
+        e.__check_gradle_dependency(&dep, &[1, 1, 1, 1, 1, 0], gather_reports, ctx);
+        e.__check_gradle_dependency(&GradleDependencyV1 { kind: 9, ..dep }, &[0, 0, 0, 0, 0, 1], gather_reports, ctx);
+        assert!(found.is_empty(), "{found:?}");
+        // No check subscribes to the calls: that hook is not exported.
+        assert!(e.ext.check_gradle_method_call.is_none() && e.issue_caps.iter().all(|c| c.phases & CAP_GRADLE_CALLS == 0));
+    }
+
+    static CALL_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsGradleCall", "g", "g", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);
+    static CALL_ISSUES: [&crate::api::lint::Issue; 1] = [&CALL_ISSUE];
+
+    /// Subscribes to the calls of the dependency blocks; reports each at its cookie, with what it
+    /// was handed.
+    struct CallsOnly;
+    impl crate::api::lint::Detector for CallsOnly {
+        fn issues(&self) -> &'static [&'static crate::api::lint::Issue] {
+            &CALL_ISSUES
+        }
+        fn wants_gradle_method_calls(&self) -> bool {
+            true
+        }
+        fn check_method_call(&self, cx: &mut crate::api::lint::GradleContext, call: &crate::api::lint::GradleMethodCall) {
+            let at = cx.location(call);
+            let msg = format!(
+                "{} {} {}/{:?} {:?} {:?} version={:?} {:?}",
+                call.path,
+                call.statement,
+                call.parent,
+                call.parent_parent,
+                call.named_arguments,
+                call.unnamed_arguments,
+                call.named_argument("version"),
+                call.call
+            );
+            cx.report(&CALL_ISSUE, at, msg);
+        }
+    }
+
+    fn register_with_calls(r: &mut Registry) {
+        register_mixed(r);
+        r.checks.push(crate::api::lint::detector(GradleOnly));
+        r.checks.push(crate::api::lint::detector(CallsOnly));
+    }
+
+    /// A check subscribing to the calls of the dependency blocks: `export_plugin!` exports their
+    /// hook and serves only that check's issues by it (`CAP_GRADLE_CALLS`), apart from the
+    /// declarations' (`CAP_GRADLE`); the host reads both back; and a call handed across reaches
+    /// the check with its arguments, which reports at the offset it was given.
+    #[test]
+    fn export_plugin_exports_the_method_call_hook_for_a_subscribing_check_alone() {
+        let e: &'static Exported = Box::leak(Box::new(__build("calls", "1.0", register_with_calls, configure, check, check_typed, check_xml, check_kt_parsed, check_typed_parsed, check_xml_v2, finish_project, check_gradle_dependency, check_gradle_method_call)));
+        let caps: Vec<u32> = e.issue_caps.iter().map(|c| c.phases & (CAP_GRADLE | CAP_GRADLE_CALLS)).collect();
+        assert_eq!(caps, [0, 0, 0, 0, 0, CAP_GRADLE, CAP_GRADLE_CALLS]);
+        assert!(e.ext.check_gradle_dependency.is_some() && e.ext.check_gradle_method_call.is_some());
+        let api = e.api();
+        let entry = || api;
+        let ext_entry = || e.ext();
+        // SAFETY: `e` lives as long as the process.
+        let p = unsafe { from_entries("calls", &entry, Some(&ext_entry)) }.unwrap();
+        assert_eq!(p.gradle_kinds(), &[K::Call]);
+        assert!(p.wants_gradle_dependencies() && p.wants_gradle_method_calls());
+        let phases = phases_of(&p).unwrap();
+        assert_eq!(phases[5], IssuePhases { gradle: true, ..IssuePhases::default() });
+        assert_eq!(phases[6], IssuePhases { gradle_calls: true, ..IssuePhases::default() });
+
+        let st = |x: &str| PluginStrV1::from_bytes(x.as_bytes());
+        let named = [GradleNamedArgumentV1 { name: st("group"), value: st("\"g\"") }, GradleNamedArgumentV1 { name: st("version"), value: st("\"1\"") }];
+        let unnamed = [st("{ isTransitive = false }")];
+        let call = GradleMethodCallV1 {
+            path: st("app/build.gradle.kts"),
+            statement: st("implementation"),
+            parent: st("dependencies"),
+            parent_parent: st(""),
+            named: named.as_ptr(),
+            unnamed: unnamed.as_ptr(),
+            named_len: 2,
+            unnamed_len: 1,
+            call_start: 20,
+            call_end: 90,
+        };
+        let mut found: Vec<(u32, u32, String)> = Vec::new();
+        let ctx = &mut found as *mut Vec<(u32, u32, String)> as *mut c_void;
+        e.__check_gradle_method_call(&call, &[0, 0, 0, 0, 0, 0, 1], gather_reports, ctx);
+        let want = "app/build.gradle.kts implementation dependencies/None [(\"group\", \"\\\"g\\\"\"), (\"version\", \"\\\"1\\\"\")] [\"{ isTransitive = false }\"] version=Some(\"\\\"1\\\"\") 20..90";
+        assert_eq!(found, [(6, 20, want.to_string())]);
+        // The rule off: nothing; the declarations' rule on alone: nothing either. Null arrays are
+        // no arguments.
+        found.clear();
+        e.__check_gradle_method_call(&call, &[1, 1, 1, 1, 1, 1, 0], gather_reports, ctx);
+        assert!(found.is_empty(), "{found:?}");
+        let bare = GradleMethodCallV1 { named: std::ptr::null(), unnamed: std::ptr::null(), parent_parent: st("buildscript"), ..call };
+        e.__check_gradle_method_call(&bare, &[0, 0, 0, 0, 0, 0, 1], gather_reports, ctx);
+        assert_eq!(found, [(6, 20, "app/build.gradle.kts implementation dependencies/Some(\"buildscript\") [] [] version=None 20..90".to_string())]);
     }
 }

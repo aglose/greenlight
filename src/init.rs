@@ -2112,7 +2112,7 @@ pub fn render(found: &Found) -> String {
 # Without it they run with library types unknown, which only means fewer findings. For a fast,
 # syntax-only gate:
 # enabled = false
-# For a CI gate that wants them whole (exit 2 when the model is missing or out of date):
+# For a CI gate that wants them whole (exit 2 when the model is missing, out of date or incomplete):
 # require-model = true
 ",
     );

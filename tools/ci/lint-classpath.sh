@@ -118,6 +118,14 @@ fetch "$gmaven" androidx.compose.foundation foundation-layout-android 1.13.0 aar
 fetch "$gmaven" androidx.compose.foundation foundation-android 1.13.0 aar
 fetch "$gmaven" androidx.compose.material material-android 1.12.1 aar
 fetch "$gmaven" androidx.compose.material3 material3-android 1.5.0 aar
+fetch "$gmaven" androidx.media3 media3-common 1.11.0 aar
+fetch "$gmaven" androidx.media3 media3-exoplayer 1.11.0 aar
+fetch "$gmaven" androidx.media3 media3-exoplayer-hls 1.11.0 aar
+fetch "$gmaven" androidx.media3 media3-extractor 1.11.0 aar
+fetch "$gmaven" androidx.media3 media3-container 1.11.0 aar
+fetch "$gmaven" androidx.media3 media3-decoder 1.11.0 aar
+fetch "$gmaven" androidx.media3 media3-datasource 1.11.0 aar
+fetch "$gmaven" androidx.media3 media3-database 1.11.0 aar
 
 android_home=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 if [ -z "$android_home" ] && [ -d /usr/local/lib/android/sdk ]; then
@@ -178,6 +186,14 @@ mkdir -p "$(dirname "$list")"
   echo "$dir/foundation-android-1.13.0.aar"
   echo "$dir/material-android-1.12.1.aar"
   echo "$dir/material3-android-1.5.0.aar"
+  echo "$dir/media3-common-1.11.0.aar"
+  echo "$dir/media3-exoplayer-1.11.0.aar"
+  echo "$dir/media3-exoplayer-hls-1.11.0.aar"
+  echo "$dir/media3-extractor-1.11.0.aar"
+  echo "$dir/media3-container-1.11.0.aar"
+  echo "$dir/media3-decoder-1.11.0.aar"
+  echo "$dir/media3-datasource-1.11.0.aar"
+  echo "$dir/media3-database-1.11.0.aar"
 } > "$list"
 say "wrote $list"
 echo "$list"

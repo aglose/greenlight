@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<checkstyle version="4.3">
+<file name="typed-symbol-broken-src/Broken.kt">
+	<error line="6" column="9" severity="error" message="Read of input" source="detekt.ParameterCheck" />
+	<error line="8" column="20" severity="error" message="Read of input" source="detekt.ParameterCheck" />
+	<error line="1" column="9" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="3" column="16" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="3" column="24" severity="error" message="reads value" source="detekt.ProbeAccessName" />
+	<error line="5" column="19" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="5" column="32" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="6" column="5" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="6" column="9" severity="error" message="reads input" source="detekt.ProbeAccessName" />
+	<error line="7" column="5" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="7" column="9" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="8" column="5" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="8" column="20" severity="error" message="reads input" source="detekt.ProbeAccessName" />
+	<error line="9" column="5" severity="error" message="no variable access" source="detekt.ProbeAccessName" />
+	<error line="9" column="9" severity="error" message="reads ok" source="detekt.ProbeAccessName" />
+	<error line="3" column="24" severity="error" message="reads a parameter of use" source="detekt.ProbeAccessIsParameter" />
+	<error line="6" column="9" severity="error" message="reads a parameter of broken" source="detekt.ProbeAccessIsParameter" />
+	<error line="8" column="20" severity="error" message="reads a parameter of broken" source="detekt.ProbeAccessIsParameter" />
+	<error line="9" column="9" severity="error" message="reads a parameter of broken" source="detekt.ProbeAccessIsParameter" />
+	<error line="1" column="9" severity="error" message="sample reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="3" column="16" severity="error" message="Any reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="3" column="24" severity="error" message="value reads the parameter at offset 24" source="detekt.ProbeAccessDeclaration" />
+	<error line="5" column="19" severity="error" message="Missing reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="5" column="32" severity="error" message="String reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="6" column="5" severity="error" message="use reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="6" column="9" severity="error" message="input reads the parameter at offset 57" source="detekt.ProbeAccessDeclaration" />
+	<error line="7" column="5" severity="error" message="use reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="7" column="9" severity="error" message="missingName reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="8" column="5" severity="error" message="unresolvedCall reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="8" column="20" severity="error" message="input reads the parameter at offset 57" source="detekt.ProbeAccessDeclaration" />
+	<error line="9" column="5" severity="error" message="use reads no parameter" source="detekt.ProbeAccessDeclaration" />
+	<error line="9" column="9" severity="error" message="ok reads the parameter at offset 73" source="detekt.ProbeAccessDeclaration" />
+	<error line="3" column="24" severity="error" message="access symbol same as reference: true" source="detekt.ProbeAccessSameAsReference" />
+	<error line="6" column="9" severity="error" message="access symbol same as reference: true" source="detekt.ProbeAccessSameAsReference" />
+	<error line="8" column="20" severity="error" message="access symbol same as reference: true" source="detekt.ProbeAccessSameAsReference" />
+	<error line="9" column="9" severity="error" message="access symbol same as reference: true" source="detekt.ProbeAccessSameAsReference" />
+	<error line="1" column="9" severity="error" message="no call info" source="detekt.ProbeNoCallInfo" />
+	<error line="3" column="16" severity="error" message="no call info" source="detekt.ProbeNoCallInfo" />
+	<error line="5" column="32" severity="error" message="no call info" source="detekt.ProbeNoCallInfo" />
+</file>
+</checkstyle>

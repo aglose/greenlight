@@ -189,6 +189,36 @@ pub trait KtRule: Send + Sync {
     }
 }
 
+/// Which phases of a check serve one of its issues: whose hooks may report it, or record a fact
+/// that `finish` reads to report it (`LintCheck::issue_phases`).
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct IssuePhases {
+    /// The first pass over Kotlin files (`kt_file`, `node`).
+    pub kotlin: bool,
+    /// The second pass (`sem_file`, `sem_node`).
+    pub typed: bool,
+    /// `finish`.
+    pub project: bool,
+    /// The kinds of XML file, as bits `1 << (XmlKind as u32)`.
+    pub xml: u32,
+    /// The dependency declarations of build scripts (`gradle_kinds`, `gradle_node`,
+    /// `gradle_dependency`).
+    pub gradle: bool,
+    /// The calls of the dependency blocks of build scripts (`gradle_kinds`, `gradle_node`,
+    /// `gradle_method_call`).
+    pub gradle_calls: bool,
+}
+
+/// The phases that serve any of several issues (`Engine::new` folds those of the issues on). A
+/// phase added to `IssuePhases` is added here, and nowhere else in the fold.
+impl std::ops::BitOr for IssuePhases {
+    type Output = IssuePhases;
+    fn bitor(self, o: IssuePhases) -> IssuePhases {
+        IssuePhases { kotlin: self.kotlin || o.kotlin, typed: self.typed || o.typed, project: self.project || o.project, xml: self.xml | o.xml, gradle: self.gradle || o.gradle, gradle_calls: self.gradle_calls || o.gradle_calls }
+    }
+}
+
 /// A lint detector: one piece of logic reporting one or more issues.
 ///
 /// It says which files it looks at by which hooks it asks for, exactly as a lint `Detector` does
@@ -198,6 +228,17 @@ pub trait LintCheck: Send + Sync {
     /// The issues this check can report. A check runs if any of them is on.
     fn issues(&self) -> &'static [&'static RuleMeta];
     fn configure(&mut self, _cfg: &RuleConfig) {}
+
+    /// For a check whose hooks each serve only some of its issues (a plugin, which bundles many
+    /// rules as one check): per issue, index for index with `issues`, the phases that serve it.
+    /// The engine then enters a phase of the check only where an issue that phase serves is on,
+    /// or is on in the run and served by `finish` too (whose facts come from every file). The
+    /// check's own hooks (`wants_kt_file`, `wants_sem_file`, `xml_kinds`, `wants_project`) still
+    /// say what it has at all. `None`: every hook may serve every issue.
+    #[doc(hidden)]
+    fn issue_phases(&self) -> Option<&[IssuePhases]> {
+        None
+    }
 
     // Kotlin sources.
     /// The node kinds `node` should be called for, in `.kt` files.
@@ -224,12 +265,26 @@ pub trait LintCheck: Send + Sync {
     fn sem_kinds(&self) -> &'static [K] {
         &[]
     }
+    /// Which of `issues` the second pass reports (or records the facts `finish` reports them
+    /// from), where not all of them are: the others are decided without types, and count as such
+    /// (`Registry::typed`). `None`: all of them, when the check has a second pass.
+    fn typed_issues(&self) -> Option<&'static [&'static RuleMeta]> {
+        None
+    }
     fn sem_node(&self, _cx: &mut lint::types::Typed, _n: u32, _out: &mut Sink) {}
     /// Whether `sem_file` should be called, once per `.kt` file before its nodes.
     fn wants_sem_file(&self) -> bool {
         false
     }
     fn sem_file(&self, _cx: &mut lint::types::Typed, _out: &mut Sink) {}
+    /// Whether `sem_prepare` should be called before the second pass.
+    fn wants_sem_prepare(&self) -> bool {
+        false
+    }
+    /// Once before the second pass, when it runs: the facts this check noted in pass one, as
+    /// `(tag, a, b, c, n)`, in no particular order; so that the second pass can work out only
+    /// what those facts ask about.
+    fn sem_prepare(&self, _facts: &mut dyn Iterator<Item = (u16, &[u8], &[u8], &[u8], u64)>) {}
     /// Whether `sem_node` / `sem_file` should also run on Kotlin scripts (`*.kts`, `*.gradle.kts`).
     fn wants_scripts(&self) -> bool {
         false
@@ -252,6 +307,25 @@ pub trait LintCheck: Send + Sync {
         &[]
     }
     fn gradle_node(&self, _f: &KtFile, _n: u32, _out: &mut Sink) {}
+    /// Whether `gradle_dependency` serves the check: it is handed the dependency declarations of
+    /// the modules' build scripts (`lint::gradle::declared_dependency`). In the host a check
+    /// subscribes by its Gradle hooks (`gradle_kinds` with `K::Call`, `gradle_node`); this says
+    /// so to a plugin's export (`export_plugin!`), whose host hands it the declarations.
+    #[doc(hidden)]
+    fn wants_gradle_dependencies(&self) -> bool {
+        false
+    }
+    #[doc(hidden)]
+    fn gradle_dependency(&self, _dep: &crate::api::lint::GradleDependency, _out: &mut Sink) {}
+    /// Whether `gradle_method_call` serves the check: it is handed the calls of the dependency
+    /// blocks of the modules' build scripts (`lint::gradle::method_call`), as
+    /// `wants_gradle_dependencies` says for the declarations.
+    #[doc(hidden)]
+    fn wants_gradle_method_calls(&self) -> bool {
+        false
+    }
+    #[doc(hidden)]
+    fn gradle_method_call(&self, _call: &crate::api::lint::GradleMethodCall, _out: &mut Sink) {}
 
     // XML: resource files and manifests.
     /// The kinds of XML file this check looks at. Empty: none.
@@ -705,12 +779,14 @@ impl Registry {
     }
 
     /// Parallel to `metas`: whether each rule needs names and types (has a part in the second
-    /// pass). A lint check's issues share its answer, as they share its code.
+    /// pass). A lint check's issues share its answer, as they share its code, but for those its
+    /// `typed_issues` leaves out (`compose_runtime`'s, a plugin's with per-rule phases).
     pub fn typed(&self) -> Vec<bool> {
         let kt = self.kt.iter().map(|r| !r.sem_kinds().is_empty() || r.wants_sem_file());
         let checks = self.checks.iter().flat_map(|c| {
             let typed = !c.sem_kinds().is_empty() || c.wants_sem_file();
-            std::iter::repeat_n(typed, c.issues().len())
+            let only = c.typed_issues();
+            c.issues().iter().map(move |m| typed && only.is_none_or(|o| o.iter().any(|x| std::ptr::eq(*x, *m))))
         });
         kt.chain(checks).collect()
     }

@@ -20,7 +20,7 @@
 //! `androidx.annotation.experimental.Experimental` (`kotlin.RequiresOptIn` markers are skipped in
 //! Kotlin, matching `ExperimentalDetector`).
 
-use super::types::Typed;
+use super::types::{Callee, Context, Typed};
 use crate::classpath::{self as cp, Ann, AnnValue};
 use crate::rules::prelude::*;
 use crate::sem::infer::Val;
@@ -433,6 +433,9 @@ enum OptInLevel {
 #[derive(Clone)]
 struct MarkerInfo {
     fq: String,
+    /// The opt-in annotation that makes it a marker (`RequiresOptIn` or `Experimental`): lint
+    /// visits only the nearest marker of each.
+    meta: &'static str,
     level: OptInLevel,
     message: String,
 }
@@ -575,7 +578,8 @@ fn compute_marker_info(cx: &mut Typed, ann_fq: &str) -> Option<MarkerInfo> {
             Some(AnnValue::Str(s)) if !s.trim().is_empty() => trim_indent(s),
             _ => default_opt_in_message(ann_fq),
         };
-        return Some(MarkerInfo { fq: ann_fq.to_string(), level, message });
+        let meta = if meta.fq.as_ref() == JAVA_REQUIRES_OPT_IN { JAVA_REQUIRES_OPT_IN } else { JAVA_EXPERIMENTAL };
+        return Some(MarkerInfo { fq: ann_fq.to_string(), meta, level, message });
     }
     None
 }
@@ -816,6 +820,7 @@ fn check_experimental_usages(cx: &mut Typed, out: &mut Sink) {
             K::TypeReference => check_type_ref_opt_in(cx, &mut checker, n, out),
             K::Property => check_inferred_property_opt_in(cx, &mut checker, n, out),
             K::NameRef => check_field_ref_opt_in(cx, &mut checker, n, out),
+            K::Binary => check_assignment_opt_in(cx, &mut checker, n, out),
             K::Fun => check_override_opt_in(cx, &mut checker, n, out),
             K::Lambda => check_sam_lambda_opt_in(cx, &mut checker, n, out),
             _ => {}
@@ -849,26 +854,72 @@ fn method_markers(cx: &mut Typed, checker: &mut OptInChecker, sig: &Sig, inherit
     out
 }
 
+/// Of the markers a declaration `required` (`isExperimentalityRequired`), those lint reports
+/// for a reference to it: `AnnotationHandler` visits, per opt-in annotation, only the nearest
+/// marker in `getMemberAnnotations` order (`context`), so a marker on an overridden method hides
+/// its class's. Empty where that order is not known.
+fn nearest_required(cx: &mut Typed, checker: &mut OptInChecker, context: Option<&Context>, required: Vec<MarkerInfo>) -> Vec<MarkerInfo> {
+    if required.is_empty() {
+        return required;
+    }
+    let Some(context) = context else { return Vec::new() };
+    let mut nearest: Vec<MarkerInfo> = Vec::new();
+    let mut ambiguous: Vec<&'static str> = Vec::new();
+    for (_, plain, anns) in context.groups() {
+        // A Kotlin file's annotations are matched by name alone, never through their own.
+        if plain {
+            continue;
+        }
+        let mut here: Vec<(MarkerInfo, bool)> = Vec::new();
+        for (a, inherited) in anns {
+            if let Some(m) = checker.marker_info(cx, &a.fq) {
+                here.push((m, *inherited));
+            }
+        }
+        for (i, (m, inherited)) in here.iter().enumerate() {
+            if nearest.iter().any(|x| x.meta == m.meta) || ambiguous.contains(&m.meta) {
+                continue;
+            }
+            // Markers inherited from different supertypes at one level: lint's order among them
+            // is not modelled.
+            if *inherited && here[i + 1..].iter().any(|(o, oi)| *oi && o.meta == m.meta && o.fq != m.fq) {
+                ambiguous.push(m.meta);
+                continue;
+            }
+            nearest.push(m.clone());
+        }
+    }
+    required.into_iter().filter(|m| nearest.iter().any(|x| x.fq == m.fq) && !ambiguous.contains(&m.meta)).collect()
+}
+
+/// The markers lint reports for a call of `callee`.
+fn callee_markers(cx: &mut Typed, checker: &mut OptInChecker, callee: &Callee) -> Vec<MarkerInfo> {
+    let required = method_markers(cx, checker, &callee.sig, false);
+    if required.is_empty() {
+        return required;
+    }
+    let context = cx.context(callee);
+    nearest_required(cx, checker, context.as_deref(), required)
+}
+
+/// The markers lint reports for `call`: those of every declaration it can mean.
+fn call_markers(cx: &mut Typed, checker: &mut OptInChecker, call: u32) -> Vec<MarkerInfo> {
+    let Ok(callees) = cx.callees(call) else { return Vec::new() };
+    let Some((first, rest)) = callees.split_first() else { return Vec::new() };
+    let first = callee_markers(cx, checker, first);
+    if first.is_empty() || rest.is_empty() {
+        return first;
+    }
+    let rest: Vec<Vec<MarkerInfo>> = rest.iter().map(|c| callee_markers(cx, checker, c)).collect();
+    first.into_iter().filter(|m| rest.iter().all(|r| r.iter().any(|x| x.fq == m.fq))).collect()
+}
+
 fn check_call_opt_in(cx: &mut Typed, checker: &mut OptInChecker, call: u32, out: &mut Sink) {
     let f = cx.f;
     let Some(callee_node) = f.tree.first_child(call) else { return };
-    let Ok(callees) = cx.callees(call) else { return };
-    if callees.is_empty() {
-        return;
-    }
-    // Report only markers required by ALL resolved overloads.
-    let first = method_markers(cx, checker, &callees[0].sig, false);
-    if first.is_empty() {
-        return;
-    }
-    let common: Vec<MarkerInfo> = if callees.len() == 1 {
-        first
-    } else {
-        let rest: Vec<Vec<MarkerInfo>> = callees[1..].iter().map(|c| method_markers(cx, checker, &c.sig, false)).collect();
-        first.into_iter().filter(|m| rest.iter().all(|r| r.iter().any(|x| x.fq == m.fq))).collect()
-    };
-    if !common.is_empty() {
-        checker.report_if_unaccepted(cx, call, f.span(callee_node).0, &common, out);
+    let markers = call_markers(cx, checker, call);
+    if !markers.is_empty() {
+        checker.report_if_unaccepted(cx, call, f.span(callee_node).0, &markers, out);
     }
 }
 
@@ -921,6 +972,98 @@ fn check_inferred_property_opt_in(cx: &mut Typed, checker: &mut OptInChecker, pr
     }
 }
 
+/// The assignment `name_ref` is the target of (`x = v`, `r.x = v`), if any.
+fn assigned_by(f: &KtFile, name_ref: u32) -> Option<u32> {
+    let tree = f.tree;
+    let mut target = name_ref;
+    if let Some(q) = tree.parent_of(name_ref).filter(|&q| matches!(tree.k(q), K::DotQualified | K::SafeQualified) && tree.last_child(q) == Some(name_ref)) {
+        target = q;
+    }
+    let b = tree.parent_of(target).filter(|&b| tree.k(b) == K::Binary && tree.first_child(b) == Some(target))?;
+    crate::sem::solve::is_assignment(f.op_kind(b)).then_some(b)
+}
+
+/// The markers lint reports for the name `name_ref` read as a value: a Java getter called
+/// through Kotlin's synthetic property (`player.videoFormat`), or a Java field.
+fn name_markers(cx: &mut Typed, checker: &mut OptInChecker, name_ref: u32) -> Vec<MarkerInfo> {
+    let f = cx.f;
+    let tree = f.tree;
+    let parent_q = tree.parent_of(name_ref).filter(|&p| matches!(tree.k(p), K::DotQualified | K::SafeQualified) && tree.last_child(p) == Some(name_ref));
+    if parent_q.is_some() {
+        if let Some(getter) = cx.getter(name_ref) {
+            return callee_markers(cx, checker, &getter);
+        }
+    }
+    // A Java field: (its class, its name).
+    let field: Option<(Box<str>, Box<str>)> = if let Some(q) = parent_q {
+        let Some((recv, _)) = qualified_parts(f, q) else { return Vec::new() };
+        let prop_name = f.text_str(name_ref).trim_matches('`');
+        match cx.sem.qualifier(recv) {
+            // A static field through its class: `C.DATA_TYPE_MEDIA`.
+            crate::sem::infer::Qual::Class(owner) => {
+                let is_static_field = cx.sem.w.cp.class(&owner).is_some_and(|c| {
+                    c.members.iter().any(|m| m.kind == cp::CallableKind::JavaField && &*m.name == prop_name && m.flags & cp::callable_flags::STATIC != 0)
+                });
+                if !is_static_field {
+                    return Vec::new();
+                }
+                Some((owner, prop_name.into()))
+            }
+            crate::sem::infer::Qual::Value => {
+                let recv_ty = cx.sem.type_of(recv);
+                let (mems, complete) = cx.sem.members(&recv_ty, prop_name);
+                if !complete || mems.len() != 1 || mems[0].sig.kind != SigKind::Prop {
+                    return Vec::new();
+                }
+                let sig = &mems[0].sig;
+                (sig.decl.is_none() && sig.member).then(|| (sig.owner.clone(), sig.name.clone()))
+            }
+            _ => return Vec::new(),
+        }
+    } else {
+        match cx.sem.resolve_value(name_ref, f.text(name_ref)) {
+            Val::Member(m) if m.sig.kind == SigKind::Prop && m.sig.decl.is_none() && m.sig.member => Some((m.sig.owner.clone(), m.sig.name.clone())),
+            Val::Unknown(_) if assigned_by(f, name_ref).is_none() => {
+                // A Java getter through an implicit receiver (`with(player) { videoFormat }`).
+                return match cx.sem.implicit_java_accessor(name_ref, false) {
+                    Some(c) => callee_markers(cx, checker, &Callee { sig: c.sig, env: c.env }),
+                    None => Vec::new(),
+                };
+            }
+            _ => None,
+        }
+    };
+    // lint 9.6 (K2 UAST) reports no reference to a project Kotlin property, `@JvmField` or
+    // private backing field included (lint 8.9 reported those two); only library Java fields.
+    let Some((owner, name)) = field else { return Vec::new() };
+    let Some(class) = cx.sem.w.cp.class(&owner) else { return Vec::new() };
+    let Some(idx) = class.members.iter().position(|m| m.kind == cp::CallableKind::JavaField && m.name == name) else {
+        return Vec::new();
+    };
+    let own: Vec<Arc<Ann>> = cx
+        .sem
+        .w
+        .cp
+        .class_anns(&owner)
+        .and_then(|c| c.members.get(idx).cloned().flatten())
+        .map(|anns| anns.anns.iter().map(|a| Arc::new(a.clone())).collect())
+        .unwrap_or_default();
+    let mut required = Vec::new();
+    for a in &own {
+        if let Some(m) = checker.marker_info(cx, &a.fq) {
+            push_unique_marker(&mut required, m);
+        }
+    }
+    for m in checker.class_and_enclosing_markers(cx, &owner) {
+        push_unique_marker(&mut required, m);
+    }
+    if required.is_empty() {
+        return required;
+    }
+    let context = cx.field_context(&owner, own);
+    nearest_required(cx, checker, context.as_ref(), required)
+}
+
 fn check_field_ref_opt_in(cx: &mut Typed, checker: &mut OptInChecker, name_ref: u32, out: &mut Sink) {
     let f = cx.f;
     let tree = f.tree;
@@ -928,67 +1071,64 @@ fn check_field_ref_opt_in(cx: &mut Typed, checker: &mut OptInChecker, name_ref: 
         match tree.k(p) {
             K::Call if tree.first_child(p) == Some(name_ref) => return,
             K::UserType | K::ValueArgumentName | K::LabelQualifier | K::ImportDirective | K::PackageDirective | K::ClassLiteral => return,
-            K::DotQualified | K::SafeQualified if tree.first_child(p) == Some(name_ref) => {}
             _ => {}
         }
     }
     if tree.ancestor(name_ref, &[K::AnnotationEntry, K::ImportDirective, K::PackageDirective, K::TypeReference]).is_some() {
         return;
     }
-    // Check qualified (`obj.field`) or unqualified (`field`) field reference.
-    let parent_q = tree.parent_of(name_ref).filter(|&p| {
-        matches!(tree.k(p), K::DotQualified | K::SafeQualified) && tree.last_child(p) == Some(name_ref)
-    });
-    let sig_opt: Option<Arc<Sig>> = if let Some(q) = parent_q {
-        let Some((recv, _)) = qualified_parts(f, q) else { return };
-        let recv_ty = cx.sem.type_of(recv);
-        let prop_name = f.text_str(name_ref).trim_matches('`');
-        let (mems, complete) = cx.sem.members(&recv_ty, prop_name);
-        if !complete || mems.len() != 1 || mems[0].sig.kind != SigKind::Prop {
+    let markers = if let Some(b) = assigned_by(f, name_ref) {
+        // An assignment to a Java synthetic property calls its setter; a compound one (`+=`)
+        // calls both accessors, which is left alone.
+        if f.op_kind(b) != T::Eq {
             return;
         }
-        Some(mems[0].sig.clone())
-    } else {
-        match cx.sem.resolve_value(name_ref, f.text(name_ref)) {
-            Val::Member(m) if m.sig.kind == SigKind::Prop => Some(m.sig),
-            Val::Top(sigs) if sigs.len() == 1 && sigs[0].kind == SigKind::Prop => Some(sigs[0].clone()),
-            _ => None,
-        }
-    };
-    let Some(sig) = sig_opt else { return };
-
-    // `ExperimentalDetector.visitAnnotationUsage` skips `referenced is PsiMethod && type == FIELD_REFERENCE`,
-    // so regular Kotlin properties accessed through their getter do NOT trigger; only `@JvmField` /
-    // private backing fields and library Java fields do.
-    let mut markers = Vec::new();
-    if sig.decl.is_some() {
-        // lint 9.6 (K2 UAST) reports no reference to a project Kotlin property, `@JvmField` or
-        // private backing field included (lint 8.9 reported those two).
-        return;
-    } else if sig.member {
-        let Some(class) = cx.sem.w.cp.class(&sig.owner) else { return };
-        let Some(idx) = class.members.iter().position(|m| m.kind == cp::CallableKind::JavaField && m.name == sig.name) else {
-            return;
+        let setter = match tree.parent_of(name_ref).filter(|&q| matches!(tree.k(q), K::DotQualified | K::SafeQualified)) {
+            Some(q) => match qualified_parts(f, q) {
+                Some((recv, _)) => cx.sem.java_setter(recv, name_ref).ok().flatten(),
+                None => None,
+            },
+            None => cx.sem.implicit_java_accessor(name_ref, true),
         };
-        if let Some(cls_anns) = cx.sem.w.cp.class_anns(&sig.owner) {
-            if let Some(Some(anns)) = cls_anns.members.get(idx) {
-                for a in &anns.anns {
-                    if let Some(m) = checker.marker_info(cx, &a.fq) {
-                        push_unique_marker(&mut markers, m);
-                    }
-                }
-            }
+        match setter {
+            Some(c) => callee_markers(cx, checker, &Callee { sig: c.sig, env: c.env }),
+            None => return,
         }
     } else {
-        return;
-    }
-    if sig.member {
-        for m in checker.class_and_enclosing_markers(cx, &sig.owner) {
-            push_unique_marker(&mut markers, m);
-        }
-    }
+        name_markers(cx, checker, name_ref)
+    };
     if !markers.is_empty() {
         checker.report_if_unaccepted(cx, name_ref, f.span(name_ref).0, &markers, out);
+    }
+}
+
+/// `AnnotationHandler.visitBinaryExpression`: an assignment whose value is a reference to a
+/// marked declaration (a call, a Java getter or field) is reported again at its target
+/// (`ASSIGNMENT_LHS`), local variables included.
+fn check_assignment_opt_in(cx: &mut Typed, checker: &mut OptInChecker, b: u32, out: &mut Sink) {
+    let f = cx.f;
+    let tree = f.tree;
+    if !crate::sem::solve::is_assignment(f.op_kind(b)) {
+        return;
+    }
+    let (Some(lhs), Some(rhs)) = (tree.first_child(b), tree.last_child(b)) else { return };
+    if lhs == rhs {
+        return;
+    }
+    let sel = match tree.k(rhs) {
+        K::DotQualified | K::SafeQualified => match tree.last_child(rhs) {
+            Some(s) => s,
+            None => return,
+        },
+        _ => rhs,
+    };
+    let markers = match tree.k(sel) {
+        K::Call => call_markers(cx, checker, sel),
+        K::NameRef => name_markers(cx, checker, sel),
+        _ => return,
+    };
+    if !markers.is_empty() {
+        checker.report_if_unaccepted(cx, b, f.span(lhs).0, &markers, out);
     }
 }
 

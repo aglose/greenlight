@@ -30,7 +30,8 @@ Usage: greenlight model [ROOT] [options] [-- GRADLE_ARGS…]
 Runs ROOT's Gradle wrapper and writes ROOT/.greenlight/model: each module's compile classpaths,
 android.jar, the JDK, lint/detekt configuration, library lint.jars, and source sets, for `check`.
 Run it again when the build files change (`check` says when). No project code is compiled; Gradle
-may download what the build's dependencies need.
+may download what the build's dependencies need. When Gradle cannot resolve something, what it could
+is written and the exit status is 1; the summary names the incomplete modules and why.
 
   --build-type NAME         Only resolve Android configurations for this build type (e.g. debug; may repeat or comma-separate)
   --variant NAME            Only resolve Android configurations for this variant (e.g. freeDebug; may repeat or comma-separate)
@@ -45,7 +46,11 @@ may download what the build's dependencies need.
                             When a file every module depends on changed, or there is no model, every module is
                             resolved. Pass the options the model was made with (--no-tests, --variant, ...)
   --lint-jars               List the library lint.jars recorded in ROOT/.greenlight/model, with which of
-                            their issues greenlight ports, and the build's own lint checks; exit 0
+                            their issues greenlight ports, and the build's own lint checks (lintChecks /
+                            lintPublish projects, libraries and files(...) jars); exit 0
+  --bundle DIR              Then copy every library file the model names into DIR, under its placeholder
+                            (DIR/GRADLE_USER_HOME/…, DIR/ANDROID_HOME/…, DIR/JAVA_HOME/…), for a CI cache:
+                            `check --libraries DIR` reads them there, wherever the runner's caches are
   --no-configuration-cache  Pass --no-configuration-cache to Gradle (default: use the build's own setting, with automatic fallback)
   --gradlew PATH            Path to the Gradle wrapper (`gradlew` / `gradlew.bat`), else searched in ROOT and ancestors
   --java-home DIR           JAVA_HOME for Gradle, if the build wants another JDK than the environment's
@@ -66,6 +71,7 @@ struct Args {
     only_stale: bool,
     lint_jars: bool,
     no_configuration_cache: bool,
+    bundle: Option<PathBuf>,
     quiet: bool,
     gradle: Vec<String>,
 }
@@ -94,6 +100,7 @@ pub fn command(args: &[String]) -> Result<i32, String> {
         only_stale: false,
         lint_jars: false,
         no_configuration_cache: false,
+        bundle: None,
         quiet: false,
         gradle: Vec::new(),
     };
@@ -113,6 +120,7 @@ pub fn command(args: &[String]) -> Result<i32, String> {
             "--only-stale" => a.only_stale = true,
             "--lint-jars" => a.lint_jars = true,
             "--no-configuration-cache" => a.no_configuration_cache = true,
+            "--bundle" => a.bundle = Some(PathBuf::from(it.next().ok_or("--bundle needs a directory")?)),
             "--quiet" => a.quiet = true,
             "--help" | "-h" => {
                 print!("{USAGE}");
@@ -134,7 +142,84 @@ pub fn command(args: &[String]) -> Result<i32, String> {
     if a.lint_jars {
         return print_lint_jars(&a);
     }
-    generate(&a)
+    let code = generate(&a)?;
+    if let Some(dir) = &a.bundle {
+        let root = crate::paths::plain(a.root.canonicalize().map_err(|e| format!("{}: {e}", a.root.display()))?);
+        bundle(&root, dir, a.quiet)?;
+    }
+    Ok(code)
+}
+
+/// Copies the library files ROOT's model names into `dir`, each under its placeholder as the
+/// model writes it (`$GRADLE_USER_HOME/caches/x.jar` to `dir/GRADLE_USER_HOME/caches/x.jar`),
+/// with the JDK's `release` file beside its `java.base`. A file already there with the same size
+/// is kept. The project's own files (`$ROOT`) come with its checkout; any other is left out, and
+/// said. An error when one of the files is not on disk: the bundle would be incomplete.
+pub fn bundle(root: &Path, dir: &Path, quiet: bool) -> Result<(), String> {
+    bundle_with(root, dir, &super::portable::Homes::from_env().with_root(root), quiet)
+}
+
+/// [`bundle`], with this machine's directories `homes`.
+fn bundle_with(root: &Path, dir: &Path, homes: &super::portable::Homes, quiet: bool) -> Result<(), String> {
+    use super::portable::{self, BUNDLED};
+    let path = root.join(MODEL_FILE);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let model = Model::parse_with(&text, homes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut files: Vec<PathBuf> = model.artifacts.iter().chain(&model.lib_manifests).chain(&model.lint_jars).map(|a| a.path.clone()).collect();
+    for m in &model.modules {
+        files.extend(m.boot.iter().cloned());
+        files.extend(m.lint_check_jars.iter().map(|a| a.path.clone()));
+    }
+    if let Some(jdk) = &model.jdk {
+        files.push(jdk.clone());
+        // `jdk-release` is checked against the JDK's `release` file.
+        if let Some(release) = jdk.ancestors().skip(1).take(3).map(|d| d.join("release")).find(|r| r.is_file()) {
+            files.push(release);
+        }
+    }
+    files.sort();
+    files.dedup();
+    let (mut copied, mut kept, mut bytes) = (0usize, 0usize, 0u64);
+    let (mut gone, mut outside) = (Vec::new(), Vec::new());
+    for f in &files {
+        let written = homes.portable(f);
+        let Some((name, rest)) = portable::split(&written) else {
+            outside.push(f.display().to_string());
+            continue;
+        };
+        if !BUNDLED.contains(&name) {
+            continue;
+        }
+        let Ok(meta) = std::fs::metadata(f) else {
+            gone.push(f.display().to_string());
+            continue;
+        };
+        let dest = rest.trim_start_matches(['/', '\\']).split(['/', '\\']).fold(dir.join(name), |d, c| d.join(c));
+        if std::fs::metadata(&dest).is_ok_and(|d| d.len() == meta.len()) {
+            kept += 1;
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::copy(f, &dest).map_err(|e| format!("{} to {}: {e}", f.display(), dest.display()))?;
+        copied += 1;
+        bytes += meta.len();
+    }
+    if !outside.is_empty() {
+        eprintln!(
+            "greenlight: warning: {} library files are under none of GRADLE_USER_HOME, ANDROID_HOME and JAVA_HOME, and are not in the bundle (first: {})",
+            outside.len(),
+            outside[0]
+        );
+    }
+    if !gone.is_empty() {
+        return Err(format!("{} of the model's library files are not on disk (first: {}): run `greenlight model` again, then bundle", gone.len(), gone[0]));
+    }
+    if !quiet {
+        eprintln!("greenlight: bundled the model's libraries in {}: {copied} copied ({:.1} MB), {kept} already there", dir.display(), bytes as f64 / 1e6);
+    }
+    Ok(())
 }
 
 fn print_lint_jars(a: &Args) -> Result<i32, String> {
@@ -145,7 +230,7 @@ fn print_lint_jars(a: &Args) -> Result<i32, String> {
     let model = Model::parse_with(&text, &homes).map_err(|e| format!("{}: {e}", path.display()))?;
     print!("{}", crate::lintjars::print_inventory(&model, &root));
     if !a.quiet {
-        eprintln!("greenlight: {} library lint.jars in {}", model.lint_jars.len(), path.display());
+        eprintln!("greenlight: {} in {}", crate::lintjars::jar_counts(&model), path.display());
     }
     Ok(0)
 }
@@ -327,6 +412,9 @@ fn generate(a: &Args) -> Result<i32, String> {
         timing = Timing::read(&out_dir, &raw);
         (model, java_home) = read_raw(&raw, &root);
     }
+    // A module whose task never ran, or wrote nothing (a task it depends on failed, or Gradle
+    // stopped first): not in the model, and said to be missing.
+    note_missing(&mut model, &out_dir);
     let took = t.elapsed().as_secs_f64();
     let ended = std::time::SystemTime::now();
 
@@ -378,7 +466,7 @@ fn generate(a: &Args) -> Result<i32, String> {
     let complete = model.failed.is_empty();
     if !a.quiet {
         let android = model.modules.iter().filter(|m| !m.boot.is_empty()).count();
-        let lint_note = if model.lint_jars.is_empty() { String::new() } else { format!(", {} library lint.jars", model.lint_jars.len()) };
+        let lint_note = if model.lint_jars.is_empty() && crate::lintjars::own_jar_count(&model) == 0 { String::new() } else { format!(", {}", crate::lintjars::jar_counts(&model)) };
         let redone = if updated { format!(", {redone} resolved again") } else { String::new() };
         eprintln!(
             "greenlight: wrote {}: {} modules ({android} Android){redone}, {} compile classpaths, {} library files{lint_note}, in {took:.0} s",
@@ -400,19 +488,89 @@ fn generate(a: &Args) -> Result<i32, String> {
         if !status.success() {
             eprintln!("greenlight: warning: Gradle failed ({status}); its messages are above");
         }
-        if !model.failed.is_empty() {
-            eprintln!("greenlight: warning: {} things could not be resolved:", model.failed.len());
-            for (what, why) in model.failed.iter().take(10) {
-                eprintln!("  {what}: {}", shorten(why, 200));
-            }
-            if model.failed.len() > 10 {
-                eprintln!("  … and {} more (the `failed` lines of the model)", model.failed.len() - 10);
-            }
-        }
+        eprint!("{}", incomplete_summary(&model, !a.no_manifests));
         eprintln!("greenlight: the model is incomplete; the libraries it lacks are unknown to `check`. To run Gradle again by hand:\n  {}", rerun());
         return Ok(1);
     }
     Ok(0)
+}
+
+/// The `why` of a module whose `greenlightModel` task wrote nothing.
+const MISSING: &str = "the task did not run, or wrote nothing; Gradle's output says why";
+
+/// A `failed` record for each project the init script expected a module record of
+/// (`_projects.txt` in `out_dir`) that the model lacks. Without the file (a configuration cache
+/// hit), nothing is known of them and nothing is said.
+fn note_missing(model: &mut Model, out_dir: &Path) {
+    let Ok(text) = std::fs::read_to_string(out_dir.join("_projects.txt")) else { return };
+    let have: std::collections::HashSet<&str> = model.modules.iter().map(|m| m.path.as_str()).collect();
+    let mut missing: Vec<(String, String)> =
+        text.lines().map(str::trim).filter(|p| !p.is_empty() && !have.contains(p)).map(|p| (format!("{p} {TASK}"), MISSING.to_string())).collect();
+    if missing.is_empty() {
+        return;
+    }
+    model.failed.append(&mut missing);
+    model.failed.sort();
+    model.failed.dedup();
+}
+
+/// How many modules a summary lists, and how many records of each.
+const LIST_MODULES: usize = 10;
+const LIST_PER_MODULE: usize = 3;
+
+/// What `model` says of a model with `failed` records: which of its modules are incomplete, and
+/// for each what failed and why (shortened, at most `LIST_MODULES` of them), which of them have
+/// no lint.jars recorded as a result (`lint_jars_asked`: runtime classpaths were asked for), and
+/// what failed for the build as a whole. Empty for a complete model.
+fn incomplete_summary(model: &Model, lint_jars_asked: bool) -> String {
+    use super::{brief_why, some_names};
+    let by = model.failed_by_module();
+    let mut out = String::new();
+    if !by.modules.is_empty() {
+        let absent = by.modules.iter().filter(|(p, _)| !model.modules.iter().any(|m| m.path == *p)).count();
+        out.push_str(&format!(
+            "greenlight: warning: {} of {} modules are incomplete (what Gradle could not resolve, or nothing at all):\n",
+            by.modules.len(),
+            model.modules.len() + absent
+        ));
+        for (path, records) in by.modules.iter().take(LIST_MODULES) {
+            out.push_str(&format!("  {path}\n"));
+            for (what, why) in records.iter().take(LIST_PER_MODULE) {
+                let what = if what.is_empty() { String::new() } else { format!("{what}: ") };
+                out.push_str(&format!("    {what}{}\n", brief_why(why)));
+            }
+            if records.len() > LIST_PER_MODULE {
+                out.push_str(&format!("    … and {} more\n", records.len() - LIST_PER_MODULE));
+            }
+        }
+        if by.modules.len() > LIST_MODULES {
+            out.push_str(&format!("  … and {} more modules\n", by.modules.len() - LIST_MODULES));
+        }
+        // An Android module that lost its runtime classpaths, or one not in the model at all: no
+        // lint.jar of its libraries is known (`check` and the lint hand-off then cannot tell
+        // which libraries' lint checks it has).
+        let android = model.modules.iter().any(|m| m.kind.is_some());
+        let unknown: Vec<&str> = by
+            .modules
+            .iter()
+            .map(|(p, _)| *p)
+            .filter(|p| model.modules.iter().find(|m| m.path == *p).is_none_or(|m| m.kind.is_some() && m.lint_jars.is_none()))
+            .collect();
+        if lint_jars_asked && android && !unknown.is_empty() {
+            out.push_str(&format!("  no lint.jars recorded for {} of them: {}\n", unknown.len(), some_names(&unknown, LIST_MODULES)));
+        }
+    }
+    if !by.build.is_empty() {
+        let n = by.build.len();
+        out.push_str(&format!("greenlight: warning: {n} {} could not be resolved for the build as a whole:\n", if n == 1 { "thing" } else { "things" }));
+        for (what, why) in &by.build {
+            out.push_str(&format!("  {what}: {}\n", brief_why(why)));
+        }
+    }
+    if model.failed.len() > by.modules.iter().take(LIST_MODULES).map(|(_, r)| r.len().min(LIST_PER_MODULE)).sum::<usize>() + by.build.len() {
+        out.push_str("  (all of it, in full: the `failed` lines of the model)\n");
+    }
+    out
 }
 
 /// What `model --only-stale` is to do.
@@ -605,7 +763,7 @@ impl Timing {
     }
 }
 
-fn shorten(s: &str, max: usize) -> String {
+pub(super) fn shorten(s: &str, max: usize) -> String {
     match s.char_indices().nth(max) {
         Some((i, _)) => format!("{}…", &s[..i]),
         None => s.to_string(),
@@ -649,6 +807,8 @@ fn java_base(home: &Path) -> Option<PathBuf> {
 struct RawModule {
     dir: String,
     kind: Option<String>,
+    agp: Option<String>,
+    gradle_plugin: bool,
     min_sdk: Option<u32>,
     target_sdk: Option<u32>,
     boot: Vec<PathBuf>,
@@ -656,6 +816,10 @@ struct RawModule {
     test_project_deps: Vec<String>,
     /// Configuration → its artifacts' numbers, in the order given.
     classpaths: BTreeMap<String, Vec<usize>>,
+    /// Compile classpath configuration → the project modules on it.
+    classpath_projects: BTreeMap<String, Vec<String>>,
+    namespace: Option<String>,
+    codegen: Option<Vec<String>>,
     /// Configuration → its library manifests' numbers, in the order given.
     manifests: BTreeMap<String, Vec<usize>>,
     compile_sdk: Option<u32>,
@@ -669,6 +833,7 @@ struct RawModule {
     desugaring: Option<bool>,
     desugaring_libs: Vec<String>,
     source_dirs: Vec<super::SourceDir>,
+    jvm_source_dirs: Vec<super::SourceDir>,
     detekt: Vec<super::DetektModel>,
 }
 
@@ -715,6 +880,12 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
             }
             (Some("kind"), 3) => {
                 modules.entry(f[1]).or_default().kind = Some(f[2].into());
+            }
+            (Some("agp"), 3) if !f[2].is_empty() => {
+                modules.entry(f[1]).or_default().agp = Some(f[2].into());
+            }
+            (Some("gradle-plugin"), 2) => {
+                modules.entry(f[1]).or_default().gradle_plugin = true;
             }
             (Some("sdk"), n) if n >= 4 => {
                 let m = modules.entry(f[1]).or_default();
@@ -805,9 +976,10 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                     m.desugaring_libs = f.get(3).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
                 }
             }
-            (Some("src-dir"), 5) => {
+            (Some(record @ ("src-dir" | "jvm-src-dir")), 5) => {
                 let sd = super::SourceDir { set: f[2].into(), kind: f[3].into(), path: rel_path(f[4], root) };
-                let list = &mut modules.entry(f[1]).or_default().source_dirs;
+                let m = modules.entry(f[1]).or_default();
+                let list = if record == "src-dir" { &mut m.source_dirs } else { &mut m.jvm_source_dirs };
                 if !list.contains(&sd) {
                     list.push(sd);
                 }
@@ -879,6 +1051,23 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
             }
             (Some("test-project-dep"), 3) => {
                 modules.entry(f[1]).or_default().test_project_deps.push(f[2].into());
+            }
+            (Some("classpath-projects"), 3) => {
+                modules.entry(f[1]).or_default().classpath_projects.entry(f[2].into()).or_default();
+            }
+            (Some("classpath-project-dep"), 4) => {
+                modules.entry(f[1]).or_default().classpath_projects.entry(f[2].into()).or_default().push(f[3].into());
+            }
+            (Some("namespace"), 3) if !f[2].is_empty() => modules.entry(f[1]).or_default().namespace = Some(f[2].into()),
+            (Some("codegen"), n) if n >= 2 => {
+                let what = f.get(2).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string);
+                let m = modules.entry(f[1]).or_default();
+                let list = m.codegen.get_or_insert_with(Vec::new);
+                for w in what {
+                    if !list.contains(&w) {
+                        list.push(w);
+                    }
+                }
             }
             (Some("config"), 3) => {
                 modules.entry(f[1]).or_default().classpaths.entry(f[2].into()).or_default();
@@ -957,6 +1146,8 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 path: path.into(),
                 dir: m.dir,
                 kind: m.kind,
+                agp: m.agp,
+                gradle_plugin: m.gradle_plugin,
                 min_sdk: m.min_sdk,
                 target_sdk: m.target_sdk,
                 compile_sdk: m.compile_sdk,
@@ -966,6 +1157,20 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 project_deps: m.project_deps,
                 test_project_deps: m.test_project_deps,
                 classpaths: m.classpaths.into_iter().map(|(n, ids)| (n, ids.into_iter().map(|i| number[i]).collect())).collect(),
+                classpath_projects: m
+                    .classpath_projects
+                    .into_iter()
+                    .map(|(n, mut deps)| {
+                        deps.sort();
+                        deps.dedup();
+                        (n, deps)
+                    })
+                    .collect(),
+                namespace: m.namespace,
+                codegen: m.codegen.map(|mut w| {
+                    w.sort();
+                    w
+                }),
                 manifests: m.manifests.into_iter().map(|(n, ids)| (n, ids.into_iter().map(|i| m_number[i]).collect())).collect(),
                 placeholders: m.placeholders,
                 res_values: m.res_values,
@@ -975,6 +1180,7 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 desugaring: m.desugaring,
                 desugaring_libs: m.desugaring_libs,
                 source_dirs: m.source_dirs,
+                jvm_source_dirs: m.jvm_source_dirs,
                 detekt: m.detekt,
                 ..Module::default()
             }
@@ -1020,6 +1226,52 @@ fn write_model(target: &Path, model: &Model, root: &Path) -> Result<(), String> 
 
 #[cfg(test)]
 mod tests {
+    /// Without the configuration cache, Gradle refuses to read a `resolvedArtifacts.map(...)`
+    /// provider before the tasks that build the configuration's own files ran (a test classpath
+    /// holds its module's classes), and every module of a KMP or JVM build failed. Artifacts are
+    /// read through a plain provider instead. (Five views: lint-checks jars, compile jars or AARs,
+    /// #186's directories of classes, manifests, lint.jars.)
+    #[test]
+    fn artifacts_are_not_read_through_a_provider_that_waits_for_tasks() {
+        assert!(!super::INIT_SCRIPT.contains(".resolvedArtifacts.map(new"));
+        assert_eq!(super::INIT_SCRIPT.matches("artifactLines(").count(), 5);
+    }
+
+    /// #186: the project modules on each compile classpath, the namespace and what generates code
+    /// are read per module; a module the script said nothing of has them unknown (`None`, no
+    /// configuration), and one with no generator has an empty list.
+    #[test]
+    fn classpath_projects_namespace_and_codegen_are_read() {
+        use super::read_raw;
+        use std::path::Path;
+        let raw = "module\t:app\t/p/app\n\
+                   config\t:app\tdebugCompileClasspath\n\
+                   classpath-projects\t:app\tdebugCompileClasspath\n\
+                   classpath-project-dep\t:app\tdebugCompileClasspath\t:lib\n\
+                   classpath-project-dep\t:app\tdebugCompileClasspath\t:core\n\
+                   classpath-project-dep\t:app\tdebugCompileClasspath\t:lib\n\
+                   classpath-projects\t:app\treleaseCompileClasspath\n\
+                   namespace\t:app\tcom.example.app\n\
+                   codegen\t:app\tksp\n\
+                   codegen\t:app\tdataBinding kapt\n\
+                   codegen\t:app\tksp\n\
+                   module\t:lib\t/p/lib\n\
+                   codegen\t:lib\t\n\
+                   namespace\t:lib\t\n\
+                   module\t:old\t/p/old\n";
+        let model = read_raw(raw, Path::new("/p")).0;
+        let m = |path: &str| model.modules.iter().find(|m| m.path == path).unwrap();
+        assert_eq!(m(":app").classpath_projects, vec![("debugCompileClasspath".to_string(), vec![":core".to_string(), ":lib".to_string()]), ("releaseCompileClasspath".to_string(), Vec::new())]);
+        assert_eq!(m(":app").namespace.as_deref(), Some("com.example.app"));
+        assert_eq!(m(":app").codegen, Some(vec!["dataBinding".to_string(), "kapt".to_string(), "ksp".to_string()]));
+        assert_eq!((m(":lib").codegen.clone(), m(":lib").namespace.clone()), (Some(Vec::new()), None));
+        assert_eq!((m(":old").codegen.clone(), m(":old").classpath_projects.len()), (None, 0));
+        // The init script writes the lines it is read for.
+        for line in ["\"classpath-projects\"", "\"classpath-project-dep\"", "\"namespace\"", "\"codegen\""] {
+            assert!(super::INIT_SCRIPT.contains(line), "{line}");
+        }
+    }
+
     /// `--only-stale`: the modules resolved again replace theirs, and the model is the one a full
     /// run would have written.
     #[test]
@@ -1028,6 +1280,7 @@ mod tests {
         use std::path::Path;
         let app = "jdk\t/jdk\n\
                    module\t:app\t/p/app\n\
+                   agp\t:app\t9.3.2\n\
                    project-dep\t:app\t:lib\n\
                    config\t:app\tdebugCompileClasspath\n\
                    artifact\t:app\tdebugCompileClasspath\tm:m:1\t/c/m.jar\n\
@@ -1038,6 +1291,7 @@ mod tests {
                    error\t:app\treleaseCompileClasspath: q:q:1\tnot found\n";
         let lib_then = "jdk\t/jdk\n\
                         module\t:lib\t/p/lib\n\
+                        agp\t:lib\t9.1.0\n\
                         config\t:lib\tcompileClasspath\n\
                         artifact\t:lib\tcompileClasspath\ta:a:1\t/c/a.jar\n\
                         artifact\t:lib\tcompileClasspath\tb:b:1\t/c/b.jar\n\
@@ -1046,6 +1300,7 @@ mod tests {
                         error\t:lib\tcompileClasspath: r:r:1\tnot found\n";
         let lib_now = "jdk\t/jdk\n\
                        module\t:lib\t/p/lib\n\
+                       agp\t:lib\t9.3.2\n\
                        config\t:lib\tcompileClasspath\n\
                        artifact\t:lib\tcompileClasspath\tb:b:2\t/c/b2.jar\n\
                        artifact\t:lib\tcompileClasspath\t0:first:1\t/c/0.jar\n\
@@ -1063,6 +1318,8 @@ mod tests {
         assert_eq!(merged.artifacts.iter().map(|a| a.coordinates.as_str()).collect::<Vec<_>>(), ["0:first:1", "a:a:1", "b:b:2", "m:m:1", "z:z:1"]);
         assert_eq!(merged.lint_jars.iter().map(|a| a.coordinates.as_str()).collect::<Vec<_>>(), ["x:lint:1"]);
         assert_eq!(merged.failed.len(), 1);
+        // The module resolved again has its AGP version from the new run.
+        assert_eq!(merged.modules.iter().map(|m| m.agp.as_deref()).collect::<Vec<_>>(), [Some("9.3.2"), Some("9.3.2"), None]);
 
         // A module resolved again that now resolves nothing is left out; the rest stay.
         let old = read_raw(&[app, lib_then, other].concat(), root).0;
@@ -1071,6 +1328,79 @@ mod tests {
         merged.key = "0123456789abcdef0123456789abcdef".into();
         // The model written and read back is the same.
         assert_eq!(super::Model::parse(&merged.write()).unwrap().modules, merged.modules);
+    }
+
+    /// #187: a module whose task wrote nothing is a `failed` record; the summary groups what
+    /// failed by module, with the root cause of each, and says which have no lint.jars recorded.
+    #[test]
+    fn missing_and_failed_modules_are_summed_up_by_module() {
+        use super::{incomplete_summary, note_missing, read_raw};
+        let dir = std::env::temp_dir().join(format!("greenlight-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = "module\t:app\t/p/app\n\
+                   kind\t:app\tapp\n\
+                   config\t:app\tdebugCompileClasspath\n\
+                   manifest-config\t:app\tdebugRuntimeClasspath\n\
+                   module\t:inc:bad\t/p/inc/bad\n\
+                   kind\t:inc:bad\tlib\n\
+                   config\t:inc:bad\tdebugCompileClasspath\n\
+                   error\t:inc:bad\tdebugRuntimeClasspath\tCould not resolve all dependencies for configuration ':inc:bad:debugRuntimeClasspath'.; caused by: Problems writing to Binary store in /t/gradle1.bin (exist: true); caused by: java.nio.channels.ClosedByInterruptException\n\
+                   error\t:inc:bad\tdebugCompileClasspath: g:absent:1\tCould not find g:absent:1.\n";
+        let root = Path::new("/p");
+        let (mut model, _) = read_raw(raw, root);
+        // No `_projects.txt` (a configuration cache hit): nothing known, nothing said.
+        note_missing(&mut model, &dir);
+        assert_eq!(model.failed.len(), 2);
+        std::fs::write(dir.join("_projects.txt"), ":inc:bad\n:app\n:inc:lib\n:inc:lib\n").unwrap();
+        note_missing(&mut model, &dir);
+        assert_eq!(model.failed[2], (":inc:lib greenlightModel".to_string(), super::MISSING.to_string()));
+        assert_eq!(model.failed.len(), 3);
+        assert_eq!(model.incomplete_modules(), [":inc:bad", ":inc:lib"]);
+        assert_eq!(
+            incomplete_summary(&model, true),
+            "greenlight: warning: 2 of 3 modules are incomplete (what Gradle could not resolve, or nothing at all):\n  \
+             :inc:bad\n    \
+             debugCompileClasspath: g:absent:1: Could not find g:absent:1.\n    \
+             debugRuntimeClasspath: Could not resolve all dependencies for configuration ':inc:bad:debugRuntimeClasspath'. … caused by: java.nio.channels.ClosedByInterruptException\n  \
+             :inc:lib\n    \
+             greenlightModel: the task did not run, or wrote nothing; Gradle's output says why\n  \
+             no lint.jars recorded for 2 of them: :inc:bad, :inc:lib\n"
+        );
+        // --no-manifests: no lint.jar is recorded anywhere, and that is not said.
+        assert!(!incomplete_summary(&model, false).contains("lint.jars"));
+        // The build's own failures apart; past the caps, counts and where the rest is.
+        model.failed.push(("java.base".into(), "no jmods/java.base.jmod or rt.jar in the JDK /no/jdk".into()));
+        for i in 0..12 {
+            model.failed.push((format!(":m{i:02} compileClasspath"), "boom".into()));
+            model.failed.push((format!(":m{i:02} testCompileClasspath"), "boom".into()));
+        }
+        for c in ["a", "b", "c"] {
+            model.failed.push((format!(":inc:lib {c}CompileClasspath"), "boom".into()));
+        }
+        model.failed.sort();
+        let s = incomplete_summary(&model, true);
+        assert!(s.starts_with("greenlight: warning: 14 of 15 modules are incomplete"), "{s}");
+        assert!(s.contains("    … and 1 more\n") && s.contains("  … and 4 more modules\n"), "{s}");
+        assert!(s.contains("greenlight: warning: 1 thing could not be resolved for the build as a whole:\n  java.base: no jmods"), "{s}");
+        assert!(s.ends_with("  (all of it, in full: the `failed` lines of the model)\n"), "{s}");
+        assert_eq!(incomplete_summary(&Model::default(), true), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `--only-stale`: a module resolved again whose task now writes nothing is said to be
+    /// missing, and its old part is gone; what failed in it before is not said again.
+    #[test]
+    fn a_module_missing_when_resolved_again_is_said_to_be() {
+        use super::{merge, read_raw};
+        let root = Path::new("/p");
+        let old = "module\t:app\t/p/app\nconfig\t:app\tcompileClasspath\n\
+                   module\t:lib\t/p/lib\nconfig\t:lib\tcompileClasspath\nerror\t:lib\tcompileClasspath\tboom\n";
+        let mut new = read_raw("", root).0;
+        new.failed.push((":lib greenlightModel".into(), super::MISSING.into()));
+        let merged = merge(read_raw(old, root).0, new, &[":lib".to_string()]);
+        assert_eq!(merged.modules.iter().map(|m| m.path.as_str()).collect::<Vec<_>>(), [":app"]);
+        assert_eq!(merged.failed, [(":lib greenlightModel".to_string(), super::MISSING.to_string())]);
     }
 
     #[test]
@@ -1092,6 +1422,64 @@ mod tests {
     }
 
     use super::*;
+
+    /// A bundle holds the model's libraries under their placeholders, and a model read from it
+    /// (`check --libraries`) finds them there from any other directory, and nowhere else: not
+    /// under the writer's directories when the bundle lacks one.
+    #[test]
+    fn a_bundle_holds_the_libraries_and_is_read_from_anywhere() {
+        use super::super::portable::Homes;
+        let dir = std::env::temp_dir().join(format!("greenlight-model-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = |rel: &str, text: &str| {
+            let p = dir.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, text).unwrap();
+            p
+        };
+        let jar = file("gradle/caches/a.jar", "jar");
+        let jmod = file("jdk/jmods/java.base.jmod", "jmod");
+        file("jdk/release", "JAVA_VERSION=\"21.0.2\"\n");
+        let outside = file("elsewhere/b.jar", "b");
+        let root = dir.join("project");
+        let d = |rel: &str| dir.join(rel).to_string_lossy().into_owned();
+        let (gradle, jdk) = (d("gradle"), d("jdk"));
+        let homes = Homes::from_lookup(|n| match n {
+            "GRADLE_USER_HOME" => Some(gradle.clone()),
+            "JAVA_HOME" => Some(jdk.clone()),
+            _ => None,
+        }, cfg!(windows))
+        .with_root(&root);
+        let m = Model {
+            key: "k".into(),
+            jdk: Some(jmod.clone()),
+            jdk_release: Some("21.0.2".into()),
+            artifacts: vec![Artifact { coordinates: "g:a:1".into(), path: jar.clone() }, Artifact { coordinates: "g:b:1".into(), path: outside }],
+            ..Model::default()
+        };
+        let text = m.write_with(&homes);
+        std::fs::create_dir_all(root.join(".greenlight")).unwrap();
+        std::fs::write(root.join(MODEL_FILE), &text).unwrap();
+        let bundle = dir.join("bundle");
+        bundle_with(&root, &bundle, &homes, true).unwrap();
+        assert!(bundle.join("GRADLE_USER_HOME/caches/a.jar").is_file());
+        assert!(bundle.join("JAVA_HOME/jmods/java.base.jmod").is_file() && bundle.join("JAVA_HOME/release").is_file());
+        // Moved, and read: the bundle's copies, wherever it is.
+        let moved = dir.join("moved");
+        std::fs::rename(&bundle, &moved).unwrap();
+        let read = Model::parse_bundled(&text, &Homes::bundle(&moved)).unwrap();
+        assert_eq!(read.artifacts[0].path, moved.join("GRADLE_USER_HOME").join("caches").join("a.jar"));
+        assert!(read.artifacts[0].path.is_file() && read.jdk.as_deref().is_some_and(Path::is_file));
+        // A bundle without the jar: gone, though the writer's directory has it.
+        std::fs::remove_file(moved.join("GRADLE_USER_HOME/caches/a.jar")).unwrap();
+        let read = Model::parse_bundled(&text, &Homes::bundle(&moved)).unwrap();
+        assert!(!read.artifacts[0].path.is_file(), "{:?}", read.artifacts[0].path);
+        assert!(Model::parse_with(&text, &Homes::bundle(&moved)).unwrap().artifacts[0].path.is_file());
+        // A library file gone from disk: no bundle.
+        std::fs::remove_file(&jar).unwrap();
+        assert!(bundle_with(&root, &dir.join("again"), &homes, true).unwrap_err().contains("1 of the model's library files are not on disk"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn gradle_output_becomes_a_model() {
@@ -1210,6 +1598,25 @@ mod tests {
     }
 
     #[test]
+    fn read_raw_parses_the_agp_record() {
+        // A module the record names before its `module` record is the same module; an empty
+        // version is no version.
+        let raw = "agp\t:app\t9.3.2\nmodule\t:app\t/p/app\nmodule\t:lib\t/p/lib\nagp\t:lib\t\nmodule\t:jvm\t/p/jvm\nagp\t:jvm\t9.6.0-alpha02\n";
+        let (m, _) = read_raw(raw, Path::new("/p"));
+        let by = |p: &str| m.modules.iter().find(|x| x.path == p).unwrap();
+        assert_eq!(by(":app").agp.as_deref(), Some("9.3.2"));
+        assert_eq!(by(":lib").agp, None);
+        assert_eq!(by(":jvm").agp.as_deref(), Some("9.6.0-alpha02"));
+    }
+
+    #[test]
+    fn read_raw_parses_the_gradle_plugin_record() {
+        let raw = "module\t:app\t/p/app\nmodule\t:plugins\t/p/plugins\ngradle-plugin\t:plugins\n";
+        let (m, _) = read_raw(raw, Path::new("/p"));
+        assert_eq!(m.modules.iter().map(|x| (x.path.as_str(), x.gradle_plugin)).collect::<Vec<_>>(), [(":app", false), (":plugins", true)]);
+    }
+
+    #[test]
     fn read_raw_parses_lint_vector_source_dirs_and_detekt_records() {
         let raw = "\
 module\t:app\t/p/app
@@ -1301,6 +1708,8 @@ declared-dep\t:app\tlintChecks\tmodule\tcom.slack.lint:slack-lint-checks:0.9.0
 declared-dep\t:app\tdetektPlugins\tmodule\tio.nlopez.compose.rules:detekt:0.6.2
 declared-dep\t:app\tdetektPlugins\tmodule\tio.nlopez.compose.rules:detekt:0.6.2
 lint-checks-jar\t:app\tlintChecks\tcom.slack.lint:slack-lint-checks:0.9.0\t/c/slack.jar
+declared-dep\t:app\tlintChecks\tfile\tfile:checks.jar
+lint-checks-jar\t:app\tlintChecks\tfile:checks.jar\t/p/app/libs/checks.jar
 ";
         let (m, _) = read_raw(raw, Path::new("/p"));
         let by = |p: &str| m.modules.iter().find(|md| md.path == p).unwrap();
@@ -1310,8 +1719,15 @@ lint-checks-jar\t:app\tlintChecks\tcom.slack.lint:slack-lint-checks:0.9.0\t/c/sl
         assert_eq!(by(":lib").lint_jars, Some(vec![]));
         // Not asked for: not known.
         assert_eq!(by(":jvm").lint_jars, None);
-        assert_eq!(by(":app").declared.len(), 3);
-        assert_eq!(by(":app").lint_check_jars, vec![Artifact { coordinates: "com.slack.lint:slack-lint-checks:0.9.0".into(), path: "/c/slack.jar".into() }]);
+        assert_eq!(by(":app").declared.len(), 4);
+        assert_eq!(by(":app").declared[3], ("lintChecks".to_string(), "file".to_string(), "file:checks.jar".to_string()));
+        assert_eq!(
+            by(":app").lint_check_jars,
+            vec![
+                Artifact { coordinates: "com.slack.lint:slack-lint-checks:0.9.0".into(), path: "/c/slack.jar".into() },
+                Artifact { coordinates: "file:checks.jar".into(), path: "/p/app/libs/checks.jar".into() },
+            ]
+        );
         assert_eq!(m.compose_rules_version(), Some(crate::config::ComposeRulesVersion(0, 6, 2)));
         // What is written reads back the same.
         let text = m.write_with(&crate::model::portable::Homes::none());

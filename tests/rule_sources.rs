@@ -414,3 +414,86 @@ fn a_rule_reading_a_parameter_symbol_runs_and_reports_what_detekt_reports() {
     assert!(!stderr(&o).contains("ParameterCheck"), "{}", stderr(&o));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Issue 183, as reported: a 2.x rule that reads `resolveToCall()?.successfulVariableAccessCall()
+/// ?.symbol?.name` of every name expression runs (`rules --sources`), and `check` with the stdlib
+/// on the classpath reports what detekt's full analysis reports
+/// (`tests/fixtures/rulesrc/variable-access-call`): the read of `input` at 3:27, nothing on line 4.
+#[test]
+fn a_rule_reading_a_variable_access_symbol_runs_and_reports_what_detekt_reports() {
+    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rulesrc/variable-access-call");
+    let root = std::env::temp_dir().join(format!("greenlight-rule-sources-access-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let read = |rel: &str| std::fs::read_to_string(case.join(rel)).unwrap();
+    write(&root, "rules/src/main/kotlin/vc/Rules.kt", &read("rules/src/main/kotlin/vc/Rules.kt"));
+    write(&root, "rules/src/main/resources/META-INF/services/dev.detekt.api.RuleSetProvider", &read("rules/src/main/resources/META-INF/services/dev.detekt.api.RuleSetProvider"));
+    write(&root, "project/src/Sample.kt", &read("src/Sample.kt"));
+    write(&root, "project/detekt.yml", &read("detekt.yml"));
+    // With no library list, the typed rule runs only with `type-resolution = "full"`.
+    let classpath = std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from);
+    let full = if classpath.is_some() { "" } else { "type-resolution = \"full\"\n" };
+    write(&root, "project/greenlight.toml", &format!("[detekt]\nconfig = \"detekt.yml\"\nbuild-upon-default-config = false\n{full}"));
+    let project = root.join("project");
+    let rules = root.join("rules");
+    let o = run(&["rules", "--sources", "--rule-sources", s(&rules), s(&project)]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert!(squash(&stdout(&o)).contains("ReadRules ParameterCheck 2.x runs -"), "{}", stdout(&o));
+    let mut args = vec!["check", s(&project), "--no-baseline", "--format", "json", "--rule-sources", s(&rules)];
+    if let Some(cp) = &classpath {
+        args.extend(["--classpath", s(cp)]);
+    }
+    let o = run(&args);
+    let out = stdout(&o);
+    assert_eq!(code(&o), 1, "{out}{}", stderr(&o));
+    assert!(out.contains("{\"rule\":\"ParameterCheck\",\"origin\":\"custom\",\"file\":\"src/Sample.kt\",\"line\":3,\"col\":27,\"severity\":\"error\",\"message\":\"Read of input\"}"), "{out}");
+    assert_eq!(out.matches("\"rule\":").count(), 1, "{out}");
+    // Nothing stopped: the names greenlight does not answer (the package, the types) are withheld.
+    assert!(!stderr(&o).contains("warning"), "{}", stderr(&o));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Issue 183, the related use case: a 2.x rule that reads the enclosing call's
+/// `singleFunctionCallOrNull()?.argumentMapping` of each parameter passed on runs
+/// (`rules --sources`), and `check` reports what detekt's full analysis reports
+/// (`tests/fixtures/rulesrc/forwarding-call`): forwarding to the same-named parameter told apart
+/// from another overload's parameter, nothing for a local.
+#[test]
+fn a_rule_reading_an_argument_mapping_runs_and_reports_what_detekt_reports() {
+    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rulesrc/forwarding-call");
+    let root = std::env::temp_dir().join(format!("greenlight-rule-sources-mapping-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let read = |rel: &str| std::fs::read_to_string(case.join(rel)).unwrap();
+    write(&root, "rules/src/main/kotlin/fc/Rules.kt", &read("rules/src/main/kotlin/fc/Rules.kt"));
+    write(&root, "rules/src/main/resources/META-INF/services/dev.detekt.api.RuleSetProvider", &read("rules/src/main/resources/META-INF/services/dev.detekt.api.RuleSetProvider"));
+    write(&root, "project/src/Sample.kt", &read("src/Sample.kt"));
+    write(&root, "project/detekt.yml", &read("detekt.yml"));
+    let classpath = std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from);
+    let full = if classpath.is_some() { "" } else { "type-resolution = \"full\"\n" };
+    write(&root, "project/greenlight.toml", &format!("[detekt]\nconfig = \"detekt.yml\"\nbuild-upon-default-config = false\n{full}"));
+    let project = root.join("project");
+    let rules = root.join("rules");
+    let o = run(&["rules", "--sources", "--rule-sources", s(&rules), s(&project)]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert!(squash(&stdout(&o)).contains("ForwardRules ForwardCheck 2.x runs -"), "{}", stdout(&o));
+    let mut args = vec!["check", s(&project), "--no-baseline", "--format", "json", "--rule-sources", s(&rules)];
+    if let Some(cp) = &classpath {
+        args.extend(["--classpath", s(cp)]);
+    }
+    let o = run(&args);
+    let out = stdout(&o);
+    assert_eq!(code(&o), 1, "{out}{}", stderr(&o));
+    let finding = |line: u32, col: u32, message: &str| format!("{{\"rule\":\"ForwardCheck\",\"origin\":\"custom\",\"file\":\"src/Sample.kt\",\"line\":{line},\"col\":{col},\"severity\":\"error\",\"message\":\"{message}\"}}");
+    for (line, col, message) in [
+        (10, 33, "Forwards input to the same-named parameter"),
+        (11, 39, "Forwards input to parameter other"),
+        (12, 51, "Forwards input to the same-named parameter"),
+        (12, 58, "Forwards total to parameter count"),
+        (13, 60, "Forwards total to parameter count"),
+        (13, 75, "Forwards input to the same-named parameter"),
+    ] {
+        assert!(out.contains(&finding(line, col, message)), "{line}:{col} {message}\n{out}");
+    }
+    assert_eq!(out.matches("\"rule\":").count(), 6, "{out}");
+    assert!(!stderr(&o).contains("warning"), "{}", stderr(&o));
+    let _ = std::fs::remove_dir_all(&root);
+}

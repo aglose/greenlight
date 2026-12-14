@@ -213,9 +213,16 @@ pub struct Config {
     /// Whether the rules that need names and types (the second pass) run at all: `[types]
     /// enabled = false` or `--no-types` turns them off, and the libraries are never read.
     pub types_enabled: bool,
-    /// `[types] require-model = true` or `--require-model`: a missing, unreadable or out-of-date
-    /// `.greenlight/model` fails the run instead of leaving library types unknown.
+    /// `[types] require-model = true` or `--require-model`: a missing, unreadable, out-of-date or
+    /// incomplete `.greenlight/model` fails the run instead of leaving library types unknown.
     pub require_model: bool,
+    /// `[model] libraries` or `--libraries DIR`: the library bundle `greenlight model --bundle`
+    /// made, which the model's libraries are read from instead of this machine's caches.
+    pub libraries: Option<PathBuf>,
+    /// Why the model read is incomplete (libraries not on disk or not in the bundle, something
+    /// Gradle could not resolve when it was made), set by `model::read_for`: `require-model`
+    /// fails the run on it.
+    pub model_incomplete: Option<String>,
     /// `[model] stale` (or `[types] stale-model`) or `--stale-model`: what an out-of-date
     /// `.greenlight/model` does.
     pub stale_model: StaleModel,
@@ -305,6 +312,8 @@ impl Config {
             model: None,
             types_enabled: true,
             require_model: false,
+            libraries: None,
+            model_incomplete: None,
             stale_model: StaleModel::default(),
             stale_modules: Vec::new(),
             stale: None,
@@ -431,6 +440,7 @@ impl Config {
                     }
                 }
                 ("types", "enabled") => cfg.types_enabled = toml_bool(value).ok_or_else(|| format!("{}:{}: [types] enabled must be true or false", path.display(), n + 1))?,
+                ("model", "libraries") => cfg.libraries = Some(cfg.root.join(toml_str(value))),
                 ("types", "require-model") => cfg.require_model = toml_bool(value).ok_or_else(|| format!("{}:{}: [types] require-model must be true or false", path.display(), n + 1))?,
                 ("types", "stale-model") | ("model", "stale") => {
                     let v = toml_str(value);
@@ -563,6 +573,7 @@ impl Config {
         c.model = self.model.clone();
         c.types_enabled = self.types_enabled;
         c.require_model = self.require_model;
+        c.libraries = self.libraries.clone();
         c.stale_model = self.stale_model;
         c.stale_modules = self.stale_modules.clone();
         c.lib_cache = self.lib_cache.clone();
@@ -708,6 +719,19 @@ fn set_lint_option_on(o: &mut crate::lintopts::LintOptions, key: &str, value: &s
 }
 
 impl Config {
+    /// Why the run may not read every file of the project: `include`, `exclude` (greenlight.toml
+    /// or the command line) or a `[[detekt.sets]]` run's own files leave some out, so that what a
+    /// project check learns from all the files (the classes the project declares) may lack what
+    /// those files hold. `None`: every file is read. (`[lint] include` / `exclude` and a targeted
+    /// run narrow what is reported, not what is read, while a project check is on.)
+    pub fn narrows_walk(&self) -> Option<String> {
+        if !self.files_within.is_empty() {
+            return Some("this run reads only the files of a [[detekt.sets]] table".into());
+        }
+        let globs = |what: &str, g: &[String]| (!g.is_empty()).then(|| format!("{what} = [{}] (greenlight.toml or the command line) leaves files out of the run", g.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(", ")));
+        globs("include", &self.include).or_else(|| globs("exclude", &self.exclude))
+    }
+
     /// Fill in the SDK levels the configuration does not state from the project's own
     /// `AndroidManifest.xml` at the root (lint's command-line layout), as lint reads `<uses-sdk>`.
     pub fn read_manifest_sdk(&mut self) {

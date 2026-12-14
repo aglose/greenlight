@@ -40,8 +40,12 @@ macro_rules! run_options {
                          (default: from the model `greenlight model` wrote)
   --no-types             Turn off every rule that needs types, and never read the libraries: a fast,
                          syntax-only run (greenlight.toml: [types] enabled = false)
-  --require-model        Fail (exit 2) if .greenlight/model is missing, unreadable or out of date, instead
-                         of running with library types unknown ([types] require-model = true)
+  --require-model        Fail (exit 2) if .greenlight/model is missing, unreadable, out of date or
+                         incomplete (libraries not on disk, or not in the --libraries bundle, or
+                         something Gradle could not resolve when it was made), instead of running
+                         with library types unknown ([types] require-model = true)
+  --libraries DIR        Read the model's libraries from DIR, a bundle `greenlight model --bundle DIR`
+                         made, and from nowhere else ([model] libraries)
   --stale-model POLICY   What a .greenlight/model older than the build files does ([model] stale):
                          hold (the default): when only some modules' own build files changed, keep
                            it, and do not judge the rules that need types or the model in those
@@ -316,7 +320,7 @@ Options:
 Usage: greenlight rules [--unported] [--json] [--rules PACK] [--plugin LIB]
        greenlight rules --sources [--not-running] [--json | --format detekt-yml] [--rule-sources DIR]
        greenlight rules --lint-handoff [ROOT] [--format init-script|gradle-kts|ids] [--no-types]
-                        [--keep-typed] [--keep ID,...] [--output FILE]
+                        [--keep-typed] [--keep ID,...] [--lint-version X.Y] [--output FILE]
 
 List every rule greenlight knows of: its origin (detekt, lint, ktlint, custom), rule set, whether
 it is implemented and whether it is on by default.
@@ -334,10 +338,16 @@ init script (the default; `./gradlew lintDebug -I FILE`) disables them in every 
 and sets abortOnError = false; its comments say where the reports go and how `check
 --import-lint` reads them back. The checks of libraries' lint.jars are skipped only in the modules
 the model says have those lint.jars. An issue greenlight would not report everywhere lint would
-stays with lint: one that is off, one that needs the libraries or the model when there are none,
-one held where the model is out of date, the minSdk checks while minSdk is not known, the checks
+stays with lint: one that is off, one that needs the libraries or the model when there are none
+or the model is incomplete (--require-model then fails, as `check` does), one held where the model
+is out of date, the minSdk checks while minSdk is not known, the checks
 of Kotlin sources when the project has .java files, and those of build scripts when it has a
 Groovy build.gradle. Make the list with the model and classpath the job running `check` has.
+
+The ids are AGP 9.6's lint's; an older lint reports UnknownIssueId for one it does not know. The
+init script reads the Android Gradle plugin version each module applies and leaves those out;
+with --lint-version, or else the lowest AGP version .greenlight/model records, every format
+leaves out the ids that version's lint does not know. UnknownIssueId itself is never disabled.
 
 Options:
   --unported             Only the rules that are not run natively, with the reason
@@ -362,6 +372,9 @@ Options:
   --keep-typed           With --lint-handoff: the checks that need types stay with lint too, so
                          its report fills the places they are silent
   --keep ID,...          With --lint-handoff: these issues stay with lint
+  --lint-version X.Y     With --lint-handoff: leave out the ids this lint does not know; the
+                         Android Gradle plugin's version (9.3.2, 8.13, 9.6.0-alpha06) or lint's
+                         (32.3.2). Default: the lowest AGP version the model records
   --output FILE          With --lint-handoff: write to FILE instead of standard output
 ",
         "explain" => "\
@@ -493,6 +506,8 @@ struct Args {
     no_types: bool,
     /// `--require-model`: a missing or out-of-date `.greenlight/model` is an error.
     require_model: bool,
+    /// `--libraries DIR`: the library bundle the model's libraries are read from.
+    libraries: Option<PathBuf>,
     /// `--stale-model`: what an out-of-date `.greenlight/model` does.
     stale_model: Option<crate::config::StaleModel>,
     /// `baseline --prune`: drop only stale entries whose findings are gone, without adding new ones.
@@ -528,6 +543,8 @@ struct Args {
     /// `rules --lint-handoff --keep-typed`, `--keep ID,...`: leave those in the lint run.
     keep_typed: bool,
     keep: Vec<String>,
+    /// `rules --lint-handoff --lint-version X.Y[.Z]`: the lint the list is for.
+    lint_version: Option<String>,
     /// `dump --psi-members`: the PSI view's member dump (`tests/rulesrc/members`).
     psi_members: bool,
     /// `dump --psi-members --api 1`: detekt 1.x's compiler (default 2).
@@ -582,6 +599,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         exit_zero: false,
         no_types: false,
         require_model: false,
+        libraries: None,
         stale_model: None,
         prune: false,
         update: false,
@@ -600,6 +618,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         handoff_format: None,
         keep_typed: false,
         keep: Vec::new(),
+        lint_version: None,
         psi_members: false,
         psi_api: None,
         rest: Vec::new(),
@@ -654,6 +673,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--lint-handoff" => a.lint_handoff = true,
             "--keep-typed" => a.keep_typed = true,
             "--keep" => a.keep.extend(value()?.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty())),
+            "--lint-version" => a.lint_version = Some(value()?),
             "--psi-members" => a.psi_members = true,
             "--api" => a.psi_api = Some(value()?),
             "--output" => a.output = Some(PathBuf::from(value()?)),
@@ -677,6 +697,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--exit-zero" => a.exit_zero = true,
             "--no-types" => a.no_types = true,
             "--require-model" => a.require_model = true,
+            "--libraries" => {
+                let p = PathBuf::from(value()?);
+                a.libraries = Some(if p.is_absolute() { p } else { std::env::current_dir().map(|d| d.join(&p)).unwrap_or(p) });
+            }
             "--stale-model" => {
                 let v = value()?;
                 a.stale_model = Some(crate::config::StaleModel::parse(&v).ok_or_else(|| format!("--stale-model takes hold, drop or fail, not `{v}`"))?);
@@ -706,8 +730,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if (a.detekt_yml || a.not_running) && !a.sources_inventory {
         return Err("--not-running and --format detekt-yml go with `greenlight rules --sources`".into());
     }
-    if (a.handoff_format.is_some() || a.keep_typed || !a.keep.is_empty()) && !a.lint_handoff {
-        return Err("--keep-typed, --keep and --format init-script|gradle-kts|ids go with `greenlight rules --lint-handoff`".into());
+    if (a.handoff_format.is_some() || a.keep_typed || !a.keep.is_empty() || a.lint_version.is_some()) && !a.lint_handoff {
+        return Err("--keep-typed, --keep, --lint-version and --format init-script|gradle-kts|ids go with `greenlight rules --lint-handoff`".into());
     }
     Ok(a)
 }
@@ -813,6 +837,9 @@ fn build_config(a: &Args, root: &Path) -> Result<Config, String> {
     }
     if a.require_model {
         cfg.require_model = true;
+    }
+    if let Some(dir) = &a.libraries {
+        cfg.libraries = Some(dir.clone());
     }
     if let Some(policy) = a.stale_model {
         cfg.stale_model = policy;
@@ -1063,16 +1090,12 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
     }
     let baseline_path = cfg.baseline.clone();
     // When `.greenlight/model` is on disk, read it before `Engine::new` so Gradle lint options,
-    // custom source sets, vectorDrawable flags, and detekt configs apply (while keeping
-    // classpath/warnings deferred until `engine.needs_types()`).
+    // custom source sets, vectorDrawable flags, detekt configs and the classpath apply when the
+    // checks are configured (the warnings about the libraries wait for `engine.needs_types()`).
     // A model older than the build files stops the run here, or is kept for the modules it is
     // still good for (`[model] stale`).
-    let model_read = crate::model::read_for(&mut cfg);
-    if let Some((_, Some(m), _)) = &model_read {
-        if cfg.model.is_none() {
-            cfg.model = Some(m.clone());
-        }
-    }
+    let model_read = crate::model::attach_for_run(&mut cfg);
+    let model_incomplete = cfg.model_incomplete.clone();
     let t_model = Instant::now();
     let mut engine = Engine::new(cfg);
     let t_engine = Instant::now();
@@ -1086,16 +1109,7 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
     let judges = engine.judges_from_model();
     crate::model::settle(&mut engine.cfg, judges)?;
     if engine.needs_types() {
-        if let Some((cp, _, warnings)) = model_read {
-            if !engine.cfg.classpath_given && engine.cfg.classpath.is_empty() {
-                engine.cfg.warnings.extend(warnings);
-                if let Some(cp) = cp {
-                    engine.cfg.classpath = cp;
-                }
-            }
-        } else {
-            crate::model::apply(&mut engine.cfg);
-        }
+        engine.cfg.warnings.extend(model_read.types_warnings());
     }
     // `require-rule-sources = true`: an active source rule that does not run fails the run.
     if let Some(e) = engine.rule_sources.as_ref().and_then(|s| s.strict_failure(&engine.cfg)) {
@@ -1104,6 +1118,9 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
     if engine.cfg.require_model && engine.cfg.model.is_none() {
         // A model that is absent, unreadable or older than the build files is never attached.
         return Err(format!("--require-model: {}", crate::model::problem(&engine.cfg.root)));
+    }
+    if let (true, Some(why)) = (engine.cfg.require_model, &model_incomplete) {
+        return Err(format!("--require-model: {why}"));
     }
     engine.time_rules(a.stats);
     let t1 = Instant::now();
@@ -1628,13 +1645,12 @@ fn cmd_lint_handoff(a: &Args) -> Result<i32, String> {
         return Err("rules --lint-handoff takes one ROOT directory at most".into());
     }
     let format = crate::lint_handoff::Format::parse(a.handoff_format.as_deref().unwrap_or("init-script"))?;
+    let lint_version = a.lint_version.as_deref().map(crate::lint_handoff::LintVersion::parse).transpose()?;
     let mut cfg = build_config(a, &a.root)?;
-    // As `check` reads it: the model's lint options, minSdk and lint.jars decide too.
-    if let Some((_, Some(m), _)) = crate::model::read_for(&mut cfg) {
-        if cfg.model.is_none() {
-            cfg.model = Some(m);
-        }
-    }
+    // As `check` reads it: the model's lint options, minSdk and lint.jars decide too, and its
+    // classpath is the one the checks are configured with, as in `check`.
+    let _ = crate::model::attach_for_run(&mut cfg);
+    let model_incomplete = cfg.model_incomplete.clone();
     let mut engine = Engine::new(cfg);
     if !engine.config_errors.is_empty() {
         for e in &engine.config_errors {
@@ -1644,14 +1660,24 @@ fn cmd_lint_handoff(a: &Args) -> Result<i32, String> {
     }
     let judges = engine.judges_from_model();
     crate::model::settle(&mut engine.cfg, judges)?;
+    // As `check` does: the list is only as good as the model it was made with.
+    if engine.cfg.require_model && engine.cfg.model.is_none() {
+        return Err(format!("--require-model: {}", crate::model::problem(&engine.cfg.root)));
+    }
+    if let Some(why) = &model_incomplete {
+        if engine.cfg.require_model {
+            return Err(format!("--require-model: {why}"));
+        }
+        engine.cfg.warnings.push(why.clone());
+    }
     for w in &engine.cfg.warnings {
         eprintln!("greenlight: warning: {w}");
     }
-    let opts = crate::lint_handoff::Options { keep_typed: a.keep_typed, keep: a.keep.clone() };
+    let opts = crate::lint_handoff::Options { keep_typed: a.keep_typed, keep: a.keep.clone(), lint_version };
     let h = crate::lint_handoff::plan(&engine, &opts);
     if format == crate::lint_handoff::Format::Ids && !a.quiet {
         // The other formats carry these as comments.
-        for n in &h.notes {
+        for n in h.notes.iter().chain(crate::lint_handoff::version_notes(&h, format).iter()) {
             eprintln!("greenlight: note: {n}");
         }
         if !h.by_module.is_empty() {
@@ -1920,13 +1946,10 @@ fn cmd_parity(a: &Args) -> Result<i32, String> {
     }
     let root = cfg.root.clone();
     // Match `cmd_check`: read `.greenlight/model` before `Engine::new` so Gradle lint options,
-    // custom source sets, vectorDrawable flags, and detekt configs apply during parity runs.
-    let model_read = crate::model::read_for(&mut cfg);
-    if let Some((_, Some(m), _)) = &model_read {
-        if cfg.model.is_none() {
-            cfg.model = Some(m.clone());
-        }
-    }
+    // custom source sets, vectorDrawable flags, detekt configs and the classpath apply during
+    // parity runs.
+    let model_read = crate::model::attach_for_run(&mut cfg);
+    let model_incomplete = cfg.model_incomplete.clone();
     let mut engine = Engine::new(cfg);
     for e in &engine.config_errors {
         eprintln!("greenlight: invalid configuration: {e}");
@@ -1934,25 +1957,15 @@ fn cmd_parity(a: &Args) -> Result<i32, String> {
     let judges = engine.judges_from_model();
     crate::model::settle(&mut engine.cfg, judges)?;
     if engine.needs_types() {
-        if let Some((cp, _, warnings)) = model_read {
-            if !engine.cfg.classpath_given && engine.cfg.classpath.is_empty() {
-                engine.cfg.warnings.extend(warnings);
-                if let Some(cp) = cp {
-                    engine.cfg.classpath = cp;
-                }
-            }
-        } else {
-            crate::model::apply(&mut engine.cfg);
-        }
-    } else if engine.needs_model() {
-        if let Some((_, _, warnings)) = model_read {
-            engine.cfg.warnings.extend(warnings);
-        } else {
-            crate::model::apply_model_only(&mut engine.cfg, None);
-        }
+        engine.cfg.warnings.extend(model_read.types_warnings());
+    } else if engine.needs_model() && model_read.model_file {
+        engine.cfg.warnings.extend(model_read.warnings);
     }
     if engine.cfg.require_model && engine.cfg.model.is_none() {
         return Err(format!("--require-model: {}", crate::model::problem(&engine.cfg.root)));
+    }
+    if let (true, Some(why)) = (engine.cfg.require_model, &model_incomplete) {
+        return Err(format!("--require-model: {why}"));
     }
     for w in &engine.cfg.warnings {
         eprintln!("greenlight: warning: {w}");

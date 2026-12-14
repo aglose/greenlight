@@ -1,0 +1,10 @@
+[versions]
+agp = "8.9.0"
+example = "1.0.0"
+
+[libraries]
+example-core = { module = "com.example:core", version.ref = "example" }
+example-images = { module = "com.example:images", version.ref = "example" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }

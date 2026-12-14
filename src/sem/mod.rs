@@ -360,10 +360,9 @@ pub struct Sem<'a> {
     pub(crate) parsed_clean: Option<bool>,
     /// `type_of_ref_builtins` is resolving: Kotlin's built-in classes exist with no classpath.
     builtins: bool,
-    /// `type_of_ref_explicit_boolean` is resolving: an unresolved supertype does not block
-    /// resolving an explicitly written `Boolean` / `kotlin.Boolean` / `java.lang.Boolean`
-    /// unless a visible classifier in scope shadows it.
-    ignore_unresolved_supers: bool,
+    /// `with_unresolved_supers_ignored` is active: unresolved supertypes do not block resolving
+    /// classifiers, values, or unqualified calls when no visible member or classifier shadows them.
+    pub(crate) ignore_unresolved_supers: bool,
 }
 
 /// The classes `type_of_ref_builtins` takes as existing with no classpath: Kotlin's built-in
@@ -725,37 +724,49 @@ impl<'a> Sem<'a> {
         t
     }
 
-    /// Resolves an explicitly written `Boolean`, `kotlin.Boolean`, or `java.lang.Boolean`
-    /// `TypeReference` (nullable or not) even when an enclosing class has an unresolved supertype,
-    /// while still respecting every visible shadow (local classifiers, type parameters, own,
-    /// companion, resolved-superclass, and enclosing-class nested classifiers, explicit imports,
-    /// same-package classifiers, and unknown star imports for qualified names). Not cached in
-    /// `type_refs`.
-    pub fn type_of_ref_explicit_boolean(&mut self, type_ref: u32) -> Ty {
-        let t = self.type_of_ref(type_ref);
-        if !matches!(t, Ty::Unknown) {
-            return t;
-        }
-        if self.local_classifier_may_mean(type_ref) {
-            return Ty::Unknown;
-        }
-        let te = parse_type(self.f.text_str(type_ref));
-        let TExpr::User { ref segs, ref args, .. } = te else { return Ty::Unknown };
-        if !args.is_empty() {
-            return Ty::Unknown;
-        }
-        let names: Vec<&str> = segs.iter().map(String::as_str).collect();
-        if !matches!(names.as_slice(), ["Boolean"] | ["kotlin", "Boolean"] | ["java", "lang", "Boolean"]) {
-            return Ty::Unknown;
-        }
-        let ctx = self.node_ctx(type_ref);
-        let was = std::mem::replace(&mut self.ignore_unresolved_supers, true);
-        let resolved = self.resolve_texpr(&te, &ctx);
-        self.ignore_unresolved_supers = was;
-        match resolved {
-            Ty::Class { ref fq, null: Null::NotNull | Null::Nullable, .. } if &**fq == "kotlin.Boolean" || &**fq == "java.lang.Boolean" => resolved,
-            _ => Ty::Unknown,
-        }
+    /// Runs `run` on a fresh temporary `Sem` that allows type, value, and unqualified-call lookup
+    /// to continue past an enclosing class's unresolved supertype when no visible member or
+    /// classifier in scope shadows the name. Neither file-level caches nor shared `World`/`Cache`
+    /// signature or member tables are polluted by lenient results.
+    pub(crate) fn with_unresolved_supers_ignored<R>(&mut self, run: impl FnOnce(&mut Sem) -> R) -> R {
+        let mut lenient = Sem {
+            f: self.f,
+            w: self.w,
+            fs: self.fs,
+            c: self.c,
+            types: FxMap::default(),
+            type_refs: FxMap::default(),
+            vals: FxMap::default(),
+            quals: FxMap::default(),
+            getters: FxMap::default(),
+            call_kinds: FxMap::default(),
+            flow_types: FxMap::default(),
+            lams: FxMap::default(),
+            busy: Vec::new(),
+            bodies: Vec::new(),
+            cut: usize::MAX,
+            scopes: FxMap::default(),
+            recvs: FxMap::default(),
+            node_decl: self.node_decl.clone(),
+            inner_exts: self.inner_exts.clone(),
+            trace: self.trace,
+            envs: FxMap::default(),
+            lres: FxMap::default(),
+            casts: self.casts.clone(),
+            locals: self.locals.clone(),
+            cands: FxMap::default(),
+            fitting: FxMap::default(),
+            flows: Vec::new(),
+            flow_idx: FxMap::default(),
+            flow_depth: 0,
+            vague: 0,
+            last_owner: None,
+            name_idx: FxMap::default(),
+            parsed_clean: self.parsed_clean,
+            builtins: false,
+            ignore_unresolved_supers: true,
+        };
+        run(&mut lenient)
     }
 
     /// The expanded class FQ of a `TypeReference` node, ignoring type arguments and projections
@@ -1147,10 +1158,12 @@ impl<'a> Sem<'a> {
             return l;
         }
         // The worker's cache outlives the file and the question: never `type_of_ref_builtins`'
-        // assumptions in it (a `: Throwable()` supertype stays unresolved with no classpath).
+        // or `with_unresolved_supers_ignored`'s assumptions in it.
         let was = std::mem::replace(&mut self.builtins, false);
+        let was_supers = std::mem::replace(&mut self.ignore_unresolved_supers, false);
         let l = self.lin_inner(fq, key.into_owned().into_boxed_str());
         self.builtins = was;
+        self.ignore_unresolved_supers = was_supers;
         l
     }
 
@@ -1235,8 +1248,10 @@ impl<'a> Sem<'a> {
 
     pub fn proj_sig(&mut self, id: DeclId) -> Arc<Sig> {
         // Kept for every worker: a declaration's signature does not depend on who asks.
-        if let Some(s) = self.w.sig_cell(id).get() {
-            return s.clone();
+        if !self.ignore_unresolved_supers {
+            if let Some(s) = self.w.sig_cell(id).get() {
+                return s.clone();
+            }
         }
         let fsd = &self.w.files[id.0 as usize];
         let d: &Decl = &fsd.decls[id.1 as usize];
@@ -1268,7 +1283,7 @@ impl<'a> Sem<'a> {
                 let kind = if d.kind == DeclKind::Prop { SigKind::Prop } else { SigKind::Fun };
                 let bounds = self.bounds_of(id, &ctx);
                 let sig = Arc::new(Sig { name: d.name.clone(), kind, owner, member, recv, params, ret, tparams: d.type_params.clone(), bounds, flags: d.flags, decl: Some(id) });
-                if again {
+                if again || self.ignore_unresolved_supers {
                     return sig;
                 }
                 return self.w.sig_cell(id).get_or_init(|| sig).clone();
@@ -1283,6 +1298,9 @@ impl<'a> Sem<'a> {
             _ => Vec::new(),
         };
         let sig = Arc::new(Sig { name: d.name.clone(), kind, owner, member, recv, params, ret, tparams, bounds, flags: d.flags, decl: Some(id) });
+        if self.ignore_unresolved_supers {
+            return sig;
+        }
         self.w.sig_cell(id).get_or_init(|| sig).clone()
     }
 
@@ -1512,6 +1530,11 @@ impl<'a> Sem<'a> {
     fn own_members(&mut self, c: &Cls, name: &str) -> Arc<Vec<Arc<Sig>>> {
         match c {
             Cls::Proj(id) => {
+                if self.ignore_unresolved_supers {
+                    let fsd = &self.w.files[id.0 as usize];
+                    let kids: Vec<u32> = fsd.decls[id.1 as usize].children.iter().copied().filter(|&k| &*fsd.decls[k as usize].name == name && matches!(fsd.decls[k as usize].kind, DeclKind::Fun | DeclKind::Prop | DeclKind::Ctor)).collect();
+                    return if kids.is_empty() { self.c.empty.clone() } else { Arc::new(kids.into_iter().map(|k| self.proj_sig((id.0, k))).collect()) };
+                }
                 if let Some(v) = self.c.proj_members.get(id).and_then(|m| m.get(name)) {
                     return v.clone();
                 }
@@ -1590,6 +1613,9 @@ impl<'a> Sem<'a> {
 
     /// The members of a type by name, inherited ones included, and whether the list is complete.
     pub fn members(&mut self, t: &Ty, name: &str) -> (Vec<Mem>, bool) {
+        if self.ignore_unresolved_supers {
+            return self.members_walk(t, name, true);
+        }
         let Ty::Class { fq, args, .. } = t else { return (Vec::new(), false) };
         // The member table of `fq` (expressed in `fq`'s own type parameters) is kept from file
         // to file; when `t` supplies type arguments, substitute them into each matching member's

@@ -10,7 +10,7 @@
 use crate::rules::prelude::*;
 
 pub(crate) fn contains(hay: &[u8], needle: &[u8]) -> bool {
-    needle.is_empty() || hay.windows(needle.len()).any(|w| w == needle)
+    needle.is_empty() || crate::classpath::contains(hay, needle)
 }
 
 // --- Options (DetektComposeKtConfig) -------------------------------------------------------------

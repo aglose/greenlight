@@ -5,8 +5,16 @@
 //! known by the offset of its record in it. Nothing else is read until an entry is asked for, and
 //! then it is one read of the entry's bytes and, if it is deflated, one inflate.
 
-use super::inflate::inflate;
+use super::inflate::{inflate, inflate_until, inflate_with, InflateScratch};
 use std::fs::File;
+
+/// Reusable buffers for [`Zip::read_into`] and [`Zip::read_until`] across bulk archive scans.
+#[derive(Default)]
+pub(crate) struct ZipScratch {
+    raw: Vec<u8>,
+    out: Vec<u8>,
+    inflate: InflateScratch,
+}
 
 /// Where an archive's bytes are: a file, or memory (a jar that was an entry of another archive).
 pub(crate) enum Store {
@@ -217,6 +225,178 @@ impl Zip {
             }
         }
         e
+    }
+
+    /// Reads the compressed bytes of the entry at `at` into `scratch.raw`, returning
+    /// `(entry, start_offset, compressed_len)`.
+    fn read_raw(&self, at: u32, scratch: &mut ZipScratch) -> Result<(Entry<'_>, usize, usize), &'static str> {
+        let e = self.entry(at);
+        let total = self.store.len();
+        let local = self.base + e.local;
+        let guess = (LOCAL_FIXED + e.name.len() + 64) as u64 + e.compressed;
+        let read_len = guess.min(total.saturating_sub(local)) as usize;
+        scratch.raw.resize(read_len, 0);
+        if read_len < LOCAL_FIXED || !self.store.read_at(local, &mut scratch.raw) || scratch.raw[..4] != LOCAL_HEADER {
+            return Err("zip: bad local header");
+        }
+        let data = LOCAL_FIXED + u16_at(&scratch.raw, 26) + u16_at(&scratch.raw, 28);
+        let compressed = e.compressed as usize;
+        if data + compressed > read_len {
+            scratch.raw.resize(compressed, 0);
+            if !self.store.read_at(local + data as u64, &mut scratch.raw) {
+                return Err("zip: entry past the end of the file");
+            }
+            Ok((e, 0, compressed))
+        } else {
+            Ok((e, data, compressed))
+        }
+    }
+
+    /// Reads the entry at `at` into `scratch`, reusing its buffers with no per-entry allocations.
+    pub(crate) fn read_into<'a>(&self, at: u32, scratch: &'a mut ZipScratch, inflated: &mut u64) -> Result<&'a [u8], &'static str> {
+        let (e, start, compressed) = self.read_raw(at, scratch)?;
+        match e.method {
+            0 => Ok(&scratch.raw[start..start + compressed]),
+            8 => {
+                let size = e.size as usize;
+                if scratch.out.len() < size {
+                    scratch.out.resize(size, 0);
+                }
+                let comp = &scratch.raw[start..start + compressed];
+                if inflate_with(comp, &mut scratch.out[..size], &mut scratch.inflate)? != size {
+                    return Err("zip: entry shorter than stated");
+                }
+                *inflated += size as u64;
+                Ok(&scratch.out[..size])
+            }
+            _ => Err("zip: unsupported compression method"),
+        }
+    }
+
+    /// Whether the archive is backed by an OS file (rather than already in memory).
+    #[inline]
+    pub(crate) fn is_file(&self) -> bool {
+        matches!(self.store, Store::File(_, _))
+    }
+
+    /// Reads the entire backing file into `dst` in one read, avoiding per-entry `pread` syscalls
+    /// during bulk scans. Returns `false` if this is not a file-backed archive or the read fails.
+    pub(crate) fn read_all_file(&self, dst: &mut Vec<u8>) -> bool {
+        let Store::File(f, len) = &self.store else { return false };
+        let len = *len as usize;
+        dst.clear();
+        dst.resize(len, 0);
+        read_exact_at(f, dst, 0)
+    }
+
+    /// Reads the entry at `at` directly from an in-memory copy of the archive (`whole`), avoiding
+    /// both `pread` syscalls and copying the compressed payload into `scratch.raw`.
+    pub(crate) fn read_until_from_slice<'a, F: FnMut(&[u8]) -> usize>(
+        &self,
+        at: u32,
+        whole: &'a [u8],
+        scratch: &'a mut ZipScratch,
+        inflated: &mut u64,
+        first_check: usize,
+        mut on_progress: F,
+    ) -> Result<(&'a [u8], bool), &'static str> {
+        let e = self.entry(at);
+        let local = (self.base + e.local) as usize;
+        if local + LOCAL_FIXED > whole.len() || whole[local..local + 4] != LOCAL_HEADER {
+            return Err("zip: bad local header");
+        }
+        let data = local + LOCAL_FIXED + u16_at(whole, local + 26) + u16_at(whole, local + 28);
+        let compressed = e.compressed as usize;
+        let Some(comp) = whole.get(data..data + compressed) else {
+            return Err("zip: entry past the end of the file");
+        };
+        match e.method {
+            0 => {
+                let stopped = comp.len() >= first_check && on_progress(comp) == 0;
+                Ok((comp, stopped))
+            }
+            8 => {
+                let size = e.size as usize;
+                if scratch.out.len() < size {
+                    scratch.out.resize(size, 0);
+                }
+                let (written, stopped) = inflate_until(comp, &mut scratch.out[..size], &mut scratch.inflate, first_check, on_progress)?;
+                *inflated += written as u64;
+                if !stopped && written != size {
+                    return Err("zip: entry shorter than stated");
+                }
+                Ok((&scratch.out[..written], stopped))
+            }
+            _ => Err("zip: unsupported compression method"),
+        }
+    }
+
+    /// Reads the entry at `at` into `scratch`, allowing `on_progress` to stop inflation early
+    /// (see [`inflate_until`]). Returns `(bytes_available, stopped_early)`. For stored (method 0)
+    /// entries, `on_progress` is invoked once on the full entry slice.
+    pub(crate) fn read_until<'a, F: FnMut(&[u8]) -> usize>(
+        &self,
+        at: u32,
+        scratch: &'a mut ZipScratch,
+        inflated: &mut u64,
+        first_check: usize,
+        mut on_progress: F,
+    ) -> Result<(&'a [u8], bool), &'static str> {
+        if let Store::Mem(whole) = &self.store {
+            let e = self.entry(at);
+            let local = (self.base + e.local) as usize;
+            if local + LOCAL_FIXED > whole.len() || whole[local..local + 4] != LOCAL_HEADER {
+                return Err("zip: bad local header");
+            }
+            let data = local + LOCAL_FIXED + u16_at(whole, local + 26) + u16_at(whole, local + 28);
+            let compressed = e.compressed as usize;
+            let Some(comp) = whole.get(data..data + compressed) else {
+                return Err("zip: entry past the end of the file");
+            };
+            return match e.method {
+                0 => {
+                    scratch.raw.clear();
+                    scratch.raw.extend_from_slice(comp);
+                    let stopped = scratch.raw.len() >= first_check && on_progress(&scratch.raw) == 0;
+                    Ok((&scratch.raw[..], stopped))
+                }
+                8 => {
+                    let size = e.size as usize;
+                    if scratch.out.len() < size {
+                        scratch.out.resize(size, 0);
+                    }
+                    let (written, stopped) = inflate_until(comp, &mut scratch.out[..size], &mut scratch.inflate, first_check, on_progress)?;
+                    *inflated += written as u64;
+                    if !stopped && written != size {
+                        return Err("zip: entry shorter than stated");
+                    }
+                    Ok((&scratch.out[..written], stopped))
+                }
+                _ => Err("zip: unsupported compression method"),
+            };
+        }
+        let (e, start, compressed) = self.read_raw(at, scratch)?;
+        match e.method {
+            0 => {
+                let slice = &scratch.raw[start..start + compressed];
+                let stopped = slice.len() >= first_check && on_progress(slice) == 0;
+                Ok((slice, stopped))
+            }
+            8 => {
+                let size = e.size as usize;
+                if scratch.out.len() < size {
+                    scratch.out.resize(size, 0);
+                }
+                let comp = &scratch.raw[start..start + compressed];
+                let (written, stopped) = inflate_until(comp, &mut scratch.out[..size], &mut scratch.inflate, first_check, on_progress)?;
+                *inflated += written as u64;
+                if !stopped && written != size {
+                    return Err("zip: entry shorter than stated");
+                }
+                Ok((&scratch.out[..written], stopped))
+            }
+            _ => Err("zip: unsupported compression method"),
+        }
     }
 
     /// The contents of the entry whose record is at `at`. `inflated` is given the number of bytes

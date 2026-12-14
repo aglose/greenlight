@@ -27,7 +27,6 @@ use crate::sem::infer::Val;
 use crate::sem::stub::{flag, DeclId, DeclKind};
 use crate::sem::ty::{self, subst};
 use crate::sem::{Cls, Sig, SigKind};
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 pub const IMPLEMENTED: bool = true;
@@ -425,13 +424,13 @@ fn unquote(t: &[u8]) -> &[u8] {
 // --- ExperimentalDetector (UnsafeOptInUsageError / UnsafeOptInUsageWarning) -------------------
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum OptInLevel {
+pub(crate) enum OptInLevel {
     Error,
     Warning,
 }
 
 #[derive(Clone)]
-struct MarkerInfo {
+pub(crate) struct MarkerInfo {
     fq: String,
     /// The opt-in annotation that makes it a marker (`RequiresOptIn` or `Experimental`): lint
     /// visits only the nearest marker of each.
@@ -441,35 +440,72 @@ struct MarkerInfo {
 }
 
 struct OptInChecker {
-    markers: HashMap<String, Option<MarkerInfo>>,
-    class_markers: HashMap<String, Vec<MarkerInfo>>,
     /// (usage_node, marker_fq) already reported (mirrors `ExperimentalDetector.visitedUsages`).
-    visited: HashSet<(u32, String)>,
+    visited: crate::sem::fx::FxSet<(u32, String)>,
+    /// Non-empty markers found for `Call` / `NameRef` nodes in this file, reused by
+    /// `check_assignment_opt_in` instead of resolving the RHS a second time.
+    hit_markers: crate::sem::fx::FxMap<u32, Vec<MarkerInfo>>,
 }
 
 impl OptInChecker {
     fn new() -> Self {
         Self {
-            markers: HashMap::new(),
-            class_markers: HashMap::new(),
-            visited: HashSet::new(),
+            visited: crate::sem::fx::FxSet::default(),
+            hit_markers: crate::sem::fx::FxMap::default(),
         }
     }
 
     fn marker_info(&mut self, cx: &mut Typed, ann_fq: &str) -> Option<MarkerInfo> {
-        if let Some(cached) = self.markers.get(ann_fq) {
-            return cached.clone();
+        let shared = cx.shared();
+        if let Some(cached) = shared.opt_in_markers.read().unwrap_or_else(|e| e.into_inner()).get(ann_fq) {
+            return cached.as_deref().cloned();
         }
-        let info = compute_marker_info(cx, ann_fq);
-        self.markers.insert(ann_fq.to_string(), info.clone());
-        info
+        let info = compute_marker_info(cx, ann_fq).map(Arc::new);
+        shared
+            .opt_in_markers
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(ann_fq.into())
+            .or_insert_with(|| info.clone());
+        info.as_deref().cloned()
     }
 
     /// Opt-in markers directly on `fq`, its outer classes, and its package (matching
     /// `isExperimentalityRequired` on a class or member owner).
     fn class_and_enclosing_markers(&mut self, cx: &mut Typed, fq: &str) -> Vec<MarkerInfo> {
-        if let Some(cached) = self.class_markers.get(fq) {
-            return cached.clone();
+        if matches!(
+            fq,
+            "kotlin.String"
+                | "kotlin.Int"
+                | "kotlin.Long"
+                | "kotlin.Boolean"
+                | "kotlin.Unit"
+                | "kotlin.Any"
+                | "kotlin.Float"
+                | "kotlin.Double"
+                | "kotlin.Byte"
+                | "kotlin.Short"
+                | "kotlin.Char"
+                | "kotlin.Nothing"
+                | "kotlin.collections.List"
+                | "kotlin.collections.MutableList"
+                | "kotlin.collections.Set"
+                | "kotlin.collections.MutableSet"
+                | "kotlin.collections.Map"
+                | "kotlin.collections.MutableMap"
+                | "java.lang.String"
+                | "java.lang.Object"
+        ) || fq.starts_with("kotlin.Function")
+            || fq.starts_with("kotlin.coroutines.SuspendFunction")
+        {
+            return Vec::new();
+        }
+        let shared = cx.shared();
+        if let Some(cached) = shared.opt_in_class_markers.read().unwrap_or_else(|e| e.into_inner()).get(fq) {
+            if cached.is_empty() {
+                return Vec::new();
+            }
+            return cached.iter().map(|m| (**m).clone()).collect();
         }
         let mut out = Vec::new();
         let mut cur = fq.to_string();
@@ -490,7 +526,13 @@ impl OptInChecker {
                 push_unique_marker(&mut out, m);
             }
         }
-        self.class_markers.insert(fq.to_string(), out.clone());
+        let stored: Arc<[Arc<MarkerInfo>]> = out.iter().cloned().map(Arc::new).collect();
+        shared
+            .opt_in_class_markers
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(fq.into())
+            .or_insert(stored);
         out
     }
 
@@ -625,6 +667,9 @@ fn decl_resolved_anns(cx: &mut Typed, id: DeclId) -> Vec<Arc<Ann>> {
     if fs.file == cx.sem.fs.file {
         let f = cx.f;
         collect(f, cx.sem);
+    } else if let Some(pk) = cx.sem.w.parsed.get(fs.file as usize).and_then(|p| p.as_ref()) {
+        let other = KtFile::new("", &fs.src, &pk.lexed, &pk.tree);
+        collect(&other, cx.sem);
     } else {
         let mut ws = crate::kotlin::KtWorkspace::default();
         ws.parse(&fs.src);
@@ -793,42 +838,213 @@ fn expr_mentions_marker_class(cx: &mut Typed, at: u32, expr: u32, marker_fq: &st
     }
 }
 
-/// Fast pre-check: whether any library or project file could possibly define or reference an
+/// Project- and classpath-wide index of all declarations that could possibly carry an
 /// `@androidx.annotation.RequiresOptIn` / `@androidx.annotation.experimental.Experimental` marker.
-fn any_possible_experimental_markers(cx: &mut Typed) -> bool {
-    let lib = cx.sem.w.cp.annotated_names(&[JAVA_REQUIRES_OPT_IN, JAVA_EXPERIMENTAL]);
-    if !lib.complete || !lib.names.is_empty() {
+pub(crate) struct OptInReach {
+    lib: Arc<cp::AnnotatedNames>,
+    lib_classes: crate::sem::fx::FxSet<Box<str>>,
+    lib_packages: crate::sem::fx::FxSet<Box<str>>,
+    proj_all: bool,
+    proj_names: crate::sem::fx::FxSet<Box<str>>,
+    /// Project file indices (`World::files` index) whose source mentions any marker name.
+    proj_files: crate::sem::fx::FxSet<u32>,
+    any: bool,
+    any_class_or_pkg: bool,
+    any_invoke: bool,
+}
+
+impl OptInReach {
+    #[inline]
+    fn may_have(&self, name: &str) -> bool {
+        self.proj_all || self.lib.may_have(name) || self.proj_names.contains(name)
+    }
+
+    #[inline]
+    fn may_be_marked_class(&self, fq: &str) -> bool {
+        if self.proj_all || !self.lib.complete {
+            return true;
+        }
+        if !self.lib_packages.is_empty() {
+            let mut cur = fq;
+            while let Some((pkg, _)) = cur.rsplit_once('.') {
+                if self.lib_packages.contains(pkg) {
+                    return true;
+                }
+                cur = pkg;
+            }
+        }
+        if !self.lib_classes.is_empty() {
+            let mut cur = fq;
+            loop {
+                if self.lib_classes.contains(cur) {
+                    return true;
+                }
+                let Some((outer, _)) = cur.rsplit_once('.') else { break };
+                cur = outer;
+            }
+        }
+        if !self.proj_names.is_empty() {
+            let mut cur = fq;
+            loop {
+                let seg = cur.rsplit('.').next().unwrap_or(cur);
+                if self.proj_names.contains(seg) {
+                    return true;
+                }
+                let Some((outer, _)) = cur.rsplit_once('.') else { break };
+                cur = outer;
+            }
+        }
+        false
+    }
+}
+
+fn may_be_marked_name(cx: &mut Typed, reach: &OptInReach, written: &str) -> bool {
+    if reach.may_have(written) {
         return true;
     }
-    cx.sem.w.files.iter().any(|f| {
-        cp::contains(&f.src, b"RequiresOptIn") || cp::contains(&f.src, b"Experimental")
-    })
+    cx.imported(written.as_bytes())
+        .and_then(|p| p.rsplit(|&b| b == b'.').next())
+        .and_then(|r| std::str::from_utf8(r).ok())
+        .is_some_and(|r| r != written && reach.may_have(r))
+}
+
+fn opt_in_reach(cx: &mut Typed) -> Arc<OptInReach> {
+    if let Some(r) = cx.shared().opt_in_reach.get() {
+        return r.clone();
+    }
+    // Serialize first-time initialization so worker threads don't redundantly run `annotated_names`
+    // and `project_names` in parallel on the first file.
+    let _guard = cx.shared().opt_in_reach_init.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(r) = cx.shared().opt_in_reach.get() {
+        return r.clone();
+    }
+    let meta_lib = cx.sem.w.cp.annotated_names(&[JAVA_REQUIRES_OPT_IN, JAVA_EXPERIMENTAL]);
+    let reach = if !meta_lib.complete {
+        OptInReach {
+            lib: Arc::new(cp::AnnotatedNames::default()),
+            lib_classes: Default::default(),
+            lib_packages: Default::default(),
+            proj_all: true,
+            proj_names: Default::default(),
+            proj_files: Default::default(),
+            any: true,
+            any_class_or_pkg: true,
+            any_invoke: true,
+        }
+    } else {
+        let mut marker_fqs: Vec<Box<str>> = meta_lib.classes.clone();
+        // Collect project annotation classes meta-annotated with RequiresOptIn / Experimental.
+        let mut proj_candidates: Vec<Box<str>> = Vec::new();
+        for f in &cx.sem.w.files {
+            if cp::contains(&f.src, b"RequiresOptIn") || cp::contains(&f.src, b"Experimental") {
+                for d in &f.decls {
+                    if d.kind == DeclKind::AnnotationClass {
+                        proj_candidates.push(d.fq.clone());
+                    }
+                }
+            }
+        }
+        for fq in proj_candidates {
+            if compute_marker_info(cx, &fq).is_some() {
+                marker_fqs.push(fq);
+            }
+        }
+        marker_fqs.sort_unstable();
+        marker_fqs.dedup();
+        if marker_fqs.is_empty() {
+            let mut empty_lib = cp::AnnotatedNames::default();
+            empty_lib.complete = true;
+            OptInReach {
+                lib: Arc::new(empty_lib),
+                lib_classes: Default::default(),
+                lib_packages: Default::default(),
+                proj_all: false,
+                proj_names: Default::default(),
+                proj_files: Default::default(),
+                any: false,
+                any_class_or_pkg: false,
+                any_invoke: false,
+            }
+        } else {
+            let refs: Vec<&str> = marker_fqs.iter().map(Box::as_ref).collect();
+            // Other worker threads wait on `opt_in_reach_init` until this finishes, so allow
+            // `annotated_names` to scan the classpath across all cores on cold runs.
+            cx.sem.w.cp.set_serial(false);
+            let lib = cx.sem.w.cp.annotated_names(&refs);
+            cx.sem.w.cp.set_serial(true);
+            let proj = super::types::project_names(cx.sem.w, &refs, &lib.packages, cx.java_packages());
+            let any = !lib.complete || !lib.names.is_empty() || proj.all || !proj.names.is_empty();
+            let any_class_or_pkg = !lib.complete || !lib.classes.is_empty() || !lib.packages.is_empty() || proj.all || !proj.names.is_empty();
+            let any_invoke = !lib.complete || lib.may_have("invoke") || proj.all || proj.names.contains("invoke");
+            OptInReach {
+                lib_classes: lib.classes.iter().cloned().collect(),
+                lib_packages: lib.packages.iter().cloned().collect(),
+                lib,
+                proj_all: proj.all,
+                proj_names: proj.names,
+                proj_files: proj.files,
+                any,
+                any_class_or_pkg,
+                any_invoke,
+            }
+        }
+    };
+    let arc = Arc::new(reach);
+    let _ = cx.shared().opt_in_reach.set(arc.clone());
+    arc
 }
 
 fn check_experimental_usages(cx: &mut Typed, out: &mut Sink) {
-    if !any_possible_experimental_markers(cx) {
+    if !(out.is_enabled(&UNSAFE_OPT_IN_ERROR) || out.is_enabled(&UNSAFE_OPT_IN_WARNING)) {
+        return;
+    }
+    let reach = opt_in_reach(cx);
+    if !reach.any {
         return;
     }
     let f = cx.f;
     let tree = f.tree;
     let mut checker = OptInChecker::new();
+    let mut assignments: Vec<u32> = Vec::new();
 
     for n in 0..tree.len() {
         match tree.k(n) {
-            K::Call => check_call_opt_in(cx, &mut checker, n, out),
-            K::SuperTypeCallEntry => check_supertype_ctor_opt_in(cx, &mut checker, n, out),
-            K::TypeReference => check_type_ref_opt_in(cx, &mut checker, n, out),
-            K::Property => check_inferred_property_opt_in(cx, &mut checker, n, out),
-            K::NameRef => check_field_ref_opt_in(cx, &mut checker, n, out),
-            K::Binary => check_assignment_opt_in(cx, &mut checker, n, out),
-            K::Fun => check_override_opt_in(cx, &mut checker, n, out),
-            K::Lambda => check_sam_lambda_opt_in(cx, &mut checker, n, out),
+            K::Call => check_call_opt_in(cx, &reach, &mut checker, n, out),
+            K::SuperTypeCallEntry if reach.any_class_or_pkg => check_supertype_ctor_opt_in(cx, &reach, &mut checker, n, out),
+            K::TypeReference if reach.any_class_or_pkg => check_type_ref_opt_in(cx, &reach, &mut checker, n, out),
+            K::Property if reach.any_class_or_pkg => check_inferred_property_opt_in(cx, &reach, &mut checker, n, out),
+            K::NameRef => check_field_ref_opt_in(cx, &reach, &mut checker, n, out),
+            K::Binary if crate::sem::solve::is_assignment(f.op_kind(n)) => assignments.push(n),
+            K::Fun => check_override_opt_in(cx, &reach, &mut checker, n, out),
+            K::Lambda => check_sam_lambda_opt_in(cx, &reach, &mut checker, n, out),
             _ => {}
+        }
+    }
+    if !checker.hit_markers.is_empty() {
+        for b in assignments {
+            check_assignment_opt_in(cx, &mut checker, b, out);
         }
     }
 }
 
-fn method_markers(cx: &mut Typed, checker: &mut OptInChecker, sig: &Sig, inherited: bool) -> Vec<MarkerInfo> {
+fn method_markers(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, sig: &Sig, inherited: bool) -> Vec<MarkerInfo> {
+    if !inherited {
+        match sig.decl {
+            None => {
+                if !reach.lib.may_have_owner(&sig.owner)
+                    && !(sig.member && reach.may_be_marked_class(&sig.owner))
+                    && !(!sig.member && (!reach.lib.complete || reach.lib.packages.binary_search_by(|p| p.as_ref().cmp(&*sig.owner)).is_ok()))
+                {
+                    return Vec::new();
+                }
+            }
+            Some((fi, _)) => {
+                if !reach.proj_all && !reach.proj_files.contains(&fi) && !reach.may_be_marked_class(&sig.owner) {
+                    return Vec::new();
+                }
+            }
+        }
+    }
     let mut out = Vec::new();
     let anns = if inherited {
         cx.inherited_method_anns(sig).unwrap_or_default()
@@ -841,10 +1057,12 @@ fn method_markers(cx: &mut Typed, checker: &mut OptInChecker, sig: &Sig, inherit
         }
     }
     if sig.member {
-        for m in checker.class_and_enclosing_markers(cx, &sig.owner) {
-            push_unique_marker(&mut out, m);
+        if reach.may_be_marked_class(&sig.owner) {
+            for m in checker.class_and_enclosing_markers(cx, &sig.owner) {
+                push_unique_marker(&mut out, m);
+            }
         }
-    } else {
+    } else if !reach.lib.complete || reach.lib.packages.binary_search_by(|p| p.as_ref().cmp(&*sig.owner)).is_ok() {
         for a in cx.sem.w.cp.package_anns(&sig.owner).iter() {
             if let Some(m) = checker.marker_info(cx, &a.fq) {
                 push_unique_marker(&mut out, m);
@@ -893,8 +1111,8 @@ fn nearest_required(cx: &mut Typed, checker: &mut OptInChecker, context: Option<
 }
 
 /// The markers lint reports for a call of `callee`.
-fn callee_markers(cx: &mut Typed, checker: &mut OptInChecker, callee: &Callee) -> Vec<MarkerInfo> {
-    let required = method_markers(cx, checker, &callee.sig, false);
+fn callee_markers(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, callee: &Callee) -> Vec<MarkerInfo> {
+    let required = method_markers(cx, reach, checker, &callee.sig, false);
     if required.is_empty() {
         return required;
     }
@@ -903,31 +1121,55 @@ fn callee_markers(cx: &mut Typed, checker: &mut OptInChecker, callee: &Callee) -
 }
 
 /// The markers lint reports for `call`: those of every declaration it can mean.
-fn call_markers(cx: &mut Typed, checker: &mut OptInChecker, call: u32) -> Vec<MarkerInfo> {
-    let Ok(callees) = cx.callees(call) else { return Vec::new() };
+fn call_markers(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, call: u32) -> Vec<MarkerInfo> {
+    let Ok(callees) = cx.callees_rc(call) else { return Vec::new() };
     let Some((first, rest)) = callees.split_first() else { return Vec::new() };
-    let first = callee_markers(cx, checker, first);
+    let first = callee_markers(cx, reach, checker, first);
     if first.is_empty() || rest.is_empty() {
         return first;
     }
-    let rest: Vec<Vec<MarkerInfo>> = rest.iter().map(|c| callee_markers(cx, checker, c)).collect();
+    let rest: Vec<Vec<MarkerInfo>> = rest.iter().map(|c| callee_markers(cx, reach, checker, c)).collect();
     first.into_iter().filter(|m| rest.iter().all(|r| r.iter().any(|x| x.fq == m.fq))).collect()
 }
 
-fn check_call_opt_in(cx: &mut Typed, checker: &mut OptInChecker, call: u32, out: &mut Sink) {
+fn check_call_opt_in(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, call: u32, out: &mut Sink) {
     let f = cx.f;
     let Some(callee_node) = f.tree.first_child(call) else { return };
-    let markers = call_markers(cx, checker, call);
+    if f.tree.k(callee_node) != K::NameRef {
+        return;
+    }
+    let name = f.text_str(callee_node).trim_matches('`');
+    if !may_be_marked_name(cx, reach, name) && (!reach.any_invoke || !cx.sem.call_may_be_invoke(call)) {
+        return;
+    }
+    let markers = call_markers(cx, reach, checker, call);
     if !markers.is_empty() {
         checker.report_if_unaccepted(cx, call, f.span(callee_node).0, &markers, out);
+        checker.hit_markers.insert(call, markers);
     }
 }
 
-fn check_supertype_ctor_opt_in(cx: &mut Typed, checker: &mut OptInChecker, entry: u32, out: &mut Sink) {
+fn type_ref_may_be_marked(cx: &mut Typed, reach: &OptInReach, tr: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let inner = tree.child(tr, K::NullableType).unwrap_or(tr);
+    let Some(ut) = tree.child(inner, K::UserType) else { return false };
+    let Some(nr) = tree.child(ut, K::NameRef) else { return true };
+    let name = f.text_str(nr).trim_matches('`');
+    may_be_marked_name(cx, reach, name)
+}
+
+fn check_supertype_ctor_opt_in(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, entry: u32, out: &mut Sink) {
     let f = cx.f;
     let Some(tr) = f.tree.child(entry, K::TypeReference) else { return };
+    if !type_ref_may_be_marked(cx, reach, tr) {
+        return;
+    }
     let t = cx.sem.type_of_ref(tr);
     let Some(fq) = ty::fq_of(&t) else { return };
+    if !reach.may_be_marked_class(fq) {
+        return;
+    }
     let markers = checker.class_and_enclosing_markers(cx, fq);
     if !markers.is_empty() {
         // Use `entry` as the distinct usage key (separate from `tr` checked in `check_type_ref_opt_in`)
@@ -936,9 +1178,12 @@ fn check_supertype_ctor_opt_in(cx: &mut Typed, checker: &mut OptInChecker, entry
     }
 }
 
-fn check_type_ref_opt_in(cx: &mut Typed, checker: &mut OptInChecker, tr: u32, out: &mut Sink) {
+fn check_type_ref_opt_in(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, tr: u32, out: &mut Sink) {
     let f = cx.f;
     let tree = f.tree;
+    if !type_ref_may_be_marked(cx, reach, tr) {
+        return;
+    }
     // Skip `@Marker` annotations and nested type references inside annotations / imports.
     if let Some(p) = tree.parent_of(tr) {
         if matches!(tree.k(p), K::AnnotationEntry | K::ImportDirective | K::PackageDirective) {
@@ -950,22 +1195,51 @@ fn check_type_ref_opt_in(cx: &mut Typed, checker: &mut OptInChecker, tr: u32, ou
     }
     let t = cx.sem.type_of_ref(tr);
     let Some(fq) = ty::fq_of(&t) else { return };
+    if !reach.may_be_marked_class(fq) {
+        return;
+    }
     let markers = checker.class_and_enclosing_markers(cx, fq);
     if !markers.is_empty() {
         checker.report_if_unaccepted(cx, tr, f.span(tr).0, &markers, out);
     }
 }
 
-fn check_inferred_property_opt_in(cx: &mut Typed, checker: &mut OptInChecker, prop: u32, out: &mut Sink) {
+fn check_inferred_property_opt_in(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, prop: u32, out: &mut Sink) {
     let f = cx.f;
     // If the property has a written type, `check_type_ref_opt_in` already reports on that type reference.
     if declared_type(f, prop).is_some() {
         return;
     }
     let Some(init) = initializer(f, prop) else { return };
+    let e = deparenthesize(f, init);
+    // Literals, lambdas, booleans, class literals, and object literals always have builtin /
+    // anonymous types, never marked classes.
+    match f.tree.k(e) {
+        K::IntConst | K::FloatConst | K::BoolConst | K::CharConst | K::StringTemplate | K::Null | K::Lambda | K::CollectionLiteral | K::IsExpr | K::ClassLiteral | K::ObjectLiteral => return,
+        K::Prefix if f.op_kind(e) == T::Excl => return,
+        K::Binary
+            if matches!(
+                f.op_kind(e),
+                T::EqEq | T::ExclEq | T::EqEqEq | T::ExclEqEq | T::Lt | T::LtEq | T::Gt | T::GtEq | T::AndAnd | T::OrOr
+            ) =>
+        {
+            return;
+        }
+        K::BinaryWithType => {
+            if let Some(tr) = f.tree.child(e, K::TypeReference) {
+                if !type_ref_may_be_marked(cx, reach, tr) {
+                    return;
+                }
+            }
+        }
+        _ => {}
+    }
     let Some(name_node) = f.name_node(prop) else { return };
     let t = cx.sem.type_of(init);
     let Some(fq) = ty::fq_of(&t) else { return };
+    if !reach.may_be_marked_class(fq) {
+        return;
+    }
     let markers = checker.class_and_enclosing_markers(cx, fq);
     if !markers.is_empty() {
         checker.report_if_unaccepted(cx, prop, f.span(name_node).0, &markers, out);
@@ -985,13 +1259,22 @@ fn assigned_by(f: &KtFile, name_ref: u32) -> Option<u32> {
 
 /// The markers lint reports for the name `name_ref` read as a value: a Java getter called
 /// through Kotlin's synthetic property (`player.videoFormat`), or a Java field.
-fn name_markers(cx: &mut Typed, checker: &mut OptInChecker, name_ref: u32) -> Vec<MarkerInfo> {
+fn name_markers(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, name_ref: u32) -> Vec<MarkerInfo> {
     let f = cx.f;
     let tree = f.tree;
     let parent_q = tree.parent_of(name_ref).filter(|&p| matches!(tree.k(p), K::DotQualified | K::SafeQualified) && tree.last_child(p) == Some(name_ref));
-    if parent_q.is_some() {
+    if let Some(q) = parent_q {
+        if let Some((recv, _)) = qualified_parts(f, q) {
+            if matches!(cx.sem.qualifier(recv), crate::sem::infer::Qual::Value) {
+                if let ty::Ty::Class { fq, .. } = cx.sem.type_of(recv) {
+                    if fq.starts_with("kotlin.") && !reach.lib.may_have_owner(&fq) && !reach.may_be_marked_class(&fq) {
+                        return Vec::new();
+                    }
+                }
+            }
+        }
         if let Some(getter) = cx.getter(name_ref) {
-            return callee_markers(cx, checker, &getter);
+            return callee_markers(cx, reach, checker, &getter);
         }
     }
     // A Java field: (its class, its name).
@@ -1026,7 +1309,7 @@ fn name_markers(cx: &mut Typed, checker: &mut OptInChecker, name_ref: u32) -> Ve
             Val::Unknown(_) if assigned_by(f, name_ref).is_none() => {
                 // A Java getter through an implicit receiver (`with(player) { videoFormat }`).
                 return match cx.sem.implicit_java_accessor(name_ref, false) {
-                    Some(c) => callee_markers(cx, checker, &Callee { sig: c.sig, env: c.env }),
+                    Some(c) => callee_markers(cx, reach, checker, &Callee { sig: c.sig, env: c.env }),
                     None => Vec::new(),
                 };
             }
@@ -1036,6 +1319,9 @@ fn name_markers(cx: &mut Typed, checker: &mut OptInChecker, name_ref: u32) -> Ve
     // lint 9.6 (K2 UAST) reports no reference to a project Kotlin property, `@JvmField` or
     // private backing field included (lint 8.9 reported those two); only library Java fields.
     let Some((owner, name)) = field else { return Vec::new() };
+    if !reach.lib.may_have_owner(&owner) && !reach.may_be_marked_class(&owner) {
+        return Vec::new();
+    }
     let Some(class) = cx.sem.w.cp.class(&owner) else { return Vec::new() };
     let Some(idx) = class.members.iter().position(|m| m.kind == cp::CallableKind::JavaField && m.name == name) else {
         return Vec::new();
@@ -1064,7 +1350,7 @@ fn name_markers(cx: &mut Typed, checker: &mut OptInChecker, name_ref: u32) -> Ve
     nearest_required(cx, checker, context.as_ref(), required)
 }
 
-fn check_field_ref_opt_in(cx: &mut Typed, checker: &mut OptInChecker, name_ref: u32, out: &mut Sink) {
+fn check_field_ref_opt_in(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, name_ref: u32, out: &mut Sink) {
     let f = cx.f;
     let tree = f.tree;
     if let Some(p) = tree.parent_of(name_ref) {
@@ -1073,6 +1359,10 @@ fn check_field_ref_opt_in(cx: &mut Typed, checker: &mut OptInChecker, name_ref: 
             K::UserType | K::ValueArgumentName | K::LabelQualifier | K::ImportDirective | K::PackageDirective | K::ClassLiteral => return,
             _ => {}
         }
+    }
+    let name = f.text_str(name_ref).trim_matches('`');
+    if !may_be_marked_name(cx, reach, name) {
+        return;
     }
     if tree.ancestor(name_ref, &[K::AnnotationEntry, K::ImportDirective, K::PackageDirective, K::TypeReference]).is_some() {
         return;
@@ -1091,14 +1381,15 @@ fn check_field_ref_opt_in(cx: &mut Typed, checker: &mut OptInChecker, name_ref: 
             None => cx.sem.implicit_java_accessor(name_ref, true),
         };
         match setter {
-            Some(c) => callee_markers(cx, checker, &Callee { sig: c.sig, env: c.env }),
+            Some(c) => callee_markers(cx, reach, checker, &Callee { sig: c.sig, env: c.env }),
             None => return,
         }
     } else {
-        name_markers(cx, checker, name_ref)
+        name_markers(cx, reach, checker, name_ref)
     };
     if !markers.is_empty() {
         checker.report_if_unaccepted(cx, name_ref, f.span(name_ref).0, &markers, out);
+        checker.hit_markers.insert(name_ref, markers);
     }
 }
 
@@ -1108,9 +1399,6 @@ fn check_field_ref_opt_in(cx: &mut Typed, checker: &mut OptInChecker, name_ref: 
 fn check_assignment_opt_in(cx: &mut Typed, checker: &mut OptInChecker, b: u32, out: &mut Sink) {
     let f = cx.f;
     let tree = f.tree;
-    if !crate::sem::solve::is_assignment(f.op_kind(b)) {
-        return;
-    }
     let (Some(lhs), Some(rhs)) = (tree.first_child(b), tree.last_child(b)) else { return };
     if lhs == rhs {
         return;
@@ -1122,26 +1410,24 @@ fn check_assignment_opt_in(cx: &mut Typed, checker: &mut OptInChecker, b: u32, o
         },
         _ => rhs,
     };
-    let markers = match tree.k(sel) {
-        K::Call => call_markers(cx, checker, sel),
-        K::NameRef => name_markers(cx, checker, sel),
-        _ => return,
-    };
-    if !markers.is_empty() {
+    if let Some(markers) = checker.hit_markers.get(&sel).cloned() {
         checker.report_if_unaccepted(cx, b, f.span(lhs).0, &markers, out);
     }
 }
 
-fn check_override_opt_in(cx: &mut Typed, checker: &mut OptInChecker, fun_node: u32, out: &mut Sink) {
+fn check_override_opt_in(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, fun_node: u32, out: &mut Sink) {
     let f = cx.f;
     if !is_override(f, fun_node) {
         return;
     }
     let Some(name_node) = f.name_node(fun_node) else { return };
+    if !reach.may_have(f.text_str(name_node).trim_matches('`')) {
+        return;
+    }
     let Some(supers) = cx.direct_overridden_of_fun(fun_node) else { return };
     let mut markers = Vec::new();
     for sup in supers {
-        for m in method_markers(cx, checker, &sup, true) {
+        for m in method_markers(cx, reach, checker, &sup, true) {
             push_unique_marker(&mut markers, m);
         }
     }
@@ -1150,7 +1436,7 @@ fn check_override_opt_in(cx: &mut Typed, checker: &mut OptInChecker, fun_node: u
     }
 }
 
-fn sam_interface_for_lambda(cx: &mut Typed, lambda: u32) -> Option<String> {
+fn sam_interface_for_lambda(cx: &mut Typed, reach: &OptInReach, lambda: u32) -> Option<Arc<str>> {
     let f = cx.f;
     let tree = f.tree;
     let mut e = lambda;
@@ -1169,23 +1455,76 @@ fn sam_interface_for_lambda(cx: &mut Typed, lambda: u32) -> Option<String> {
             if tree.k(call) != K::Call {
                 return None;
             }
-            let arg = if tree.k(p) == K::LambdaArgument {
+            let is_trailing = tree.k(p) == K::LambdaArgument;
+            let (named_arg, pos_idx) = if is_trailing {
+                (None, None)
+            } else if let Some(nm) = tree.child(p, K::ValueArgumentName) {
+                (Some(f.text_str(nm).trim_matches('`')), None)
+            } else if let Some(val_list) = tree.parent_of(p) {
+                let mut idx = 0usize;
+                let mut ok = true;
+                for c in tree.children(val_list) {
+                    if tree.k(c) != K::ValueArgument {
+                        continue;
+                    }
+                    if c == p {
+                        break;
+                    }
+                    if tree.child(c, K::ValueArgumentName).is_some() {
+                        ok = false;
+                        break;
+                    }
+                    idx += 1;
+                }
+                (None, ok.then_some(idx))
+            } else {
+                (None, None)
+            };
+            if cx.sem.call_lambda_cannot_be_sam(call, is_trailing, named_arg, pos_idx) {
+                return None;
+            }
+            let arg = if is_trailing {
                 tree.first_child(p)?
             } else {
                 arg_expression(f, p)?
             };
-            let callees = cx.callees(call).ok()?;
+            let callees = cx.callees_rc(call).ok()?;
             if callees.len() != 1 {
                 return None;
             }
             let c = &callees[0];
             if c.sig.kind == SigKind::Ctor {
-                Some(c.sig.owner.to_string())
+                Some(Arc::from(c.sig.owner.as_ref()))
+            } else if tree.k(p) == K::LambdaArgument {
+                // Trailing lambda always binds to the last parameter; skip `arguments()` mapping
+                // and skip `subst` when the parameter is already a concrete Kotlin function type.
+                let last = c.sig.params.last()?;
+                if let ty::Ty::Class { fq, .. } = &last.ty {
+                    if fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines.") {
+                        return None;
+                    }
+                    return Some(fq.clone());
+                }
+                let pt = subst(&last.ty, &c.env);
+                match pt {
+                    ty::Ty::Class { fq, .. } => Some(fq),
+                    _ => None,
+                }
             } else {
                 let args = cx.arguments(call, c)?;
                 let (_, idx) = args.iter().find(|(x, _)| *x == arg)?;
-                let pt = subst(&c.sig.params.get(*idx)?.ty, &c.env);
-                ty::fq_of(&pt).map(str::to_string)
+                let raw = &c.sig.params.get(*idx)?.ty;
+                if let ty::Ty::Class { fq, .. } = raw {
+                    if fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines.") {
+                        return None;
+                    }
+                    return Some(fq.clone());
+                }
+                let pt = subst(raw, &c.env);
+                match pt {
+                    ty::Ty::Class { fq, .. } => Some(fq),
+                    _ => None,
+                }
             }
         }
         K::Property => {
@@ -1193,20 +1532,26 @@ fn sam_interface_for_lambda(cx: &mut Typed, lambda: u32) -> Option<String> {
             if initializer(f, p) != Some(e) {
                 return None;
             }
+            if !type_ref_may_be_marked(cx, reach, tr) {
+                return None;
+            }
             let t = cx.sem.type_of_ref(tr);
-            ty::fq_of(&t).map(str::to_string)
+            match t {
+                ty::Ty::Class { fq, .. } => Some(fq),
+                _ => None,
+            }
         }
         _ => None,
     }
 }
 
-fn check_sam_lambda_opt_in(cx: &mut Typed, checker: &mut OptInChecker, lambda: u32, out: &mut Sink) {
-    let Some(fq) = sam_interface_for_lambda(cx, lambda) else { return };
+fn check_sam_lambda_opt_in(cx: &mut Typed, reach: &OptInReach, checker: &mut OptInChecker, lambda: u32, out: &mut Sink) {
+    let Some(fq) = sam_interface_for_lambda(cx, reach, lambda) else { return };
     if fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines.") {
         return;
     }
     let Some(sam) = single_abstract_method(cx, &fq) else { return };
-    let markers = method_markers(cx, checker, &sam, true);
+    let markers = method_markers(cx, reach, checker, &sam, true);
     if !markers.is_empty() {
         checker.report_if_unaccepted(cx, lambda, cx.f.span(lambda).0, &markers, out);
     }

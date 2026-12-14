@@ -1207,6 +1207,32 @@ fn collect_unsafe_fragment_observers(cx: &mut Typed, out: &mut Sink) {
         return;
     }
 
+    // `finish_unsafe_fragment_observers` returns immediately if no project class has a `Fragment`
+    // lifecycle root (`OBS_ROOT`), so compute project-wide root presence once and skip all files
+    // when none exist.
+    let has_roots = match cx.shared().has_fragment_obs_roots.get() {
+        Some(&b) => b,
+        None => {
+            let mut candidates: Vec<Box<str>> = Vec::new();
+            for fs in &cx.sem.w.files {
+                for d in &fs.decls {
+                    if d.kind == DeclKind::Fun && d.parent != NONE && OBS_LIFECYCLE_METHODS.contains(&d.name.as_ref()) {
+                        let owner = &fs.decls[d.parent as usize];
+                        if matches!(owner.kind, DeclKind::Class | DeclKind::Object) {
+                            candidates.push(owner.fq.clone());
+                        }
+                    }
+                }
+            }
+            let found = candidates.iter().any(|fq| cx.is_subclass_of(fq, FRAGMENT_FQCN));
+            let _ = cx.shared().has_fragment_obs_roots.set(found);
+            found
+        }
+    };
+    if !has_roots {
+        return;
+    }
+
     let fs = cx.sem.fs;
     let engine_file = fs.file;
     let f = cx.f;

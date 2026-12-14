@@ -12,54 +12,153 @@
 //! Each `.editorconfig` is parsed once per run and kept; the properties of a file are resolved
 //! when the file is checked.
 
-use std::collections::HashMap;
+use crate::sem::fx::FxMap;
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 /// One parsed `.editorconfig`.
 pub struct EcFile {
     pub root: bool,
     sections: Vec<Section>,
+    any_anchored: bool,
 }
 
 struct Section {
-    /// `None`: a glob greenlight could not read; it matches nothing.
-    glob: Option<Glob>,
+    /// Fast matcher pre-classified from the glob; `None` when the glob could not be read.
+    matcher: Option<FastGlob>,
     props: Vec<(String, String)>,
 }
 
+/// Fast representation of an EditorConfig glob for common patterns (`*`, `*.ext`, `exact`,
+/// `**/dir/**`), falling back to the general [`Glob`] matcher for everything else.
+enum FastGlob {
+    Always,
+    /// Unanchored list of exact filenames and/or `*.suffix` patterns (no `/` in any alt).
+    NameSuffixes {
+        exact: Vec<Box<str>>,
+        suffixes: Vec<Box<str>>,
+    },
+    /// Anchored `**/dir/**` (matches when `rel` has path component `dir` followed by `/`).
+    DirContains {
+        mid: Box<str>,
+        prefix: Box<str>,
+    },
+    General(Glob),
+}
+
+impl FastGlob {
+    fn from_glob(g: Glob) -> FastGlob {
+        if !g.anchored {
+            if g.alts.iter().any(|a| matches!(a.as_slice(), [Pat::Star] | [Pat::StarStar])) {
+                return FastGlob::Always;
+            }
+            let mut exact = Vec::new();
+            let mut suffixes = Vec::new();
+            let mut all_simple = true;
+            for alt in &g.alts {
+                if alt.iter().all(|p| matches!(p, Pat::Lit(_))) {
+                    let s: String = alt.iter().filter_map(|p| if let Pat::Lit(c) = p { Some(*c) } else { None }).collect();
+                    exact.push(s.into_boxed_str());
+                } else if matches!(alt.first(), Some(Pat::Star)) && alt[1..].iter().all(|p| matches!(p, Pat::Lit(_))) {
+                    let s: String = alt[1..].iter().filter_map(|p| if let Pat::Lit(c) = p { Some(*c) } else { None }).collect();
+                    suffixes.push(s.into_boxed_str());
+                } else {
+                    all_simple = false;
+                    break;
+                }
+            }
+            if all_simple {
+                return FastGlob::NameSuffixes { exact, suffixes };
+            }
+        } else if g.alts.len() == 1 {
+            let alt = &g.alts[0];
+            // Detect `**/dir/**` (`[StarStar, Lit('/'), Lit(..)+, Lit('/'), StarStar]`).
+            if alt.len() >= 5
+                && matches!(alt[0], Pat::StarStar)
+                && matches!(alt[1], Pat::Lit('/'))
+                && matches!(alt[alt.len() - 2], Pat::Lit('/'))
+                && matches!(alt[alt.len() - 1], Pat::StarStar)
+                && alt[2..alt.len() - 2].iter().all(|p| matches!(p, Pat::Lit(c) if *c != '/'))
+            {
+                let seg: String = alt[2..alt.len() - 2].iter().filter_map(|p| if let Pat::Lit(c) = p { Some(*c) } else { None }).collect();
+                let mid = format!("/{seg}/").into_boxed_str();
+                let prefix = format!("{seg}/").into_boxed_str();
+                return FastGlob::DirContains { mid, prefix };
+            }
+        }
+        FastGlob::General(g)
+    }
+
+    #[inline]
+    fn matches(&self, rel: &str, name: &str) -> bool {
+        match self {
+            FastGlob::Always => true,
+            FastGlob::NameSuffixes { exact, suffixes } => {
+                suffixes.iter().any(|s| name.ends_with(s.as_ref())) || exact.iter().any(|e| name == e.as_ref())
+            }
+            FastGlob::DirContains { mid, prefix } => rel.starts_with(prefix.as_ref()) || rel.contains(mid.as_ref()),
+            FastGlob::General(g) => g.matches(rel),
+        }
+    }
+}
+
 /// The properties in effect for one file: keys lowercased, values as written (trimmed).
-#[derive(Default, Clone, Debug, PartialEq)]
+#[derive(Default)]
 pub struct Props {
-    pub map: Vec<(String, String)>,
+    map: FxMap<Box<str>, Box<str>>,
+    pub(crate) ktlint_cache: OnceLock<crate::rules::ktlint::EcCached>,
+}
+
+impl Clone for Props {
+    fn clone(&self) -> Self {
+        Props { map: self.map.clone(), ktlint_cache: OnceLock::new() }
+    }
+}
+
+impl std::fmt::Debug for Props {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Props").field("map", &self.map).finish()
+    }
+}
+
+impl PartialEq for Props {
+    fn eq(&self, other: &Self) -> bool {
+        self.map == other.map
+    }
 }
 
 impl Props {
     /// A property's value; `None` when absent or `unset`.
+    #[inline]
     pub fn get(&self, key: &str) -> Option<&str> {
         self.raw(key).filter(|v| !v.eq_ignore_ascii_case("unset"))
     }
 
     /// A property's value as written, `unset` included.
+    #[inline]
     pub fn raw(&self, key: &str) -> Option<&str> {
-        self.map.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+        self.map.get(key).map(|v| v.as_ref())
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        match self.map.iter_mut().find(|(k, _)| k == key) {
-            Some(e) => e.1 = value.to_string(),
-            None => self.map.push((key.to_string(), value.to_string())),
+        self.ktlint_cache = OnceLock::new();
+        if let Some(slot) = self.map.get_mut(key) {
+            *slot = Box::from(value);
+        } else {
+            self.map.insert(Box::from(key), Box::from(value));
         }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.map.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+        self.map.iter().map(|(k, v)| (k.as_ref(), v.as_ref()))
     }
 }
 
 impl EcFile {
     pub fn parse(text: &str) -> EcFile {
-        let mut f = EcFile { root: false, sections: Vec::new() };
+        let mut f = EcFile { root: false, sections: Vec::new(), any_anchored: false };
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         for raw in text.lines() {
             let line = raw.trim();
@@ -68,7 +167,11 @@ impl EcFile {
             }
             if line.starts_with('[') && line.ends_with(']') {
                 let glob = &line[1..line.len() - 1];
-                f.sections.push(Section { glob: Glob::new(glob), props: Vec::new() });
+                let parsed = Glob::new(glob);
+                if parsed.as_ref().is_some_and(|g| g.anchored) {
+                    f.any_anchored = true;
+                }
+                f.sections.push(Section { matcher: parsed.map(FastGlob::from_glob), props: Vec::new() });
                 continue;
             }
             let Some(eq) = line.find('=') else { continue };
@@ -91,8 +194,9 @@ impl EcFile {
 
     /// Apply this file's sections that match `rel` (the path from this file's directory, with `/`).
     fn apply(&self, rel: &str, props: &mut Props) {
+        let name = rel.rsplit('/').next().unwrap_or(rel);
         for s in &self.sections {
-            if s.glob.as_ref().is_some_and(|g| g.matches(rel)) {
+            if s.matcher.as_ref().is_some_and(|g| g.matches(rel, name)) {
                 for (k, v) in &s.props {
                     props.set(k, v);
                 }
@@ -127,61 +231,81 @@ fn apply_defaults(props: &mut Vec<(String, String)>) {
     }
 }
 
-type Chain = Vec<(PathBuf, Arc<EcFile>)>;
+struct ChainEntry {
+    id: usize,
+    /// Nearest `.editorconfig` first.
+    files: Vec<(PathBuf, Arc<EcFile>)>,
+    total_sections: usize,
+}
 
 /// The `.editorconfig` files of a run, each read once.
 #[derive(Default)]
 pub struct EditorConfigs {
-    files: Mutex<HashMap<PathBuf, Option<Arc<EcFile>>>>,
+    files: RwLock<FxMap<PathBuf, Option<Arc<EcFile>>>>,
     /// For each directory, the `.editorconfig` files that apply to what is in it, nearest first.
-    chains: Mutex<HashMap<PathBuf, Arc<Chain>>>,
+    chains: RwLock<FxMap<PathBuf, Arc<ChainEntry>>>,
+    next_chain_id: AtomicUsize,
+    /// Fast cache for chains with <= 64 total sections: `(chain_id, matched_section_mask) -> Arc<Props>`.
+    by_mask: RwLock<FxMap<(usize, u64), Arc<Props>>>,
     /// Resolved properties, shared between files that get the same.
     interned: Mutex<Vec<Arc<Props>>>,
 }
 
+fn rel_slash<'a>(path: &'a Path, dir: &Path) -> Option<Cow<'a, str>> {
+    let rel = path.strip_prefix(dir).ok()?;
+    match rel.to_str() {
+        Some(s) if !s.contains('\\') => Some(Cow::Borrowed(s)),
+        Some(s) => Some(Cow::Owned(s.replace('\\', "/"))),
+        None => Some(Cow::Owned(rel.to_string_lossy().replace('\\', "/"))),
+    }
+}
+
 impl EditorConfigs {
     fn file_in(&self, dir: &Path) -> Option<Arc<EcFile>> {
-        if let Some(f) = self.files.lock().unwrap().get(dir) {
+        if let Some(f) = self.files.read().unwrap().get(dir) {
             return f.clone();
         }
         let parsed = std::fs::read_to_string(dir.join(".editorconfig")).ok().map(|t| Arc::new(EcFile::parse(&t)));
-        self.files.lock().unwrap().insert(dir.to_path_buf(), parsed.clone());
+        self.files.write().unwrap().insert(dir.to_path_buf(), parsed.clone());
         parsed
     }
 
-    fn chain(&self, dir: &Path) -> Arc<Chain> {
-        if let Some(c) = self.chains.lock().unwrap().get(dir) {
+    fn chain(&self, dir: &Path) -> Arc<ChainEntry> {
+        if let Some(c) = self.chains.read().unwrap().get(dir) {
             return c.clone();
         }
-        let mut chain: Chain = Vec::new();
+        let mut files: Vec<(PathBuf, Arc<EcFile>)> = Vec::new();
         let mut at = Some(dir);
         while let Some(d) = at {
             if let Some(f) = self.file_in(d) {
                 let root = f.root;
-                chain.push((d.to_path_buf(), f));
+                files.push((d.to_path_buf(), f));
                 if root {
                     break;
                 }
             }
             at = d.parent();
         }
-        let chain = Arc::new(chain);
-        self.chains.lock().unwrap().insert(dir.to_path_buf(), chain.clone());
-        chain
+        let total_sections: usize = files.iter().map(|(_, f)| f.sections.len()).sum();
+        let mut w = self.chains.write().unwrap();
+        if let Some(c) = w.get(dir) {
+            return c.clone();
+        }
+        // Reuse an existing chain entry if the exact same `(PathBuf, Arc<EcFile>)` chain was
+        // already built for a sibling/parent directory (shares `id` in `by_mask`!).
+        let existing = w.values().find(|c| {
+            c.files.len() == files.len()
+                && c.files.iter().zip(&files).all(|((p1, f1), (p2, f2))| p1 == p2 && Arc::ptr_eq(f1, f2))
+        }).cloned();
+        let entry = existing.unwrap_or_else(|| {
+            let id = self.next_chain_id.fetch_add(1, Ordering::Relaxed);
+            Arc::new(ChainEntry { id, files, total_sections })
+        });
+        w.insert(dir.to_path_buf(), entry.clone());
+        entry
     }
 
-    /// The properties in effect for the file at `path` (absolute).
-    pub fn props_for(&self, path: &Path) -> Arc<Props> {
-        let chain = match path.parent() {
-            Some(d) => self.chain(d),
-            None => Arc::new(Vec::new()),
-        };
-        let mut props = Props::default();
-        for (d, f) in chain.iter().rev() {
-            let Ok(rel) = path.strip_prefix(d) else { continue };
-            let rel = rel.to_string_lossy().replace('\\', "/");
-            f.apply(&rel, &mut props);
-        }
+    fn intern(&self, props: Props) -> Arc<Props> {
         let mut interned = self.interned.lock().unwrap();
         if let Some(p) = interned.iter().find(|p| ***p == props) {
             return p.clone();
@@ -189,6 +313,67 @@ impl EditorConfigs {
         let p = Arc::new(props);
         interned.push(p.clone());
         p
+    }
+
+    /// The properties in effect for the file at `path` (absolute).
+    pub fn props_for(&self, path: &Path) -> Arc<Props> {
+        let Some(dir) = path.parent() else {
+            return self.intern(Props::default());
+        };
+        let chain = self.chain(dir);
+        if chain.files.is_empty() {
+            let hit = self.by_mask.read().unwrap().get(&(chain.id, 0)).cloned();
+            return match hit {
+                Some(p) => p,
+                None => {
+                    let p = self.intern(Props::default());
+                    self.by_mask.write().unwrap().insert((chain.id, 0), p.clone());
+                    p
+                }
+            };
+        }
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if chain.total_sections <= 64 {
+            let mut mask = 0u64;
+            let mut bit = 0u32;
+            for (d, f) in chain.files.iter().rev() {
+                let rel_opt = if f.any_anchored { rel_slash(path, d) } else { Some(Cow::Borrowed(file_name)) };
+                let Some(rel) = rel_opt else {
+                    bit += f.sections.len() as u32;
+                    continue;
+                };
+                for s in &f.sections {
+                    if s.matcher.as_ref().is_some_and(|g| g.matches(&rel, file_name)) {
+                        mask |= 1u64 << bit;
+                    }
+                    bit += 1;
+                }
+            }
+            if let Some(p) = self.by_mask.read().unwrap().get(&(chain.id, mask)) {
+                return p.clone();
+            }
+            let mut props = Props::default();
+            let mut b = 0u32;
+            for (_, f) in chain.files.iter().rev() {
+                for s in &f.sections {
+                    if (mask >> b) & 1 != 0 {
+                        for (k, v) in &s.props {
+                            props.set(k, v);
+                        }
+                    }
+                    b += 1;
+                }
+            }
+            let p = self.intern(props);
+            self.by_mask.write().unwrap().insert((chain.id, mask), p.clone());
+            return p;
+        }
+        let mut props = Props::default();
+        for (d, f) in chain.files.iter().rev() {
+            let Some(rel) = rel_slash(path, d) else { continue };
+            f.apply(&rel, &mut props);
+        }
+        self.intern(props)
     }
 }
 

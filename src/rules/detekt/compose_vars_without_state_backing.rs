@@ -135,7 +135,18 @@ impl KtRule for Rule {
 
     fn sem_file(&self, cx: &mut Sem, out: &mut Sink) {
         let f = cx.f;
-        let vars: Vec<u32> = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::Property && f.own_token(n, T::Var).is_some()).collect();
+        if !f.utf8.map_or_else(|| crate::classpath::contains(f.src, b"var"), |s| s.contains("var")) {
+            return;
+        }
+        // Only local `var` properties (inside a function/accessor/lambda body, never file or
+        // class-body properties) can be met at composable depth > 0.
+        let vars: Vec<u32> = (0..f.tree.len())
+            .filter(|&n| {
+                f.tree.k(n) == K::Property
+                    && f.tree.parent_of(n).is_some_and(|p| !matches!(f.tree.k(p), K::File | K::ClassBody))
+                    && f.own_token(n, T::Var).is_some()
+            })
+            .collect();
         if vars.is_empty() {
             return;
         }

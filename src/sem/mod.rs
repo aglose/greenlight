@@ -19,8 +19,9 @@ use crate::classpath as cp;
 use crate::kotlin::{KtFile, K, T};
 use crate::rules::android::{BUILTIN_CLASSIFIERS, DEFAULT_IMPORTS};
 use fx::FxMap;
+use std::borrow::Cow;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use stub::{flag, Decl, DeclId, DeclKind, FileStub, Hint, World, NONE};
 use ty::{cls, parse_type, subst, Env, Null, TExpr, Ty, TyArg, Variance};
 
@@ -153,10 +154,10 @@ enum TypeRes {
 /// file's package, star imports, default imports.
 #[derive(Default)]
 pub struct Scopes {
-    pub levels: [Rc<Vec<Arc<Sig>>>; 4],
+    pub levels: [Arc<Vec<Arc<Sig>>>; 4],
     pub classes: [Option<Box<str>>; 4],
     /// Every callable across `levels` with an extension receiver, collected once.
-    pub exts: Rc<Vec<Arc<Sig>>>,
+    pub exts: Arc<Vec<Arc<Sig>>>,
     /// An explicit import of this name that names nothing known.
     pub unknown_explicit: bool,
     /// A star import of something unknown: it may declare this name.
@@ -168,7 +169,7 @@ pub struct PkgHit {
     /// The project's top-level functions and properties (private ones of other files included).
     proj: Vec<DeclId>,
     /// The libraries', private ones left out.
-    lib: Rc<Vec<Arc<Sig>>>,
+    lib: Arc<Vec<Arc<Sig>>>,
     /// The class, object or typealias of that name, qualified.
     class: Option<Box<str>>,
 }
@@ -176,8 +177,37 @@ pub struct PkgHit {
 /// What the default imports offer under one name, in a project that declares nothing in their
 /// packages.
 pub struct DefaultHit {
-    sigs: Rc<Vec<Arc<Sig>>>,
+    sigs: Arc<Vec<Arc<Sig>>>,
     class: Option<Box<str>>,
+}
+
+const SHARED_SHARDS: usize = 16;
+
+#[inline]
+fn shard_str(s: &str) -> usize {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in s.as_bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    ((h >> 32) as usize) & (SHARED_SHARDS - 1)
+}
+
+#[inline]
+fn shard_decl(id: DeclId) -> usize {
+    let x = ((id.0 as u64) << 32) | (id.1 as u64);
+    ((x.wrapping_mul(0x9e3779b97f4a7c15) >> 52) as usize) & (SHARED_SHARDS - 1)
+}
+
+/// Sharded L2 caches shared across all Pass-2 worker threads via `World`.
+#[derive(Default)]
+pub(super) struct SemShared {
+    lins: [RwLock<FxMap<Box<str>, Arc<Lin>>>; SHARED_SHARDS],
+    lib_tops: [RwLock<FxMap<Box<str>, FxMap<Box<str>, Arc<Vec<Arc<Sig>>>>>>; SHARED_SHARDS],
+    lib_members: [RwLock<FxMap<Box<str>, FxMap<Box<str>, Arc<Vec<Arc<Sig>>>>>>; SHARED_SHARDS],
+    proj_members: [RwLock<FxMap<DeclId, FxMap<Box<str>, Arc<Vec<Arc<Sig>>>>>>; SHARED_SHARDS],
+    members: [RwLock<FxMap<Box<str>, FxMap<Box<str>, Arc<(Vec<Mem>, bool)>>>>; SHARED_SHARDS],
+    defaults: [RwLock<FxMap<Box<str>, Arc<DefaultHit>>>; SHARED_SHARDS],
 }
 
 /// A file's tables (`Sem`'s), emptied, for the next file to fill without growing them again.
@@ -201,29 +231,29 @@ struct Spare {
     name_idx: FxMap<u32, Rc<flow::NameIdx>>,
 }
 
-/// What the worker keeps from file to file.
+/// What the worker keeps from file to file (thread-local L1 cache backed by `World::shared` L2).
 #[derive(Default)]
 pub struct Cache {
     /// The last file's tables, emptied (`Sem`'s `Drop`).
     spare: Spare,
     /// Library packages' top-level callables, by package then name.
-    lib_tops: FxMap<Box<str>, FxMap<Box<str>, Rc<Vec<Arc<Sig>>>>>,
+    lib_tops: FxMap<Box<str>, FxMap<Box<str>, Arc<Vec<Arc<Sig>>>>>,
     /// Library classes' own members, by class then name.
-    lib_members: FxMap<Box<str>, FxMap<Box<str>, Rc<Vec<Arc<Sig>>>>>,
+    lib_members: FxMap<Box<str>, FxMap<Box<str>, Arc<Vec<Arc<Sig>>>>>,
     pkgs: FxMap<Box<str>, FxMap<Box<str>, Rc<PkgHit>>>,
-    defaults: FxMap<Box<str>, Rc<DefaultHit>>,
-    no_default: Option<Rc<DefaultHit>>,
+    defaults: FxMap<Box<str>, Arc<DefaultHit>>,
+    no_default: Option<Arc<DefaultHit>>,
     /// Whether a package is the project's alone: no library declares anything in it.
     own_pkgs: FxMap<Box<str>, bool>,
     /// Whether the project declares something in a default import's package.
     defaults_own: Option<bool>,
-    empty: Rc<Vec<Arc<Sig>>>,
-    lins: FxMap<Box<str>, Rc<Lin>>,
+    empty: Arc<Vec<Arc<Sig>>>,
+    lins: FxMap<Box<str>, Arc<Lin>>,
     /// The members of a class without type arguments, inherited ones included, by class then
     /// name, with whether the list is complete.
-    members: FxMap<Box<str>, FxMap<Box<str>, Rc<(Vec<Mem>, bool)>>>,
+    members: FxMap<Box<str>, FxMap<Box<str>, Arc<(Vec<Mem>, bool)>>>,
     /// Project classes' own members, by class then name.
-    proj_members: FxMap<DeclId, FxMap<Box<str>, Rc<Vec<Arc<Sig>>>>>,
+    proj_members: FxMap<DeclId, FxMap<Box<str>, Arc<Vec<Arc<Sig>>>>>,
     lib_classes: FxMap<Box<str>, Option<Arc<cp::Class>>>,
     pub stats: SemStats,
     depth: u32,
@@ -413,8 +443,20 @@ pub(crate) fn name_b(b: &[u8]) -> &[u8] {
     }
 }
 
-pub(crate) fn name_str(b: &[u8]) -> &str {
-    std::str::from_utf8(b).unwrap_or("").trim_matches('`')
+#[inline]
+pub(crate) fn name_str(mut b: &[u8]) -> &str {
+    while b.first() == Some(&b'`') {
+        b = &b[1..];
+    }
+    while b.last() == Some(&b'`') {
+        b = &b[..b.len() - 1];
+    }
+    if b.is_ascii() {
+        // SAFETY: every byte is < 0x80, so `b` is valid UTF-8.
+        unsafe { std::str::from_utf8_unchecked(b) }
+    } else {
+        std::str::from_utf8(b).unwrap_or("")
+    }
 }
 
 impl<'a> Sem<'a> {
@@ -495,13 +537,13 @@ impl<'a> Sem<'a> {
 
     /// The key of a class in the worker's caches, which outlive the file: a name the project
     /// declares more than once means the declaration this file sees, so it is keyed with that.
-    pub fn class_key(&self, fq: &str) -> Box<str> {
+    pub fn class_key<'b>(&self, fq: &'b str) -> Cow<'b, str> {
         if !self.w.is_ambiguous(fq) {
-            return fq.into();
+            return Cow::Borrowed(fq);
         }
         match self.classifier(fq) {
-            Some((file, decl)) => format!("{fq}\u{0}{file}.{decl}").into(),
-            None => format!("{fq}\u{0}").into(),
+            Some((file, decl)) => Cow::Owned(format!("{fq}\u{0}{file}.{decl}")),
+            None => Cow::Owned(format!("{fq}\u{0}")),
         }
     }
 
@@ -592,7 +634,7 @@ impl<'a> Sem<'a> {
                 // A supertype constructor's arguments are inside it.
                 let header = a != n && (matches!(f.tree.k(from), K::TypeParameterList | K::TypeConstraintList | K::ModifierList) || (f.tree.k(from) == K::SuperTypeList && !in_args));
                 if matches!(f.tree.k(a), K::Class | K::ObjectDeclaration) && !header {
-                    if let Some(fq) = self.class_fq_of_node(a) {
+                    if let Some(fq) = self.class_fq_of_node_str(a) {
                         classes.push(fq.into());
                     }
                 }
@@ -606,32 +648,34 @@ impl<'a> Sem<'a> {
         Ctx { fs: self.fs, classes, tparams }
     }
 
+    /// Borrowed qualified name of a non-local, non-anonymous class or object of this file from its
+    /// precomputed `FileStub` declaration table (zero allocation, zero UTF-8 re-validation).
+    #[inline]
+    pub fn class_fq_of_node_str(&self, c: u32) -> Option<&'a str> {
+        if !matches!(self.f.tree.k(c), K::Class | K::ObjectDeclaration) {
+            return None;
+        }
+        self.fs
+            .decls
+            .iter()
+            .find(|d| {
+                d.node == c
+                    && matches!(
+                        d.kind,
+                        DeclKind::Class
+                            | DeclKind::Interface
+                            | DeclKind::Object
+                            | DeclKind::Companion
+                            | DeclKind::EnumClass
+                            | DeclKind::AnnotationClass
+                    )
+            })
+            .map(|d| d.fq.as_ref())
+    }
+
     /// The qualified name of a class or object of this file, unless it is local or anonymous.
     pub fn class_fq_of_node(&self, c: u32) -> Option<String> {
-        let f = self.f;
-        let mut names: Vec<&str> = Vec::new();
-        let mut cur = c;
-        loop {
-            match f.tree.k(cur) {
-                K::Class | K::ObjectDeclaration => match f.name(cur) {
-                    Some(n) => names.push(name_str(n)),
-                    None if f.tree.k(cur) == K::ObjectDeclaration && crate::rules::psi::is_companion(f, cur) => names.push("Companion"),
-                    None => return None,
-                },
-                K::ClassBody => {}
-                K::File => break,
-                _ => return None,
-            }
-            cur = f.tree.parent_of(cur)?;
-        }
-        let mut fq = self.fs.package.to_string();
-        for n in names.iter().rev() {
-            if !fq.is_empty() {
-                fq.push('.');
-            }
-            fq.push_str(n);
-        }
-        Some(fq)
+        self.class_fq_of_node_str(c).map(str::to_string)
     }
 
     /// The type a `TypeReference` node of this file names. Unknown where a local class, or a
@@ -1054,30 +1098,40 @@ impl<'a> Sem<'a> {
     // --- supertypes -----------------------------------------------------------------------
 
     /// A class with all its supertypes.
-    pub fn lin(&mut self, fq: &str) -> Rc<Lin> {
-        if let Some(l) = self.c.lins.get(&*self.class_key(fq)) {
+    pub fn lin(&mut self, fq: &str) -> Arc<Lin> {
+        let key = self.class_key(fq);
+        if let Some(l) = self.c.lins.get(key.as_ref()) {
             return l.clone();
+        }
+        let shard = &self.w.shared.lins[shard_str(key.as_ref())];
+        let hit = shard.read().unwrap_or_else(|e| e.into_inner()).get(key.as_ref()).cloned();
+        if let Some(l) = hit {
+            self.c.lins.insert(key.into_owned().into_boxed_str(), l.clone());
+            return l;
         }
         // The worker's cache outlives the file and the question: never `type_of_ref_builtins`'
         // assumptions in it (a `: Throwable()` supertype stays unresolved with no classpath).
         let was = std::mem::replace(&mut self.builtins, false);
-        let l = self.lin_inner(fq);
+        let l = self.lin_inner(fq, key.into_owned().into_boxed_str());
         self.builtins = was;
         l
     }
 
-    fn lin_inner(&mut self, fq: &str) -> Rc<Lin> {
+    fn lin_inner(&mut self, fq: &str, key: Box<str>) -> Arc<Lin> {
         // While this one is being worked out, a cycle through it sees it as incomplete.
-        let key = self.class_key(fq);
-        self.c.lins.insert(key.clone(), Rc::new(Lin { items: vec![cls(fq)], complete: false, any_missing: false }));
+        self.c.lins.insert(key.clone(), Arc::new(Lin { items: vec![cls(fq)], complete: false, any_missing: false }));
         let me = self.self_type(fq);
         let mut items: Vec<Ty> = vec![me];
         let mut complete = true;
+        let mut used_ambig = self.w.is_ambiguous(fq);
         let mut i = 0;
         while i < items.len() {
             let t = items[i].clone();
             i += 1;
             let Ty::Class { fq: tfq, .. } = &t else { continue };
+            if self.w.is_ambiguous(tfq) {
+                used_ambig = true;
+            }
             let Some(c) = self.class(tfq) else {
                 complete = false;
                 continue;
@@ -1113,7 +1167,11 @@ impl<'a> Sem<'a> {
             items.push(cls("kotlin.Any"));
         }
         let any_missing = self.class("kotlin.Any").is_none();
-        let l = Rc::new(Lin { items, complete, any_missing });
+        let l = Arc::new(Lin { items, complete, any_missing });
+        if !used_ambig {
+            let shard = &self.w.shared.lins[shard_str(&key)];
+            shard.write().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_insert_with(|| l.clone());
+        }
         self.c.lins.insert(key, l.clone());
         l
     }
@@ -1312,12 +1370,23 @@ impl<'a> Sem<'a> {
     }
 
     /// A library package's top-level functions and properties of one name.
-    fn lib_top(&mut self, package: &str, name: &str) -> Rc<Vec<Arc<Sig>>> {
+    fn lib_top(&mut self, package: &str, name: &str) -> Arc<Vec<Arc<Sig>>> {
         if let Some(v) = self.c.lib_tops.get(package).and_then(|p| p.get(name)) {
             return v.clone();
         }
-        let v: Vec<Arc<Sig>> = if self.w.has_cp { self.w.cp.callables(package, name).iter().map(|c| Arc::new(Self::lib_sig(c, package, false))).collect() } else { Vec::new() };
-        let v = if v.is_empty() { self.c.empty.clone() } else { Rc::new(v) };
+        let shard = &self.w.shared.lib_tops[shard_str(package)];
+        let hit = shard.read().unwrap_or_else(|e| e.into_inner()).get(package).and_then(|p| p.get(name)).cloned();
+        let v = if let Some(hit) = hit {
+            hit
+        } else {
+            let v: Vec<Arc<Sig>> = if self.w.has_cp { self.w.cp.callables(package, name).iter().map(|c| Arc::new(Self::lib_sig(c, package, false))).collect() } else { Vec::new() };
+            let v = if v.is_empty() { self.c.empty.clone() } else { Arc::new(v) };
+            let mut w = shard.write().unwrap_or_else(|e| e.into_inner());
+            if !w.contains_key(package) {
+                w.insert(package.into(), FxMap::default());
+            }
+            w.get_mut(package).unwrap().entry(name.into()).or_insert_with(|| v.clone()).clone()
+        };
         if !self.c.lib_tops.contains_key(package) {
             self.c.lib_tops.insert(package.into(), FxMap::default());
         }
@@ -1345,7 +1414,7 @@ impl<'a> Sem<'a> {
             (self.c.empty.clone(), self.classifier(&fq).is_some() || self.w.is_ambiguous(&fq))
         } else {
             let all = self.lib_top(package, name);
-            let lib = if all.iter().all(|s| s.flags & flag::PRIVATE == 0) { all } else { Rc::new(all.iter().filter(|s| s.flags & flag::PRIVATE == 0).cloned().collect()) };
+            let lib = if all.iter().all(|s| s.flags & flag::PRIVATE == 0) { all } else { Arc::new(all.iter().filter(|s| s.flags & flag::PRIVATE == 0).cloned().collect()) };
             (lib, self.classifier_exists(&fq))
         };
         let class = if exists { Some(fq.into_boxed_str()) } else { None };
@@ -1359,7 +1428,7 @@ impl<'a> Sem<'a> {
 
     /// What the default imports offer under `name`; `None` where the project declares
     /// something in one of their packages (then each package is asked).
-    fn default_hit(&mut self, name: &str) -> Option<Rc<DefaultHit>> {
+    fn default_hit(&mut self, name: &str) -> Option<Arc<DefaultHit>> {
         let own = match self.c.defaults_own {
             Some(o) => o,
             None => {
@@ -1373,39 +1442,53 @@ impl<'a> Sem<'a> {
         }
         if !self.w.default_import_may_have(name) {
             if self.c.no_default.is_none() {
-                self.c.no_default = Some(Rc::new(DefaultHit { sigs: self.c.empty.clone(), class: None }));
+                self.c.no_default = Some(Arc::new(DefaultHit { sigs: self.c.empty.clone(), class: None }));
             }
             return self.c.no_default.clone();
         }
         if let Some(h) = self.c.defaults.get(name) {
             return Some(h.clone());
         }
-        let mut sigs: Vec<Arc<Sig>> = Vec::new();
-        let mut class = None;
-        for d in DEFAULT_IMPORTS {
-            let h = self.pkg_hit(d, name);
-            sigs.extend(h.lib.iter().cloned());
-            if class.is_none() {
-                class = h.class.clone();
+        let shard = &self.w.shared.defaults[shard_str(name)];
+        let hit = shard.read().unwrap_or_else(|e| e.into_inner()).get(name).cloned();
+        let h = if let Some(hit) = hit {
+            hit
+        } else {
+            let mut sigs: Vec<Arc<Sig>> = Vec::new();
+            let mut class = None;
+            for d in DEFAULT_IMPORTS {
+                let h = self.pkg_hit(d, name);
+                sigs.extend(h.lib.iter().cloned());
+                if class.is_none() {
+                    class = h.class.clone();
+                }
             }
-        }
-        let sigs = if sigs.is_empty() { self.c.empty.clone() } else { Rc::new(sigs) };
-        let h = Rc::new(DefaultHit { sigs, class });
+            let sigs = if sigs.is_empty() { self.c.empty.clone() } else { Arc::new(sigs) };
+            let h = Arc::new(DefaultHit { sigs, class });
+            shard.write().unwrap_or_else(|e| e.into_inner()).entry(name.into()).or_insert_with(|| h.clone()).clone()
+        };
         self.c.defaults.insert(name.into(), h.clone());
         Some(h)
     }
 
     /// A class's own members of one name (not inherited ones), constructors under `<init>`.
-    fn own_members(&mut self, c: &Cls, name: &str) -> Rc<Vec<Arc<Sig>>> {
+    fn own_members(&mut self, c: &Cls, name: &str) -> Arc<Vec<Arc<Sig>>> {
         match c {
             Cls::Proj(id) => {
                 if let Some(v) = self.c.proj_members.get(id).and_then(|m| m.get(name)) {
                     return v.clone();
                 }
-                let fsd = &self.w.files[id.0 as usize];
-                let kids: Vec<u32> = fsd.decls[id.1 as usize].children.iter().copied().filter(|&k| &*fsd.decls[k as usize].name == name && matches!(fsd.decls[k as usize].kind, DeclKind::Fun | DeclKind::Prop | DeclKind::Ctor)).collect();
-                let v: Vec<Arc<Sig>> = kids.into_iter().map(|k| self.proj_sig((id.0, k))).collect();
-                let v = if v.is_empty() { self.c.empty.clone() } else { Rc::new(v) };
+                let shard = &self.w.shared.proj_members[shard_decl(*id)];
+                let hit = shard.read().unwrap_or_else(|e| e.into_inner()).get(id).and_then(|m| m.get(name)).cloned();
+                let v = if let Some(hit) = hit {
+                    hit
+                } else {
+                    let fsd = &self.w.files[id.0 as usize];
+                    let kids: Vec<u32> = fsd.decls[id.1 as usize].children.iter().copied().filter(|&k| &*fsd.decls[k as usize].name == name && matches!(fsd.decls[k as usize].kind, DeclKind::Fun | DeclKind::Prop | DeclKind::Ctor)).collect();
+                    let v: Vec<Arc<Sig>> = kids.into_iter().map(|k| self.proj_sig((id.0, k))).collect();
+                    let v = if v.is_empty() { self.c.empty.clone() } else { Arc::new(v) };
+                    shard.write().unwrap_or_else(|e| e.into_inner()).entry(*id).or_default().entry(name.into()).or_insert_with(|| v.clone()).clone()
+                };
                 self.c.proj_members.entry(*id).or_default().insert(name.into(), v.clone());
                 v
             }
@@ -1413,29 +1496,40 @@ impl<'a> Sem<'a> {
                 if let Some(v) = self.c.lib_members.get(&*l.fq).and_then(|m| m.get(name)) {
                     return v.clone();
                 }
-                let v: Vec<Arc<Sig>> = l
-                    .members
-                    .iter()
-                    .filter(|m| if name == "<init>" { m.kind == cp::CallableKind::Ctor } else { m.kind != cp::CallableKind::Ctor && &*m.name == name })
-                    .map(|m| {
-                        let mut s = Self::lib_sig(m, &l.fq, true);
-                        if s.kind == SigKind::Ctor {
-                            s.name = "<init>".into();
-                            s.tparams = l.type_params.iter().map(|t| t.name.clone()).collect();
-                            s.bounds = l.type_params.iter().flat_map(|t| t.bounds.iter().map(move |b| (t.name.clone(), b.clone()))).collect();
-                            s.ret = Ty::Class {
-                                fq: l.fq.clone().into(),
-                                args: l.type_params.iter().map(|t| TyArg { variance: Variance::Inv, ty: Ty::Param { name: t.name.clone().into(), null: Null::NotNull } }).collect(),
-                                null: Null::NotNull,
-                                ext_fn: false,
-                                suspend_fn: false,
-                                flex_mut: false,
-                            };
-                        }
-                        Arc::new(s)
-                    })
-                    .collect();
-                let v = if v.is_empty() { self.c.empty.clone() } else { Rc::new(v) };
+                let shard = &self.w.shared.lib_members[shard_str(&l.fq)];
+                let hit = shard.read().unwrap_or_else(|e| e.into_inner()).get(&*l.fq).and_then(|m| m.get(name)).cloned();
+                let v = if let Some(hit) = hit {
+                    hit
+                } else {
+                    let v: Vec<Arc<Sig>> = l
+                        .members
+                        .iter()
+                        .filter(|m| if name == "<init>" { m.kind == cp::CallableKind::Ctor } else { m.kind != cp::CallableKind::Ctor && &*m.name == name })
+                        .map(|m| {
+                            let mut s = Self::lib_sig(m, &l.fq, true);
+                            if s.kind == SigKind::Ctor {
+                                s.name = "<init>".into();
+                                s.tparams = l.type_params.iter().map(|t| t.name.clone()).collect();
+                                s.bounds = l.type_params.iter().flat_map(|t| t.bounds.iter().map(move |b| (t.name.clone(), b.clone()))).collect();
+                                s.ret = Ty::Class {
+                                    fq: l.fq.clone().into(),
+                                    args: l.type_params.iter().map(|t| TyArg { variance: Variance::Inv, ty: Ty::Param { name: t.name.clone().into(), null: Null::NotNull } }).collect(),
+                                    null: Null::NotNull,
+                                    ext_fn: false,
+                                    suspend_fn: false,
+                                    flex_mut: false,
+                                };
+                            }
+                            Arc::new(s)
+                        })
+                        .collect();
+                    let v = if v.is_empty() { self.c.empty.clone() } else { Arc::new(v) };
+                    let mut w = shard.write().unwrap_or_else(|e| e.into_inner());
+                    if !w.contains_key(&*l.fq) {
+                        w.insert(l.fq.clone(), FxMap::default());
+                    }
+                    w.get_mut(&*l.fq).unwrap().entry(name.into()).or_insert_with(|| v.clone()).clone()
+                };
                 if !self.c.lib_members.contains_key(&*l.fq) {
                     self.c.lib_members.insert(l.fq.clone(), FxMap::default());
                 }
@@ -1464,14 +1558,38 @@ impl<'a> Sem<'a> {
         // to file; when `t` supplies type arguments, substitute them into each matching member's
         // env instead of re-walking the supertype linearization.
         let key = self.class_key(fq);
-        let all = match self.c.members.get(&*key).and_then(|m| m.get(name)) {
+        let all = match self.c.members.get(key.as_ref()).and_then(|m| m.get(name)) {
             Some(m) => m.clone(),
             None => {
-                let m = Rc::new(self.members_walk(&cls(fq), name, false));
-                if !self.c.members.contains_key(&*key) {
-                    self.c.members.insert(key.clone(), FxMap::default());
+                let shareable = !self.builtins && !self.w.is_ambiguous(fq);
+                let shard = &self.w.shared.members[shard_str(key.as_ref())];
+                let m = if shareable {
+                    shard.read().unwrap_or_else(|e| e.into_inner()).get(key.as_ref()).and_then(|m| m.get(name)).cloned()
+                } else {
+                    None
+                };
+                let m = match m {
+                    Some(hit) => hit,
+                    None => {
+                        let computed = Arc::new(self.members_walk(&cls(fq), name, false));
+                        if shareable {
+                            let lin = self.lin(fq);
+                            let any_ambig = lin.items.iter().any(|it| ty::fq_of(it).is_some_and(|sfq| self.w.is_ambiguous(sfq)));
+                            if !any_ambig {
+                                let mut w = shard.write().unwrap_or_else(|e| e.into_inner());
+                                if !w.contains_key(key.as_ref()) {
+                                    w.insert(key.as_ref().into(), FxMap::default());
+                                }
+                                w.get_mut(key.as_ref()).unwrap().entry(name.into()).or_insert_with(|| computed.clone());
+                            }
+                        }
+                        computed
+                    }
+                };
+                if !self.c.members.contains_key(key.as_ref()) {
+                    self.c.members.insert(key.into_owned().into_boxed_str(), FxMap::default());
                 }
-                self.c.members.get_mut(&*key).unwrap().insert(name.into(), m.clone());
+                self.c.members.get_mut(&*self.class_key(fq)).unwrap().insert(name.into(), m.clone());
                 m
             }
         };
@@ -1573,7 +1691,7 @@ impl<'a> Sem<'a> {
             }
         }
         if !l0.is_empty() {
-            sc.levels[0] = Rc::new(l0);
+            sc.levels[0] = Arc::new(l0);
         }
         // 1: the file's own package.
         if !hidden(&fs.package) {
@@ -1583,7 +1701,7 @@ impl<'a> Sem<'a> {
             } else {
                 let mut l1 = Vec::new();
                 self.hit_callables(fs, &h, &mut l1);
-                sc.levels[1] = Rc::new(l1);
+                sc.levels[1] = Arc::new(l1);
             }
             sc.classes[1] = h.class.clone();
         }
@@ -1611,7 +1729,7 @@ impl<'a> Sem<'a> {
             }
         }
         if !l2.is_empty() {
-            sc.levels[2] = Rc::new(l2);
+            sc.levels[2] = Arc::new(l2);
         }
         // 3: default imports.
         if self.w.has_cp {
@@ -1633,7 +1751,7 @@ impl<'a> Sem<'a> {
                         }
                     }
                     if !l3.is_empty() {
-                        sc.levels[3] = Rc::new(l3);
+                        sc.levels[3] = Arc::new(l3);
                     }
                 }
             }
@@ -1649,7 +1767,7 @@ impl<'a> Sem<'a> {
             }
         }
         if !exts.is_empty() {
-            sc.exts = Rc::new(exts);
+            sc.exts = Arc::new(exts);
         }
         let sc = Rc::new(sc);
         if cacheable {

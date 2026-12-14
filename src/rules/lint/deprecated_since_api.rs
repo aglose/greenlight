@@ -6,7 +6,6 @@
 
 use super::types::{Callee, Info, Origin as AnnOrigin, Typed};
 use crate::classpath::{self as cp, Ann, AnnValue};
-use crate::kotlin::KtWorkspace;
 use crate::rules::prelude::*;
 use crate::rules::psi;
 use crate::sem::stub::{DeclId, FileStub, NONE};
@@ -57,15 +56,14 @@ impl LintCheck for Check {
     }
 
     fn sem_node(&self, cx: &mut Typed, node: u32, out: &mut Sink) {
-        if cx.is_test_source() {
+        if !cx.any_may_be_annotated(ANN) || cx.is_test_source() {
             return;
         }
-        let Some(min_sdk) = effective_min_sdk(cx, self.min_sdk, self.min_sdk_known) else { return };
         let f = cx.f;
         match f.tree.k(node) {
-            K::Call => check_call(cx, node, min_sdk, out),
-            K::Fun => check_override(cx, node, min_sdk, out),
-            K::CallableRef => check_callable_ref(cx, node, min_sdk, out),
+            K::Call => check_call(cx, node, self.min_sdk, self.min_sdk_known, out),
+            K::Fun => check_override(cx, node, self.min_sdk, self.min_sdk_known, out),
+            K::CallableRef => check_callable_ref(cx, node, self.min_sdk, self.min_sdk_known, out),
             _ => {}
         }
     }
@@ -96,22 +94,34 @@ pub(super) fn qualified_call_offset(f: &KtFile, call: u32) -> u32 {
     f.span(at).0
 }
 
-fn check_call(cx: &mut Typed, call: u32, min_sdk: u32, out: &mut Sink) {
+fn check_call(cx: &mut Typed, call: u32, cfg_min_sdk: u32, min_sdk_known: bool, out: &mut Sink) {
     let f = cx.f;
-    let Some(name_bytes) = psi::callee_name(f, call) else { return };
-    let Ok(name) = std::str::from_utf8(name_bytes) else { return };
-    let name = name.trim_matches('`');
-    let recv_type_may = cx
-        .sem
-        .call_receiver(call)
-        .and_then(|r| ty::fq_of(&cx.sem.type_of(r)).map(str::to_string))
-        .is_some_and(|fq| {
-            let simple = fq.rsplit('.').next().unwrap_or(&fq);
-            cx.may_be_annotated(simple, ANN)
-        });
-    if !cx.may_be_annotated(name, ANN) && !recv_type_may {
-        return;
+    let Some(callee_node) = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef) else { return };
+    let name = f.text_str(callee_node).trim_matches('`');
+    if !cx.may_be_annotated(name, ANN) {
+        let alias_may = cx
+            .imported(name.as_bytes())
+            .and_then(|p| p.rsplit(|&b| b == b'.').next())
+            .and_then(|r| std::str::from_utf8(r).ok())
+            .is_some_and(|r| r != name && cx.may_be_annotated(r, ANN));
+        // Annotated library classes already include all their own and nested members in `lib.names`,
+        // and annotated project files include all their declarations in `project.names`. Check a
+        // static class qualifier (`Outer.Inner()`) by text alone without resolving value receivers.
+        let static_qual_may = !alias_may
+            && cx.any_upper_may_be_annotated(ANN)
+            && cx.sem.call_receiver(call).is_some_and(|r| {
+                let tail = match f.tree.k(r) {
+                    K::NameRef => Some(r),
+                    K::DotQualified => f.tree.last_child(r).filter(|&c| f.tree.k(c) == K::NameRef),
+                    _ => None,
+                };
+                tail.is_some_and(|t| cx.may_be_annotated(f.text_str(t).trim_matches('`'), ANN))
+            });
+        if !alias_may && !static_qual_may {
+            return;
+        }
     }
+    let Some(min_sdk) = effective_min_sdk(cx, cfg_min_sdk, min_sdk_known) else { return };
     let Ok(callees) = cx.callees(call) else { return };
     if callees.is_empty() {
         return;
@@ -149,15 +159,17 @@ fn inspect_callee_method(cx: &mut Typed, callee: &Callee, min_sdk: u32) -> Optio
     parse_deprecated_ann(&info.ann, min_sdk, "method")
 }
 
-fn check_override(cx: &mut Typed, fun: u32, min_sdk: u32, out: &mut Sink) {
+fn check_override(cx: &mut Typed, fun: u32, cfg_min_sdk: u32, min_sdk_known: bool, out: &mut Sink) {
     let f = cx.f;
     if !psi::is_override(f, fun) {
         return;
     }
-    let Some(name) = f.name(fun).and_then(|b| std::str::from_utf8(b).ok()) else { return };
+    let Some(name_node) = f.name_node(fun) else { return };
+    let name = f.text_str(name_node).trim_matches('`');
     if !cx.may_be_annotated(name, ANN) {
         return;
     }
+    let Some(min_sdk) = effective_min_sdk(cx, cfg_min_sdk, min_sdk_known) else { return };
     let Some(overridden) = cx.direct_overridden_of_fun(fun) else { return };
     for sig in overridden {
         let callee = Callee { sig, env: Env::new() };
@@ -173,7 +185,7 @@ fn check_override(cx: &mut Typed, fun: u32, min_sdk: u32, out: &mut Sink) {
     }
 }
 
-fn check_callable_ref(cx: &mut Typed, cref: u32, min_sdk: u32, out: &mut Sink) {
+fn check_callable_ref(cx: &mut Typed, cref: u32, cfg_min_sdk: u32, min_sdk_known: bool, out: &mut Sink) {
     let f = cx.f;
     let tree = f.tree;
     let Some(member_node) = tree.last_child(cref).filter(|&c| tree.k(c) == K::NameRef) else { return };
@@ -181,6 +193,7 @@ fn check_callable_ref(cx: &mut Typed, cref: u32, min_sdk: u32, out: &mut Sink) {
     if !cx.may_be_annotated(member_name, ANN) {
         return;
     }
+    let Some(min_sdk) = effective_min_sdk(cx, cfg_min_sdk, min_sdk_known) else { return };
     let first = tree.first_child(cref);
     let has_recv = first.is_some() && first != Some(member_node);
     if has_recv {
@@ -258,10 +271,7 @@ pub(super) fn find_proj_decl_ann(cx: &Typed, id: DeclId, wanted: &[&str]) -> Opt
     }) {
         return None;
     }
-    let mut ws = KtWorkspace::default();
-    ws.parse(&fs.src);
-    let parsed = KtFile::new(cx.f.path, &fs.src, &ws.lexed, &ws.tree);
-    scan_node_anns(&parsed, fs, decl.node, wanted)
+    cx.sem.w.with_file(id.0, cx.sem.fs.file, cx.f, |parsed| scan_node_anns(parsed, fs, decl.node, wanted))
 }
 
 pub(super) fn scan_node_anns(f: &KtFile, fs: &FileStub, decl_node: u32, wanted: &[&str]) -> Option<Ann> {

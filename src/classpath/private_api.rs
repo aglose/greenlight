@@ -4,10 +4,12 @@
 //! `GREENLIGHT_LINT_CHECKS_JAR`), once per process per jar path, with a binary-searched class index
 //! over the raw `private-apis.txt` bytes.
 
+use super::hash;
 use super::zip::{Store, Zip};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 /// Restriction level from Android's `private-apis.txt` (`PrivateApiDetector` / `Restriction`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -144,10 +146,87 @@ fn read_private_apis_from_jar(jar: &Path) -> Option<PrivateApiDb> {
     Some(PrivateApiDb { data, classes })
 }
 
+const CACHE_MAGIC: &[u8; 8] = b"glprvapi";
+const CACHE_FMT: u32 = 1;
+
+fn jar_stamp(jar: &Path) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(jar).ok()?;
+    let secs = m.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs();
+    Some((m.len(), secs))
+}
+
+fn cache_path(dir: &Path, jar: &Path) -> PathBuf {
+    dir.join(format!("privapi-{:016x}.bin", hash(jar.as_os_str().as_encoded_bytes())))
+}
+
+fn load_cached(dir: &Path, jar: &Path, stamp: (u64, u64)) -> Option<PrivateApiDb> {
+    let raw = std::fs::read(cache_path(dir, jar)).ok()?;
+    if raw.len() < 36 || &raw[0..8] != CACHE_MAGIC {
+        return None;
+    }
+    let fmt = u32::from_le_bytes(raw[8..12].try_into().ok()?);
+    let size = u64::from_le_bytes(raw[12..20].try_into().ok()?);
+    let mtime = u64::from_le_bytes(raw[20..28].try_into().ok()?);
+    if fmt != CACHE_FMT || (size, mtime) != stamp {
+        return None;
+    }
+    let data_len = u32::from_le_bytes(raw[28..32].try_into().ok()?) as usize;
+    let classes_len = u32::from_le_bytes(raw[32..36].try_into().ok()?) as usize;
+    let expected = 36usize.checked_add(data_len)?.checked_add(classes_len.checked_mul(16)?)?;
+    if raw.len() != expected {
+        return None;
+    }
+    let data = raw[36..36 + data_len].to_vec();
+    let mut classes = Vec::with_capacity(classes_len);
+    let mut p = 36 + data_len;
+    for _ in 0..classes_len {
+        let a = u32::from_le_bytes(raw[p..p + 4].try_into().ok()?);
+        let b = u32::from_le_bytes(raw[p + 4..p + 8].try_into().ok()?);
+        let c = u32::from_le_bytes(raw[p + 8..p + 12].try_into().ok()?);
+        let d = u32::from_le_bytes(raw[p + 12..p + 16].try_into().ok()?);
+        classes.push((a, b, c, d));
+        p += 16;
+    }
+    Some(PrivateApiDb { data, classes })
+}
+
+fn save_cached(dir: &Path, jar: &Path, stamp: (u64, u64), db: &PrivateApiDb) {
+    let Ok(data_len) = u32::try_from(db.data.len()) else { return };
+    let Ok(classes_len) = u32::try_from(db.classes.len()) else { return };
+    let _ = std::fs::create_dir_all(dir);
+    let mut buf = Vec::with_capacity(36 + db.data.len() + db.classes.len() * 16);
+    buf.extend_from_slice(CACHE_MAGIC);
+    buf.extend_from_slice(&CACHE_FMT.to_le_bytes());
+    buf.extend_from_slice(&stamp.0.to_le_bytes());
+    buf.extend_from_slice(&stamp.1.to_le_bytes());
+    buf.extend_from_slice(&data_len.to_le_bytes());
+    buf.extend_from_slice(&classes_len.to_le_bytes());
+    buf.extend_from_slice(&db.data);
+    for &(a, b, c, d) in &db.classes {
+        buf.extend_from_slice(&a.to_le_bytes());
+        buf.extend_from_slice(&b.to_le_bytes());
+        buf.extend_from_slice(&c.to_le_bytes());
+        buf.extend_from_slice(&d.to_le_bytes());
+    }
+    let path = cache_path(dir, jar);
+    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    if std::fs::write(&tmp, &buf).is_ok() {
+        if std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+}
+
 impl PrivateApiDb {
     /// Load (and cache process-wide) the `private-apis.txt` database for `classpath`.
     /// Returns `None` if no installed `tools.lint-checks.jar` with `private-apis.txt` is found.
     pub fn for_classpath(entries: &[PathBuf]) -> Option<Arc<PrivateApiDb>> {
+        Self::for_classpath_cached(entries, None)
+    }
+
+    /// Like [`PrivateApiDb::for_classpath`], persisting the indexed database in `cache_dir`
+    /// between runs so `private-apis.txt` does not need to be re-inflated from `tools.lint-checks.jar`.
+    pub fn for_classpath_cached(entries: &[PathBuf], cache_dir: Option<&Path>) -> Option<Arc<PrivateApiDb>> {
         static CACHE: Mutex<Vec<(PathBuf, Option<Arc<PrivateApiDb>>)>> = Mutex::new(Vec::new());
         let jar = find_lint_checks_jar(entries)?;
         {
@@ -156,7 +235,18 @@ impl PrivateApiDb {
                 return cached.clone();
             }
         }
-        let built = read_private_apis_from_jar(&jar).map(Arc::new);
+        let stamp = cache_dir.and_then(|_| jar_stamp(&jar));
+        let built = cache_dir
+            .zip(stamp)
+            .and_then(|(dir, st)| load_cached(dir, &jar, st))
+            .or_else(|| {
+                let db = read_private_apis_from_jar(&jar)?;
+                if let (Some(dir), Some(st)) = (cache_dir, stamp) {
+                    save_cached(dir, &jar, st, &db);
+                }
+                Some(db)
+            })
+            .map(Arc::new);
         let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, cached)) = guard.iter().find(|(p, _)| *p == jar) {
             return cached.clone();

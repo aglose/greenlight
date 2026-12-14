@@ -61,6 +61,8 @@ pub struct Rule {
     /// `ignoreReturnValueAnnotations` is detekt's default: the standard library and coroutines
     /// carry none of it.
     default_ignore: bool,
+    /// `returnValueTypes` is detekt's default (`DEFAULT_TYPES`).
+    default_types: bool,
     types: Vec<Glob>,
     /// The function names `ignoreFunctionCall` mentions.
     ignored_names: Vec<String>,
@@ -74,6 +76,7 @@ impl Default for Rule {
             return_annotations: globs(DEFAULT_RETURN_ANNOTATIONS),
             ignore_annotations: globs(DEFAULT_IGNORE_ANNOTATIONS),
             default_ignore: true,
+            default_types: true,
             types: globs(DEFAULT_TYPES),
             ignored_names: Vec::new(),
         }
@@ -213,6 +216,37 @@ fn annotations(cx: &mut Sem, decl: u32) -> Vec<String> {
     out
 }
 
+/// Fast syntactic pre-check for `Rule::unused`: rejects calls whose value is syntactically used
+/// (unlabeled `return f()`, or an `if`/`when` branch whose enclosing expression is used) without
+/// resolving any call or lambda.
+fn may_be_unused(f: &KtFile, e: u32, depth: u32) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    let tree = f.tree;
+    let Some((stmt, curr)) = holder(f, e) else { return false };
+    match tree.k(curr) {
+        K::Block => {
+            if tree.last_child(curr) != Some(stmt) {
+                return true;
+            }
+            let Some(owner) = tree.parent_of(curr) else { return false };
+            match tree.k(owner) {
+                K::Fun | K::ClassInitializer | K::PropertyAccessor | K::SecondaryConstructor | K::Finally | K::FunctionLiteral => true,
+                K::Body => tree.parent_of(owner).is_some_and(|l| matches!(tree.k(l), K::For | K::While | K::DoWhile)),
+                K::Then | K::Else | K::Catch => tree.parent_of(owner).is_some_and(|x| may_be_unused(f, x, depth + 1)),
+                K::Try => may_be_unused(f, owner, depth + 1),
+                K::WhenEntry => tree.parent_of(owner).is_some_and(|w| may_be_unused(f, w, depth + 1)),
+                _ => false,
+            }
+        }
+        K::Then | K::Else => tree.parent_of(curr).is_some_and(|x| may_be_unused(f, x, depth + 1)),
+        K::WhenEntry => tree.parent_of(curr).is_some_and(|w| may_be_unused(f, w, depth + 1)),
+        K::Return => tree.child(curr, K::LabelQualifier).is_some(),
+        _ => false,
+    }
+}
+
 impl KtRule for Rule {
     fn meta(&self) -> &'static RuleMeta {
         &META
@@ -224,7 +258,9 @@ impl KtRule for Rule {
         self.return_annotations = globs("returnValueAnnotations", DEFAULT_RETURN_ANNOTATIONS);
         self.ignore_annotations = globs("ignoreReturnValueAnnotations", DEFAULT_IGNORE_ANNOTATIONS);
         self.default_ignore = cfg.list("ignoreReturnValueAnnotations", DEFAULT_IGNORE_ANNOTATIONS).iter().map(String::as_str).eq(DEFAULT_IGNORE_ANNOTATIONS.iter().copied());
-        self.types = globs("returnValueTypes", DEFAULT_TYPES);
+        let types_raw = cfg.list("returnValueTypes", DEFAULT_TYPES);
+        self.default_types = types_raw.iter().map(String::as_str).eq(DEFAULT_TYPES.iter().copied());
+        self.types = types_raw.iter().filter_map(|p| Glob::new(p)).collect();
         // `pkg.Class.name` or `pkg.Class.name(params)`: the name before any `(`.
         self.ignored_names = cfg
             .list("ignoreFunctionCall", &[])
@@ -233,60 +269,121 @@ impl KtRule for Rule {
             .collect();
     }
 
-    fn sem_kinds(&self) -> &'static [K] {
-        &[K::Call]
+    fn wants_sem_file(&self) -> bool {
+        true
     }
 
-    fn sem_node(&self, cx: &mut Sem, call: u32, out: &mut Sink) {
+    fn sem_file(&self, cx: &mut Sem, out: &mut Sink) {
         let f = cx.f;
         let tree = f.tree;
-        let Some(callee) = tree.first_child(call).filter(|&c| tree.k(c) == K::NameRef) else { return };
-        // Most calls are an argument, an operand or an initializer: used, whatever they call.
-        if !holder(f, call).is_some_and(|(_, h)| matches!(tree.k(h), K::Block | K::Then | K::Else | K::WhenEntry | K::Return)) {
-            return;
-        }
-        let name = f.text_str(callee).trim_matches('`');
-        if self.ignored_names.iter().any(|n| n == name) {
-            return;
-        }
-        if !self.unused(cx, call, 0) {
-            return;
-        }
-        let Ok(cands) = cx.call_cands(call) else { return };
-        let [cand] = cands.as_slice() else { return };
-        if cand.sig.kind != SigKind::Fun || &*cand.sig.name != name {
-            return;
-        }
-        let sig = cand.sig.clone();
-        let ret = cx.call_type(call);
-        match &ret {
-            Ty::Class { fq, .. } if matches!(&**fq, "kotlin.Unit" | "kotlin.Nothing") => return,
-            Ty::Class { .. } => {}
-            _ => return,
-        }
-        // The annotations of the function and of the class declaring it.
-        let anns: Vec<String> = match cx.node_of_sig(&sig) {
-            Some(node) => {
-                let mut anns = annotations(cx, node);
-                let class = tree.parent_of(node).filter(|&b| tree.k(b) == K::ClassBody).and_then(|b| tree.parent_of(b));
-                if let Some(c) = class {
-                    anns.extend(annotations(cx, c));
+        let mut local_funs: crate::sem::fx::FxSet<&str> = crate::sem::fx::FxSet::default();
+        let mut calls: Vec<u32> = Vec::new();
+        for n in 0..tree.len() {
+            match tree.k(n) {
+                K::Fun => {
+                    // A function with a block body and no declared return type always returns
+                    // `Unit` (never reported); explicit `Unit`/`Nothing` return types likewise.
+                    let may_return_value = match declared_type(f, n) {
+                        Some(tr) => !matches!(f.text(tr), b"Unit" | b"Nothing" | b"kotlin.Unit" | b"kotlin.Nothing"),
+                        None => tree.child(n, K::Block).is_none(),
+                    };
+                    if may_return_value {
+                        if let Some(nm) = f.name(n) {
+                            if let Ok(s) = std::str::from_utf8(crate::sem::name_b(nm)) {
+                                local_funs.insert(s);
+                            }
+                        }
+                    }
                 }
-                anns
+                K::Call => calls.push(n),
+                _ => {}
             }
-            None if sig.decl.is_none() && self.default_ignore && (sig.owner.starts_with("kotlin.") || &*sig.owner == "kotlin" || sig.owner.starts_with("kotlinx.coroutines.")) => Vec::new(),
-            None => return,
-        };
-        if anns.iter().any(|a| Rule::any(&self.ignore_annotations, a)) {
+        }
+        if calls.is_empty() {
             return;
         }
-        if self.restrict_to_config {
-            // A flexible (Java) type is no class type to detekt's check.
-            let typed = matches!(&ret, Ty::Class { null, .. } if *null != ty::Null::Platform) && class_name(&ret).is_some_and(|c| Rule::any(&self.types, &c));
-            if !typed && !anns.iter().any(|a| Rule::any(&self.return_annotations, a)) {
-                return;
+        let stdlib = (self.default_ignore && cx.w.has_cp).then(|| cx.w.cp.stdlib_fun_names());
+        let stdlib_set = stdlib.as_ref().map(|s| if self.restrict_to_config && self.default_types { &s.default_ret } else { &s.all });
+        for call in calls {
+            let Some(callee) = tree.first_child(call).filter(|&c| tree.k(c) == K::NameRef) else { continue };
+            if !may_be_unused(f, call, 0) {
+                continue;
             }
+            let name = f.text_str(callee).trim_matches('`');
+            if self.ignored_names.iter().any(|n| n == name) {
+                continue;
+            }
+            let may_be_candidate = local_funs.contains(name)
+                || (!cx.w.has_cp && self.default_ignore && name == "invoke")
+                || stdlib_set.is_some_and(|s| {
+                    s.contains(name)
+                        || cx.fs.imports.iter().any(|i| {
+                            i.aliased
+                                && &*i.name == name
+                                && i.path.rsplit('.').next().is_some_and(|r| s.contains(r))
+                        })
+                });
+            if !may_be_candidate {
+                continue;
+            }
+            // Resolve callee before `unused` (which may resolve enclosing lambda calls) and reject
+            // calls outside this file and kotlin/coroutines before computing `call_type`.
+            let Ok(cands) = cx.call_cands_rc(call) else { continue };
+            let [cand] = cands.as_slice() else { continue };
+            if cand.sig.kind != SigKind::Fun || &*cand.sig.name != name {
+                continue;
+            }
+            let in_file = cx.node_of_sig(&cand.sig);
+            let in_stdlib = in_file.is_none()
+                && cand.sig.decl.is_none()
+                && self.default_ignore
+                && (cand.sig.owner.starts_with("kotlin.") || &*cand.sig.owner == "kotlin" || cand.sig.owner.starts_with("kotlinx.coroutines."));
+            if in_file.is_none() && !in_stdlib {
+                continue;
+            }
+            // Fast reject on concrete return type before running `unused` or full `call_type`.
+            match &cand.sig.ret {
+                Ty::Class { fq, .. } if matches!(&**fq, "kotlin.Unit" | "kotlin.Nothing") => continue,
+                Ty::Class { null, .. } if in_stdlib && self.restrict_to_config => {
+                    if *null == ty::Null::Platform || !class_name(&cand.sig.ret).is_some_and(|c| Rule::any(&self.types, &c)) {
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+            drop(cands);
+            if !self.unused(cx, call, 0) {
+                continue;
+            }
+            let ret = cx.call_type(call);
+            match &ret {
+                Ty::Class { fq, .. } if matches!(&**fq, "kotlin.Unit" | "kotlin.Nothing") => continue,
+                Ty::Class { .. } => {}
+                _ => continue,
+            }
+            // The annotations of the function and of the class declaring it.
+            let anns: Vec<String> = match in_file {
+                Some(node) => {
+                    let mut anns = annotations(cx, node);
+                    let class = tree.parent_of(node).filter(|&b| tree.k(b) == K::ClassBody).and_then(|b| tree.parent_of(b));
+                    if let Some(c) = class {
+                        anns.extend(annotations(cx, c));
+                    }
+                    anns
+                }
+                None => Vec::new(),
+            };
+            if anns.iter().any(|a| Rule::any(&self.ignore_annotations, a)) {
+                continue;
+            }
+            if self.restrict_to_config {
+                // A flexible (Java) type is no class type to detekt's check.
+                let typed = matches!(&ret, Ty::Class { null, .. } if *null != ty::Null::Platform) && class_name(&ret).is_some_and(|c| Rule::any(&self.types, &c));
+                if !typed && !anns.iter().any(|a| Rule::any(&self.return_annotations, a)) {
+                    continue;
+                }
+            }
+            out.node(f, call, format!("The call {name} is returning a value that is ignored."));
         }
-        out.node(f, call, format!("The call {name} is returning a value that is ignored."));
     }
 }

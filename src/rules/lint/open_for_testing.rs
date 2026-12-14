@@ -199,7 +199,7 @@ impl LintCheck for Check {
     }
 
     fn sem_node(&self, cx: &mut Typed, node: u32, out: &mut Sink) {
-        if cx.is_test_source() {
+        if !cx.any_may_be_annotated(ANNOTATIONS) || cx.is_test_source() {
             return;
         }
         match cx.f.tree.k(node) {

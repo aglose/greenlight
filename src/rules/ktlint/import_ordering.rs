@@ -13,6 +13,9 @@ use super::imports::{find_import_index, import_path, parse_imports_layout, Impor
 use super::CodeStyle;
 use crate::rules::prelude::*;
 use crate::rules::psi::trailing_end;
+use crate::sem::fx::FxSet;
+use std::borrow::Cow;
+use std::sync::OnceLock;
 
 pub struct Rule;
 
@@ -28,12 +31,42 @@ const IDEA_MESSAGE: &str =
 const ASCII_MESSAGE: &str = "Imports must be ordered in lexicographic order without any empty lines in-between";
 const CUSTOM_MESSAGE: &str = "Imports must be ordered according to the pattern specified in .editorconfig";
 
+fn idea_layout() -> &'static [PatternEntry] {
+    static L: OnceLock<Box<[PatternEntry]>> = OnceLock::new();
+    L.get_or_init(|| parse_imports_layout(IDEA).unwrap().into_boxed_slice())
+}
+
+fn ascii_layout() -> &'static [PatternEntry] {
+    static L: OnceLock<Box<[PatternEntry]>> = OnceLock::new();
+    L.get_or_init(|| parse_imports_layout("*").unwrap().into_boxed_slice())
+}
+
+pub(super) fn resolve_layout(raw: Option<&str>, code_style: CodeStyle) -> (Box<[PatternEntry]>, &'static str, bool) {
+    let idea = idea_layout();
+    let ascii = ascii_layout();
+    let default = if code_style == CodeStyle::AndroidStudio { ascii } else { idea };
+    let layout: Box<[PatternEntry]> = match raw {
+        None => default.into(),
+        Some(v) if v.trim().is_empty() => default.into(),
+        Some("idea") => idea.into(),
+        Some("ascii") => ascii.into(),
+        Some(v) => parse_imports_layout(v).map(Vec::into_boxed_slice).unwrap_or_else(|| default.into()),
+    };
+    if &*layout == idea {
+        (layout, IDEA_MESSAGE, false)
+    } else if &*layout == ascii {
+        (layout, ASCII_MESSAGE, false)
+    } else {
+        (layout, CUSTOM_MESSAGE, true)
+    }
+}
+
 /// An element of the import list as ktlint keeps it: an import directive (by index), or white
 /// space with more than one line break (its text, line breaks normalised).
 #[derive(PartialEq)]
-enum Item {
+enum Item<'a> {
     Import(usize),
-    Blank(String),
+    Blank(Cow<'a, str>),
 }
 
 /// What the rule makes of an import list: what it reports, and the list as ktlint rewrites it.
@@ -55,7 +88,7 @@ pub(super) struct Analysis {
 }
 
 /// The text of a list of items: a line break between two directives, a blank item as it is.
-fn render(f: &KtFile, dirs: &[(u32, u32, ImportPath)], items: &[Item]) -> String {
+fn render(f: &KtFile, dirs: &[(u32, u32, ImportPath)], items: &[Item<'_>]) -> String {
     let mut text = String::new();
     let mut prev_import = false;
     for it in items {
@@ -76,8 +109,22 @@ fn render(f: &KtFile, dirs: &[(u32, u32, ImportPath)], items: &[Item]) -> String
     text
 }
 
+/// Compare two strings in UTF-16 code unit order (exact match to Kotlin/JVM `String.compareTo`),
+/// with a zero-allocation ASCII fast path.
+#[inline]
+fn cmp_utf16(a: &str, b: &str) -> std::cmp::Ordering {
+    if a.is_ascii() && b.is_ascii() {
+        return a.as_bytes().cmp(b.as_bytes());
+    }
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+
 /// `None`: a list the rule leaves alone (no directive, one without a path, a doc comment in it).
 pub(super) fn analyse(f: &KtFile, list: u32, ec: &super::EcView) -> Option<Analysis> {
+    analyse_mode(f, list, ec, true)
+}
+
+fn analyse_mode(f: &KtFile, list: u32, ec: &super::EcView, need_rendered: bool) -> Option<Analysis> {
     let tree = f.tree;
     // The directives, each with where it ends in the compiler's tree (the comments after it on
     // its line are its own), and its path.
@@ -95,27 +142,11 @@ pub(super) fn analyse(f: &KtFile, list: u32, ec: &super::EcView) -> Option<Analy
     if dirs.is_empty() {
         return None;
     }
-    let idea = parse_imports_layout(IDEA).unwrap();
-    let ascii = parse_imports_layout("*").unwrap();
-    let default = if ec.code_style() == CodeStyle::AndroidStudio { ascii.clone() } else { idea.clone() };
-    let layout = match ec.get("ij_kotlin_imports_layout") {
-        None => default,
-        Some(v) if v.trim().is_empty() => default,
-        Some("idea") => idea.clone(),
-        Some("ascii") => ascii.clone(),
-        Some(v) => parse_imports_layout(v).unwrap_or(default),
-    };
-    let message = if layout == idea {
-        IDEA_MESSAGE
-    } else if layout == ascii {
-        ASCII_MESSAGE
-    } else {
-        CUSTOM_MESSAGE
-    };
+    let (layout, message, custom) = ec.imports_layout();
 
     // Walk the list's children: directives, and between them white space and comments.
-    let mut items: Vec<Item> = Vec::new();
-    let mut seen: Vec<String> = Vec::new();
+    let mut items: Vec<Item<'_>> = Vec::with_capacity(dirs.len());
+    let mut seen: FxSet<Cow<'_, str>> = FxSet::default();
     let mut has_comments = false;
     let mut too_much_whitespace = false;
     let mut duplicates: Vec<(u32, String)> = Vec::new();
@@ -134,41 +165,43 @@ pub(super) fn analyse(f: &KtFile, list: u32, ec: &super::EcView) -> Option<Analy
             }
             ws(f, at, *s, &mut items, &mut too_much_whitespace);
         }
-        let text = normalise(&f.src[*s as usize..*e as usize]);
-        if seen.contains(&text) {
-            duplicates.push((*s, text));
+        let text = normalise_cow(f, *s, *e);
+        if !seen.insert(text.clone()) {
+            duplicates.push((*s, text.into_owned()));
         } else {
-            seen.push(text);
             items.push(Item::Import(i));
         }
     }
 
     // The unique imports sorted (stably) by layout entry, then by path without backticks; a
     // blank line between two whose entries have a `|` between them.
-    let mut unique: Vec<(i32, Vec<u16>, usize)> = items
-        .iter()
-        .filter_map(|it| match it {
-            Item::Import(i) => {
-                let p = &dirs[*i].2;
-                Some((find_import_index(&layout, p), p.display().replace('`', "").encode_utf16().collect(), *i))
-            }
-            Item::Blank(_) => None,
-        })
-        .collect();
-    unique.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    let mut expected: Vec<Item> = Vec::new();
+    let mut unique: Vec<(i32, String, usize)> = Vec::with_capacity(dirs.len());
+    for it in &items {
+        if let Item::Import(i) = *it {
+            let p = &dirs[i].2;
+            let disp = p.display();
+            let clean = if disp.as_bytes().contains(&b'`') { disp.replace('`', "") } else { disp };
+            unique.push((find_import_index(layout, p), clean, i));
+        }
+    }
+    unique.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| cmp_utf16(&a.1, &b.1)));
+    let mut expected: Vec<Item<'_>> = Vec::with_capacity(unique.len() + 2);
     let mut prev: Option<i32> = None;
     for (index, _, i) in &unique {
         if let Some(p) = prev {
             if ((p + 1)..*index).any(|k| layout[k as usize] == PatternEntry::blank_line()) {
-                expected.push(Item::Blank("\n\n".to_string()));
+                expected.push(Item::Blank(Cow::Borrowed("\n\n")));
             }
         }
         expected.push(Item::Import(*i));
         prev = Some(*index);
     }
-    let custom = layout != idea && layout != ascii;
     let out_of_order = items != expected || (too_much_whitespace && !custom);
+    let (as_written, sorted) = if need_rendered {
+        (render(f, &dirs, &items), render(f, &dirs, &expected))
+    } else {
+        (String::new(), String::new())
+    };
     Some(Analysis {
         start: dirs[0].0,
         end: dirs[dirs.len() - 1].1,
@@ -176,8 +209,8 @@ pub(super) fn analyse(f: &KtFile, list: u32, ec: &super::EcView) -> Option<Analy
         duplicates,
         has_comments,
         out_of_order,
-        as_written: render(f, &dirs, &items),
-        sorted: render(f, &dirs, &expected),
+        as_written,
+        sorted,
     })
 }
 
@@ -191,7 +224,7 @@ impl KtRule for Rule {
     }
 
     fn node(&self, f: &KtFile, list: u32, out: &mut Sink) {
-        let Some(a) = analyse(f, list, &super::props(out)) else { return };
+        let Some(a) = analyse_mode(f, list, &super::props(out), false) else { return };
         for (off, text) in a.duplicates {
             out.ktlint(off, format!("Duplicate '{text}' found"));
         }
@@ -205,20 +238,51 @@ impl KtRule for Rule {
 
 /// The white space between two children of the list: a blank line goes into the items, white
 /// space without a line break is noted.
-fn ws(f: &KtFile, from: u32, to: u32, items: &mut Vec<Item>, too_much: &mut bool) {
+fn ws<'a>(f: &KtFile<'a>, from: u32, to: u32, items: &mut Vec<Item<'a>>, too_much: &mut bool) {
     if to <= from {
         return;
     }
-    let text = normalise(&f.src[from as usize..to as usize]);
+    let raw = &f.src[from as usize..to as usize];
+    // Fast path for the 99% case: single `\n` (with optional spaces/tabs, no `\r`).
+    if !raw.contains(&b'\r') {
+        let breaks = raw.iter().filter(|&&b| b == b'\n').count();
+        if breaks == 1 {
+            return;
+        }
+        if breaks == 0 {
+            *too_much = true;
+            return;
+        }
+        items.push(Item::Blank(normalise_cow(f, from, to)));
+        return;
+    }
+    let text = normalise(raw);
     let breaks = text.matches('\n').count();
     if breaks > 1 {
-        items.push(Item::Blank(text));
+        items.push(Item::Blank(Cow::Owned(text)));
     } else if breaks == 0 {
         *too_much = true;
     }
 }
 
+#[inline]
+fn normalise_cow<'a>(f: &KtFile<'a>, s: u32, e: u32) -> Cow<'a, str> {
+    let raw = &f.src[s as usize..e as usize];
+    if !raw.contains(&b'\r') {
+        if let Some(u) = f.utf8 {
+            return Cow::Borrowed(&u[s as usize..e as usize]);
+        }
+        if let Ok(st) = std::str::from_utf8(raw) {
+            return Cow::Borrowed(st);
+        }
+    }
+    Cow::Owned(normalise(raw))
+}
+
 /// Text as ktlint reads it: `\r\n` and `\r` are line breaks `\n`.
 fn normalise(b: &[u8]) -> String {
+    if !b.contains(&b'\r') {
+        return String::from_utf8_lossy(b).into_owned();
+    }
     String::from_utf8_lossy(b).replace("\r\n", "\n").replace('\r', "\n")
 }

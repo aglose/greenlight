@@ -46,18 +46,28 @@ impl KtRule for Rule {
 
 /// Each line of `s..e` that ends in a space, the last one too unless `skip_last`.
 fn lines(f: &KtFile, s: u32, e: u32, skip_last: bool, out: &mut Sink) {
-    let text = String::from_utf8_lossy(text(f, s, e));
-    if !text.contains(' ') {
+    let bytes = text(f, s, e);
+    if !bytes.contains(&b' ') {
+        return;
+    }
+    if skip_last && !bytes.contains(&b'\n') {
         return;
     }
     let mut off = s as usize;
-    let parts: Vec<&str> = text.split('\n').collect();
-    for (i, line) in parts.iter().enumerate() {
-        let last = i == parts.len() - 1;
+    let mut it = bytes.split(|&b| b == b'\n').peekable();
+    while let Some(line) = it.next() {
+        let last = it.peek().is_none();
         // ktlint reads `\r\n` as `\n`.
-        let l = if !last { line.strip_suffix('\r').unwrap_or(line) } else { line };
-        if !(last && skip_last) && l.ends_with(' ') {
-            out.ktlint((off + trim_end_len(l)) as u32, MSG);
+        let l = if !last { line.strip_suffix(b"\r").unwrap_or(line) } else { line };
+        if !(last && skip_last) && l.ends_with(b" ") {
+            let text_str = std::str::from_utf8(l).unwrap_or("");
+            let trimmed = if !text_str.is_empty() || l.is_empty() {
+                trim_end_len(text_str)
+            } else {
+                let cow = String::from_utf8_lossy(l);
+                trim_end_len(&cow)
+            };
+            out.ktlint((off + trimmed) as u32, MSG);
         }
         off += line.len() + 1;
     }

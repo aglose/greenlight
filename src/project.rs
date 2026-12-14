@@ -8,7 +8,13 @@
 
 use crate::engine::{FileKind, Finding, SourceFile};
 use crate::rules::{Fact, FactBuf, IdHash, RuleMeta, Severity, Str, CORE};
+use std::cell::Cell;
 use std::collections::HashSet;
+
+thread_local! {
+    /// Active check owner for the current worker thread during parallel `Engine::finish`.
+    static FINISH_OWNER: Cell<Option<u16>> = const { Cell::new(None) };
+}
 
 /// Tags of the shared facts (owner `CORE`).
 pub mod core {
@@ -143,10 +149,54 @@ impl<'a> Project<'a> {
                 declared.extend(b.declared);
             }
         }
-        // Sorted, so that what a check sees does not depend on which thread saw which file. The
-        // sort is stable: facts of one file at one offset keep the order they were noted in (one
-        // thread notes a whole file's facts, in order).
-        facts.sort_by_key(|f| (f.owner, f.tag, f.file, f.off));
+        // Sorted by `(owner, tag, file, off)`, stably (one thread notes a whole file's facts in
+        // order). Bucket by `owner` first so each owner's slice can be sorted in parallel.
+        if facts.len() >= 4096 {
+            let mut owner_ids: Vec<u16> = Vec::new();
+            let mut owner_map: crate::sem::fx::FxMap<u16, usize> = crate::sem::fx::FxMap::default();
+            let mut buckets: Vec<Vec<Fact>> = Vec::new();
+            for f in facts {
+                let idx = match owner_map.get(&f.owner) {
+                    Some(&i) => i,
+                    None => {
+                        let i = buckets.len();
+                        owner_map.insert(f.owner, i);
+                        owner_ids.push(f.owner);
+                        buckets.push(Vec::new());
+                        i
+                    }
+                };
+                buckets[idx].push(f);
+            }
+            let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8).min(buckets.len());
+            if threads > 1 {
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                let mut wrapped: Vec<std::sync::Mutex<Vec<Fact>>> = buckets.into_iter().map(std::sync::Mutex::new).collect();
+                std::thread::scope(|s| {
+                    for _ in 0..threads {
+                        let (next, wrapped) = (&next, &wrapped);
+                        s.spawn(move || loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(slot) = wrapped.get(i) else { break };
+                            slot.lock().unwrap().sort_by_key(|f| (f.tag, f.file, f.off));
+                        });
+                    }
+                });
+                buckets = wrapped.drain(..).map(|m| m.into_inner().unwrap()).collect();
+            } else {
+                for b in &mut buckets {
+                    b.sort_by_key(|f| (f.tag, f.file, f.off));
+                }
+            }
+            let mut order: Vec<(u16, usize)> = owner_ids.into_iter().enumerate().map(|(i, o)| (o, i)).collect();
+            order.sort_unstable_by_key(|&(o, _)| o);
+            facts = Vec::with_capacity(total);
+            for (_, i) in order {
+                facts.extend(std::mem::take(&mut buckets[i]));
+            }
+        } else {
+            facts.sort_by_key(|f| (f.owner, f.tag, f.file, f.off));
+        }
         let file_module: Vec<u32> = files.iter().map(|f| module_of(modules, &f.rel)).collect();
         let rank = lint_ranks(files, modules, &file_module);
         Project {
@@ -464,15 +514,35 @@ impl<'a> Project<'a> {
         &self.facts[lo..hi]
     }
 
+    /// Runs `f` with `owner` as the active check owner on the current thread (used by parallel
+    /// `Engine::finish` so checks can read `p.own(...)` concurrently without mutating `Project`).
+    pub(crate) fn with_owner<R>(&self, owner: u16, f: impl FnOnce() -> R) -> R {
+        struct Guard(Option<u16>);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                FINISH_OWNER.with(|c| c.set(self.0));
+            }
+        }
+        let prev = FINISH_OWNER.with(|c| c.replace(Some(owner)));
+        let _guard = Guard(prev);
+        f()
+    }
+
+    #[inline]
+    fn active_owner(&self) -> u16 {
+        FINISH_OWNER.with(|c| c.get()).unwrap_or(self.owner)
+    }
+
     pub fn all_own(&self) -> &[Fact] {
-        let lo = self.facts.partition_point(|f| f.owner < self.owner);
-        let hi = self.facts.partition_point(|f| f.owner <= self.owner);
+        let owner = self.active_owner();
+        let lo = self.facts.partition_point(|f| f.owner < owner);
+        let hi = self.facts.partition_point(|f| f.owner <= owner);
         &self.facts[lo..hi]
     }
 
     /// The facts the running check recorded under a tag, ordered by file and position.
     pub fn own(&self, tag: u16) -> &[Fact] {
-        self.range(self.owner, tag)
+        self.range(self.active_owner(), tag)
     }
 
     /// The shared facts under a tag (`core::RES_DEF`, …), ordered by file and position.

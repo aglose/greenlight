@@ -1119,13 +1119,24 @@ fn check_lifecycle_current_state(cx: &mut Typed, n: u32, out: &mut Sink) {
 // --- ViewModelConstructorInComposable (ViewModelConstructorInComposableDetector) ---------------
 
 fn check_viewmodel_constructor(cx: &mut Typed, call: u32, out: &mut Sink) {
-    if cx.sem.class(VIEW_MODEL_FQCN).is_none() {
+    if !super::composable::may_be_in_composition(cx.f, call) {
+        return;
+    }
+    let has_vm = match cx.shared().has_view_model.get() {
+        Some(&b) => b,
+        None => {
+            let b = cx.sem.class(VIEW_MODEL_FQCN).is_some();
+            let _ = cx.shared().has_view_model.set(b);
+            b
+        }
+    };
+    if !has_vm {
         return;
     }
     if super::composable::in_composition(cx, call) != Some(true) {
         return;
     }
-    let is_vm_ctor = match cx.callees(call) {
+    let is_vm_ctor = match cx.callees_rc(call) {
         Ok(callees) if !callees.is_empty() => callees.iter().all(|c| {
             if c.sig.kind != SigKind::Ctor {
                 return false;

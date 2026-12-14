@@ -70,8 +70,12 @@ fn is_statement(k: K) -> bool {
 
 fn below(cx: &mut Sem, n: u32, dead: &mut Vec<u32>) {
     let f = cx.f;
-    for c in f.tree.children(n).collect::<Vec<_>>() {
+    let end = f.tree.end[n as usize];
+    let mut c = n + 1;
+    while c < end {
+        let next = f.tree.end[c as usize];
         visit(cx, c, dead);
+        c = next;
     }
 }
 
@@ -194,14 +198,37 @@ fn value_may_be_nothing(cx: &mut Sem, s: &mut Suspects, e: u32, depth: u32) -> b
         K::Block => last_of(e).is_some_and(|c| value_may_be_nothing(cx, s, c, depth + 1)),
         K::Lambda => f.tree.child(e, K::FunctionLiteral).and_then(|l| f.tree.child(l, K::Block)).is_some_and(|b| value_may_be_nothing(cx, s, b, depth + 1)),
         K::If => {
-            let branches: Vec<u32> = [K::Then, K::Else].iter().filter_map(|&k| f.tree.child(e, k)).collect();
-            branches.len() == 2 && branches.into_iter().all(|b| last_of(b).is_some_and(|c| value_may_be_nothing(cx, s, c, depth + 1)))
+            let (Some(th), Some(el)) = (f.tree.child(e, K::Then), f.tree.child(e, K::Else)) else { return false };
+            last_of(th).is_some_and(|c| value_may_be_nothing(cx, s, c, depth + 1))
+                && last_of(el).is_some_and(|c| value_may_be_nothing(cx, s, c, depth + 1))
         }
-        K::When => f.tree.children(e).filter(|&c| f.tree.k(c) == K::WhenEntry).collect::<Vec<_>>().into_iter().all(|w| last_of(w).is_some_and(|c| value_may_be_nothing(cx, s, c, depth + 1))),
-        K::Try => f.tree.children(e).filter(|&c| matches!(f.tree.k(c), K::Block | K::Catch)).collect::<Vec<_>>().into_iter().all(|b| {
-            let b = if f.tree.k(b) == K::Catch { f.tree.child(b, K::Block) } else { Some(b) };
-            b.is_some_and(|b| value_may_be_nothing(cx, s, b, depth + 1))
-        }),
+        K::When => {
+            let end = f.tree.end[e as usize];
+            let mut w = e + 1;
+            while w < end {
+                let next = f.tree.end[w as usize];
+                if f.tree.k(w) == K::WhenEntry && !last_of(w).is_some_and(|x| value_may_be_nothing(cx, s, x, depth + 1)) {
+                    return false;
+                }
+                w = next;
+            }
+            true
+        }
+        K::Try => {
+            let end = f.tree.end[e as usize];
+            let mut b = e + 1;
+            while b < end {
+                let next = f.tree.end[b as usize];
+                if matches!(f.tree.k(b), K::Block | K::Catch) {
+                    let blk = if f.tree.k(b) == K::Catch { f.tree.child(b, K::Block) } else { Some(b) };
+                    if !blk.is_some_and(|blk| value_may_be_nothing(cx, s, blk, depth + 1)) {
+                        return false;
+                    }
+                }
+                b = next;
+            }
+            true
+        }
         K::Binary if f.op_kind(e) == T::Elvis => f.tree.first_child(e).is_some_and(|l| value_may_be_nothing(cx, s, l, depth + 1)),
         // A call: of such a function, or inferred from what it is given.
         K::Call | K::DotQualified | K::SafeQualified => {
@@ -216,8 +243,27 @@ fn value_may_be_nothing(cx: &mut Sem, s: &mut Suspects, e: u32, depth: u32) -> b
             if f.tree.first_child(call).is_some_and(|c| is_suspect(cx, s, c)) {
                 return true;
             }
-            let args: Vec<u32> = value_args(f, call).filter_map(|a| arg_expression(f, a)).filter(|&a| f.tree.k(deparenthesize(f, a)) != K::Null).chain(f.tree.child(call, K::LambdaArgument).and_then(|a| f.tree.first_child(a))).collect();
-            args.into_iter().any(|a| value_may_be_nothing(cx, s, a, depth + 1))
+            if let Some(list) = f.tree.child(call, K::ValueArgumentList) {
+                let end = f.tree.end[list as usize];
+                let mut arg = list + 1;
+                while arg < end {
+                    let next = f.tree.end[arg as usize];
+                    if f.tree.k(arg) == K::ValueArgument {
+                        if let Some(ae) = arg_expression(f, arg) {
+                            if f.tree.k(deparenthesize(f, ae)) != K::Null && value_may_be_nothing(cx, s, ae, depth + 1) {
+                                return true;
+                            }
+                        }
+                    }
+                    arg = next;
+                }
+            }
+            if let Some(la) = f.tree.child(call, K::LambdaArgument).and_then(|a| f.tree.first_child(a)) {
+                if value_may_be_nothing(cx, s, la, depth + 1) {
+                    return true;
+                }
+            }
+            false
         }
         _ => false,
     }
@@ -249,12 +295,11 @@ fn suspects<'w>(cx: &mut Sem<'w>) -> Suspects<'w> {
             continue;
         }
         let Some(name) = f.name(n) else { continue };
-        let name: Box<[u8]> = crate::sem::name_b(name).into();
         let ty = if k == K::ValueParameter { f.tree.child(n, K::TypeReference) } else { crate::sem::stub::receiver_and_type(f, n).1 };
         match ty {
             Some(t) => {
                 if nothing_text(f.text_str(t), &project.types) {
-                    s.file.insert(name);
+                    s.file.insert(crate::sem::name_b(name).into());
                 }
             }
             // Its value's type: of its initializer, its delegate, its getter, its body.
@@ -262,12 +307,12 @@ fn suspects<'w>(cx: &mut Sem<'w>) -> Suspects<'w> {
                 let delegate = f.tree.child(n, K::PropertyDelegate).and_then(|d| f.tree.children(d).find(|&c| is_expression(f.tree.k(c))));
                 let getter = f.tree.children(n).find(|&a| f.tree.k(a) == K::PropertyAccessor && crate::sem::stub::is_getter(f, a)).and_then(|a| body_expression(f, a).or_else(|| f.tree.child(a, K::Block)));
                 if let Some(v) = initializer(f, n).or(delegate).or(getter) {
-                    untyped.push((name, v));
+                    untyped.push((crate::sem::name_b(name).into(), v));
                 }
             }
             None if k == K::Fun => {
                 if let Some(v) = body_expression(f, n) {
-                    untyped.push((name, v));
+                    untyped.push((crate::sem::name_b(name).into(), v));
                 }
             }
             None => {}
@@ -383,11 +428,42 @@ fn is_last(f: &KtFile, c0: u32, root: u32, has: &dyn Fn(u32) -> bool) -> bool {
     }
 }
 
+/// Fast candidate check for `is_suspect`: returns `Some(true)` if definitely suspect without
+/// type resolution, `Some(false)` if definitely not suspect, or `None` if `NameRef` needs
+/// `cx.type_of` confirmation.
+fn suspect_candidate(cx: &mut Sem, s: &mut Suspects, n: u32) -> Option<bool> {
+    let f = cx.f;
+    match f.tree.k(n) {
+        K::Return | K::Throw | K::Break | K::Continue => Some(true),
+        K::Postfix => Some(f.op_kind(n) == T::ExclExcl && f.tree.first_child(n).is_some_and(|c| f.tree.k(deparenthesize(f, c)) == K::Null)),
+        K::NameRef => {
+            let p = f.tree.parent_of(n);
+            if p.is_some_and(|p| f.tree.k(p) == K::ValueArgumentName) {
+                return Some(false);
+            }
+            let t = crate::sem::name_b(f.text(n));
+            let asserted = p.is_some_and(|p| f.tree.k(p) == K::Postfix && f.op_kind(p) == T::ExclExcl);
+            if std::str::from_utf8(t).is_ok_and(|t| s.project.types.contains(t)) || (asserted && s.nulls.contains(t)) {
+                return Some(true);
+            }
+            if !suspect_name(cx, s, t) {
+                return Some(false);
+            }
+            None
+        }
+        _ => Some(false),
+    }
+}
+
 /// Whether the flow of `root` may find some of it dead.
 fn may_have_dead(cx: &mut Sem, s: &mut Suspects, root: u32) -> bool {
     let f = cx.f;
     let end = f.tree.end[root as usize];
-    let mut places = Vec::new();
+    // Phase 1: collect definite syntactic suspects and unverified `NameRef` candidates without
+    // calling `cx.type_of`. If even treating every candidate as `Nothing` leaves nothing after
+    // any of them (`is_last` is true for all), skip type resolution completely.
+    let mut places: Vec<(u32, bool)> = Vec::new();
+    let mut any_unverified = false;
     for n in root..end {
         if matches!(f.tree.k(n), K::While | K::DoWhile) {
             let cond = f.tree.child(n, K::Condition).and_then(|c| f.tree.first_child(c)).map(|c| deparenthesize(f, c));
@@ -395,16 +471,40 @@ fn may_have_dead(cx: &mut Sem, s: &mut Suspects, root: u32) -> bool {
                 return true;
             }
         }
-        if is_suspect(cx, s, n) {
-            places.push(n);
+        match suspect_candidate(cx, s, n) {
+            Some(true) => places.push((n, true)),
+            Some(false) => {}
+            None => {
+                places.push((n, false));
+                any_unverified = true;
+            }
+        }
+    }
+    if places.is_empty() {
+        return false;
+    }
+    let has_all = |a: u32| {
+        let i = places.partition_point(|&(c, _)| c < a);
+        i < places.len() && places[i].0 < f.tree.end[a as usize]
+    };
+    if !places.iter().any(|&(c, _)| !is_last(f, c, root, &has_all)) {
+        return false;
+    }
+    if !any_unverified {
+        return true;
+    }
+    // Phase 2: resolve only the unverified `NameRef` candidates in this body and re-check `is_last`.
+    let mut verified: Vec<u32> = Vec::with_capacity(places.len());
+    for (n, sure) in places {
+        if sure || is_suspect(cx, s, n) {
+            verified.push(n);
         }
     }
     let has = |a: u32| {
-        let i = places.partition_point(|&c| c < a);
-        i < places.len() && places[i] < f.tree.end[a as usize]
+        let i = verified.partition_point(|&c| c < a);
+        i < verified.len() && verified[i] < f.tree.end[a as usize]
     };
-    let r = places.iter().find(|&&c| !is_last(f, c, root, &has));
-    r.is_some()
+    verified.iter().any(|&c| !is_last(f, c, root, &has))
 }
 
 impl KtRule for Rule {

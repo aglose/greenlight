@@ -208,6 +208,9 @@ impl LintCheck for Check {
     }
 
     fn sem_node(&self, cx: &mut Typed, call: u32, out: &mut Sink) {
+        if !cx.any_may_be_annotated(ANNOTATIONS) {
+            return;
+        }
         let f = cx.f;
         let tree = f.tree;
         let Some(callee_node) = tree.first_child(call).filter(|&c| tree.k(c) == K::NameRef) else {

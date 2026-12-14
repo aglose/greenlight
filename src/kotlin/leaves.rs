@@ -78,10 +78,20 @@ pub fn gap_before(f: &KtFile, t: u32) -> (u32, u32) {
 }
 
 /// The comments that start within `[from, to)`, as a range of indices into `lexed.comments`.
+#[inline]
 pub fn comments_in(f: &KtFile, from: u32, to: u32) -> std::ops::Range<u32> {
     let cs = &f.lexed.comments;
+    if cs.is_empty() || from >= to || cs[0].start >= to || cs[cs.len() - 1].start < from {
+        return 0..0;
+    }
     let a = cs.partition_point(|c| c.start < from);
-    let b = cs.partition_point(|c| c.start < to);
+    if a == cs.len() || cs[a].start >= to {
+        return a as u32..a as u32;
+    }
+    let mut b = a + 1;
+    while b < cs.len() && cs[b].start < to {
+        b += 1;
+    }
     a as u32..b as u32
 }
 

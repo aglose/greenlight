@@ -185,66 +185,158 @@ pub enum CodeStyle {
     AndroidStudio,
 }
 
+/// Precomputed ktlint properties derived once per interned [`Props`], avoiding repeated map
+/// lookups, string parsing, and `.to_ascii_lowercase()` allocations on every AST node.
+pub(crate) struct EcCached {
+    code_style: CodeStyle,
+    max_line_length: i32,
+    wrapping_max_line_length: i32,
+    indent_size: i32,
+    insert_final_newline: bool,
+    formatter_tags: Option<(String, String)>,
+    fn_naming_ignore_anns: Box<[Box<str>]>,
+    arg_list_wrapping_ignore_count: usize,
+    imports_layout: Box<[imports::PatternEntry]>,
+    imports_layout_message: &'static str,
+    imports_layout_custom: bool,
+}
+
+impl EcCached {
+    fn compute(props: &Props) -> EcCached {
+        let code_style = match props.get("ktlint_code_style") {
+            Some(v) if v.eq_ignore_ascii_case("intellij_idea") => CodeStyle::IntellijIdea,
+            Some(v) if v.eq_ignore_ascii_case("android_studio") => CodeStyle::AndroidStudio,
+            _ => CodeStyle::KtlintOfficial,
+        };
+        let default_mll = match code_style {
+            CodeStyle::KtlintOfficial => 140,
+            CodeStyle::AndroidStudio => 100,
+            CodeStyle::IntellijIdea => i32::MAX,
+        };
+        let max_line_length = match props.get("max_line_length") {
+            None => default_mll,
+            Some(v) if v.eq_ignore_ascii_case("off") => i32::MAX,
+            Some(v) => match v.parse::<i32>() {
+                Ok(n) if n > 0 => n,
+                Ok(-1) => i32::MAX,
+                _ => default_mll,
+            },
+        };
+        let indent_size = if props.raw("indent_size").is_some_and(|v| v.eq_ignore_ascii_case("unset")) {
+            -1
+        } else {
+            match props.get("indent_size").and_then(|v| v.parse::<i32>().ok()) {
+                Some(n) if n > 0 => n,
+                _ => 4,
+            }
+        };
+        let insert_final_newline = !props.get("insert_final_newline").is_some_and(|v| v.eq_ignore_ascii_case("false"));
+        let wrapping_max_line_length = if enabled_uncached(props, "standard:max-line-length", code_style) {
+            max_line_length
+        } else {
+            i32::MAX
+        };
+        let formatter_tags = if props.get("ij_formatter_tags_enabled").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+            let off = props.get("ij_formatter_off_tag").unwrap_or("@formatter:off").to_lowercase();
+            let on = props.get("ij_formatter_on_tag").unwrap_or("@formatter:on").to_lowercase();
+            Some((off, on))
+        } else {
+            None
+        };
+        let fn_naming_ignore_anns: Box<[Box<str>]> = match props.raw("ktlint_function_naming_ignore_when_annotated_with") {
+            None => Box::new([]),
+            Some(v) => v.split(',').map(|s| Box::<str>::from(s.trim())).collect(),
+        };
+        let default_arg_ignore = if code_style == CodeStyle::KtlintOfficial { usize::MAX } else { 8 };
+        let arg_list_wrapping_ignore_count = match props.raw("ktlint_argument_list_wrapping_ignore_when_parameter_count_greater_or_equal_than") {
+            None => default_arg_ignore,
+            Some(v) if v.eq_ignore_ascii_case("unset") => usize::MAX,
+            Some(v) => match v.parse::<i64>() {
+                Ok(x) if x > 0 => x as usize,
+                _ => default_arg_ignore,
+            },
+        };
+        let (imports_layout, imports_layout_message, imports_layout_custom) = import_ordering::resolve_layout(props.get("ij_kotlin_imports_layout"), code_style);
+        EcCached {
+            code_style,
+            max_line_length,
+            wrapping_max_line_length,
+            indent_size,
+            insert_final_newline,
+            formatter_tags,
+            fn_naming_ignore_anns,
+            arg_list_wrapping_ignore_count,
+            imports_layout,
+            imports_layout_message,
+            imports_layout_custom,
+        }
+    }
+}
+
+#[inline]
+fn cached(props: &Props) -> &EcCached {
+    props.ktlint_cache.get_or_init(|| EcCached::compute(props))
+}
+
 /// The `.editorconfig` properties a ktlint rule reads, with ktlint's defaults.
 pub struct EcView<'a> {
     pub props: &'a Props,
 }
 
 impl<'a> EcView<'a> {
+    #[inline]
     pub fn get(&self, key: &str) -> Option<&'a str> {
         self.props.get(key)
     }
 
     /// `ktlint_code_style`: an unknown value is the default, `ktlint_official`.
+    #[inline]
     pub fn code_style(&self) -> CodeStyle {
-        match self.get("ktlint_code_style").map(|v| v.to_ascii_lowercase()).as_deref() {
-            Some("intellij_idea") => CodeStyle::IntellijIdea,
-            Some("android_studio") => CodeStyle::AndroidStudio,
-            _ => CodeStyle::KtlintOfficial,
-        }
+        cached(self.props).code_style
     }
 
     /// `max_line_length`: `off` (or `-1`) is no limit (`i32::MAX`); unset, or not a positive
     /// number, the code style's default (140, 100, or no limit for `intellij_idea`).
+    #[inline]
     pub fn max_line_length(&self) -> i32 {
-        let default = match self.code_style() {
-            CodeStyle::KtlintOfficial => 140,
-            CodeStyle::AndroidStudio => 100,
-            CodeStyle::IntellijIdea => i32::MAX,
-        };
-        match self.get("max_line_length") {
-            None => default,
-            Some(v) if v.eq_ignore_ascii_case("off") => i32::MAX,
-            Some(v) => match v.parse::<i32>() {
-                Ok(n) if n > 0 => n,
-                Ok(-1) => i32::MAX,
-                _ => default,
-            },
-        }
+        cached(self.props).max_line_length
     }
 
     /// `indent_size`: -1 when `unset` (ktlint's indent config is then disabled), else 4 unless a
     /// positive number is given.
+    #[inline]
     pub fn indent_size(&self) -> i32 {
-        if self.props.raw("indent_size").is_some_and(|v| v.eq_ignore_ascii_case("unset")) {
-            return -1;
-        }
-        match self.get("indent_size").and_then(|v| v.parse::<i32>().ok()) {
-            Some(n) if n > 0 => n,
-            _ => 4,
-        }
+        cached(self.props).indent_size
     }
 
     /// `insert_final_newline`: true unless `false`.
+    #[inline]
     pub fn insert_final_newline(&self) -> bool {
-        !self.get("insert_final_newline").is_some_and(|v| v.eq_ignore_ascii_case("false"))
+        cached(self.props).insert_final_newline
+    }
+
+    #[inline]
+    pub(super) fn fn_naming_ignore_anns(&self) -> &[Box<str>] {
+        &cached(self.props).fn_naming_ignore_anns
+    }
+
+    #[inline]
+    pub(super) fn arg_list_wrapping_ignore_count(&self) -> usize {
+        cached(self.props).arg_list_wrapping_ignore_count
+    }
+
+    #[inline]
+    pub(super) fn imports_layout(&self) -> (&[imports::PatternEntry], &'static str, bool) {
+        let c = cached(self.props);
+        (&c.imports_layout, c.imports_layout_message, c.imports_layout_custom)
     }
 
     /// A boolean property: `true`/`false` as written, else the default.
+    #[inline]
     pub fn bool(&self, key: &str, default: bool) -> bool {
-        match self.get(key).map(|v| v.to_ascii_lowercase()).as_deref() {
-            Some("true") => true,
-            Some("false") => false,
+        match self.get(key) {
+            Some(v) if v.eq_ignore_ascii_case("true") => true,
+            Some(v) if v.eq_ignore_ascii_case("false") => false,
             _ => default,
         }
     }
@@ -261,11 +353,15 @@ pub fn props(out: &Sink) -> EcView<'_> {
 }
 
 /// `enabled`, `disabled`, or anything else (not a valid value: as if absent).
+#[inline]
 fn execution(props: &Props, key: &str) -> Option<bool> {
-    match props.get(key)?.to_ascii_lowercase().as_str() {
-        "enabled" => Some(true),
-        "disabled" => Some(false),
-        _ => None,
+    let v = props.get(key)?;
+    if v.eq_ignore_ascii_case("enabled") {
+        Some(true)
+    } else if v.eq_ignore_ascii_case("disabled") {
+        Some(false)
+    } else {
+        None
     }
 }
 
@@ -274,11 +370,26 @@ fn execution(props: &Props, key: &str) -> Option<bool> {
 /// The line length the rules other than `max-line-length` keep to: `max_line_length`, or no limit
 /// when `standard:max-line-length` does not run, whether its own property or its rule set's
 /// (`ktlint_standard = disabled`) turns it off.
+#[inline]
 pub fn wrapping_max_line_length(props: &Props) -> i32 {
-    if !enabled(props, "standard:max-line-length") {
-        return i32::MAX;
+    cached(props).wrapping_max_line_length
+}
+
+fn enabled_uncached(props: &Props, id: &str, code_style: CodeStyle) -> bool {
+    if execution(props, "ktlint") == Some(false) {
+        return false;
     }
-    EcView { props }.max_line_length()
+    if let Some(i) = index(id) {
+        if !enabled_alone_cs(props, i, code_style) {
+            return false;
+        }
+        return inventory::INFO[i].needs.iter().all(|n| index(n).is_some_and(|j| enabled_alone_cs(props, j, code_style)));
+    }
+    let (set, name) = id.split_once(':').unwrap_or(("custom", id));
+    if let Some(on) = execution(props, &format!("ktlint_{set}_{name}")) {
+        return on;
+    }
+    execution(props, &format!("ktlint_{set}")).unwrap_or(true)
 }
 
 pub fn enabled(props: &Props, id: &str) -> bool {
@@ -292,10 +403,11 @@ pub fn enabled_with_default(props: &Props, id: &str, default_active: bool) -> bo
         return false;
     }
     if let Some(i) = index(id) {
-        if !enabled_alone(props, i) {
+        let cs = cached(props).code_style;
+        if !enabled_alone_cs(props, i, cs) {
             return false;
         }
-        return inventory::INFO[i].needs.iter().all(|n| index(n).is_some_and(|j| enabled_alone(props, j)));
+        return inventory::INFO[i].needs.iter().all(|n| index(n).is_some_and(|j| enabled_alone_cs(props, j, cs)));
     }
     let (set, name) = id.split_once(':').unwrap_or(("custom", id));
     if let Some(on) = execution(props, &format!("ktlint_{set}_{name}")) {
@@ -307,7 +419,7 @@ pub fn enabled_with_default(props: &Props, id: &str, default_active: bool) -> bo
     }
 }
 
-fn enabled_alone(props: &Props, i: usize) -> bool {
+fn enabled_alone_cs(props: &Props, i: usize, code_style: CodeStyle) -> bool {
     let id = inventory::METAS[i].id;
     let info = &inventory::INFO[i];
     let (set, name) = id.split_once(':').unwrap_or(("standard", id));
@@ -318,7 +430,7 @@ fn enabled_alone(props: &Props, i: usize) -> bool {
         return on;
     }
     let set_exec = execution(props, &set_key);
-    let official = || EcView { props }.code_style() == CodeStyle::KtlintOfficial && set_exec != Some(false);
+    let official = || code_style == CodeStyle::KtlintOfficial && set_exec != Some(false);
     let experimental = || execution(props, "ktlint_experimental") == Some(true) && set_exec != Some(false);
     if info.experimental && info.official_only {
         experimental() && official()
@@ -497,14 +609,7 @@ impl Suppressions {
 /// The formatter tags (`ij_formatter_off_tag`, `ij_formatter_on_tag`, lower-cased as ktlint reads
 /// them) when `ij_formatter_tags_enabled` is true.
 pub fn formatter_tags(props: Option<&Props>) -> Option<(String, String)> {
-    let p = props?;
-    let ec = EcView { props: p };
-    if !ec.bool("ij_formatter_tags_enabled", false) {
-        return None;
-    }
-    let off = ec.get("ij_formatter_off_tag").unwrap_or("@formatter:off").to_lowercase();
-    let on = ec.get("ij_formatter_on_tag").unwrap_or("@formatter:on").to_lowercase();
-    Some((off, on))
+    cached(props?).formatter_tags.clone()
 }
 
 /// The ranges between formatter tags (`SuppressionLocator`): a comment whose first word is the off

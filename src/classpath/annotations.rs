@@ -25,9 +25,11 @@
 
 use super::classfile::{descriptor_name, mutf8, Annotated, ClassFile};
 use super::kotlin_metadata::{self, JvmSig};
-use super::zip::{Store, Zip};
+use super::zip::{Store, Zip, ZipScratch};
 use super::{kotlin_jvm, ByName, Callable, CallableKind, Jars, Res};
+use crate::sem::fx::FxMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 /// Where an annotation was read.
@@ -763,9 +765,15 @@ pub struct AnnotatedNames {
     pub names: Vec<Box<str>>,
     /// The packages that carry one themselves; sorted.
     pub packages: Vec<Box<str>>,
+    /// The qualified names of classes that carry one directly (dot-separated); sorted.
+    pub classes: Vec<Box<str>>,
+    /// The qualified names of classes and top-level packages whose declarations carry one
+    /// (class, method, field, parameter, or facade member); sorted.
+    pub owners: Vec<Box<str>>,
     /// `names` as a hash set, made when first asked (`may_have`: the lists run to tens of
     /// thousands of names, and a lint check asks for nearly every name it meets).
     pub(super) lookup: NameLookup,
+    pub(super) owner_lookup: NameLookup,
 }
 
 /// What `AnnotatedNames` derives from its `names`: never part of what two lists are equal by.
@@ -782,6 +790,13 @@ impl AnnotatedNames {
     /// Whether a declaration of this name may be in reach of the annotations.
     pub fn may_have(&self, name: &str) -> bool {
         !self.complete || self.lookup.0.get_or_init(|| self.names.iter().cloned().collect()).contains(name)
+    }
+
+    /// Whether a library class or top-level package `owner` may declare a member carrying one of
+    /// the annotations directly (class/package-level annotations are checked separately via
+    /// `classes` / `packages`).
+    pub fn may_have_owner(&self, owner: &str) -> bool {
+        !self.complete || self.owner_lookup.0.get_or_init(|| self.owners.iter().cloned().collect()).contains(owner)
     }
 }
 
@@ -850,6 +865,153 @@ struct Hit {
     members: Vec<(Box<str>, Box<str>)>,
 }
 
+/// Incremental constant-pool scanner run as a `.class` entry inflates.
+///
+#[inline]
+fn bloom_bits(simple: &[u8]) -> (usize, usize, usize) {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for &b in simple {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let h2 = h ^ (h >> 24);
+    ((h & 255) as usize, ((h >> 8) & 255) as usize, ((h2 >> 16) & 255) as usize)
+}
+
+#[inline]
+fn bloom_mask(simple: &[u8]) -> [u64; 4] {
+    let (b0, b1, b2) = bloom_bits(simple);
+    let mut m = [0u64; 4];
+    m[b0 >> 6] |= 1u64 << (b0 & 63);
+    m[b1 >> 6] |= 1u64 << (b1 & 63);
+    m[b2 >> 6] |= 1u64 << (b2 & 63);
+    m
+}
+
+#[inline]
+fn bloom_any(b: &[u64; 4], masks: &[[u64; 4]]) -> bool {
+    if (b[0] | b[1] | b[2] | b[3]) == 0 {
+        return false;
+    }
+    masks.iter().any(|m| (b[0] & m[0]) == m[0] && (b[1] & m[1]) == m[1] && (b[2] & m[2]) == m[2] && (b[3] & m[3]) == m[3])
+}
+
+/// Annotations on classes, fields, methods, and parameters can only exist if the constant pool
+/// contains both one of the `Runtime*Annotations` attribute names and an `L...;` descriptor whose
+/// simple name matches a wanted annotation. Once the constant pool finishes without both, inflation
+/// stops immediately and the class's bytecode is never decompressed.
+struct CpScanner {
+    header_done: bool,
+    cp_count: usize,
+    cp_idx: usize,
+    pos: usize,
+    has_ann_attr: bool,
+    hit_mask: u128,
+    bloom: [u64; 4],
+    done: bool,
+    bad: bool,
+}
+
+impl CpScanner {
+    fn new() -> Self {
+        Self { header_done: false, cp_count: 0, cp_idx: 1, pos: 0, has_ann_attr: false, hit_mask: 0, bloom: [0; 4], done: false, bad: false }
+    }
+
+    fn advance(&mut self, buf: &[u8], simple_to_mask: &FxMap<&[u8], u128>, wanted_b0: &[u64; 4]) -> usize {
+        if !self.header_done {
+            if buf.len() < 10 {
+                return 10;
+            }
+            if buf[0..4] != [0xCA, 0xFE, 0xBA, 0xBE] {
+                self.bad = true;
+                self.done = true;
+                return usize::MAX;
+            }
+            self.cp_count = u16::from_be_bytes([buf[8], buf[9]]) as usize;
+            self.cp_idx = 1;
+            self.pos = 10;
+            self.header_done = true;
+        }
+        while self.cp_idx < self.cp_count {
+            if self.pos >= buf.len() {
+                return (self.pos + 1).max(buf.len() + 256);
+            }
+            match buf[self.pos] {
+                1 => {
+                    if self.pos + 3 > buf.len() {
+                        return (self.pos + 3).max(buf.len() + 256);
+                    }
+                    let len = u16::from_be_bytes([buf[self.pos + 1], buf[self.pos + 2]]) as usize;
+                    let end = self.pos + 3 + len;
+                    if end > buf.len() {
+                        return end.max(buf.len() + 256);
+                    }
+                    let s = &buf[self.pos + 3..end];
+                    if !s.is_empty() {
+                        let first = s[0];
+                        if first == b'L' && s.len() >= 3 && s[s.len() - 1] == b';' {
+                            let inner = &s[1..s.len() - 1];
+                            let simple = match inner.iter().rposition(|&b| b == b'/' || b == b'$' || b == b'.') {
+                                Some(i) => &inner[i + 1..],
+                                None => inner,
+                            };
+                            let (b0, b1, b2) = bloom_bits(simple);
+                            self.bloom[b0 >> 6] |= 1u64 << (b0 & 63);
+                            self.bloom[b1 >> 6] |= 1u64 << (b1 & 63);
+                            self.bloom[b2 >> 6] |= 1u64 << (b2 & 63);
+                            if (wanted_b0[b0 >> 6] & (1u64 << (b0 & 63))) != 0 {
+                                if let Some(&m) = simple_to_mask.get(simple) {
+                                    self.hit_mask |= m;
+                                }
+                            }
+                        } else if !self.has_ann_attr
+                            && first == b'R'
+                            && matches!(
+                                s,
+                                b"RuntimeVisibleAnnotations"
+                                    | b"RuntimeInvisibleAnnotations"
+                                    | b"RuntimeVisibleParameterAnnotations"
+                                    | b"RuntimeInvisibleParameterAnnotations"
+                            )
+                        {
+                            self.has_ann_attr = true;
+                        }
+                    }
+                    self.pos = end;
+                    self.cp_idx += 1;
+                }
+                3 | 4 | 9 | 10 | 11 | 12 | 17 | 18 => {
+                    self.pos += 5;
+                    self.cp_idx += 1;
+                }
+                5 | 6 => {
+                    self.pos += 9;
+                    self.cp_idx += 2;
+                }
+                7 | 8 | 16 | 19 | 20 => {
+                    self.pos += 3;
+                    self.cp_idx += 1;
+                }
+                15 => {
+                    self.pos += 4;
+                    self.cp_idx += 1;
+                }
+                _ => {
+                    self.bad = true;
+                    self.done = true;
+                    return usize::MAX;
+                }
+            }
+        }
+        self.done = true;
+        if self.has_ann_attr && self.hit_mask != 0 {
+            usize::MAX
+        } else {
+            0
+        }
+    }
+}
+
 impl Jars {
     /// See `AnnotatedNames`. Reads every class file of every archive once (and the external
     /// annotations): the answer is one to keep.
@@ -861,91 +1023,288 @@ impl Jars {
     /// classpath archive and external-annotations zip. Returns one result per entry in `sets`,
     /// bit-for-bit identical to calling [`Jars::annotated_names`] on each set separately.
     pub fn annotated_names_batch(&self, sets: &[&[&str]]) -> Vec<AnnotatedNames> {
-        let count = sets.len();
-        if count == 0 {
+        if sets.is_empty() {
             return Vec::new();
         }
-        // A class file that names such an annotation has its descriptor: `L…/Simple;`.
-        let needles: Vec<Vec<Vec<u8>>> = sets
-            .iter()
-            .map(|wanted| wanted.iter().map(|w| format!("{};", w.rsplit('.').next().unwrap_or(w)).into_bytes()).collect())
-            .collect();
-        let ext_needles: Vec<Vec<&[u8]>> = sets
-            .iter()
-            .map(|wanted| wanted.iter().map(|w| w.rsplit('.').next().unwrap_or(w).as_bytes()).collect())
-            .collect();
+        if sets.len() <= 128 {
+            return self.annotated_names_batch_chunk(sets);
+        }
+        let mut out = Vec::with_capacity(sets.len());
+        for chunk in sets.chunks(128) {
+            out.extend(self.annotated_names_batch_chunk(chunk));
+        }
+        out
+    }
+
+    fn annotated_names_batch_chunk(&self, sets: &[&[&str]]) -> Vec<AnnotatedNames> {
+        let count = sets.len();
+        debug_assert!(count <= 128);
+        // Map each wanted simple annotation name to the bitmask of sets asking for it.
+        let mut simple_to_mask: FxMap<&[u8], u128> = FxMap::default();
+        let mut ext_needles: Vec<Vec<&[u8]>> = Vec::with_capacity(count);
+        for (si, wanted) in sets.iter().enumerate() {
+            let bit = 1u128 << si;
+            let mut ext_list = Vec::with_capacity(wanted.len());
+            for w in *wanted {
+                let simple = w.rsplit('.').next().unwrap_or(w).as_bytes();
+                *simple_to_mask.entry(simple).or_insert(0) |= bit;
+                ext_list.push(simple);
+            }
+            ext_needles.push(ext_list);
+        }
+        let mut query_masks: Vec<[u64; 4]> = Vec::with_capacity(simple_to_mask.len());
+        let mut wanted_b0 = [0u64; 4];
+        for &simple in simple_to_mask.keys() {
+            let (b0, _, _) = bloom_bits(simple);
+            wanted_b0[b0 >> 6] |= 1u64 << (b0 & 63);
+            query_masks.push(bloom_mask(simple));
+        }
+        let skip_jmod = sets.iter().all(|wanted| {
+            wanted.iter().all(|w| {
+                w.contains('.')
+                    && !(w.starts_with("java.") || w.starts_with("javax.") || w.starts_with("jdk.") || w.starts_with("sun."))
+            })
+        });
         let layers: Vec<&super::Layer> = self.layers().collect();
         let mut work = Vec::new();
+        // Group `.class` entries by archive so each file-backed archive is read in a single
+        // syscall instead of ~2 `pread` syscalls per `.class` entry. Large archives (>512 classes,
+        // e.g. `android.jar`) share a lazily loaded `Arc<OnceLock<Option<Vec<u8>>>>` across chunks.
+        type BloomSlot = Arc<std::sync::OnceLock<Vec<(u32, [u64; 4])>>>;
+        enum RecordTarget {
+            None,
+            WholeArchive,
+            Chunk(BloomSlot),
+        }
+        enum ScanTask {
+            /// Small/medium file-backed archive: worker reads it into a reusable buffer once.
+            WholeFile(usize, usize, Vec<u32>, RecordTarget),
+            /// Large file-backed archive chunk sharing one in-memory buffer.
+            SharedFile(usize, usize, Arc<std::sync::OnceLock<Option<Vec<u8>>>>, Vec<u32>, RecordTarget),
+            /// Already in-memory (`Store::Mem`) or tiny archive chunk.
+            Direct(usize, usize, Vec<u32>, RecordTarget),
+        }
+        let mut tasks: Vec<ScanTask> = Vec::new();
+        let mut pending_blooms: Vec<(usize, usize, Vec<BloomSlot>)> = Vec::new();
         for (l, layer) in layers.iter().enumerate() {
             for (a, archive) in layer.archives.iter().enumerate() {
-                work.extend(archive.zip.entries().filter(|(_, name)| name.ends_with(b".class")).map(|(at, _)| (l, a, at)));
+                if skip_jmod && archive.prefix == b"classes/" {
+                    continue;
+                }
+                if let Some(blooms) = archive.ann_blooms.get() {
+                    work.extend(blooms.iter().map(|&(at, _)| (l, a, at)));
+                    let entries: Vec<u32> = blooms.iter().filter(|(_, b)| bloom_any(b, &query_masks)).map(|&(at, _)| at).collect();
+                    if entries.is_empty() {
+                        continue;
+                    }
+                    if !archive.zip.is_file() || entries.len() < 8 {
+                        for ch in entries.chunks(256) {
+                            tasks.push(ScanTask::Direct(l, a, ch.to_vec(), RecordTarget::None));
+                        }
+                    } else if entries.len() <= 512 {
+                        tasks.push(ScanTask::WholeFile(l, a, entries, RecordTarget::None));
+                    } else {
+                        let shared = Arc::new(std::sync::OnceLock::new());
+                        for ch in entries.chunks(256) {
+                            tasks.push(ScanTask::SharedFile(l, a, shared.clone(), ch.to_vec(), RecordTarget::None));
+                        }
+                    }
+                    continue;
+                }
+                let entries: Vec<u32> = archive.zip.entries().filter(|(_, name)| name.ends_with(b".class")).map(|(at, _)| at).collect();
+                if entries.is_empty() {
+                    let _ = archive.ann_blooms.set(Box::new([]));
+                    continue;
+                }
+                work.extend(entries.iter().map(|&at| (l, a, at)));
+                if !archive.zip.is_file() {
+                    if entries.len() <= 256 {
+                        tasks.push(ScanTask::Direct(l, a, entries, RecordTarget::WholeArchive));
+                    } else {
+                        let mut slots = Vec::new();
+                        for ch in entries.chunks(256) {
+                            let slot = Arc::new(std::sync::OnceLock::new());
+                            slots.push(slot.clone());
+                            tasks.push(ScanTask::Direct(l, a, ch.to_vec(), RecordTarget::Chunk(slot)));
+                        }
+                        pending_blooms.push((l, a, slots));
+                    }
+                } else if entries.len() < 8 {
+                    tasks.push(ScanTask::Direct(l, a, entries, RecordTarget::WholeArchive));
+                } else if entries.len() <= 512 {
+                    tasks.push(ScanTask::WholeFile(l, a, entries, RecordTarget::WholeArchive));
+                } else {
+                    let shared = Arc::new(std::sync::OnceLock::new());
+                    let mut slots = Vec::new();
+                    for ch in entries.chunks(256) {
+                        let slot = Arc::new(std::sync::OnceLock::new());
+                        slots.push(slot.clone());
+                        tasks.push(ScanTask::SharedFile(l, a, shared.clone(), ch.to_vec(), RecordTarget::Chunk(slot)));
+                    }
+                    pending_blooms.push((l, a, slots));
+                }
             }
         }
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
         let chunks: Vec<&[(usize, usize, u32)]> = work.chunks(256).collect();
-        let found = super::parallel(&chunks, threads, |chunk| {
-            let mut hits: Vec<Vec<Hit>> = (0..count).map(|_| Vec::new()).collect();
-            let mut failed = vec![false; count];
-            let mut matched_sets: Vec<usize> = Vec::new();
-            for &(l, a, at) in *chunk {
-                let archive = &layers[l].archives[a];
-                let Some(name) = archive.zip.name(at).strip_prefix(archive.prefix).and_then(|n| n.strip_suffix(b".class")) else { continue };
-                let Ok(bytes) = self.read(archive, at) else {
-                    failed.fill(true);
-                    continue;
-                };
-                matched_sets.clear();
-                for (si, set_needles) in needles.iter().enumerate() {
-                    if set_needles.iter().any(|n| contains(&bytes, n)) {
-                        matched_sets.push(si);
-                    }
-                }
-                if matched_sets.is_empty() {
-                    continue;
-                }
-                let parsed = ClassFile::parse(&bytes).and_then(|f| Ok((f.class_annotations()?, f.annotated_members()?)));
-                match parsed {
-                    Ok((class_anns, annotated_members)) => {
-                        let internal = String::from_utf8_lossy(name);
-                        for &si in &matched_sets {
-                            let wanted = sets[si];
-                            let is_wanted = |a: &Ann| annotation_named(&a.fq, wanted);
-                            let on_class = class_anns.iter().any(is_wanted);
-                            let members: Vec<(Box<str>, Box<str>)> = annotated_members
-                                .iter()
-                                .filter(|m| m.anns.iter().chain(m.params.iter().flatten()).any(is_wanted))
-                                .map(|m| (mutf8(m.name).into(), mutf8(m.desc).into()))
-                                .collect();
-                            if on_class || !members.is_empty() {
-                                hits[si].push(Hit { internal: internal.to_string(), on_class, members });
+        // Run worker threads pulling from `tasks` so each worker reuses one `jar_buf` and `ZipScratch`.
+        let next_task = std::sync::atomic::AtomicUsize::new(0);
+        let n_workers = threads.min(tasks.len().max(1));
+        let found: Vec<(Vec<Vec<Hit>>, u128)> = std::thread::scope(|s| {
+            let mut handles = Vec::with_capacity(n_workers);
+            for _ in 0..n_workers {
+                let (next_task, tasks, layers, simple_to_mask, wanted_b0) = (&next_task, &tasks, &layers, &simple_to_mask, &wanted_b0);
+                handles.push(s.spawn(move || {
+                    let mut hits: Vec<Vec<Hit>> = (0..count).map(|_| Vec::new()).collect();
+                    let mut failed_mask: u128 = 0;
+                    let mut scratch = ZipScratch::default();
+                    let mut jar_buf: Vec<u8> = Vec::new();
+                    loop {
+                        let idx = next_task.fetch_add(1, Ordering::Relaxed);
+                        let Some(task) = tasks.get(idx) else { break };
+                        let (l, a, entries, whole_opt, rec_target): (usize, usize, &[u32], Option<&[u8]>, &RecordTarget) = match task {
+                            ScanTask::WholeFile(l, a, entries, rt) => {
+                                let archive = &layers[*l].archives[*a];
+                                let ok = archive.zip.read_all_file(&mut jar_buf);
+                                (*l, *a, entries.as_slice(), ok.then_some(jar_buf.as_slice()), rt)
+                            }
+                            ScanTask::SharedFile(l, a, cell, entries, rt) => {
+                                let archive = &layers[*l].archives[*a];
+                                let buf = cell.get_or_init(|| {
+                                    let mut v = Vec::new();
+                                    archive.zip.read_all_file(&mut v).then_some(v)
+                                });
+                                (*l, *a, entries.as_slice(), buf.as_deref(), rt)
+                            }
+                            ScanTask::Direct(l, a, entries, rt) => (*l, *a, entries.as_slice(), None, rt),
+                        };
+                        let archive = &layers[l].archives[a];
+                        let record = !matches!(rec_target, RecordTarget::None);
+                        let mut rec_buf: Vec<(u32, [u64; 4])> = if record { Vec::with_capacity(entries.len()) } else { Vec::new() };
+                        for &at in entries {
+                            let Some(name) = archive.zip.name(at).strip_prefix(archive.prefix).and_then(|n| n.strip_suffix(b".class")) else {
+                                if record {
+                                    rec_buf.push((at, [0; 4]));
+                                }
+                                continue;
+                            };
+                            let mut scanner = CpScanner::new();
+                            let read_res = match whole_opt {
+                                Some(whole) => self.read_until_slice(archive, at, whole, &mut scratch, 256, |buf| scanner.advance(buf, simple_to_mask, wanted_b0)),
+                                None => self.read_until(archive, at, &mut scratch, 256, |buf| scanner.advance(buf, simple_to_mask, wanted_b0)),
+                            };
+                            let Ok((bytes, stopped)) = read_res else {
+                                failed_mask = if count == 128 { u128::MAX } else { (1u128 << count) - 1 };
+                                if record {
+                                    rec_buf.push((at, [u64::MAX; 4]));
+                                }
+                                continue;
+                            };
+                            if !scanner.done {
+                                let _ = scanner.advance(bytes, simple_to_mask, wanted_b0);
+                            }
+                            if record {
+                                let b = if scanner.bad || !scanner.done {
+                                    [u64::MAX; 4]
+                                } else if !scanner.has_ann_attr {
+                                    [0; 4]
+                                } else {
+                                    scanner.bloom
+                                };
+                                rec_buf.push((at, b));
+                            }
+                            if stopped {
+                                continue;
+                            }
+                            let mut mask = if scanner.bad {
+                                // Malformed class file: preserve prior failure semantics by checking raw needles.
+                                let mut m = 0u128;
+                                for (si, wanted) in sets.iter().enumerate() {
+                                    if wanted.iter().any(|w| {
+                                        let s = w.rsplit('.').next().unwrap_or(w);
+                                        let needle = format!("{s};");
+                                        contains(bytes, needle.as_bytes())
+                                    }) {
+                                        m |= 1u128 << si;
+                                    }
+                                }
+                                m
+                            } else if scanner.has_ann_attr {
+                                scanner.hit_mask
+                            } else {
+                                0
+                            };
+                            if mask == 0 {
+                                continue;
+                            }
+                            let parsed = ClassFile::parse(bytes).and_then(|f| Ok((f.class_annotations()?, f.annotated_members()?)));
+                            match parsed {
+                                Ok((class_anns, annotated_members)) => {
+                                    let internal = String::from_utf8_lossy(name);
+                                    while mask != 0 {
+                                        let si = mask.trailing_zeros() as usize;
+                                        mask &= mask - 1;
+                                        let wanted = sets[si];
+                                        let is_wanted = |a: &Ann| annotation_named(&a.fq, wanted);
+                                        let on_class = class_anns.iter().any(is_wanted);
+                                        let members: Vec<(Box<str>, Box<str>)> = annotated_members
+                                            .iter()
+                                            .filter(|m| m.anns.iter().chain(m.params.iter().flatten()).any(is_wanted))
+                                            .map(|m| (mutf8(m.name).into(), mutf8(m.desc).into()))
+                                            .collect();
+                                        if on_class || !members.is_empty() {
+                                            hits[si].push(Hit { internal: internal.to_string(), on_class, members });
+                                        }
+                                    }
+                                }
+                                Err(_) => {
+                                    failed_mask |= mask;
+                                }
                             }
                         }
-                    }
-                    Err(_) => {
-                        for &si in &matched_sets {
-                            failed[si] = true;
+                        match rec_target {
+                            RecordTarget::WholeArchive => {
+                                let _ = archive.ann_blooms.set(rec_buf.into_boxed_slice());
+                            }
+                            RecordTarget::Chunk(slot) => {
+                                let _ = slot.set(rec_buf);
+                            }
+                            RecordTarget::None => {}
                         }
                     }
+                    (hits, failed_mask)
+                }));
+            }
+            handles.into_iter().map(|h| h.join().expect("annotation worker panicked")).collect()
+        });
+        for (l, a, slots) in pending_blooms {
+            let total: usize = slots.iter().map(|s| s.get().map_or(0, Vec::len)).sum();
+            let mut combined = Vec::with_capacity(total);
+            for slot in slots {
+                if let Some(v) = slot.get() {
+                    combined.extend_from_slice(v);
                 }
             }
-            (hits, failed)
-        });
+            let _ = layers[l].archives[a].ann_blooms.set(combined.into_boxed_slice());
+        }
+        drop(tasks);
         let mut outs: Vec<AnnotatedNames> = (0..count).map(|_| AnnotatedNames { complete: true, ..Default::default() }).collect();
         let mut names_per: Vec<Vec<Box<str>>> = (0..count).map(|_| Vec::new()).collect();
         // Classes (internal names) and packages (with slashes) whose every member is in reach.
         let mut whole_per: Vec<Vec<String>> = (0..count).map(|_| Vec::new()).collect();
         let mut packages_per: Vec<Vec<String>> = (0..count).map(|_| Vec::new()).collect();
-        // Per file's class with a hit: its top-level callables as (name, method, descriptor),
-        // and the names of those whose method is not known. Shared across all sets in the batch.
-        type Tops = (Vec<(Box<str>, Box<str>, Box<str>)>, Vec<Box<str>>);
-        let mut tops: std::collections::HashMap<String, Tops> = std::collections::HashMap::new();
-        let simple_of = |internal: &str| -> Box<str> { internal.rsplit(['/', '$']).next().unwrap_or(internal).into() };
-        for (chunk_hits, chunk_failed) in found {
-            for (si, (hits, failed)) in chunk_hits.into_iter().zip(chunk_failed).enumerate() {
-                outs[si].complete &= !failed;
-                let names = &mut names_per[si];
+        let mut owners_per: Vec<Vec<Box<str>>> = (0..count).map(|_| Vec::new()).collect();
+        // Group member-bearing hits by internal class name so each class/facade is decoded at most
+        // once and resolved in parallel across worker threads.
+        let mut member_hits: FxMap<String, Vec<(usize, Vec<(Box<str>, Box<str>)>)>> = FxMap::default();
+        for (chunk_hits, failed_mask) in found {
+            for (si, hits) in chunk_hits.into_iter().enumerate() {
+                if (failed_mask >> si) & 1 != 0 {
+                    outs[si].complete = false;
+                }
                 let whole = &mut whole_per[si];
                 let packages = &mut packages_per[si];
+                let owners = &mut owners_per[si];
                 for hit in hits {
                     let (dir, file) = hit.internal.rsplit_once('/').unwrap_or(("", &hit.internal));
                     if file == "package-info" {
@@ -954,21 +1313,61 @@ impl Jars {
                         }
                         continue;
                     }
+                    owners.push(hit.internal.replace(['/', '$'], ".").into());
+                    if !hit.members.is_empty() {
+                        owners.push(dir.replace('/', ".").into());
+                    }
                     if hit.on_class {
                         whole.push(hit.internal.clone());
                     }
-                    if hit.members.is_empty() {
-                        continue;
+                    if !hit.members.is_empty() {
+                        member_hits.entry(hit.internal).or_default().push((si, hit.members));
                     }
-                    let fq = hit.internal.replace(['/', '$'], ".");
-                    let mut covered = vec![false; hit.members.len()];
-                    // The declarations of the file no method is known for: a member left over may
-                    // be one of them under another name (`@JvmName`), so their names go in with it.
+                }
+            }
+        }
+        let simple_of = |internal: &str| -> Box<str> { internal.rsplit(['/', '$']).next().unwrap_or(internal).into() };
+        if !member_hits.is_empty() {
+            let member_work: Vec<(String, Vec<(usize, Vec<(Box<str>, Box<str>)>)>)> = member_hits.into_iter().collect();
+            let prev_serial = self.serial.swap(true, Ordering::Relaxed);
+            let resolved = super::parallel(&member_work, threads, |(internal, per_set)| {
+                let mut out: Vec<(usize, Vec<Box<str>>)> = Vec::with_capacity(per_set.len());
+                let fq = internal.replace(['/', '$'], ".");
+                let class_pair = self.class(&fq).and_then(|c| self.class_anns(&fq).map(|a| (c, a)));
+                let facade_tops = if class_pair.is_none() {
+                    let (dir, _) = internal.rsplit_once('/').unwrap_or(("", internal));
+                    let package = dir.replace('/', ".");
+                    let in_file: Vec<Box<str>> = match self.has_package(&package).then(|| self.package(&package)).as_ref().and_then(|cell| cell.get()) {
+                        Some(data) => data
+                            .names
+                            .iter()
+                            .filter(|(_, slot)| slot.decls.iter().any(|(part, _)| data.part_names.get(*part as usize).and_then(|n| n.as_deref()) == Some(internal.as_str())))
+                            .map(|(name, _)| name.clone())
+                            .collect(),
+                        None => Vec::new(),
+                    };
+                    let (mut list, mut lost) = (Vec::new(), Vec::new());
+                    for name in &in_file {
+                        for t in self.callable_anns(&package, name).iter() {
+                            match t {
+                                Some(t) if *t.facade == *internal => list.push((name.clone(), t.member.name.clone(), t.member.desc.clone())),
+                                Some(_) => {}
+                                None => lost.push(name.clone()),
+                            }
+                        }
+                    }
+                    Some((list, lost))
+                } else {
+                    None
+                };
+                for (si, members) in per_set {
+                    let mut names: Vec<Box<str>> = Vec::new();
+                    let mut covered = vec![false; members.len()];
                     let mut unplaced: Vec<Box<str>> = Vec::new();
-                    let at = |name: &str, desc: &str| hit.members.iter().position(|(n, d)| **n == *name && **d == *desc);
-                    if let (Some(class), Some(anns)) = (self.class(&fq), self.class_anns(&fq)) {
+                    let at = |name: &str, desc: &str| members.iter().position(|(n, d)| **n == *name && **d == *desc);
+                    if let Some((class, anns)) = &class_pair {
                         for (i, c) in class.members.iter().enumerate() {
-                            let name = if c.kind == CallableKind::Ctor { simple_of(&hit.internal) } else { c.name.clone() };
+                            let name = if c.kind == CallableKind::Ctor { simple_of(internal) } else { c.name.clone() };
                             match anns.members.get(i).and_then(|m| m.as_ref()) {
                                 Some(m) => {
                                     if let Some(h) = at(&m.name, &m.desc) {
@@ -979,59 +1378,48 @@ impl Jars {
                                 None => unplaced.push(name),
                             }
                         }
-                    } else {
-                        // A file's class (not a class nested in one, nor an interface's
-                        // `DefaultImpls`): its functions are the package's.
-                        let package = dir.replace('/', ".");
-                        let (list, lost) = tops.entry(hit.internal.clone()).or_insert_with(|| {
-                            let in_file: Vec<Box<str>> = match self.has_package(&package).then(|| self.package(&package)).as_ref().and_then(|cell| cell.get()) {
-                                Some(data) => data.names.iter().filter(|(_, slot)| slot.decls.iter().any(|(part, _)| data.part_names.get(*part as usize).and_then(|n| n.as_deref()) == Some(&hit.internal))).map(|(name, _)| name.clone()).collect(),
-                                None => Vec::new(),
-                            };
-                            let (mut list, mut lost) = (Vec::new(), Vec::new());
-                            for name in &in_file {
-                                for t in self.callable_anns(&package, name).iter() {
-                                    match t {
-                                        Some(t) if *t.facade == *hit.internal => list.push((name.clone(), t.member.name.clone(), t.member.desc.clone())),
-                                        Some(_) => {}
-                                        None => lost.push(name.clone()),
-                                    }
-                                }
-                            }
-                            (list, lost)
-                        });
+                    } else if let Some((list, lost)) = &facade_tops {
                         for (name, method, desc) in list.iter() {
                             if let Some(h) = at(method, desc) {
                                 covered[h] = true;
                                 names.push(name.clone());
                             }
                         }
-                        unplaced = lost.clone();
+                        unplaced.extend(lost.iter().cloned());
                     }
                     let mut left_over = false;
-                    for (h, (name, _)) in hit.members.iter().enumerate() {
+                    for (h, (name, _)) in members.iter().enumerate() {
                         if covered[h] {
                             continue;
                         }
                         left_over = true;
                         if &**name == "<init>" {
-                            names.push(simple_of(&hit.internal));
+                            names.push(simple_of(internal));
                         } else {
-                            source_names(name, names);
+                            source_names(name, &mut names);
                         }
                     }
                     if left_over {
                         names.extend(unplaced);
                     }
+                    out.push((*si, names));
+                }
+                out
+            });
+            self.serial.store(prev_serial, Ordering::Relaxed);
+            for batch in resolved {
+                for (si, more) in batch {
+                    names_per[si].extend(more);
                 }
             }
         }
         // The external annotations: read each entry once and distribute to every matching set.
         let mut ext_matched: Vec<usize> = Vec::new();
+        let mut ext_scratch = ZipScratch::default();
         for z in self.external_zips() {
             for (dir, &at) in z.dirs.iter() {
                 let mut inflated = 0;
-                let Ok(bytes) = z.zip.read(at, &mut inflated) else {
+                let Ok(bytes) = z.zip.read_into(at, &mut ext_scratch, &mut inflated) else {
                     for out in &mut outs {
                         out.complete = false;
                     }
@@ -1039,7 +1427,7 @@ impl Jars {
                 };
                 ext_matched.clear();
                 for (si, set_ext) in ext_needles.iter().enumerate() {
-                    if set_ext.iter().any(|n| contains(&bytes, n)) {
+                    if set_ext.iter().any(|n| contains(bytes, n)) {
                         ext_matched.push(si);
                     }
                 }
@@ -1047,14 +1435,16 @@ impl Jars {
                     continue;
                 }
                 let mut pkg = ExtPackage::default();
-                parse_external(&String::from_utf8_lossy(&bytes), &mut pkg);
+                parse_external(&String::from_utf8_lossy(bytes), &mut pkg);
                 for &si in &ext_matched {
                     let wanted = sets[si];
                     let is_wanted = |a: &Ann| annotation_named(&a.fq, wanted);
                     let names = &mut names_per[si];
                     let whole = &mut whole_per[si];
+                    let owners = &mut owners_per[si];
                     for (class, items) in &pkg.classes {
                         for item in items.iter().filter(|i| i.anns.iter().any(is_wanted)) {
+                            owners.push(class.clone());
                             match &item.target {
                                 // A nested class is written with dots there: its file is not known
                                 // from the name, so its members are looked for under each reading.
@@ -1070,27 +1460,52 @@ impl Jars {
                 }
             }
         }
-        // Every member of the classes and packages annotated as a whole, scanned in one pass.
+        // Every member of the classes and packages annotated as a whole, scanned in one pass using
+        // O(1) hash maps from package dir / internal class name to matching set bitmask.
+        let mut pkg_masks: FxMap<&str, u128> = FxMap::default();
+        let mut whole_masks: FxMap<&str, u128> = FxMap::default();
         let active_whole: Vec<usize> = (0..count).filter(|&si| !whole_per[si].is_empty() || !packages_per[si].is_empty()).collect();
+        for &si in &active_whole {
+            let bit = 1u128 << si;
+            for p in &packages_per[si] {
+                *pkg_masks.entry(p.as_str()).or_insert(0) |= bit;
+            }
+            for w in &whole_per[si] {
+                *whole_masks.entry(w.as_str()).or_insert(0) |= bit;
+            }
+        }
         if !active_whole.is_empty() {
+            let prev_serial = self.serial.swap(true, Ordering::Relaxed);
             let listed = super::parallel(&chunks, threads, |chunk| {
                 let mut names: Vec<Vec<Box<str>>> = (0..count).map(|_| Vec::new()).collect();
-                let mut failed = vec![false; count];
-                let mut matched_sets: Vec<usize> = Vec::new();
+                let mut failed_mask: u128 = 0;
+                let mut scratch = ZipScratch::default();
                 for &(l, a, at) in *chunk {
                     let archive = &layers[l].archives[a];
                     let Some(name_bytes) = archive.zip.name(at).strip_prefix(archive.prefix).and_then(|n| n.strip_suffix(b".class")) else { continue };
                     let Ok(name) = std::str::from_utf8(name_bytes) else { continue };
-                    let dir = name.rsplit_once('/').map_or("", |(d, _)| d);
-                    matched_sets.clear();
-                    for &si in &active_whole {
-                        if packages_per[si].iter().any(|p| p == dir)
-                            || whole_per[si].iter().any(|w| name == w || name.strip_prefix(w.as_str()).is_some_and(|rest| rest.starts_with('$')))
-                        {
-                            matched_sets.push(si);
+                    let mut mask = 0u128;
+                    if !pkg_masks.is_empty() {
+                        let dir = name.rsplit_once('/').map_or("", |(d, _)| d);
+                        if let Some(&m) = pkg_masks.get(dir) {
+                            mask |= m;
                         }
                     }
-                    if matched_sets.is_empty() {
+                    if !whole_masks.is_empty() {
+                        if let Some(&m) = whole_masks.get(name) {
+                            mask |= m;
+                        }
+                        if name.as_bytes().contains(&b'$') {
+                            let mut cur = name;
+                            while let Some((prefix, _)) = cur.rsplit_once('$') {
+                                if let Some(&m) = whole_masks.get(prefix) {
+                                    mask |= m;
+                                }
+                                cur = prefix;
+                            }
+                        }
+                    }
+                    if mask == 0 {
                         continue;
                     }
                     let mut entry_names: Vec<Box<str>> = Vec::new();
@@ -1101,21 +1516,36 @@ impl Jars {
                     // The methods as the class file has them too: accessors, and what a
                     // class without a description (a file's class) declares.
                     let mut entry_failed = false;
-                    match self.read(archive, at).and_then(|bytes| Ok(ClassFile::parse(&bytes)?.annotated_members()?.iter().map(|m| mutf8(m.name).into_owned()).collect::<Vec<String>>())) {
-                        Ok(members) => members.iter().filter(|m| *m != "<init>" && *m != "<clinit>").for_each(|m| source_names(m, &mut entry_names)),
+                    match self.read_into(archive, at, &mut scratch).and_then(|bytes| ClassFile::parse(bytes)?.member_names()) {
+                        Ok(members) => {
+                            for raw in members {
+                                let m = mutf8(raw);
+                                if m != "<init>" && m != "<clinit>" {
+                                    source_names(&m, &mut entry_names);
+                                }
+                            }
+                        }
                         Err(_) => entry_failed = true,
                     }
-                    for &si in &matched_sets {
+                    let mut m = mask;
+                    while m != 0 {
+                        let si = m.trailing_zeros() as usize;
+                        m &= m - 1;
                         names[si].extend(entry_names.iter().cloned());
-                        failed[si] |= entry_failed;
+                        if entry_failed {
+                            failed_mask |= 1u128 << si;
+                        }
                     }
                 }
-                (names, failed)
+                (names, failed_mask)
             });
-            for (chunk_names, chunk_failed) in listed {
-                for (si, (more, failed)) in chunk_names.into_iter().zip(chunk_failed).enumerate() {
+            self.serial.store(prev_serial, Ordering::Relaxed);
+            for (chunk_names, failed_mask) in listed {
+                for (si, more) in chunk_names.into_iter().enumerate() {
                     names_per[si].extend(more);
-                    outs[si].complete &= !failed;
+                    if (failed_mask >> si) & 1 != 0 {
+                        outs[si].complete = false;
+                    }
                 }
             }
             for &si in &active_whole {
@@ -1132,6 +1562,13 @@ impl Jars {
             outs[si].packages = packages_per[si].iter().map(|p| p.replace('/', ".").into()).collect();
             outs[si].packages.sort_unstable();
             outs[si].packages.dedup();
+            outs[si].classes = whole_per[si].iter().map(|w| w.replace(['/', '$'], ".").into()).collect();
+            outs[si].classes.sort_unstable();
+            outs[si].classes.dedup();
+            let owners = &mut owners_per[si];
+            owners.sort_unstable();
+            owners.dedup();
+            outs[si].owners = std::mem::take(owners);
         }
         outs
     }

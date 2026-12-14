@@ -6,9 +6,11 @@
 //! to a second table for the rest. Tables are rebuilt for every dynamic block, so they are small.
 
 /// Bits that index the first level of the literal/length table, the distance table and the table
-/// of the code-length code.
-const LIT_BITS: u32 = 10;
-const DIST_BITS: u32 = 8;
+/// of the code-length code. Class files in JARs are typically 0.5–3 KB (and `inflate_until` stops
+/// right after the constant pool), so compact first-level tables (256 / 64 / 128 entries) cut
+/// dynamic Huffman table construction writes by 4x while keeping L1-resident lookups.
+const LIT_BITS: u32 = 8;
+const DIST_BITS: u32 = 6;
 const CLEN_BITS: u32 = 7;
 
 /// A table entry that points at a second-level table: `LINK | offset << 8 | its bits`. Any other
@@ -81,7 +83,7 @@ impl Bits<'_> {
 }
 
 /// Builds the table of a canonical Huffman code from the code length of each symbol.
-fn build(lengths: &[u8], bits: u32, table: &mut Vec<u32>) -> Result<(), &'static str> {
+fn build(lengths: &[u8], bits: u32, table: &mut Vec<u32>, long_syms: &mut Vec<(u16, u16, u8)>) -> Result<(), &'static str> {
     let mut count = [0u32; 16];
     for &l in lengths {
         count[l as usize] += 1;
@@ -101,41 +103,43 @@ fn build(lengths: &[u8], bits: u32, table: &mut Vec<u32>) -> Result<(), &'static
         code = (code + count[len - 1]) << 1;
         next[len] = code;
     }
+    let n_primary = 1usize << bits;
     table.clear();
-    table.resize(1 << bits, UNDEFINED);
+    table.resize(n_primary, UNDEFINED);
     let mask = (1u32 << bits) - 1;
-    // The code of each symbol, bit-reversed (the stream has a code's first bit lowest).
-    let mut codes = [0u16; 288];
-    let mut long = false;
-    for (sym, &l) in lengths.iter().enumerate() {
-        if l == 0 {
-            continue;
-        }
-        let l = l as u32;
-        let rev = (next[l as usize].reverse_bits() >> (32 - l)) & 0x7fff;
-        next[l as usize] += 1;
-        codes[sym] = rev as u16;
-        if l <= bits {
-            let entry = (sym as u32) << 8 | l;
-            let mut i = rev as usize;
-            while i < table.len() {
-                table[i] = entry;
-                i += 1 << l;
+    long_syms.clear();
+    {
+        let primary = &mut table[..n_primary];
+        for (sym, &l) in lengths.iter().enumerate() {
+            if l == 0 {
+                continue;
             }
-        } else {
-            // Note how many bits the second table for this prefix needs.
-            long = true;
-            let p = (rev & mask) as usize;
-            let need = l - bits;
-            if table[p] & LINK == 0 || table[p] & 0xff < need {
-                table[p] = LINK | need;
+            let l = l as u32;
+            let rev = (next[l as usize].reverse_bits() >> (32 - l)) & 0x7fff;
+            next[l as usize] += 1;
+            if l <= bits {
+                let entry = (sym as u32) << 8 | l;
+                let step = 1usize << l;
+                let mut i = rev as usize;
+                while i < n_primary {
+                    primary[i] = entry;
+                    i += step;
+                }
+            } else {
+                // Note how many bits the second table for this prefix needs.
+                long_syms.push((sym as u16, rev as u16, l as u8));
+                let p = (rev & mask) as usize;
+                let need = l - bits;
+                if primary[p] & LINK == 0 || primary[p] & 0xff < need {
+                    primary[p] = LINK | need;
+                }
             }
         }
     }
-    if !long {
+    if long_syms.is_empty() {
         return Ok(());
     }
-    for p in 0..(1usize << bits) {
+    for p in 0..n_primary {
         if table[p] & LINK != 0 {
             let sub_bits = table[p] & 0xff;
             let off = table.len();
@@ -143,23 +147,36 @@ fn build(lengths: &[u8], bits: u32, table: &mut Vec<u32>) -> Result<(), &'static
             table[p] = LINK | (off as u32) << 8 | sub_bits;
         }
     }
-    for (sym, &l) in lengths.iter().enumerate() {
-        let l = l as u32;
-        if l <= bits {
-            continue;
-        }
-        let rev = codes[sym] as u32;
+    for &(sym, rev, l_u8) in long_syms.iter() {
+        let l = l_u8 as u32;
+        let rev = rev as u32;
         let link = table[(rev & mask) as usize];
         let off = ((link & !LINK) >> 8) as usize;
         let size = 1usize << (link & 0xff);
         let entry = (sym as u32) << 8 | l;
+        let step = 1usize << (l - bits);
         let mut i = (rev >> bits) as usize;
+        let sub = &mut table[off..off + size];
         while i < size {
-            table[off + i] = entry;
-            i += 1 << (l - bits);
+            sub[i] = entry;
+            i += step;
         }
     }
     Ok(())
+}
+
+/// Static Huffman tables for fixed deflate blocks (RFC 1951 §3.2.6), built once per process.
+fn fixed_tables() -> &'static (Vec<u32>, Vec<u32>) {
+    static FIXED: std::sync::OnceLock<(Vec<u32>, Vec<u32>)> = std::sync::OnceLock::new();
+    FIXED.get_or_init(|| {
+        let mut lengths = [8u8; 288];
+        lengths[144..256].fill(9);
+        lengths[256..280].fill(7);
+        let (mut lit, mut dist, mut long_syms) = (Vec::new(), Vec::new(), Vec::new());
+        build(&lengths, LIT_BITS, &mut lit, &mut long_syms).expect("valid fixed lit table");
+        build(&[5u8; 30], DIST_BITS, &mut dist, &mut long_syms).expect("valid fixed dist table");
+        (lit, dist)
+    })
 }
 
 /// The entry of the code at the front of the buffer.
@@ -173,20 +190,67 @@ fn lookup(table: &[u32], bits: u32, buf: u64) -> u32 {
     table.get(((e & !LINK) >> 8) as usize + sub as usize).copied().unwrap_or(UNDEFINED)
 }
 
+/// Reusable Huffman tables across multiple [`inflate_with`] / [`inflate_until`] calls.
+#[derive(Default)]
+pub(crate) struct InflateScratch {
+    lit: Vec<u32>,
+    dist: Vec<u32>,
+    clen: Vec<u32>,
+    long_syms: Vec<(u16, u16, u8)>,
+}
+
 /// Inflates `src` into `out`, which must be exactly as long as the data; returns how much was
 /// written (less than `out.len()` when the stream ends early: the caller decides what that means).
 pub(crate) fn inflate(src: &[u8], out: &mut [u8]) -> Result<usize, &'static str> {
-    inflate_end(src, out).map(|(written, _)| written)
+    let mut scratch = InflateScratch::default();
+    inflate_end_with(src, out, &mut scratch).map(|(written, _)| written)
+}
+
+/// [`inflate`], reusing `scratch` Huffman table allocations.
+pub(crate) fn inflate_with(src: &[u8], out: &mut [u8], scratch: &mut InflateScratch) -> Result<usize, &'static str> {
+    inflate_end_with(src, out, scratch).map(|(written, _)| written)
+}
+
+/// Inflates `src` into `out`, calling `on_progress(&out[..written])` whenever `written >= check_at`.
+/// `on_progress` returns the next `check_at` offset, `0` to stop inflating early, or `usize::MAX`
+/// to inflate to completion without further callbacks. Returns `(written, stopped_early)`.
+pub(crate) fn inflate_until<F: FnMut(&[u8]) -> usize>(
+    src: &[u8],
+    out: &mut [u8],
+    scratch: &mut InflateScratch,
+    first_check: usize,
+    mut on_progress: F,
+) -> Result<(usize, bool), &'static str> {
+    let (op, _, stopped) = inflate_core::<true, _>(src, out, scratch, first_check, &mut on_progress)?;
+    Ok((op, stopped))
 }
 
 /// `inflate`, and also how many bytes of `src` the stream took (to the byte boundary after its
 /// last block: where a zlib stream's checksum starts).
 pub(crate) fn inflate_end(src: &[u8], out: &mut [u8]) -> Result<(usize, usize), &'static str> {
+    let mut scratch = InflateScratch::default();
+    inflate_end_with(src, out, &mut scratch)
+}
+
+fn inflate_end_with(src: &[u8], out: &mut [u8], scratch: &mut InflateScratch) -> Result<(usize, usize), &'static str> {
+    let mut noop = |_: &[u8]| usize::MAX;
+    let (op, end, _) = inflate_core::<false, _>(src, out, scratch, usize::MAX, &mut noop)?;
+    Ok((op, end))
+}
+
+fn inflate_core<const EARLY: bool, F: FnMut(&[u8]) -> usize>(
+    src: &[u8],
+    out: &mut [u8],
+    scratch: &mut InflateScratch,
+    mut check_at: usize,
+    on_progress: &mut F,
+) -> Result<(usize, usize, bool), &'static str> {
     let mut b = Bits { src, pos: 0, buf: 0, n: 0, over: 0 };
     let mut op = 0usize;
-    let mut lit: Vec<u32> = Vec::new();
-    let mut dist: Vec<u32> = Vec::new();
-    let mut clen: Vec<u32> = Vec::new();
+    let lit = &mut scratch.lit;
+    let dist = &mut scratch.dist;
+    let clen = &mut scratch.clen;
+    let long_syms = &mut scratch.long_syms;
     loop {
         b.refill();
         let last = b.take(1) == 1;
@@ -211,14 +275,20 @@ pub(crate) fn inflate_end(src: &[u8], out: &mut [u8]) -> Result<(usize, usize), 
                 out.get_mut(op..op + len).ok_or("inflate: more data than stated")?.copy_from_slice(from);
                 b.pos += len;
                 op += len;
+                if EARLY && op >= check_at {
+                    check_at = on_progress(&out[..op]);
+                    if check_at == 0 {
+                        return Ok((op, 0, true));
+                    }
+                }
             }
             1 => {
-                let mut lengths = [8u8; 288];
-                lengths[144..256].fill(9);
-                lengths[256..280].fill(7);
-                build(&lengths, LIT_BITS, &mut lit)?;
-                build(&[5u8; 30], DIST_BITS, &mut dist)?;
-                op = block(&mut b, &lit, &dist, out, op)?;
+                let (flit, fdist) = fixed_tables();
+                let (next_op, stopped) = block::<EARLY, _>(&mut b, flit, fdist, out, op, &mut check_at, on_progress)?;
+                op = next_op;
+                if EARLY && stopped {
+                    return Ok((op, 0, true));
+                }
             }
             2 => {
                 let hlit = b.take(5) as usize + 257;
@@ -234,13 +304,13 @@ pub(crate) fn inflate_end(src: &[u8], out: &mut [u8]) -> Result<(usize, usize), 
                     }
                     cl[i as usize] = b.take(3) as u8;
                 }
-                build(&cl, CLEN_BITS, &mut clen)?;
+                build(&cl, CLEN_BITS, clen, long_syms)?;
                 // The lengths of both codes, as one run-length coded list.
                 let mut lengths = [0u8; 286 + 30];
                 let mut i = 0;
                 while i < hlit + hdist {
                     b.refill();
-                    let e = lookup(&clen, CLEN_BITS, b.buf);
+                    let e = lookup(clen, CLEN_BITS, b.buf);
                     b.take(e & 0xff);
                     let (value, repeat) = match e >> 8 {
                         s @ 0..=15 => (s as u8, 1),
@@ -259,9 +329,13 @@ pub(crate) fn inflate_end(src: &[u8], out: &mut [u8]) -> Result<(usize, usize), 
                 if lengths[256] == 0 {
                     return Err("inflate: no end-of-block code");
                 }
-                build(&lengths[..hlit], LIT_BITS, &mut lit)?;
-                build(&lengths[hlit..hlit + hdist], DIST_BITS, &mut dist)?;
-                op = block(&mut b, &lit, &dist, out, op)?;
+                build(&lengths[..hlit], LIT_BITS, lit, long_syms)?;
+                build(&lengths[hlit..hlit + hdist], DIST_BITS, dist, long_syms)?;
+                let (next_op, stopped) = block::<EARLY, _>(&mut b, lit, dist, out, op, &mut check_at, on_progress)?;
+                op = next_op;
+                if EARLY && stopped {
+                    return Ok((op, 0, true));
+                }
             }
             _ => return Err("inflate: bad block type"),
         }
@@ -269,13 +343,21 @@ pub(crate) fn inflate_end(src: &[u8], out: &mut [u8]) -> Result<(usize, usize), 
             return Err("inflate: truncated");
         }
         if last {
-            return Ok((op, b.pos - (b.n / 8 - b.over) as usize));
+            return Ok((op, b.pos - (b.n / 8 - b.over) as usize, false));
         }
     }
 }
 
 /// The symbols of one compressed block, up to its end-of-block code.
-fn block(b: &mut Bits, lit: &[u32], dist: &[u32], out: &mut [u8], mut op: usize) -> Result<usize, &'static str> {
+fn block<const EARLY: bool, F: FnMut(&[u8]) -> usize>(
+    b: &mut Bits,
+    lit: &[u32],
+    dist: &[u32],
+    out: &mut [u8],
+    mut op: usize,
+    check_at: &mut usize,
+    on_progress: &mut F,
+) -> Result<(usize, bool), &'static str> {
     loop {
         // 56 bits are enough for a whole length/distance pair: 15 + 5 + 15 + 13.
         b.refill();
@@ -293,13 +375,19 @@ fn block(b: &mut Bits, lit: &[u32], dist: &[u32], out: &mut [u8], mut op: usize)
             }
             e = lookup(lit, LIT_BITS, b.buf);
         }
+        if EARLY && op >= *check_at {
+            *check_at = on_progress(&out[..op]);
+            if *check_at == 0 {
+                return Ok((op, true));
+            }
+        }
         if run > 0 {
             b.refill();
         }
         b.take(e & 0xff);
         let sym = (e >> 8) as usize;
         if sym == 256 {
-            return Ok(op);
+            return Ok((op, false));
         }
         let li = sym - 257;
         if li >= 29 {
@@ -338,5 +426,11 @@ fn block(b: &mut Bits, lit: &[u32], dist: &[u32], out: &mut [u8], mut op: usize)
             }
         }
         op += len;
+        if EARLY && op >= *check_at {
+            *check_at = on_progress(&out[..op]);
+            if *check_at == 0 {
+                return Ok((op, true));
+            }
+        }
     }
 }

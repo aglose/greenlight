@@ -174,34 +174,113 @@ impl LintCheck for Check {
         if facts.is_empty() {
             return;
         }
-        // The libraries each file is judged against: its module's main compile classpaths (all of
-        // them, for a test source), else the run's `--classpath`. One opened per distinct list.
-        let mut opened: Vec<(Vec<std::path::PathBuf>, crate::classpath::Classpath)> = Vec::new();
+        // Collect distinct KTX extension JVM class paths (`androidx/core/net/UriKt.class`, ...)
+        // needed by facts in this run. Each jar/aar archive is scanned at most once across all
+        // modules, rather than re-opening hundreds of jars per module.
+        let mut class_paths: Vec<Vec<u8>> = Vec::new();
+        let mut class_idx: crate::sem::fx::FxMap<&str, usize> = crate::sem::fx::FxMap::default();
+        for fact in facts {
+            let class = p.str(fact.b);
+            if !class_idx.contains_key(class) {
+                let mut internal = class.replace('.', "/").into_bytes();
+                internal.extend_from_slice(b".class");
+                let idx = class_paths.len();
+                class_paths.push(internal);
+                class_idx.insert(class, idx);
+            }
+        }
+        // Per archive path: bitmask of which entries in `class_paths` it contains (up to 64).
+        let mut jar_bits: crate::sem::fx::FxMap<std::path::PathBuf, u64> = crate::sem::fx::FxMap::default();
+        // Per `(module, in_test)`: cached library list so `libraries_of` is computed once per module.
+        let mut mod_libs: crate::sem::fx::FxMap<(u32, bool), Vec<std::path::PathBuf>> = crate::sem::fx::FxMap::default();
         for fact in facts {
             let class = p.str(fact.b);
             if !require_present(p, fact.file) {
                 out.report(&USE_KTX, fact, p.str(fact.a).to_string());
                 continue;
             }
-            let libs = libraries_of(p, fact.file);
+            let key = (p.module(fact.file), p.in_test_sources(fact.file));
+            let libs = mod_libs.entry(key).or_insert_with(|| libraries_of(p, fact.file));
             if libs.is_empty() {
                 continue;
             }
-            let at = match opened.iter().position(|(l, _)| *l == libs) {
-                Some(i) => i,
-                None => {
-                    let cp = crate::classpath::Classpath::open_cached(&libs, None);
-                    opened.push((libs, cp));
-                    opened.len() - 1
+            let idx = class_idx[class];
+            if idx < 64 {
+                let bit = 1u64 << idx;
+                // 1. Check archives already scanned in this run (O(1) per jar).
+                let mut found = libs.iter().any(|path| jar_bits.get(path).is_some_and(|&m| m & bit != 0));
+                if !found {
+                    // 2. Scan likely KTX/core/navigation archives first so we usually hit on jar #1.
+                    for pass in 0..2 {
+                        for path in libs.iter() {
+                            if jar_bits.contains_key(path) {
+                                continue;
+                            }
+                            let likely = path
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .is_some_and(|n| {
+                                    let l = n.to_ascii_lowercase();
+                                    l.contains("ktx") || l.contains("core") || l.contains("navigation")
+                                });
+                            if (pass == 0) != likely {
+                                continue;
+                            }
+                            let mask = scan_jar_for_classes(path, &class_paths);
+                            jar_bits.insert(path.clone(), mask);
+                            if mask & bit != 0 {
+                                found = true;
+                                break;
+                            }
+                        }
+                        if found {
+                            break;
+                        }
+                    }
                 }
-            };
-            // `findClass`: a file facade (`UriKt`) is a class to lint.
-            let (package, simple) = class.rsplit_once('.').unwrap_or(("", class));
-            if opened[at].1.has_classifier(package, simple) {
-                out.report(&USE_KTX, fact, p.str(fact.a).to_string());
+                if found {
+                    out.report(&USE_KTX, fact, p.str(fact.a).to_string());
+                }
+            } else {
+                let cp = crate::classpath::Classpath::open_cached(libs, None);
+                let (package, simple) = class.rsplit_once('.').unwrap_or(("", class));
+                if cp.has_classifier(package, simple) {
+                    out.report(&USE_KTX, fact, p.str(fact.a).to_string());
+                }
             }
         }
     }
+}
+
+/// Scans one archive's central directory (or `classes.jar` inside an `.aar`) for any of `targets`
+/// (up to 64 JVM `.class` entry paths) and returns a bitmask of matches.
+fn scan_jar_for_classes(path: &std::path::Path, targets: &[Vec<u8>]) -> u64 {
+    use crate::classpath::zip::{Store, Zip};
+    let Ok(file) = std::fs::File::open(path) else { return 0 };
+    let Ok(len) = file.metadata().map(|m| m.len()) else { return 0 };
+    let Ok(zip) = Zip::open(Store::File(file, len)) else { return 0 };
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let scan_zip = |z: &Zip, prefix: &[u8]| -> u64 {
+        let mut mask = 0u64;
+        for (_, name) in z.entries() {
+            let Some(rel) = name.strip_prefix(prefix) else { continue };
+            for (i, t) in targets.iter().enumerate().take(64) {
+                if rel == t.as_slice() {
+                    mask |= 1u64 << i;
+                }
+            }
+        }
+        mask
+    };
+    if ext.eq_ignore_ascii_case("aar") {
+        let Some((at, _)) = zip.entries().find(|(_, n)| *n == b"classes.jar") else { return 0 };
+        let mut inflated = 0u64;
+        let Ok(jar_bytes) = zip.read(at, &mut inflated) else { return 0 };
+        let Ok(inner) = Zip::open(Store::Mem(jar_bytes)) else { return 0 };
+        return scan_zip(&inner, b"");
+    }
+    let prefix: &[u8] = if ext.eq_ignore_ascii_case("jmod") { b"classes/" } else { b"" };
+    scan_zip(&zip, prefix)
 }
 
 /// lint's `require-present` option of `UseKtx` for the file's module (`lint.xml`), default true.

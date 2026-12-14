@@ -181,6 +181,8 @@ fn bundle_with(root: &Path, dir: &Path, homes: &super::portable::Homes, quiet: b
     files.dedup();
     let (mut copied, mut kept, mut bytes) = (0usize, 0usize, 0u64);
     let (mut gone, mut outside) = (Vec::new(), Vec::new());
+    let mut to_copy: Vec<(&PathBuf, PathBuf, u64)> = Vec::new();
+    let mut dirs: Vec<PathBuf> = Vec::new();
     for f in &files {
         let written = homes.portable(f);
         let Some((name, rest)) = portable::split(&written) else {
@@ -200,11 +202,9 @@ fn bundle_with(root: &Path, dir: &Path, homes: &super::portable::Homes, quiet: b
             continue;
         }
         if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+            dirs.push(parent.to_path_buf());
         }
-        std::fs::copy(f, &dest).map_err(|e| format!("{} to {}: {e}", f.display(), dest.display()))?;
-        copied += 1;
-        bytes += meta.len();
+        to_copy.push((f, dest, meta.len()));
     }
     if !outside.is_empty() {
         eprintln!(
@@ -215,6 +215,46 @@ fn bundle_with(root: &Path, dir: &Path, homes: &super::portable::Homes, quiet: b
     }
     if !gone.is_empty() {
         return Err(format!("{} of the model's library files are not on disk (first: {}): run `greenlight model` again, then bundle", gone.len(), gone[0]));
+    }
+    dirs.sort_unstable();
+    dirs.dedup();
+    for parent in &dirs {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8).min(to_copy.len());
+    if threads <= 1 {
+        for (f, dest, len) in &to_copy {
+            std::fs::copy(f, dest).map_err(|e| format!("{} to {}: {e}", f.display(), dest.display()))?;
+            copied += 1;
+            bytes += *len;
+        }
+    } else {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let err: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                let (next, to_copy, err) = (&next, &to_copy, &err);
+                s.spawn(move || loop {
+                    if err.lock().unwrap().is_some() {
+                        break;
+                    }
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((f, dest, _)) = to_copy.get(i) else { break };
+                    if let Err(e) = std::fs::copy(f, dest) {
+                        let mut g = err.lock().unwrap();
+                        if g.is_none() {
+                            *g = Some(format!("{} to {}: {e}", f.display(), dest.display()));
+                        }
+                        break;
+                    }
+                });
+            }
+        });
+        if let Some(e) = err.into_inner().unwrap() {
+            return Err(e);
+        }
+        copied = to_copy.len();
+        bytes = to_copy.iter().map(|(_, _, len)| *len).sum();
     }
     if !quiet {
         eprintln!("greenlight: bundled the model's libraries in {}: {copied} copied ({:.1} MB), {kept} already there", dir.display(), bytes as f64 / 1e6);

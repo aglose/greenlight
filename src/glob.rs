@@ -128,26 +128,45 @@ fn matches(p: &[u8], s: &[u8]) -> bool {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct GlobSet {
     globs: Vec<String>,
-    /// The literal directory (up to and including its last `/`, before any `*`, `?` or `{`) →
-    /// the globs that start with it. The empty directory holds those that name none.
-    by_dir: std::collections::HashMap<Vec<u8>, Vec<u32>>,
+    /// Globs with no literal directory prefix (filed under `""`).
+    root_globs: Vec<u32>,
+    /// The non-empty literal directory (up to and including its last `/`, before any `*`, `?` or `{`) →
+    /// the globs that start with it.
+    by_dir: crate::sem::fx::FxMap<Box<[u8]>, Vec<u32>>,
+    /// Bitmask of `(dir.len() - 1).min(63)` for every key in `by_dir` so `any()` skips hash
+    /// lookups at `/` positions that cannot match any stored directory length.
+    dir_lens: u64,
     /// The longest directory in `by_dir`: a path's longer prefixes are not looked up.
     max_dir: usize,
 }
 
 impl GlobSet {
     pub fn new(globs: &[String]) -> GlobSet {
-        let mut by_dir: std::collections::HashMap<Vec<u8>, Vec<u32>> = std::collections::HashMap::new();
+        let mut root_globs = Vec::new();
+        let mut by_dir: crate::sem::fx::FxMap<Box<[u8]>, Vec<u32>> = crate::sem::fx::FxMap::default();
+        let mut dir_lens = 0u64;
+        let mut max_dir = 0usize;
         for (i, g) in globs.iter().enumerate() {
             let b = g.as_bytes();
             // Before its first wildcard a glob matches byte for byte, so a path it matches starts
             // with that literal part, and with its directory.
             let literal = &b[..b.iter().position(|c| matches!(c, b'*' | b'?' | b'{')).unwrap_or(b.len())];
             let dir = &literal[..literal.iter().rposition(|&c| c == b'/').map_or(0, |p| p + 1)];
-            by_dir.entry(dir.to_vec()).or_default().push(i as u32);
+            if dir.is_empty() {
+                root_globs.push(i as u32);
+            } else {
+                dir_lens |= 1u64 << (dir.len() - 1).min(63);
+                if dir.len() > max_dir {
+                    max_dir = dir.len();
+                }
+                if let Some(v) = by_dir.get_mut(dir) {
+                    v.push(i as u32);
+                } else {
+                    by_dir.insert(dir.into(), vec![i as u32]);
+                }
+            }
         }
-        let max_dir = by_dir.keys().map(|d| d.len()).max().unwrap_or(0);
-        GlobSet { globs: globs.to_vec(), by_dir, max_dir }
+        GlobSet { globs: globs.to_vec(), root_globs, by_dir, dir_lens, max_dir }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -158,19 +177,34 @@ impl GlobSet {
     #[cfg(test)]
     fn dir_of(glob: &str) -> Vec<u8> {
         let set = GlobSet::new(&[glob.to_string()]);
-        set.by_dir.into_keys().next().unwrap()
+        if !set.root_globs.is_empty() {
+            Vec::new()
+        } else {
+            set.by_dir.into_keys().next().unwrap().into_vec()
+        }
     }
 
     pub fn any(&self, path: &[u8]) -> bool {
         if self.globs.is_empty() {
             return false;
         }
-        let try_dir = |dir: &[u8]| self.by_dir.get(dir).is_some_and(|ids| ids.iter().any(|&i| glob_match(self.globs[i as usize].as_bytes(), path)));
-        if try_dir(b"") {
+        if !self.root_globs.is_empty() && self.root_globs.iter().any(|&i| glob_match(self.globs[i as usize].as_bytes(), path)) {
             return true;
         }
-        // A directory of `d` bytes ends at index `d - 1`.
-        path.iter().take(self.max_dir).enumerate().any(|(i, &c)| c == b'/' && try_dir(&path[..=i]))
+        if self.by_dir.is_empty() {
+            return false;
+        }
+        let lim = path.len().min(self.max_dir);
+        for (i, &c) in path[..lim].iter().enumerate() {
+            if c == b'/' && (self.dir_lens & (1u64 << i.min(63))) != 0 {
+                if let Some(ids) = self.by_dir.get(&path[..=i]) {
+                    if ids.iter().any(|&id| glob_match(self.globs[id as usize].as_bytes(), path)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
 }
 

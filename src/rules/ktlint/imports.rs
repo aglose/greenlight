@@ -13,17 +13,48 @@ pub struct ImportPath {
 }
 
 /// The hard keywords (`KeywordStringsGenerated.KEYWORDS`): names the compiler renders in backticks.
-const KEYWORDS: &[&str] = &[
-    "package", "as", "typealias", "class", "this", "super", "val", "var", "fun", "for", "null", "true", "false", "is", "in", "throw",
-    "return", "break", "continue", "object", "if", "try", "else", "while", "do", "when", "interface", "typeof",
-];
+#[inline]
+fn is_keyword(name: &str) -> bool {
+    matches!(
+        name,
+        "package"
+            | "as"
+            | "typealias"
+            | "class"
+            | "this"
+            | "super"
+            | "val"
+            | "var"
+            | "fun"
+            | "for"
+            | "null"
+            | "true"
+            | "false"
+            | "is"
+            | "in"
+            | "throw"
+            | "return"
+            | "break"
+            | "continue"
+            | "object"
+            | "if"
+            | "try"
+            | "else"
+            | "while"
+            | "do"
+            | "when"
+            | "interface"
+            | "typeof"
+    )
+}
 
-/// `Name.render()`: in backticks if a keyword or if it holds anything but letters, digits and `_`.
-fn render(name: &str) -> String {
-    if KEYWORDS.contains(&name) || name.chars().any(|c| !c.is_alphanumeric() && c != '_') {
-        format!("`{name}`")
+#[inline]
+fn needs_backticks(name: &str) -> bool {
+    let b = name.as_bytes();
+    if b.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_') {
+        b.len() >= 2 && b.len() <= 9 && is_keyword(name)
     } else {
-        name.to_string()
+        is_keyword(name) || name.chars().any(|c| !c.is_alphanumeric() && c != '_')
     }
 }
 
@@ -31,7 +62,20 @@ impl ImportPath {
     /// `ImportPath.pathStr`: the name as the compiler renders it, with `.*` when it imports
     /// everything under it.
     pub fn path_str(&self) -> String {
-        let mut s = self.segments.iter().map(|n| render(n)).collect::<Vec<_>>().join(".");
+        let cap: usize = self.segments.iter().map(|n| n.len() + 1).sum::<usize>() + if self.all_under { 2 } else { 0 };
+        let mut s = String::with_capacity(cap);
+        for (i, seg) in self.segments.iter().enumerate() {
+            if i > 0 {
+                s.push('.');
+            }
+            if needs_backticks(seg) {
+                s.push('`');
+                s.push_str(seg);
+                s.push('`');
+            } else {
+                s.push_str(seg);
+            }
+        }
         if self.all_under {
             s.push_str(".*");
         }
@@ -47,11 +91,16 @@ impl ImportPath {
     }
 }
 
+#[inline]
 fn unquote(s: &[u8]) -> String {
-    let s = String::from_utf8_lossy(s);
-    match s.strip_prefix('`').and_then(|t| t.strip_suffix('`')) {
-        Some(t) => t.to_string(),
-        None => s.into_owned(),
+    let inner = if s.len() >= 2 && s[0] == b'`' && s[s.len() - 1] == b'`' {
+        &s[1..s.len() - 1]
+    } else {
+        s
+    };
+    match std::str::from_utf8(inner) {
+        Ok(t) => t.to_string(),
+        Err(_) => String::from_utf8_lossy(inner).into_owned(),
     }
 }
 
@@ -68,7 +117,7 @@ pub fn import_path(f: &KtFile, n: u32) -> Option<ImportPath> {
     if !crate::kotlin::leaves::comments_in(f, s, e).is_empty() {
         return None;
     }
-    let mut segments: Vec<String> = Vec::new();
+    let mut segments: Vec<String> = Vec::with_capacity(8);
     let mut all_under = false;
     let mut alias = None;
     let mut it = toks.skip(1).peekable();
@@ -143,7 +192,7 @@ impl PatternEntry {
         if self.is_all_other() || self.is_all_other_alias() {
             return true;
         }
-        if *self == Self::blank_line() {
+        if self.package == "|" && self.with_subpackages && !self.has_alias {
             return false;
         }
         if let Some(rest) = other.strip_prefix(self.package.as_str()) {

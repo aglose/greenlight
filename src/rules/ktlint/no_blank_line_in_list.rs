@@ -41,8 +41,20 @@ pub(super) struct Blank {
 pub(super) fn blanks(f: &KtFile, t: u32, from: u32, to: u32) -> Vec<Blank> {
     let mut res = Vec::new();
     // Only a gap with two line breaks can hold a blank line.
+    if to - from < 2 || t == 0 || f.tok(t).kind == T::Eof {
+        return res;
+    }
     let bytes = text(f, from, to);
-    if bytes.iter().filter(|&&c| c == b'\n').count() < 2 || t == 0 || f.tok(t).kind == T::Eof {
+    let mut nl = 0usize;
+    for &c in bytes {
+        if c == b'\n' {
+            nl += 1;
+            if nl == 2 {
+                break;
+            }
+        }
+    }
+    if nl < 2 {
         return res;
     }
     let mut blanks: Vec<Leaf> = Vec::new();

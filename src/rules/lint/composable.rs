@@ -61,8 +61,42 @@ enum Step {
     Stop(bool),
 }
 
+/// Fast pure-AST pre-check for [`in_composition`]. Returns `false` only when `in_composition`
+/// is guaranteed to return `Some(false)` (outside any `@Composable` function/getter, lambda, or
+/// anonymous function), avoiding expensive semantic calls on non-composable code.
+pub fn may_be_in_composition(f: &KtFile, node: u32) -> bool {
+    let tree = f.tree;
+    let mut cur = node;
+    while let Some(p) = tree.parent_of(cur) {
+        match tree.k(p) {
+            K::Lambda => return true,
+            K::Fun if f.name(p).is_none() => return true,
+            K::Fun | K::PropertyAccessor => return has_composable_annotation(f, p),
+            K::Property => {
+                let Some(parent) = tree.parent_of(p) else { return false };
+                let local = !matches!(tree.k(parent), K::File | K::ClassBody);
+                let in_anonymous = tree.k(parent) == K::ClassBody
+                    && tree.parent_of(parent).and_then(|d| tree.parent_of(d)).is_some_and(|l| tree.k(l) == K::ObjectLiteral);
+                if !local && !in_anonymous {
+                    return false;
+                }
+            }
+            K::Binary if tree.first_child(p) == Some(cur) && f.op_kind(p) == T::Elvis => return false,
+            K::DestructuringDeclaration => return false,
+            K::ObjectLiteral => {}
+            K::ObjectDeclaration if tree.parent_of(p).is_some_and(|l| tree.k(l) == K::ObjectLiteral) => {}
+            K::ValueParameter | K::SecondaryConstructor | K::ClassInitializer | K::Class | K::ObjectDeclaration | K::EnumEntry | K::File => {
+                return false;
+            }
+            _ => {}
+        }
+        cur = p;
+    }
+    false
+}
+
 /// Whether `node` runs in composition, as lint's `isInvokedWithinComposable` answers. `None`:
-/// not known.
+/// not known. Results for enclosing lambdas / anonymous functions are cached per file on `cx`.
 pub fn in_composition(cx: &mut Typed, node: u32) -> Option<bool> {
     let f = cx.f;
     let tree = f.tree;
@@ -70,15 +104,31 @@ pub fn in_composition(cx: &mut Typed, node: u32) -> Option<bool> {
     loop {
         let p = tree.parent_of(cur)?;
         match tree.k(p) {
-            K::Lambda => match lambda_step(cx, p, false)? {
-                Step::Through => {}
-                Step::Stop(b) => return Some(b),
-            },
+            K::Lambda => {
+                if let Some(&cached) = cx.in_comp.get(&p) {
+                    return cached;
+                }
+                let res = match lambda_step(cx, p, false) {
+                    None => None,
+                    Some(Step::Stop(b)) => Some(b),
+                    Some(Step::Through) => in_composition(cx, p),
+                };
+                cx.in_comp.insert(p, res);
+                return res;
+            }
             // An anonymous function (`fun() {}`) is a lambda to UAST.
-            K::Fun if f.name(p).is_none() => match lambda_step(cx, p, has_composable_annotation(f, p))? {
-                Step::Through => {}
-                Step::Stop(b) => return Some(b),
-            },
+            K::Fun if f.name(p).is_none() => {
+                if let Some(&cached) = cx.in_comp.get(&p) {
+                    return cached;
+                }
+                let res = match lambda_step(cx, p, has_composable_annotation(f, p)) {
+                    None => None,
+                    Some(Step::Stop(b)) => Some(b),
+                    Some(Step::Through) => in_composition(cx, p),
+                };
+                cx.in_comp.insert(p, res);
+                return res;
+            }
             K::Fun => return Some(has_composable_annotation(f, p)),
             K::PropertyAccessor => return Some(has_composable_annotation(f, p)),
             K::Property => {

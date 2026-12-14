@@ -56,16 +56,16 @@ impl KtRule for Rule {
     }
 
     fn file(&self, f: &KtFile, out: &mut Sink) {
-        if memfind(f.src, b"ktlint").is_none() {
+        let has_ktlint = match f.utf8 {
+            Some(s) => s.contains("ktlint"),
+            None => crate::classpath::contains(f.src, b"ktlint"),
+        };
+        if !has_ktlint {
             return;
         }
         annotations(f, out);
         directives(f, out);
     }
-}
-
-fn memfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    hay.windows(needle.len()).position(|w| w == needle)
 }
 
 fn annotations(f: &KtFile, out: &mut Sink) {

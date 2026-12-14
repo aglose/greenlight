@@ -29,11 +29,10 @@
 //! - the second finding lint makes for a `val` constructor parameter's default lambda (it
 //!   visits it as the parameter and as the property).
 
-use super::composable::in_composition;
+use super::composable::{in_composition, may_be_in_composition};
 use super::composable_state_flow_value::inherits;
 use super::types::{Callee, Origin as AnnOrigin, Typed};
 use crate::rules::prelude::*;
-use crate::rules::psi::callee_name;
 use crate::sem::ty::{self, Ty};
 use crate::sem::SigKind;
 
@@ -116,14 +115,19 @@ impl LintCheck for Check {
 
     fn sem_node(&self, cx: &mut Typed, n: u32, out: &mut Sink) {
         let f = cx.f;
+        if !may_be_in_composition(f, n) {
+            return;
+        }
         let tree = f.tree;
         match tree.k(n) {
             K::Call => {
                 let Some(callee) = tree.first_child(n).filter(|&c| tree.k(c) == K::NameRef) else { return };
-                let Some(name) = callee_name(f, n) else { return };
-                let Ok(written) = std::str::from_utf8(name) else { return };
-                // `` `mutableStateOf`(…) `` names the declaration without its backticks.
-                let written = written.trim_matches('`');
+                // Check cached `in_composition` early: non-composable lambdas (`.map { }`,
+                // `.forEach { }`, etc.) are cached once per lambda so all calls inside return O(1).
+                if in_composition(cx, n) != Some(true) {
+                    return;
+                }
+                let written = f.text_str(callee).trim_matches('`');
                 let name = written.as_bytes();
                 // An import alias: the declaration's own name is the import's last segment.
                 let real = cx.imported(name).and_then(|p| p.rsplit(|&b| b == b'.').next()).and_then(|r| std::str::from_utf8(r).ok());
@@ -144,7 +148,7 @@ impl LintCheck for Check {
                     }
                     is_factory(cx, c)
                 });
-                if state != Some(true) || in_composition(cx, n) != Some(true) {
+                if state != Some(true) {
                     return;
                 }
                 out.report(&UNREMEMBERED_MUTABLE_STATE, n, f.span(callee).0, MESSAGE);
@@ -152,6 +156,9 @@ impl LintCheck for Check {
             K::ObjectLiteral => {
                 let Some(decl) = tree.child(n, K::ObjectDeclaration) else { return };
                 if tree.child(decl, K::SuperTypeList).is_none() {
+                    return;
+                }
+                if in_composition(cx, n) != Some(true) {
                     return;
                 }
                 let (supers, _) = cx.sem.node_supers(decl);
@@ -165,7 +172,7 @@ impl LintCheck for Check {
                         }
                     }
                 }
-                if !state || in_composition(cx, n) != Some(true) {
+                if !state {
                     return;
                 }
                 out.report(&UNREMEMBERED_MUTABLE_STATE, n, f.span(n).0, MESSAGE);

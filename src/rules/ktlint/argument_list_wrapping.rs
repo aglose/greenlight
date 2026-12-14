@@ -44,28 +44,21 @@ impl KtRule for Rule {
         if last == lpar + 1 && f.tok(last).kind == T::RPar && f.tok(lpar).end == f.tok(last).start {
             return;
         }
-        let key = "ktlint_argument_list_wrapping_ignore_when_parameter_count_greater_or_equal_than";
-        let default = if ec.code_style() == super::CodeStyle::KtlintOfficial { usize::MAX } else { 8 };
-        let ignore = match ec.props.raw(key) {
-            None => default,
-            Some(v) if v.eq_ignore_ascii_case("unset") => usize::MAX,
-            Some(v) => match v.parse::<i64>() {
-                Ok(x) if x > 0 => x as usize,
-                _ => default,
-            },
-        };
-        let args: Vec<u32> = tree.children(n).filter(|&c| tree.k(c) == K::ValueArgument).collect();
-        if args.len() > ignore {
+        let ignore = ec.arg_list_wrapping_ignore_count();
+        if ignore < usize::MAX && tree.children(n).filter(|&c| tree.k(c) == K::ValueArgument).count() > ignore {
             return;
         }
         let max = super::spacing2_util::max_line_length(out);
-        if !(contains_newline_ignoring_lambda(f, n) || exceeds_max_line_length(f, n, max)) {
+        if !(contains_newline_ignoring_lambda(f, n) || exceeds_max_line_length(f, n, lpar, max)) {
             return;
         }
         if prev_leaf_of_tok(f, lpar).is_some_and(|l| l.is_ws_with_newline(f)) {
             out.ktlint(f.tok(lpar).start, "Unnecessary newline before \"(\"");
         }
-        for &a in &args {
+        for a in tree.children(n) {
+            if tree.k(a) != K::ValueArgument {
+                continue;
+            }
             if let Some(t) = first_tok(f, a) {
                 if !newline_before(f, t) {
                     out.ktlint(f.tok(t).start, "Argument should be on a separate line (unless all arguments can fit a single line)");
@@ -166,10 +159,36 @@ fn contains_newline_ignoring_lambda(f: &KtFile, list: u32) -> bool {
     false
 }
 
-fn exceeds_max_line_length(f: &KtFile, n: u32, max: i32) -> bool {
+fn exceeds_max_line_length(f: &KtFile, n: u32, lpar: u32, max: i32) -> bool {
+    if max == i32::MAX {
+        return false;
+    }
     let (s, e) = f.span(n);
     if text(f, s, e).contains(&b'\n') {
         return false;
+    }
+    // Fast path: if the physical line's byte length is already `<= max` (UTF-16 length <= bytes)
+    // and the preceding `\n` is at the start of a comment-free whitespace gap (no trailing spaces
+    // on the prior line and no multiline comment/string ending on this line), `line::length`
+    // cannot exceed `max`.
+    let ls = &f.lexed.line_starts;
+    let line_idx = ls.partition_point(|&off| off <= s).saturating_sub(1);
+    let phys_start = ls[line_idx];
+    let phys_end = ls.get(line_idx + 1).map_or(f.src.len() as u32, |&next| next.saturating_sub(1));
+    if (phys_end - phys_start) as i32 <= max {
+        if phys_start == 0 {
+            return false;
+        }
+        let nl = phys_start - 1;
+        let mut t = lpar;
+        let mut steps = 0u32;
+        while t > 0 && f.tok(t - 1).end > nl && steps < 16 {
+            t -= 1;
+            steps += 1;
+        }
+        if t > 0 && f.tok(t - 1).end == nl && leaves::comments_in(f, nl, f.tok(t).start).is_empty() {
+            return false;
+        }
     }
     line::length(f, line::drop_trailing_eol_comment(f, line::on_line_of_node(f, s, e))) > max
 }

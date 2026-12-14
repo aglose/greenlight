@@ -148,7 +148,8 @@ pub struct Interp<'a> {
     strs: Vec<Option<KStr>>,
     /// Classes in lookup order (the class, its superclass chain, then interfaces), by class.
     lineages: RefCell<Vec<Option<Rc<[ClassId]>>>>,
-    overrides: HashMap<(ClassId, u16), Option<FunId>>,
+    /// Precomputed visitor override tables per project class: `(overrides[m], chain_may_override[m])`.
+    overrides: crate::sem::fx::FxMap<ClassId, (Rc<[Option<FunId>]>, Rc<[bool]>)>,
     /// Slots of each live frame that closures created over it read.
     captured: HashMap<u32, Vec<u16>>,
     /// Slots of an enclosing frame (depth 1) a lambda or local function reads, by function.
@@ -205,7 +206,7 @@ impl<'a> Interp<'a> {
             next_frame: 0,
             strs: Vec::new(),
             lineages: RefCell::new(vec![None; c]),
-            overrides: HashMap::new(),
+            overrides: crate::sem::fx::FxMap::default(),
             captured: HashMap::new(),
             free_slots: HashMap::new(),
             nest: 0,
@@ -407,20 +408,47 @@ impl<'a> Interp<'a> {
     }
 
     /// The override of visitor method `m` a project class has (its own or a project base's).
-    pub fn visit_override(&mut self, class: ClassId, m: VisitMethod) -> Option<FunId> {
-        if let Some(f) = self.overrides.get(&(class, m.0)) {
-            return *f;
+    /// Precomputes and caches the visitor override table and delegate-chain bitset for `class`.
+    fn visit_table(&mut self, class: ClassId) -> (Rc<[Option<FunId>]>, Rc<[bool]>) {
+        if let Some(pair) = self.overrides.get(&class) {
+            return (pair.0.clone(), pair.1.clone());
         }
-        let name = visit::info(self.gen, m).name;
+        let tbl = visit::table(self.gen);
+        let n = tbl.len();
+        let mut ov: Vec<Option<FunId>> = vec![None; n];
         let p = self.program;
-        let found = self.lineage(class).iter().find_map(|&c| {
-            p.classes[c as usize].methods.iter().copied().find(|&f| {
+        for &c in self.lineage(class).iter() {
+            for &f in &p.classes[c as usize].methods {
                 let fun = &p.funs[f as usize];
-                p.sym(fun.name) == name && fun.mods.override_ && fun.params.len() == 1 && fun.receiver.is_none() && !matches!(fun.body, Body::Abstract)
-            })
-        });
-        self.overrides.insert((class, m.0), found);
-        found
+                if fun.mods.override_ && fun.params.len() == 1 && fun.receiver.is_none() && !matches!(fun.body, Body::Abstract) {
+                    if let Some(m) = visit::by_name(self.gen, p.sym(fun.name)) {
+                        ov[m.0 as usize].get_or_insert(f);
+                    }
+                }
+            }
+        }
+        let mut chain = vec![false; n];
+        for i in 0..n {
+            let mut cur = i;
+            loop {
+                if visit::reachable(self.gen, VisitMethod(cur as u16)) && ov[cur].is_some() {
+                    chain[i] = true;
+                    break;
+                }
+                match tbl[cur].default {
+                    visit::Default::Delegate(d) => cur = d as usize,
+                    visit::Default::AcceptChildren | visit::Default::Nothing => break,
+                }
+            }
+        }
+        let pair = (Rc::<[Option<FunId>]>::from(ov), Rc::<[bool]>::from(chain));
+        self.overrides.insert(class, (pair.0.clone(), pair.1.clone()));
+        pair
+    }
+
+    pub fn visit_override(&mut self, class: ClassId, m: VisitMethod) -> Option<FunId> {
+        let (ov, _) = self.visit_table(class);
+        ov.get(m.0 as usize).copied().flatten()
     }
 
     /// Evaluate one expression in a fresh frame of `slots` slots (tests).
@@ -3597,7 +3625,11 @@ impl Host for Interp<'_> {
     fn accept(&mut self, node: PsiId, visitor: &Value) -> Res<()> {
         let Some(file) = self.file else { return Ok(()) };
         let gen = self.gen;
-        let mut host = RuleVisitor { interp: self, visitor: visitor.clone() };
+        let table = match visitor {
+            Value::Obj(o) => Some(self.visit_table(o.class)),
+            _ => None,
+        };
+        let mut host = RuleVisitor { interp: self, visitor: visitor.clone(), table };
         visit::accept(file.view, gen, node, &mut host)
     }
 
@@ -3611,7 +3643,11 @@ impl Host for Interp<'_> {
     fn default_visit(&mut self, method: VisitMethod, node: PsiId, visitor: &Value) -> Res<()> {
         let Some(file) = self.file else { return Ok(()) };
         let gen = self.gen;
-        let mut host = RuleVisitor { interp: self, visitor: visitor.clone() };
+        let table = match visitor {
+            Value::Obj(o) => Some(self.visit_table(o.class)),
+            _ => None,
+        };
+        let mut host = RuleVisitor { interp: self, visitor: visitor.clone(), table };
         visit::default_visit(file.view, gen, method, node, &mut host)
     }
 }
@@ -3621,17 +3657,25 @@ impl Host for Interp<'_> {
 pub struct RuleVisitor<'i, 'a> {
     pub interp: &'i mut Interp<'a>,
     pub visitor: Value,
+    table: Option<(Rc<[Option<FunId>]>, Rc<[bool]>)>,
 }
 
 impl VisitorHost for RuleVisitor<'_, '_> {
+    #[inline]
     fn call_override(&mut self, m: VisitMethod, node: PsiId) -> Res<bool> {
-        let Value::Obj(o) = &self.visitor else { return Ok(false) };
-        let Some(f) = self.interp.visit_override(o.class, m) else { return Ok(false) };
+        let Some((ov, _)) = &self.table else { return Ok(false) };
+        let Some(f) = ov.get(m.0 as usize).copied().flatten() else { return Ok(false) };
         let visitor = self.visitor.clone();
         self.interp.withheld_visit(f, &visitor, node)?;
         Ok(true)
     }
 
+    #[inline]
+    fn chain_may_override(&self, m: VisitMethod) -> bool {
+        self.table.as_ref().is_some_and(|(_, ch)| ch.get(m.0 as usize).copied().unwrap_or(false))
+    }
+
+    #[inline]
     fn tick(&mut self) -> Res<()> {
         self.interp.tick(1)
     }

@@ -17,7 +17,6 @@
 //! of one of its subtypes, or cannot be resolved: the function is reported only when every such call
 //! certainly means something else.
 
-use crate::kotlin::KtWorkspace;
 use crate::rules::prelude::*;
 use crate::sem::stub::{flag, DeclId};
 use crate::sem::ty::{self, Ty};
@@ -73,13 +72,16 @@ fn is_annotated(cx: &mut Sem, id: DeclId, wanted: &[String]) -> Option<bool> {
         if fsd.src.is_empty() {
             return None;
         }
-        let mut ws = KtWorkspace::default();
-        ws.parse(&fsd.src);
-        let f = KtFile::new("", &fsd.src, &ws.lexed, &ws.tree);
-        if node >= ws.tree.len() as u32 || ws.tree.k(node) != K::Fun {
+        let ok = cx.w.with_file(id.0, cx.fs.file, cx.f, |f| {
+            if node >= f.tree.len() as u32 || f.tree.k(node) != K::Fun {
+                return false;
+            }
+            collect(f, &mut written);
+            true
+        });
+        if !ok {
             return None;
         }
-        collect(&f, &mut written);
     }
     if written.is_empty() {
         return Some(false);

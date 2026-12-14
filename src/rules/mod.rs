@@ -523,11 +523,25 @@ pub struct Sink {
     /// The `.editorconfig` in effect for the file being checked, when a ktlint rule runs
     /// (`crate::rules::ktlint::props`).
     pub ktlint: Option<std::sync::Arc<crate::editorconfig::Props>>,
+    /// Cached `PsiView` for the file currently being checked, shared across all `--rule-sources`
+    /// rules running on that file.
+    pub(crate) psi_view: Option<(crate::rulesrc::spec::ApiGen, std::rc::Rc<crate::rulesrc::psi::PsiView>)>,
 }
 
 impl Sink {
     pub fn new() -> Sink {
-        Sink { rule: 0, raw: Vec::new(), issues: &[], base: 0, owner: 0, facts: FactBuf::default(), enabled: Vec::new(), ktlint: None }
+        Sink { rule: 0, raw: Vec::new(), issues: &[], base: 0, owner: 0, facts: FactBuf::default(), enabled: Vec::new(), ktlint: None, psi_view: None }
+    }
+
+    pub(crate) fn get_psi_view(&mut self, f: &KtFile, gen: crate::rulesrc::spec::ApiGen) -> std::rc::Rc<crate::rulesrc::psi::PsiView> {
+        if let Some((g, ref v)) = self.psi_view {
+            if g == gen {
+                return v.clone();
+            }
+        }
+        let v = crate::rulesrc::psi::view_for(f, gen);
+        self.psi_view = Some((gen, v.clone()));
+        v
     }
 
     #[inline]

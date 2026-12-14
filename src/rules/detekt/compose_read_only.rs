@@ -17,7 +17,6 @@
 //! established): unknown.
 
 use crate::classpath as cp;
-use crate::kotlin::KtWorkspace;
 use crate::rules::detekt::compose_common;
 use crate::rules::lint::types::callees_of;
 use crate::rules::prelude::*;
@@ -178,22 +177,21 @@ impl Cache {
         let fs = &cx.w.files[fi as usize];
         let mut out = FileAnns::default();
         if fs.src.contains(&b'@') {
-            let mut ws = KtWorkspace::default();
-            ws.parse(&fs.src);
-            let f = KtFile::new("", &fs.src, &ws.lexed, &ws.tree);
-            for (i, d) in fs.decls.iter().enumerate() {
-                if d.node >= f.tree.len() {
-                    continue;
+            cx.w.with_file(fi, cx.fs.file, cx.f, |f| {
+                for (i, d) in fs.decls.iter().enumerate() {
+                    if d.node >= f.tree.len() {
+                        continue;
+                    }
+                    let text = |e: u32| -> Box<str> { f.tree.child(e, K::TypeReference).map(|t| f.text_str(t)).unwrap_or("").split('<').next().unwrap_or("").trim().into() };
+                    let own: Vec<_> = compose_common::annotation_entries(f, d.node).map(|e| (entry_target(f, e).map(Into::into), text(e))).collect();
+                    let getter = getter_of(f, d.node);
+                    let g: Vec<_> = getter.map(|g| compose_common::annotation_entries(f, g).map(text).collect()).unwrap_or_default();
+                    let g_text = getter.is_some_and(|g| compose_common::is_composable(f, g));
+                    if !own.is_empty() || !g.is_empty() {
+                        out.decls.insert(i as u32, (own, g, g_text));
+                    }
                 }
-                let text = |e: u32| -> Box<str> { f.tree.child(e, K::TypeReference).map(|t| f.text_str(t)).unwrap_or("").split('<').next().unwrap_or("").trim().into() };
-                let own: Vec<_> = compose_common::annotation_entries(&f, d.node).map(|e| (entry_target(&f, e).map(Into::into), text(e))).collect();
-                let getter = getter_of(&f, d.node);
-                let g: Vec<_> = getter.map(|g| compose_common::annotation_entries(&f, g).map(text).collect()).unwrap_or_default();
-                let g_text = getter.is_some_and(|g| compose_common::is_composable(&f, g));
-                if !own.is_empty() || !g.is_empty() {
-                    out.decls.insert(i as u32, (own, g, g_text));
-                }
-            }
+            });
         }
         let a = Arc::new(out);
         self.files.lock().unwrap_or_else(|e| e.into_inner()).insert(fi, a.clone());

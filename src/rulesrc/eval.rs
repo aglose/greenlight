@@ -111,7 +111,7 @@ fn positional(args: &[Value]) -> CallArgs {
 fn ka_unmodelled(h: &Rc<dyn HostValue>) -> bool {
     matches!(
         h.class(),
-        ClassRef::Host(HostClass::KaType | HostClass::KaSession | HostClass::KaSymbol | HostClass::KaVariableSymbol | HostClass::KtReference | HostClass::KaCallInfo | HostClass::KaVariableAccessCall | HostClass::KaFunctionCall | HostClass::KaFunctionSymbol | HostClass::KaVariableSignature)
+        ClassRef::Host(HostClass::KaType | HostClass::KaSession | HostClass::KaSymbol | HostClass::KaVariableSymbol | HostClass::KtReference | HostClass::KaCallInfo | HostClass::KaVariableAccessCall | HostClass::KaFunctionCall | HostClass::KaFunctionSymbol | HostClass::KaConstructorSymbol | HostClass::KaVariableSignature)
     )
 }
 
@@ -2442,6 +2442,13 @@ impl<'a> Interp<'a> {
         if matches!(ty.class, ClassRef::Builtin(BuiltinClass::MutableList | BuiltinClass::MutableSet | BuiltinClass::MutableMap)) && !v.is_null() {
             return Err(self.stop(Stop::unsupported("is / as against a mutable collection type (read-only lists are mutable on the JVM)")));
         }
+        if ty.class == ClassRef::Host(HostClass::KaConstructorSymbol) {
+            if let Some(symbol) = host_as::<super::detekt::analysis::KaFunctionSymbolVal>(v) {
+                if symbol.call.callable_id == super::types::KaCallableId::Unknown {
+                    return Err(self.stop(Stop::type_unknown("cannot determine the constructor owner")));
+                }
+            }
+        }
         Ok(self.is_instance(v, ty))
     }
 
@@ -3340,6 +3347,7 @@ fn host_supers_of(h: HostClass, gen: ApiGen) -> &'static [HostClass] {
         (BaseRule, _) => &[Visitor],
         (CodeSmell, _) => &[Finding],
         (CorrectableCodeSmell | ThresholdedCodeSmell, _) => &[CodeSmell],
+        (KaConstructorSymbol, _) => &[KaFunctionSymbol],
         (KaVariableSymbol, _) => &[KaSymbol],
         _ => &[],
     }

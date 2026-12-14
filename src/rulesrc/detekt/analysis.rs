@@ -298,7 +298,10 @@ pub struct KaFunctionSymbolVal {
 
 impl HostValue for KaFunctionSymbolVal {
     fn class(&self) -> ClassRef {
-        ClassRef::Host(HostClass::KaFunctionSymbol)
+        match self.call.callable_id {
+            KaCallableId::Constructor { .. } => ClassRef::Host(HostClass::KaConstructorSymbol),
+            _ => ClassRef::Host(HostClass::KaFunctionSymbol),
+        }
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -571,9 +574,25 @@ fn callable_id(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
             class_name: class_name.clone(),
             callable_name: callable_name.clone(),
         }))),
-        KaCallableId::None => Ok(Value::Null),
+        KaCallableId::Constructor { .. } | KaCallableId::None => Ok(Value::Null),
         KaCallableId::Unknown => Err(h.stop(Stop::type_unknown("callableId of a function whose package or owner greenlight does not know for certain"))),
     }
+}
+
+fn containing_class_id(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(s) = host_as::<KaFunctionSymbolVal>(&this) else { return Err(bad(h, "containingClassId")) };
+    if !h.session_live(s.session) {
+        return Err(h.stop(Stop::unsupported("a KaConstructorSymbol used after its analysis session ended")));
+    }
+    let KaCallableId::Constructor { pkg, rel } = &s.call.callable_id else { return Err(bad(h, "containingClassId")) };
+    Ok(Value::Host(Rc::new(ClassIdVal { pkg: pkg.clone(), rel: rel.clone() })))
+}
+
+fn class_package(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let this = a.this();
+    let Some(id) = host_as::<ClassIdVal>(&this) else { return Err(bad(h, "packageFqName")) };
+    Ok(Value::Host(Rc::new(NameValue { fq: true, s: id.pkg.clone() })))
 }
 
 /// `CallableId.packageName` (0), `className` (1), `callableName` (2), `classId` (3).
@@ -788,6 +807,8 @@ pub fn register(t: &mut Table) {
     t.add(row(host(HostClass::KaFunctionCall), "valueArgumentMapping", Property, 0, argument_mapping, 0, mapping_doc));
     t.add(row(host(HostClass::KaFunctionSymbol), "valueParameters", Property, 0, value_parameters, 0, "the parameters' symbols, in order: == to KtParameter.symbol of a parameter of the file; one of a library's or another file's function is == to none of the file's"));
     t.add(row(host(HostClass::KaFunctionSymbol), "callableId", Property, 0, callable_id, 0, "the called function's CallableId (null for a constructor or local function; unknown where candidates disagree or the package is not certain)"));
+    t.add(row(host(HostClass::KaConstructorSymbol), "containingClassId", Property, 0, containing_class_id, 0, "the class declaring the resolved constructor"));
+    t.add(row(host(HostClass::ClassId), "packageFqName", Property, 0, class_package, 0, "the class package as an FqName"));
     t.add(row(host(HostClass::CallableId), "packageName", Property, 0, callable_id_member, 0, "the callable's package FqName (empty for the root package)"));
     t.add(row(host(HostClass::CallableId), "className", Property, 0, callable_id_member, 1, "the enclosing class's relative FqName, or null for a top-level callable"));
     t.add(row(host(HostClass::CallableId), "callableName", Property, 0, callable_id_member, 2, "the callable's Name"));

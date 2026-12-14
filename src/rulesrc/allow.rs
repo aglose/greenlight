@@ -162,6 +162,7 @@ pub enum HostClass {
     KaFunctionCall,
     /// `KaFunctionSymbol`: a function call's `symbol` (not a `KaNamedSymbol`: no `name`).
     KaFunctionSymbol,
+    KaConstructorSymbol,
     /// `KaVariableSignature<KaValueParameterSymbol>`: a value of a function call's
     /// `argumentMapping`.
     KaVariableSignature,

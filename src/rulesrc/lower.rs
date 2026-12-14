@@ -233,6 +233,7 @@ fn helper_class(fq: &str) -> Option<HostClass> {
         "org.jetbrains.kotlin.analysis.api.resolution.KaCallInfo" => HostClass::KaCallInfo,
         "org.jetbrains.kotlin.analysis.api.resolution.KaVariableAccessCall" => HostClass::KaVariableAccessCall,
         "org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall" => HostClass::KaFunctionCall,
+        "org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol" => HostClass::KaConstructorSymbol,
         "org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol" => HostClass::KaFunctionSymbol,
         "org.jetbrains.kotlin.analysis.api.signatures.KaVariableSignature" => HostClass::KaVariableSignature,
         "org.jetbrains.kotlin.analysis.api.symbols.KaSymbol" => HostClass::KaSymbol,
@@ -2496,7 +2497,7 @@ impl Lw<'_> {
                 HostClass::KaCallInfo
                     | HostClass::KaVariableAccessCall
                     | HostClass::KaFunctionCall
-                    | HostClass::KaFunctionSymbol
+                    | HostClass::KaFunctionSymbol | HostClass::KaConstructorSymbol
                     | HostClass::KaVariableSignature
             )
         ) {
@@ -2588,7 +2589,7 @@ impl Lw<'_> {
                             HostClass::KaCallInfo
                                 | HostClass::KaVariableAccessCall
                                 | HostClass::KaFunctionCall
-                                | HostClass::KaFunctionSymbol
+                                | HostClass::KaFunctionSymbol | HostClass::KaConstructorSymbol
                                 | HostClass::KaVariableSignature
                         )
                     );
@@ -2727,7 +2728,7 @@ impl Lw<'_> {
         // resolution package (`successfulVariableAccessCall()`, `singleFunctionCallOrNull()`, a
         // call's `symbol`), which Kotlin sees only where the file imports them; any other member
         // is refused, named.
-        if let STy::Class(c @ ClassRef::Host(HostClass::KaCallInfo | HostClass::KaVariableAccessCall | HostClass::KaFunctionCall | HostClass::KaFunctionSymbol | HostClass::KaVariableSignature)) = sty {
+        if let STy::Class(c @ ClassRef::Host(HostClass::KaCallInfo | HostClass::KaVariableAccessCall | HostClass::KaFunctionCall | HostClass::KaFunctionSymbol | HostClass::KaConstructorSymbol | HostClass::KaVariableSignature)) = sty {
             let ids = self.rows.member_rows(Some(c), name, call, call.then_some(argc), self.gen);
             let seen = ids.iter().any(|&id| match self.rows.ext_import(id) {
                 Some((pkg, _)) => self.import_level(cx.file, pkg, name).is_some(),
@@ -3948,7 +3949,9 @@ impl Lw<'_> {
                 ("symbol", None) => ETy::of(ClassRef::Host(HostClass::KaFunctionSymbol)),
                 _ => ETy::default(),
             },
-            ClassRef::Host(HostClass::KaFunctionSymbol) => match (name, argc) {
+            ClassRef::Host(HostClass::ClassId) if (name, argc) == ("packageFqName", None) => ETy::of(ClassRef::Host(HostClass::FqName)),
+            ClassRef::Host(HostClass::KaFunctionSymbol | HostClass::KaConstructorSymbol) => match (name, argc) {
+                ("containingClassId", None) => ETy::of(ClassRef::Host(HostClass::ClassId)),
                 ("valueParameters", None) => ETy::coll(ClassRef::Builtin(BuiltinClass::List), Some(ClassRef::Host(HostClass::KaVariableSymbol))),
                 ("callableId", None) => ETy::of(ClassRef::Host(HostClass::CallableId)),
                 _ => ETy::default(),

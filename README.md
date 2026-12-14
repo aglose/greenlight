@@ -656,7 +656,7 @@ path in `args`: annotation paths are corrected for the first only).
 | `repository` | `aglose/greenlight` | Where releases are downloaded from. |
 | `cache` | `true` | Keep the library type index (`GREENLIGHT_CACHE_DIR`) between runs with `actions/cache`, when the working directory has a `.greenlight/model`. |
 | `cache-key-prefix` | `greenlight` | The start of every cache key the action saves. |
-| `model` | `false` | Check with library types: keep `.greenlight/model` and its library bundle with `actions/cache`, keyed on `greenlight model --print-key`; on a miss make both (`greenlight model . --bundle DIR`, which runs the Gradle wrapper: set up a JDK first); run `check` with `--require-model --libraries DIR`. |
+| `model` | `false` | Check with library types: keep `.greenlight/model` and its library bundle with `actions/cache`, keyed on build inputs, model arguments, target and release; on a miss make both (`greenlight model . --bundle DIR`, which runs the Gradle wrapper: set up a JDK first); run `check` with `--require-model --libraries DIR`. |
 | `model-args` | | More arguments for `greenlight model` (`--no-tests`, `-- --offline`). |
 | `sarif-file` | | Write the findings as SARIF to this file (relative to the workspace) instead of annotations: adds `--format sarif --output FILE`. |
 
@@ -692,9 +692,15 @@ With library types (the rules that need them, and the library lint checks the mo
           model: true
 ```
 
-The model and the bundle of the libraries it names are cached together under
-`greenlight-model-OS-KEY`, KEY being `greenlight model --print-key` (what the build files say), so a
-change to the build files makes them again and nothing else does. The bundle is read from where
+The model and its libraries share a cache entry keyed by the runner target, resolved Greenlight
+release, `greenlight model --print-key` (build files) and a SHA-256 digest of the literal
+`model-args` input, including Gradle arguments after `--`. Changing a variant or adding
+`--no-tests` gets a separate entry. Source-only changes reuse the bundle without starting Gradle.
+For shell expressions such as `--variant "$FLAVOR"`, the action skips the model cache. Use
+`--variant ${{ matrix.variant }}` to pass the resolved value. Change `cache-key-prefix` to
+force a refresh for external inputs such as a changed JDK or a mutable dependency.
+
+The bundle is read from where
 the cache restores it, whatever the runner's Gradle cache holds, and `check` runs with
 `--require-model`: a model that cannot be made, one made while Gradle could not resolve a
 dependency, or a bundle that lacks a library, fails the step (exit 2) instead of passing with

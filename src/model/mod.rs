@@ -953,6 +953,12 @@ impl Model {
     pub fn incomplete_modules(&self) -> Vec<&str> {
         self.failed_by_module().modules.into_iter().map(|(p, _)| p).collect()
     }
+
+    /// The first Gradle binary-store / missing-target-nodes edge failure recorded in `failed`,
+    /// if any (#220).
+    pub fn first_binary_store_edge_error(&self) -> Option<BinaryStoreEdgeError> {
+        self.failed.iter().find_map(|(what, why)| BinaryStoreEdgeError::parse(what, why))
+    }
 }
 
 /// [`Model::failed_by_module`].
@@ -962,6 +968,89 @@ pub struct FailedByModule<'a> {
     pub modules: Vec<(&'a str, Vec<(&'a str, &'a str)>)>,
     /// The `failed` records of the build as a whole.
     pub build: Vec<(&'a str, &'a str)>,
+}
+
+/// A Gradle binary-store / missing-target-nodes dependency-graph error (#220), extracted from a
+/// model's `failed` records (`IllegalStateException: Edge '...' -> ... has no target nodes.`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BinaryStoreEdgeError {
+    /// The Gradle project path of the failing configuration (e.g. `":included:lib"`).
+    pub project: String,
+    /// The configuration name (e.g. `"debugRuntimeClasspath"`).
+    pub configuration: String,
+    /// The edge reported by Gradle, e.g.
+    /// `"'project :included:lib' (debugRuntimeElements) -> androidx.transition:transition:1.6.0"`.
+    pub edge: String,
+    /// The target coordinate/node on the right-hand side of `->`, if present.
+    pub target: Option<String>,
+}
+
+impl BinaryStoreEdgeError {
+    /// Parse a binary-store missing-target-nodes edge error from one `failed` record `(what, why)`.
+    pub fn parse(what: &str, why: &str) -> Option<Self> {
+        let end = why.find(" has no target nodes")?;
+        let before = &why[..end];
+        let start = before.rfind("Edge ")?;
+        let edge = before[start + "Edge ".len()..].trim();
+        if edge.is_empty() {
+            return None;
+        }
+        let (project, configuration) = project_and_config(what, why)?;
+        let target = edge
+            .split_once(" -> ")
+            .map(|(_, rhs)| rhs.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        Some(Self { project, configuration, edge: edge.to_string(), target })
+    }
+
+    /// A targeted Gradle command to inspect the failing configuration and edge directly.
+    pub fn diagnostic_command(&self, wrapper: &str) -> String {
+        let task = |name: &str| {
+            if self.project == ":" {
+                format!(":{name}")
+            } else {
+                format!("{}:{name}", self.project)
+            }
+        };
+        match &self.target {
+            Some(dep) => format!(
+                "{wrapper} {} --configuration {} --dependency {}",
+                gradle::quote(&task("dependencyInsight")),
+                gradle::quote(&self.configuration),
+                gradle::quote(dep),
+            ),
+            None => format!(
+                "{wrapper} {} --configuration {}",
+                gradle::quote(&task("dependencies")),
+                gradle::quote(&self.configuration),
+            ),
+        }
+    }
+}
+
+pub(crate) fn default_wrapper() -> &'static str {
+    if cfg!(windows) { r".\gradlew.bat" } else { "./gradlew" }
+}
+
+fn project_and_config(what: &str, why: &str) -> Option<(String, String)> {
+    if what.starts_with(':') {
+        if let Some((proj, rest)) = what.split_once(' ') {
+            let cfg = rest.split(':').next().unwrap_or(rest).trim();
+            if !cfg.is_empty() {
+                return Some((proj.to_string(), cfg.to_string()));
+            }
+        }
+    }
+    let marker = "configuration '";
+    let start = why.find(marker)? + marker.len();
+    let full = why[start..].split('\'').next()?;
+    let (proj, cfg) = full.rsplit_once(':')?;
+    if cfg.is_empty() {
+        return None;
+    }
+    let project = if proj.is_empty() { ":" } else { proj };
+    Some((project.to_string(), cfg.to_string()))
 }
 
 /// `names` joined by commas, the first `cap` of them: ":a, :b, :c and 4 more".
@@ -1748,6 +1837,15 @@ fn read_staleness(root: &Path, libraries: Option<&Path>) -> (Read, Option<Stalen
         }
         if failed > 3 {
             fix.push_str(&format!("\n  … and {} more (the `failed` lines of {MODEL_FILE})", failed - 3));
+        }
+        if let Some(edge) = model.first_binary_store_edge_error() {
+            fix.push_str(&format!(
+                "\n  first missing-target-nodes edge ({} {}): {}\n  to inspect with Gradle directly: {}",
+                edge.project,
+                edge.configuration,
+                edge.edge,
+                edge.diagnostic_command(default_wrapper()),
+            ));
         }
     }
     let incomplete = (!missing.is_empty()).then(|| format!("{MODEL_FILE} is incomplete ({}): {fix}", missing.join("; ")));
@@ -2737,5 +2835,95 @@ classpath\tdebugCompileClasspath\t1
         // A chain is told by its first message and its root cause.
         assert_eq!(brief_why(&model.failed[1].1), "Could not resolve all dependencies … caused by: java.lang.IllegalStateException: Edge has no target nodes.");
         assert_eq!(brief_why("a; caused by: b"), "a; caused by: b");
+    }
+
+    /// #220: Gradle binary-store / missing-target-nodes edge errors surface the first affected
+    /// edge and a targeted Gradle diagnostic command, while preserving `--require-model` strict
+    /// failure and keeping usable compile classpaths accessible.
+    #[test]
+    fn binary_store_edge_errors_surface_edge_and_diagnostic_command() {
+        let why = "Could not resolve all dependencies for configuration ':included:lib:debugRuntimeClasspath'.; \
+                   caused by: Problems writing to Binary store in /var/folders/tmp/gradle123.bin (exist: true); \
+                   caused by: java.lang.IllegalStateException: Edge 'project :included:lib' (debugRuntimeElements) -> androidx.transition:transition:1.6.0 has no target nodes.";
+        let parsed = BinaryStoreEdgeError::parse(":included:lib debugRuntimeClasspath", why).unwrap();
+        assert_eq!(parsed.project, ":included:lib");
+        assert_eq!(parsed.configuration, "debugRuntimeClasspath");
+        assert_eq!(parsed.edge, "'project :included:lib' (debugRuntimeElements) -> androidx.transition:transition:1.6.0");
+        assert_eq!(parsed.target.as_deref(), Some("androidx.transition:transition:1.6.0"));
+        assert_eq!(
+            parsed.diagnostic_command("./gradlew"),
+            "./gradlew :included:lib:dependencyInsight --configuration debugRuntimeClasspath --dependency androidx.transition:transition:1.6.0"
+        );
+
+        // Sub-label (`: artifacts`), root project `:`, build-level `Gradle` fallback, and missing `->`.
+        let sub = BinaryStoreEdgeError::parse(":included:lib debugRuntimeClasspath: artifacts", why).unwrap();
+        assert_eq!(sub, parsed);
+        let root_edge = BinaryStoreEdgeError::parse(
+            ": debugRuntimeClasspath",
+            "IllegalStateException: Edge 'project :' (debugRuntimeElements) -> com.example:dep:1.0 has no target nodes.",
+        )
+        .unwrap();
+        assert_eq!(
+            root_edge.diagnostic_command("./gradlew"),
+            "./gradlew :dependencyInsight --configuration debugRuntimeClasspath --dependency com.example:dep:1.0"
+        );
+        let no_target = BinaryStoreEdgeError::parse(
+            ":included:lib debugRuntimeClasspath",
+            "IllegalStateException: Edge 'project :included:lib' (debugRuntimeElements) has no target nodes.",
+        )
+        .unwrap();
+        assert_eq!(no_target.target, None);
+        assert_eq!(no_target.diagnostic_command("./gradlew"), "./gradlew :included:lib:dependencies --configuration debugRuntimeClasspath");
+        let build_level = BinaryStoreEdgeError::parse("Gradle", why).unwrap();
+        assert_eq!(build_level, parsed);
+
+        // Non-matching errors return None.
+        assert_eq!(BinaryStoreEdgeError::parse(":app debugCompileClasspath: g:a:1", "Could not find g:a:1."), None);
+        assert_eq!(
+            BinaryStoreEdgeError::parse(":app debugRuntimeClasspath", "Problems writing to Binary store; caused by: java.nio.channels.ClosedByInterruptException"),
+            None
+        );
+        assert_eq!(
+            BinaryStoreEdgeError::parse(":app debugRuntimeClasspath", "java.lang.IllegalStateException: Edge has no target nodes."),
+            None
+        );
+
+        // Strict `--require-model` still rejects the model and surfaces the edge + diagnostic
+        // command, while usable compile classpaths stay readable on the parsed model.
+        let (dir, mut model) = stale_project("binary-store");
+        let jar = dir.join("compile.jar");
+        let manifest = dir.join("AndroidManifest.xml");
+        std::fs::write(&jar, "jar").unwrap();
+        std::fs::write(&manifest, "<manifest/>").unwrap();
+        model.artifacts = vec![Artifact { coordinates: "androidx.core:core:1.13.0".into(), path: jar.clone() }];
+        model.lib_manifests = vec![Artifact { coordinates: "androidx.core:core:1.13.0".into(), path: manifest }];
+        model.modules.push(Module {
+            path: ":included:lib".into(),
+            dir: "included/lib".into(),
+            kind: Some("lib".into()),
+            classpaths: vec![("debugCompileClasspath".into(), vec![0])],
+            manifests: vec![("debugRuntimeClasspath".into(), vec![0])],
+            ..Module::default()
+        });
+        model.failed = vec![(":included:lib debugRuntimeClasspath".into(), why.into())];
+        std::fs::write(dir.join(MODEL_FILE), model.write()).unwrap();
+
+        let mut cfg = Config::new(dir.clone());
+        cfg.require_model = true;
+        let ((cp, loaded, warnings), _, incomplete) = read_staleness(&dir, None);
+        let loaded = loaded.unwrap();
+        assert_eq!(cp.unwrap(), vec![jar]);
+        assert_eq!(loaded.depends_on("included/lib", "androidx.core:core"), Some(true));
+        // Runtime manifests are withheld for the failed runtime configuration.
+        assert_eq!(loaded.module_manifests("included/lib"), None);
+        // `--require-model` strictly rejects the incomplete model with the edge + command.
+        let inc = incomplete.unwrap();
+        assert!(inc.contains("first missing-target-nodes edge (:included:lib debugRuntimeClasspath): 'project :included:lib' (debugRuntimeElements) -> androidx.transition:transition:1.6.0"), "{inc}");
+        assert!(inc.contains("to inspect with Gradle directly:"), "{inc}");
+        assert!(inc.contains(":included:lib:dependencyInsight --configuration debugRuntimeClasspath --dependency androidx.transition:transition:1.6.0"), "{inc}");
+        assert!(warnings[0].contains(":included:lib:dependencyInsight --configuration debugRuntimeClasspath --dependency androidx.transition:transition:1.6.0"), "{}", warnings[0]);
+        read_for(&mut cfg);
+        assert!(cfg.model_incomplete.is_some_and(|w| w.contains("first missing-target-nodes edge")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

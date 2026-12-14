@@ -418,10 +418,10 @@ fn generate(a: &Args) -> Result<i32, String> {
     let took = t.elapsed().as_secs_f64();
     let ended = std::time::SystemTime::now();
 
+    let wrapper_cmd = if wrapper.parent() == Some(root.as_path()) { super::default_wrapper().to_string() } else { quote(&wrapper.display().to_string()) };
     let rerun = || {
         let env = a.java_home.as_ref().map(|j| format!("JAVA_HOME={} ", quote(&j.display().to_string()))).unwrap_or_default();
-        let w = if wrapper.parent() == Some(root.as_path()) { "./gradlew".to_string() } else { quote(&wrapper.display().to_string()) };
-        let mut line = format!("cd {} && {env}{w}", quote(&root.display().to_string()));
+        let mut line = format!("cd {} && {env}{wrapper_cmd}", quote(&root.display().to_string()));
         for arg in args.iter().filter(|a| *a != "--quiet") {
             line.push(' ');
             line.push_str(&quote(arg));
@@ -488,7 +488,7 @@ fn generate(a: &Args) -> Result<i32, String> {
         if !status.success() {
             eprintln!("greenlight: warning: Gradle failed ({status}); its messages are above");
         }
-        eprint!("{}", incomplete_summary(&model, !a.no_manifests));
+        eprint!("{}", incomplete_summary_with_wrapper(&model, !a.no_manifests, &wrapper_cmd));
         eprintln!("greenlight: the model is incomplete; the libraries it lacks are unknown to `check`. To run Gradle again by hand:\n  {}", rerun());
         return Ok(1);
     }
@@ -522,7 +522,12 @@ const LIST_PER_MODULE: usize = 3;
 /// for each what failed and why (shortened, at most `LIST_MODULES` of them), which of them have
 /// no lint.jars recorded as a result (`lint_jars_asked`: runtime classpaths were asked for), and
 /// what failed for the build as a whole. Empty for a complete model.
+#[cfg(test)]
 fn incomplete_summary(model: &Model, lint_jars_asked: bool) -> String {
+    incomplete_summary_with_wrapper(model, lint_jars_asked, super::default_wrapper())
+}
+
+fn incomplete_summary_with_wrapper(model: &Model, lint_jars_asked: bool, wrapper: &str) -> String {
     use super::{brief_why, some_names};
     let by = model.failed_by_module();
     let mut out = String::new();
@@ -569,6 +574,15 @@ fn incomplete_summary(model: &Model, lint_jars_asked: bool) -> String {
     }
     if model.failed.len() > by.modules.iter().take(LIST_MODULES).map(|(_, r)| r.len().min(LIST_PER_MODULE)).sum::<usize>() + by.build.len() {
         out.push_str("  (all of it, in full: the `failed` lines of the model)\n");
+    }
+    if let Some(edge) = model.first_binary_store_edge_error() {
+        out.push_str(&format!(
+            "greenlight: note: Gradle failed while writing its dependency graph (missing target nodes); first affected edge:\n  {} {}: {}\n  To inspect with Gradle directly:\n    {}\n",
+            edge.project,
+            edge.configuration,
+            edge.edge,
+            edge.diagnostic_command(wrapper),
+        ));
     }
     out
 }
@@ -1738,5 +1752,61 @@ lint-checks-jar\t:app\tlintChecks\tfile:checks.jar\t/p/app/libs/checks.jar
         }
         let back = Model::parse_with(&keyed, &crate::model::portable::Homes::none()).unwrap();
         assert_eq!(back.modules, m.modules);
+    }
+
+    /// #220: the init script resolves compile classpaths before runtime-usage configurations
+    /// (`lintChecks`/`lintPublish` and `*RuntimeClasspath`), isolates each provider inside
+    /// `GreenlightPart.read()`, and only queries the plain-jar fallback on Android when the AAR
+    /// view returns no artifacts (no extra resolution pass on successful builds).
+    #[test]
+    fn init_script_isolates_compile_from_runtime_and_avoids_eager_fallback() {
+        let script = super::INIT_SCRIPT;
+        let compile_pos = script.find("wanted.each { c ->").expect("compile loop");
+        let lint_checks_pos = script.find("[\"detektPlugins\", \"lintChecks\", \"lintPublish\"].each").expect("lintChecks loop");
+        let runtime_pos = script.find("runtimeWanted.each { c ->").expect("runtime loop");
+        assert!(compile_pos < lint_checks_pos && lint_checks_pos < runtime_pos, "compile must run before runtime configurations");
+        // No eager `.zip(plainJars, fallbackCombiner)` that would always run a second view.
+        assert!(!script.contains(".zip(plainJars"));
+        assert!(script.contains("primary.any { it.startsWith(\"artifact\\t\") }"));
+        // Per-provider isolation in `GreenlightPart.read()` with error deduplication.
+        let part_start = script.find("class GreenlightPart").expect("GreenlightPart");
+        let part_end = script[part_start..].find("abstract class GreenlightModelTask").expect("GreenlightModelTask");
+        let part_body = &script[part_start..part_start + part_end];
+        let loop_pos = part_body.find("for (Provider<List<String>> p : lines)").expect("provider loop");
+        let try_pos = part_body.find("try {").expect("try block");
+        assert!(loop_pos < try_pos, "try/catch must be inside the per-provider loop");
+        assert!(part_body.contains("if (!out.contains(err))"));
+    }
+
+    /// #220: when a runtime classpath fails with Gradle's binary-store missing-target-nodes error,
+    /// compile classpaths in the same module stay intact and `incomplete_summary` surfaces the
+    /// first affected edge and a targeted Gradle diagnostic command.
+    #[test]
+    fn binary_store_runtime_failure_keeps_compile_classpath_and_surfaces_diagnostic() {
+        let raw = "\
+module\t:included:lib\t/p/included/lib
+kind\t:included:lib\tlib
+config\t:included:lib\tdebugCompileClasspath
+classpath-projects\t:included:lib\tdebugCompileClasspath
+artifact\t:included:lib\tdebugCompileClasspath\tandroidx.core:core:1.13.0\t/c/core.jar
+error\t:included:lib\tdebugRuntimeClasspath\tCould not resolve all dependencies for configuration ':included:lib:debugRuntimeClasspath'.; caused by: Problems writing to Binary store in /tmp/gradle1.bin (exist: true); caused by: java.lang.IllegalStateException: Edge 'project :included:lib' (debugRuntimeElements) -> androidx.transition:transition:1.6.0 has no target nodes.
+";
+        let (model, _) = read_raw(raw, Path::new("/p"));
+        let lib = model.modules.iter().find(|m| m.path == ":included:lib").unwrap();
+        assert_eq!(lib.classpaths, vec![("debugCompileClasspath".to_string(), vec![0])]);
+        assert_eq!(lib.manifests, vec![]);
+        assert_eq!(lib.lint_jars, None);
+        assert_eq!(model.failed.len(), 1);
+
+        let summary = incomplete_summary_with_wrapper(&model, true, "./gradlew");
+        assert!(
+            summary.contains(
+                "greenlight: note: Gradle failed while writing its dependency graph (missing target nodes); first affected edge:\n  \
+                 :included:lib debugRuntimeClasspath: 'project :included:lib' (debugRuntimeElements) -> androidx.transition:transition:1.6.0\n  \
+                 To inspect with Gradle directly:\n    \
+                 ./gradlew :included:lib:dependencyInsight --configuration debugRuntimeClasspath --dependency androidx.transition:transition:1.6.0\n"
+            ),
+            "{summary}"
+        );
     }
 }

@@ -1,0 +1,66 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="8dp"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    android:autofilledHighlight="@null">
+
+    <TextView
+        android:id="@+id/label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:labelFor="@+id/field"
+        android:textIsSelectable="true"
+        android:textAlignment="viewStart"
+        android:layout_marginHorizontal="4dp"
+        android:layout_marginVertical="4dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
+        android:drawableStart="@null"
+        android:drawableEnd="@null"
+        android:tooltipText="tip"
+        android:text="Name" />
+
+    <EditText
+        android:id="@+id/field"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:autofillHints="name"
+        android:importantForAutofill="yes"
+        android:inputType="text" />
+
+    <ListView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:listPreferredItemPaddingStart="8dp"
+        android:listPreferredItemPaddingEnd="8dp" />
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <View
+            android:id="@+id/a"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_alignParentStart="true" />
+
+        <View
+            android:id="@+id/b"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_alignParentEnd="true"
+            android:layout_toEndOf="@id/a"
+            android:layout_alignStart="@id/a" />
+
+        <View
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_toStartOf="@id/b"
+            android:layout_alignEnd="@id/b" />
+    </RelativeLayout>
+</LinearLayout>

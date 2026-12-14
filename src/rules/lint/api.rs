@@ -140,8 +140,11 @@ const NEW_API_FACT: u16 = 5;
 /// `a` = target, `c` = optional exclusive upper bound, `n` = `(since << 32) | guard_min`.
 const INLINED_API_FACT: u16 = 6;
 /// A candidate `UnusedAttribute` deferred to `finish` for per-module `minSdk`:
-/// `a` = attribute local name, `n` = `(since << 32) | folder_api`.
+/// `a` = attribute local name, `b` = [`IF_NO_APPCOMPAT`] where lint leaves the attribute alone in
+/// a module that depends on AppCompat, `n` = `(since << 32) | folder_api`.
 const UNUSED_ATTR_FACT: u16 = 7;
+/// The mark of an `UNUSED_ATTR_FACT` lint reports only without AppCompat.
+const IF_NO_APPCOMPAT: &[u8] = b"appcompat";
 
 #[derive(Default)]
 pub struct Check {
@@ -183,6 +186,9 @@ impl LintCheck for Check {
             return;
         }
         let since = info.since.major() as u32;
+        if is_already_warned_drawable(f, e, since) {
+            return;
+        }
         let folder_api = folder_api_level(f.folder()).unwrap_or(1);
         if since <= folder_api {
             return;
@@ -201,7 +207,10 @@ impl LintCheck for Check {
             }
             cur = f.parent(el);
         }
-        out.fact(UNUSED_ATTR_FACT, e, a.name_start, local.as_bytes(), b"", b"", ((since as u64) << 32) | (folder_api as u64));
+        // lint leaves `fillType` and the attributes of a gradient alone when the module depends
+        // on AppCompat (`isAttributeOfGradientOrGradientItem`), which `finish` knows.
+        let mark = if local == "fillType" || is_attribute_of_gradient_or_gradient_item(f, e) { IF_NO_APPCOMPAT } else { b"" };
+        out.fact(UNUSED_ATTR_FACT, e, a.name_start, local.as_bytes(), mark, b"", ((since as u64) << 32) | (folder_api as u64));
     }
 
     fn kinds(&self) -> &'static [K] {
@@ -369,9 +378,19 @@ impl LintCheck for Check {
 
         let unused_attrs = p.own(UNUSED_ATTR_FACT);
         if out.is_enabled(&UNUSED_ATTRIBUTE) && !unused_attrs.is_empty() {
+            let (mut cli_appcompat, mut classpath_appcompat) = (None, None);
             for fact in unused_attrs {
                 if gradle && p.in_test_sources(fact.file) {
                     continue;
+                }
+                // `dependsOnAppCompat(project)` of the file's module. A Gradle build without a
+                // model: a classpath without AppCompat says no module depends on it.
+                if p.s(fact.b) == IF_NO_APPCOMPAT {
+                    let appcompat = super::app_compat_resource::module_depends_on_appcompat(p, fact.file, &mut cli_appcompat)
+                        .or_else(|| if gradle && p.model.is_none() { *classpath_appcompat.get_or_insert_with(|| super::app_compat_resource::cli_has_appcompat(p)) } else { None });
+                    if appcompat != Some(false) {
+                        continue;
+                    }
                 }
                 let Some(min_sdk) = resolve_min(fact.file) else { continue };
                 let since = (fact.n >> 32) as u32;
@@ -1575,73 +1594,86 @@ fn api_by_preview_name(name: &str) -> Option<i64> {
 // ---------------------------------------------------------------------------------------------
 // UnusedAttribute, NewApi, InlinedApi
 
-/// Attributes that Android lint's `ApiDetector.visitAttribute` exempts from `UnusedAttribute`
-/// (harmlessly ignored on older platforms, backported by AppCompat/Material, or hint attributes).
+/// Attributes that Android lint's `ApiDetector.visitAttribute` exempts from `UnusedAttribute` by
+/// name. In lint 9.6 these are exactly `isBenignUnusedAttribute`'s fifteen, `RtlDetector`'s
+/// `isRtlAttributeName` (the `…Start` / `…End` halves of its `ATTRIBUTES` pairs) and
+/// `supportsRtl` (`tests/fixtures/lint-types/api/unused_attribute_benign` has each of them, and
+/// `unused_attribute_reported` the names greenlight used to exempt besides, which lint reports).
+/// `layout_width`, `layout_height` and `id`, which it exempts too, are of API level 1.
+///
+/// `fontFamily` (API level 16) is greenlight's own: in a project that depends on AppCompat lint
+/// adds "Did you mean `app:fontFamily` ?" to the message, which greenlight cannot tell; left to
+/// lint.
 fn is_unused_attr_exempt(local: &str) -> bool {
     matches!(
         local,
-        "autofillHints"
+        // `isBenignUnusedAttribute`
+        "labelFor"
             | "importantForAutofill"
-            | "importantForAccessibility"
-            | "importantForContentCapture"
-            | "accessibilityHeading"
-            | "accessibilityLiveRegion"
-            | "accessibilityTraversalAfter"
-            | "accessibilityTraversalBefore"
-            | "screenReaderFocusable"
-            | "fontFamily"
-            | "textFontWeight"
-            | "textAllCaps"
-            | "letterSpacing"
-            | "lineHeight"
-            | "firstBaselineToTopHeight"
-            | "lastBaselineToBottomHeight"
-            | "paddingHorizontal"
+            | "layout_marginVertical"
+            | "fullBackupContent"
+            | "textIsSelectable"
+            | "roundIcon"
+            | "requestLegacyExternalStorage"
+            | "foregroundServiceType"
+            | "dataExtractionRules"
+            | "autofilledHighlight"
             | "paddingVertical"
             | "layout_marginHorizontal"
-            | "layout_marginVertical"
-            | "paddingStart"
-            | "paddingEnd"
-            | "layout_marginStart"
-            | "layout_marginEnd"
+            | "textAlignment"
+            | "autofillHints"
+            | "paddingHorizontal"
+            // `RtlDetector.isRtlAttributeName`, and `supportsRtl`
             | "layout_alignParentStart"
             | "layout_alignParentEnd"
+            | "layout_marginStart"
+            | "layout_marginEnd"
+            | "paddingStart"
+            | "paddingEnd"
+            | "drawableStart"
+            | "drawableEnd"
+            | "listPreferredItemPaddingStart"
+            | "listPreferredItemPaddingEnd"
             | "layout_toStartOf"
             | "layout_toEndOf"
             | "layout_alignStart"
             | "layout_alignEnd"
-            | "drawableStart"
-            | "drawableEnd"
-            | "drawableTint"
-            | "drawableTintMode"
-            | "buttonTint"
-            | "buttonTintMode"
-            | "foregroundTint"
-            | "foregroundTintMode"
-            | "backgroundTint"
-            | "backgroundTintMode"
-            | "indeterminateTint"
-            | "progressTint"
-            | "secondaryProgressTint"
-            | "thumbTint"
-            | "tickMarkTint"
-            | "trackTint"
-            | "checkMarkTint"
-            | "tint"
-            | "tintMode"
-            | "textAlignment"
-            | "textDirection"
-            | "layoutDirection"
             | "supportsRtl"
-            | "usesCleartextTraffic"
-            | "networkSecurityConfig"
-            | "roundIcon"
-            | "resizeableActivity"
-            | "dataExtractionRules"
-            | "fullBackupContent"
-            | "localeConfig"
-            | "appCategory"
+            // greenlight's: see above
+            | "fontFamily"
     )
+}
+
+/// lint's `isAlreadyWarnedDrawableFile`: an attribute of API level 21 in a drawable whose element,
+/// or one around it, is a `<ripple>`, `<vector>`, `<animated-vector>` or `<animated-selector>`
+/// (which the drawable checks already report below API level 21).
+/// lint's `ApiDetector.isAttributeOfGradientOrGradientItem`: the element is a `<gradient>` (by
+/// its node name), or an `<item>` whose parent's local name is `gradient`.
+fn is_attribute_of_gradient_or_gradient_item(f: &XmlFile, e: u32) -> bool {
+    match f.name(e) {
+        b"gradient" => true,
+        b"item" => f.parent(e).is_some_and(|p| {
+            let name = f.name(p);
+            let local = name.iter().position(|&b| b == b':').map_or(name, |i| &name[i + 1..]);
+            local == b"gradient"
+        }),
+        _ => false,
+    }
+}
+
+fn is_already_warned_drawable(f: &XmlFile, e: u32, since: u32) -> bool {
+    let folder = f.folder();
+    if since != 21 || !(folder == "drawable" || folder.starts_with("drawable-")) {
+        return false;
+    }
+    let mut cur = Some(e);
+    while let Some(el) = cur {
+        if matches!(f.name(el), b"ripple" | b"vector" | b"animated-vector" | b"animated-selector") {
+            return true;
+        }
+        cur = f.parent(el);
+    }
+    false
 }
 
 /// Extract `-vNN` API level from a resource folder name (e.g., `"layout-v26"` -> `Some(26)`).

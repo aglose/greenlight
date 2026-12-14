@@ -67,6 +67,10 @@ In `configure(&mut self, cfg: &RuleConfig)`, once before any file:
     cfg.invalid(key, why)       an option's value is invalid: the run fails, as detekt's does
     cfg.regex(key, default)     a pattern option compiled as java.util.regex does (None + error if not)
     cfg.values_with_reason(key, default)   detekt's valuesWithReason: [(value, Option<reason>)]
+    cfg.classpath               the run's libraries: `--classpath`, else `.greenlight/model`'s
+                                (empty with `--no-types`). A check may keep it: every command
+                                gives it before the checks are configured (`model::attach_for_run`)
+                                and never after; `Engine::run` asserts that in a debug build.
 
 The SDK levels come from `--min-sdk` / `--target-sdk` (or `[lint] min-sdk` / `target-sdk` in
 `greenlight.toml`), else from the root `AndroidManifest.xml`'s `<uses-sdk>` (lint's command-line

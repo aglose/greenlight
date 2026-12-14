@@ -1090,17 +1090,12 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
     }
     let baseline_path = cfg.baseline.clone();
     // When `.greenlight/model` is on disk, read it before `Engine::new` so Gradle lint options,
-    // custom source sets, vectorDrawable flags, and detekt configs apply (while keeping
-    // classpath/warnings deferred until `engine.needs_types()`).
+    // custom source sets, vectorDrawable flags, detekt configs and the classpath apply when the
+    // checks are configured (the warnings about the libraries wait for `engine.needs_types()`).
     // A model older than the build files stops the run here, or is kept for the modules it is
     // still good for (`[model] stale`).
-    let model_read = crate::model::read_for(&mut cfg);
+    let model_read = crate::model::attach_for_run(&mut cfg);
     let model_incomplete = cfg.model_incomplete.clone();
-    if let Some((_, Some(m), _)) = &model_read {
-        if cfg.model.is_none() {
-            cfg.model = Some(m.clone());
-        }
-    }
     let t_model = Instant::now();
     let mut engine = Engine::new(cfg);
     let t_engine = Instant::now();
@@ -1114,16 +1109,7 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
     let judges = engine.judges_from_model();
     crate::model::settle(&mut engine.cfg, judges)?;
     if engine.needs_types() {
-        if let Some((cp, _, warnings)) = model_read {
-            if !engine.cfg.classpath_given && engine.cfg.classpath.is_empty() {
-                engine.cfg.warnings.extend(warnings);
-                if let Some(cp) = cp {
-                    engine.cfg.classpath = cp;
-                }
-            }
-        } else {
-            crate::model::apply(&mut engine.cfg);
-        }
+        engine.cfg.warnings.extend(model_read.types_warnings());
     }
     // `require-rule-sources = true`: an active source rule that does not run fails the run.
     if let Some(e) = engine.rule_sources.as_ref().and_then(|s| s.strict_failure(&engine.cfg)) {
@@ -1660,12 +1646,9 @@ fn cmd_lint_handoff(a: &Args) -> Result<i32, String> {
     let format = crate::lint_handoff::Format::parse(a.handoff_format.as_deref().unwrap_or("init-script"))?;
     let lint_version = a.lint_version.as_deref().map(crate::lint_handoff::LintVersion::parse).transpose()?;
     let mut cfg = build_config(a, &a.root)?;
-    // As `check` reads it: the model's lint options, minSdk and lint.jars decide too.
-    if let Some((_, Some(m), _)) = crate::model::read_for(&mut cfg) {
-        if cfg.model.is_none() {
-            cfg.model = Some(m);
-        }
-    }
+    // As `check` reads it: the model's lint options, minSdk and lint.jars decide too, and its
+    // classpath is the one the checks are configured with, as in `check`.
+    let _ = crate::model::attach_for_run(&mut cfg);
     let model_incomplete = cfg.model_incomplete.clone();
     let mut engine = Engine::new(cfg);
     if !engine.config_errors.is_empty() {
@@ -1962,14 +1945,10 @@ fn cmd_parity(a: &Args) -> Result<i32, String> {
     }
     let root = cfg.root.clone();
     // Match `cmd_check`: read `.greenlight/model` before `Engine::new` so Gradle lint options,
-    // custom source sets, vectorDrawable flags, and detekt configs apply during parity runs.
-    let model_read = crate::model::read_for(&mut cfg);
+    // custom source sets, vectorDrawable flags, detekt configs and the classpath apply during
+    // parity runs.
+    let model_read = crate::model::attach_for_run(&mut cfg);
     let model_incomplete = cfg.model_incomplete.clone();
-    if let Some((_, Some(m), _)) = &model_read {
-        if cfg.model.is_none() {
-            cfg.model = Some(m.clone());
-        }
-    }
     let mut engine = Engine::new(cfg);
     for e in &engine.config_errors {
         eprintln!("greenlight: invalid configuration: {e}");
@@ -1977,22 +1956,9 @@ fn cmd_parity(a: &Args) -> Result<i32, String> {
     let judges = engine.judges_from_model();
     crate::model::settle(&mut engine.cfg, judges)?;
     if engine.needs_types() {
-        if let Some((cp, _, warnings)) = model_read {
-            if !engine.cfg.classpath_given && engine.cfg.classpath.is_empty() {
-                engine.cfg.warnings.extend(warnings);
-                if let Some(cp) = cp {
-                    engine.cfg.classpath = cp;
-                }
-            }
-        } else {
-            crate::model::apply(&mut engine.cfg);
-        }
-    } else if engine.needs_model() {
-        if let Some((_, _, warnings)) = model_read {
-            engine.cfg.warnings.extend(warnings);
-        } else {
-            crate::model::apply_model_only(&mut engine.cfg, None);
-        }
+        engine.cfg.warnings.extend(model_read.types_warnings());
+    } else if engine.needs_model() && model_read.model_file {
+        engine.cfg.warnings.extend(model_read.warnings);
     }
     if engine.cfg.require_model && engine.cfg.model.is_none() {
         return Err(format!("--require-model: {}", crate::model::problem(&engine.cfg.root)));

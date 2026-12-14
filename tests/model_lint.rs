@@ -1,7 +1,8 @@
 //! Integration tests for `.greenlight/model`-backed lint checks:
 //! - `MissingPermission` in Gradle multi-module projects (merged project + AAR library manifests,
 //!   `tools:node="remove"`, and safe fallback to silent when manifest info is absent/missing).
-//! - `AppCompatResource` per-module transitive `Model::depends_on`.
+//! - `AppCompatResource` per-module transitive `Model::depends_on`, and `UnusedAttribute`'s
+//!   AppCompat exemption for gradients and `fillType` by it.
 //! - `CredentialDependency` via `Model::depends_on` + `Model::module_manifests` + `minSdk`.
 //! - `AppBundleLocaleChanges` with Gradle `bundle { language { enableSplit = false } }` and
 //!   partial-analysis suppression.
@@ -1973,6 +1974,74 @@ fn check_dependencies_apps_judge_their_dependencies_as_agp_lint_does() {
     // Neither says: `Instant.now()` in `:lib2` is then reported under `:app2`.
     let without = run("check-deps-none", None);
     assert!(without.iter().any(|(f, l, _, m)| f == "lib2/src/main/java/com/ex/lib2/Time.kt" && *l == 6 && m.contains("java.time.Instant#now")), "{without:?}");
+}
+
+/// `tests/fixtures/lint-model/unused_attribute_appcompat`: two apps with minSdk 21 and the same
+/// resources, `:app` depending on `androidx.appcompat:appcompat:1.7.1` and `:plain` on nothing,
+/// run through AGP 9.3.2 with lint 9.6.0-alpha02 (`expected.xml`: the reports of `:app:lintDebug`
+/// and `:plain:lintDebug`, paths made relative). A `<vector>` as SVG importers write it, with
+/// `android:fillType` and an `aapt:attr` `<gradient>` (`startX`…, `<item android:offset>`, all
+/// API 24): lint leaves those alone in a module that depends on AppCompat
+/// (`ApiDetector.isAttributeOfGradientOrGradientItem`) and reports them in `:plain`. `offset` on a
+/// `<layer-list>` item and `tooltipText` are reported in both.
+#[test]
+fn unused_attribute_leaves_gradients_alone_where_the_module_depends_on_appcompat() {
+    let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {
+        println!("unused_attribute_appcompat fixture: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
+        return;
+    };
+    let cp_text = std::fs::read_to_string(&cp).unwrap_or_default();
+    let lib = |prefix: &str| cp_text.lines().map(str::trim).find(|l| Path::new(l).file_name().is_some_and(|n| n.to_string_lossy().starts_with(prefix))).map(PathBuf::from);
+    let (Some(android), Some(appcompat)) = (lib("android.jar"), lib("appcompat-1.7.1")) else {
+        println!("unused_attribute_appcompat fixture: skipped (the lint classpath lacks android.jar or appcompat-1.7.1)");
+        return;
+    };
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-model/unused_attribute_appcompat");
+    let dir = temp_dir("unused-attr-appcompat");
+    copy_dir(&fixture.join("project"), &dir);
+    let dir = greenlight::paths::canonical(&dir).unwrap();
+    let run = |model: Option<Arc<Model>>, classpath: Vec<PathBuf>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.ktlint_enabled = false;
+        cfg.only = vec!["UnusedAttribute".into()];
+        cfg.classpath = classpath;
+        cfg.model = model;
+        let r = Engine::new(cfg).run();
+        let mut got: Vec<(String, u32, u32, String)> = r.findings.iter().map(|f| (r.files[f.file as usize].rel.clone(), f.line, f.col, f.msg.clone())).collect();
+        got.sort();
+        got
+    };
+    let module = |name: &str, cp: Vec<usize>| Module {
+        path: format!(":{name}"),
+        dir: name.into(),
+        kind: Some("app".into()),
+        min_sdk: Some(21),
+        target_sdk: Some(35),
+        compile_sdk: Some(35),
+        boot: vec![android.clone()],
+        classpaths: vec![("debugCompileClasspath".into(), cp)],
+        ..Module::default()
+    };
+    let model = Arc::new(Model {
+        key: key::staleness_key(&dir),
+        artifacts: vec![
+            Artifact { coordinates: "androidx.appcompat:appcompat:1.7.1".into(), path: appcompat.clone() },
+            Artifact { coordinates: "org.jetbrains.kotlin:kotlin-stdlib:2.4.21".into(), path: dir.join("stdlib.jar") },
+        ],
+        modules: vec![module("app", vec![0, 1]), module("plain", vec![1])],
+        ..Model::default()
+    });
+    let mut want: Vec<(String, u32, u32, String)> = greenlight::oracle::read_lint(&fixture.join("expected.xml"), &fixture, Some("")).unwrap().into_iter().map(|e| (e.file, e.line, e.col, e.msg)).collect();
+    want.sort();
+    // As `check` runs with the model only: the model's classpath, given before the engine is made.
+    assert_eq!(run(Some(model), vec![android.clone(), appcompat.clone()]), want);
+    // A Gradle build without a model, whose classpath has AppCompat: greenlight cannot tell which
+    // module depends on it, so it leaves the gradients alone in both and reports no more than lint.
+    let unsure = run(None, vec![android.clone(), appcompat.clone()]);
+    assert!(unsure.iter().all(|f| want.contains(f)), "{unsure:?}");
+    assert!(!unsure.iter().any(|(f, ..)| f.ends_with("ic_star.xml")), "{unsure:?}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -4074,12 +4143,12 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
         if row == Row::Stale {
             cfg.stale_modules = vec!["app".into()];
         }
-        let mut engine = Engine::new(cfg);
-        // The model's classpath, attached after the checks are configured (`check` with a model
-        // and no `--classpath`).
+        // The model's classpath, as `check` gives it with a model and no `--classpath`: before
+        // the checks are configured (`model::attach_for_run`, #209).
         if row != Row::NoModel {
-            engine.cfg.classpath = std::iter::once(boot.clone()).chain(has_lib.then(|| appcompat.clone())).collect();
+            cfg.classpath = std::iter::once(boot.clone()).chain(has_lib.then(|| appcompat.clone())).collect();
         }
+        let engine = Engine::new(cfg);
         let r = engine.run();
         let mut found: Vec<(String, String)> = r.findings.iter().map(|f| (engine.metas[f.rule as usize].id.to_string(), format!("{}:{}:{} {}", r.files[f.file as usize].rel, f.line, f.col, f.msg))).collect();
         found.sort_by_key(|(id, _)| [MC, INST, INNER].iter().position(|x| x == id));

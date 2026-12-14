@@ -1,0 +1,68 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:importantForAccessibility="yes"
+    android:importantForContentCapture="no"
+    android:accessibilityHeading="true"
+    android:accessibilityLiveRegion="polite"
+    android:accessibilityTraversalAfter="@+id/text"
+    android:accessibilityTraversalBefore="@+id/text"
+    android:screenReaderFocusable="true"
+    android:textDirection="locale"
+    android:layoutDirection="locale"
+    android:foregroundTint="#ffffff"
+    android:foregroundTintMode="src_in"
+    android:backgroundTint="#ffffff"
+    android:backgroundTintMode="src_in">
+
+    <TextView
+        android:id="@+id/text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif"
+        android:textFontWeight="500"
+        android:textAllCaps="true"
+        android:letterSpacing="0.1"
+        android:lineHeight="20sp"
+        android:firstBaselineToTopHeight="20sp"
+        android:lastBaselineToBottomHeight="20sp"
+        android:drawableTint="#ffffff"
+        android:drawableTintMode="src_in"
+        android:text="Text" />
+
+    <CheckBox
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:buttonTint="#ffffff"
+        android:buttonTintMode="src_in" />
+
+    <CheckedTextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checkMarkTint="#ffffff" />
+
+    <ProgressBar
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:indeterminateTint="#ffffff"
+        android:progressTint="#ffffff"
+        android:secondaryProgressTint="#ffffff" />
+
+    <SeekBar
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:thumbTint="#ffffff"
+        android:tickMarkTint="#ffffff" />
+
+    <View
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:trackTint="#ffffff" />
+
+    <ImageView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:tint="#ffffff"
+        android:tintMode="src_in" />
+</LinearLayout>

@@ -48,7 +48,9 @@
 //!   off.
 //!
 //! What the engine does with `issue_caps`: `LintCheck::issue_phases`, intersected with the issues
-//! on, once in `Engine::new` (which phases the run enters at all) and per file (`Engine::gate_open`).
+//! on, once in `Engine::new` (which phases the run enters at all) and per file (`Engine::gate_open`);
+//! and `LintCheck::typed_issues`, the rules the typed phase serves, which are all `Registry::typed`
+//! counts as needing types (`--no-types`, a module whose model is out of date, the lint hand-off).
 
 use crate::api::{ClassProperty, Method, MethodKind, ResolvedType, Resolver, SemResolver};
 use crate::editorconfig::Props;
@@ -308,6 +310,11 @@ pub struct PluginExtV1 {
     /// rules of several phases costs, with some of them on, what a plugin of just those does.
     /// Null, not aligned for `IssueCapsV1` or not covered by `size`: every rule is served by every
     /// phase the plugin has, as before the field was added.
+    ///
+    /// A rule whose typed hook may report it, or record a fact for it, must carry [`CAP_TYPED`]:
+    /// the host judges "needs types" (`--no-types`, a module whose model is out of date, the lint
+    /// hand-off) from that bit. The host also drops what the typed hook reports for a rule
+    /// without it, and the facts it records when no rule has both `CAP_TYPED` and `CAP_PROJECT`.
     pub issue_caps: *const IssueCapsV1,
     /// The dependency declarations of the modules' Kotlin build scripts (`build.gradle.kts`), one
     /// call per declaration greenlight's build-script analysis recognises, in the walk it already
@@ -402,6 +409,8 @@ pub struct IssueCapsV1 {
 /// [`IssueCapsV1::phases`]: the first pass over Kotlin files (`check_kt_parsed`, `check`).
 pub const CAP_KOTLIN: u32 = 1 << 0;
 /// [`IssueCapsV1::phases`]: the second pass, with type queries (`check_typed_parsed`, `check_typed`).
+/// A rule whose typed hook may report it, or record a fact for it, must carry this bit: the host
+/// judges "needs types" from it, and drops what that hook reports for a rule without it.
 pub const CAP_TYPED: u32 = 1 << 1;
 /// [`IssueCapsV1::phases`]: once after every file (`finish_project`). A rule with it gets every
 /// other phase it has entered in every file its project hook may read facts of, whether the rule
@@ -576,6 +585,15 @@ pub struct Plugin {
     xml_kinds: &'static [XmlKind],
     /// Per rule, the phases that serve it, from `issue_caps`: `None` for a plugin without it.
     phases: Option<&'static [IssuePhases]>,
+    /// The rules the second pass serves (`typed_issues`), from `phases`: `None` without them.
+    typed_metas: Option<&'static [&'static RuleMeta]>,
+    /// With `issue_caps`, per rule whether the second pass may report it (`phases[i].typed`);
+    /// `sem_file` drops what it collects for any other rule (a plugin that under-declares).
+    typed_rule: Option<&'static [bool]>,
+    /// With `issue_caps`, whether some rule has both `CAP_TYPED` and `CAP_PROJECT`: only then can
+    /// a fact recorded by the second pass be read by a rule that is typed, so `sem_file` drops
+    /// those facts otherwise.
+    typed_facts: bool,
     pub name: String,
     pub version: String,
 }
@@ -770,8 +788,16 @@ unsafe fn from_entries(what: &str, entry: &dyn Fn() -> *const PluginV1, ext_entr
         })
         .collect();
     let xml_kinds: &'static [XmlKind] = Box::leak(xml_kinds_of(ext.map_or(0, |e| e.xml_kinds)).into_boxed_slice());
+    let metas: &'static [&'static RuleMeta] = Box::leak(metas.into_boxed_slice());
     let phases = ext.and_then(issue_phases).map(|p| &*Box::leak(p.into_boxed_slice()));
-    Ok(Plugin { api, ext, metas: Box::leak(metas.into_boxed_slice()), xml_kinds, phases, version: cstr(api.version), name })
+    // A rule no typed hook serves is decided without types (`Registry::typed`): `--no-types`, a
+    // module whose model is out of date and the lint hand-off treat it as the syntax, XML or
+    // project rule it is, not as the rest of the plugin. `phases[i].typed` is already masked by
+    // the plugin-wide `typed` flag (and its hook being there).
+    let typed_metas = phases.map(|p| &*Box::leak(metas.iter().zip(p).filter(|(_, ph)| ph.typed).map(|(&m, _)| m).collect::<Vec<_>>().into_boxed_slice()));
+    let typed_rule = phases.map(|p| &*Box::leak(p.iter().map(|ph| ph.typed).collect::<Vec<_>>().into_boxed_slice()));
+    let typed_facts = phases.is_some_and(|p| p.iter().any(|ph| ph.typed && ph.project));
+    Ok(Plugin { api, ext, metas, xml_kinds, phases, typed_metas, typed_rule, typed_facts, version: cstr(api.version), name })
 }
 
 /// What the host makes of a plugin's `issue_caps`: per rule, the phases it knows that serve it,
@@ -850,10 +876,16 @@ impl Plugin {
         enabled.iter().any(|&e| e != 0).then_some(enabled)
     }
 
-    /// Report what the plugin found, each about the node (or element) `node_at` says.
-    fn report(&self, c: Collected, len: usize, node_at: impl Fn(u32) -> u32, out: &mut Sink) {
+    /// Report what the plugin found, each about the node (or element) `node_at` says. `typed`: from
+    /// the second pass, whose findings and facts are kept only for a rule `issue_caps` says it serves
+    /// (a hand-written plugin may declare less than its hook does; the host judges "needs types"
+    /// from `CAP_TYPED`, so a rule without it must not report from a pass that runs with types).
+    fn report(&self, c: Collected, len: usize, typed: bool, node_at: impl Fn(u32) -> u32, out: &mut Sink) {
         for (rule, off, line, col, msg) in c.found {
             let Some(&meta) = self.metas.get(rule as usize) else { continue };
+            if typed && !self.typed_rule.is_none_or(|t| t.get(rule as usize).copied().unwrap_or(false)) {
+                continue;
+            }
             let off = off.min(len as u32);
             let node = if meta.origin == Origin::Ktlint { u32::MAX } else { node_at(off) };
             if line == 0 {
@@ -862,7 +894,9 @@ impl Plugin {
                 out.report_line_col(meta, node, line, col, msg);
             }
         }
-        for (owner, tag, off, a, b, c_bytes, n) in c.facts {
+        // A fact of the second pass is read by a rule that is typed (`typed_facts`).
+        let facts = if typed && self.typed_rule.is_some() && !self.typed_facts { Vec::new() } else { c.facts };
+        for (owner, tag, off, a, b, c_bytes, n) in facts {
             let off = off.min(len as u32);
             let node = node_at(off);
             let packed = ((owner & 0xFF) << 8) | (tag & 0xFF);
@@ -1127,11 +1161,16 @@ impl LintCheck for Plugin {
         } else {
             (self.api.check)(f.path.as_ptr(), f.path.len(), f.src.as_ptr(), f.src.len(), f.script as u8, enabled.as_ptr(), collect, &mut c as *mut Collected as *mut c_void);
         }
-        self.report(c, f.src.len(), |off| node_at(f, off), out);
+        self.report(c, f.src.len(), false, |off| node_at(f, off), out);
     }
 
     fn wants_sem_file(&self) -> bool {
         self.ext.is_some_and(|e| e.typed)
+    }
+
+    /// With `issue_caps`, the rules a typed hook serves; without, every rule (`None`), as before.
+    fn typed_issues(&self) -> Option<&'static [&'static RuleMeta]> {
+        self.typed_metas
     }
 
     fn sem_needs_classpath(&self) -> bool {
@@ -1177,7 +1216,7 @@ impl LintCheck for Plugin {
                 &mut q as *mut HostQuery as *mut c_void,
             );
         }
-        self.report(c, f.src.len(), |off| node_at(f, off), out);
+        self.report(c, f.src.len(), true, |off| node_at(f, off), out);
     }
 
     fn xml_kinds(&self) -> &'static [XmlKind] {
@@ -1216,7 +1255,7 @@ impl LintCheck for Plugin {
         } else if let Some(check_xml) = ext.check_xml {
             check_xml(f.path.as_ptr(), f.path.len(), f.src.as_ptr(), f.src.len(), f.kind as u32, enabled.as_ptr(), collect, &mut c as *mut Collected as *mut c_void);
         }
-        self.report(c, f.src.len(), |off| element_at(f, off), out);
+        self.report(c, f.src.len(), false, |off| element_at(f, off), out);
     }
 
     fn gradle_kinds(&self) -> &'static [K] {
@@ -1271,7 +1310,7 @@ impl LintCheck for Plugin {
                 node_at(f, off)
             }
         };
-        self.report(c, f.src.len(), node, out);
+        self.report(c, f.src.len(), false, node, out);
     }
 
     fn wants_project(&self) -> bool {
@@ -2717,6 +2756,31 @@ mod tests {
         assert_eq!(phases_of(&load_with(ABI, None).unwrap()), None);
     }
 
+    /// What `Registry::typed` (`--no-types`, a module whose model is out of date, baselines, the
+    /// lint hand-off) says of a plugin's rules, issue #206: with `issue_caps`, a rule is typed when
+    /// the typed phase serves it (`full`'s first, typed and project, and not its second); without,
+    /// every rule of a plugin with a typed hook, as before; with the typed hook off, none, whatever
+    /// `issue_caps` says.
+    #[test]
+    fn a_plugins_rules_are_typed_by_their_phases() {
+        let typed = |ext: Option<Mirror>| {
+            let mut r = Registry { kt: Vec::new(), checks: Vec::new() };
+            r.checks.push(Box::new(load_with(ABI, ext).unwrap()));
+            r.typed()
+        };
+        assert_eq!(typed(Some(full())), [true, false]);
+        let p = load_with(ABI, Some(full())).unwrap();
+        assert_eq!(p.typed_issues().map(|t| t.iter().map(|m| m.id).collect::<Vec<_>>()), Some(vec![p.issues()[0].id]));
+        // A plugin built before `issue_caps` (or with a null one): the plugin as a whole.
+        assert_eq!(typed(Some(Mirror { issue_caps: std::ptr::null(), ..full() })), [true, true]);
+        assert_eq!(typed(Some(sized(offset_of!(PluginExtV1, issue_caps)))), [true, true]);
+        // No typed hook: nothing is typed, the rule whose `issue_caps` says `CAP_TYPED` included.
+        assert_eq!(typed(Some(Mirror { typed: 0, ..full() })), [false, false]);
+        assert_eq!(typed(Some(Mirror { check_typed: None, check_typed_parsed: None, ..full() })), [false, false]);
+        assert_eq!(typed(Some(Mirror { typed: 0, issue_caps: std::ptr::null(), ..full() })), [false, false]);
+        assert_eq!(typed(None), [false, false]);
+    }
+
     /// The phases of several issues together (the engine's fold over the issues on): each phase
     /// any of them has.
     #[test]
@@ -2847,6 +2911,11 @@ mod tests {
                 IssuePhases { typed: true, project: true, ..none },
             ])
         );
+        // So the syntax and XML rules are decided without types; the typed rule and the project
+        // check whose facts come from the typed pass are not (issue #206).
+        let mut r = Registry { kt: Vec::new(), checks: Vec::new() };
+        r.checks.push(Box::new(p));
+        assert_eq!(r.typed(), [false, false, true, true, true]);
     }
 
     static GRADLE_ISSUE: crate::api::lint::Issue = crate::api::lint::Issue::create("CapsGradle", "g", "g", crate::api::lint::Category::CORRECTNESS, 5, Severity::Warning);

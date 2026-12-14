@@ -367,8 +367,19 @@ are worked out when the plugin is loaded, before its rules are configured, so wh
 check has (`kinds`, `wants_kt_file`, `portable`, `xml_kinds`, `wants_project`) must not depend on
 its configuration. Nothing changes in what is found: a skipped call could only have reported rules
 that are off there.
-What `--no-types`, a model out of date (`[model] stale`) and baselines judge "typed" is still
-the plugin as a whole, as before.
+What `--no-types`, a module whose model is out of date (`stale-model = "hold"`), baselines and the
+lint hand-off judge "needs types" is per rule too: a rule is typed when its phases include the
+typed one (`CAP_TYPED`, and the plugin runs a typed hook). So with `--no-types` a plugin's XML,
+syntax and project rules still run, and in a module whose model is out of date they report and
+their baseline entries are judged, exactly as they would from plugins of their own; its typed
+rules, and a project rule whose facts come from the typed pass (which carries `CAP_TYPED`), are
+off or held there. A plugin without `issue_caps` (built before it) is typed as a whole when it
+has a typed hook, as before. So a rule whose typed hook may report it, or record a fact for it,
+must carry `CAP_TYPED`: the host judges "needs types" from that bit alone. As a defence against
+a hand-written plugin that under-declares, the host drops what the typed pass reports for a rule
+without `CAP_TYPED` (and the facts it records when no rule has both `CAP_TYPED` and
+`CAP_PROJECT`), so an untyped rule cannot report from a pass that runs with types in a module whose
+model is out of date.
 
 ### Compatibility rules (the plugin ABI)
 

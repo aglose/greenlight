@@ -325,7 +325,7 @@ impl<'a> Sem<'a> {
                             return v;
                         }
                     }
-                    if !complete {
+                    if !complete && !self.ignore_unresolved_supers {
                         return Val::Unknown(self.why(Why::Supertype));
                     }
                     let (exts, known) = self.exts(name);
@@ -2085,7 +2085,7 @@ impl<'a> Sem<'a> {
                             here.push(c);
                         }
                     }
-                    if !complete {
+                    if !complete && !self.ignore_unresolved_supers {
                         return Err(self.why(Why::Supertype));
                     }
                     // A nested class of the receiver's class, called as a constructor.

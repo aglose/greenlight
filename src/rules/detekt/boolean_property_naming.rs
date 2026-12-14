@@ -88,7 +88,7 @@ impl KtRule for Rule {
             return;
         }
         let ty = match property_type(cx, decl) {
-            Ty::Unknown => declared_boolean_type(cx, decl),
+            Ty::Unknown if has_unresolved_enclosing_super(cx, decl) => cx.with_unresolved_supers_ignored(|lenient| property_type(lenient, decl)),
             t => t,
         };
         match ty {
@@ -99,19 +99,9 @@ impl KtRule for Rule {
     }
 }
 
-/// Explicitly written `Boolean`, `kotlin.Boolean`, or `java.lang.Boolean` when `property_type`
-/// returned `Ty::Unknown` (for instance, inside a class with an unresolved supertype).
-fn declared_boolean_type(cx: &mut Sem, decl: u32) -> Ty {
-    let f = cx.f;
-    let type_ref = match f.tree.k(decl) {
-        K::Property => psi::declared_type(f, decl),
-        K::ValueParameter if !f.has_modifier(decl, Soft::Vararg) => f.tree.child(decl, K::TypeReference),
-        _ => None,
-    };
-    match type_ref {
-        Some(t) => cx.type_of_ref_explicit_boolean(t),
-        None => Ty::Unknown,
-    }
+fn has_unresolved_enclosing_super(cx: &mut Sem, decl: u32) -> bool {
+    let ctx = cx.node_ctx(decl);
+    ctx.classes.iter().any(|c| !cx.lin(c).complete)
 }
 
 /// A property's or constructor parameter's type, as far as it can be told for certain.
@@ -214,29 +204,39 @@ fn delegate_value(cx: &mut Sem, e: u32) -> Ty {
     state_value(cx, e)
 }
 
+/// The `T` of a single-value Compose state call (`mutableStateOf(v)` or `rememberUpdatedState(v)`),
+/// from its explicit type argument or its value argument (`param_name`).
+fn state_value_arg(cx: &mut Sem, e: u32, param_name: &[u8]) -> Ty {
+    let f = cx.f;
+    if let Some(targs) = f.tree.child(e, K::TypeArgumentList) {
+        let mut it = f.tree.children(targs);
+        return match (it.next(), it.next()) {
+            (Some(p), None) => match f.tree.child(p, K::TypeReference) {
+                Some(t) if f.own_token(p, T::Mul).is_none() => cx.type_of_ref(t),
+                _ => Ty::Unknown,
+            },
+            _ => Ty::Unknown,
+        };
+    }
+    let Some(first) = psi::value_args(f, e).next() else { return Ty::Unknown };
+    if f.own_token(first, T::Mul).is_some() || (psi::is_named_arg(f, first) && f.tree.child(first, K::ValueArgumentName).map(|n| f.text(n)) != Some(param_name)) {
+        return Ty::Unknown;
+    }
+    match psi::arg_expression(f, first) {
+        Some(a) => cx.type_of(a),
+        None => Ty::Unknown,
+    }
+}
+
 /// The `T` of an expression that is a Compose `State<T>`.
 fn state_value(cx: &mut Sem, e: u32) -> Ty {
     let f = cx.f;
     let e = psi::deparenthesize(f, e);
     if is_library_call(cx, e, "mutableStateOf", &[COMPOSE]) {
-        if let Some(targs) = f.tree.child(e, K::TypeArgumentList) {
-            let mut it = f.tree.children(targs);
-            return match (it.next(), it.next()) {
-                (Some(p), None) => match f.tree.child(p, K::TypeReference) {
-                    Some(t) if f.own_token(p, T::Mul).is_none() => cx.type_of_ref(t),
-                    _ => Ty::Unknown,
-                },
-                _ => Ty::Unknown,
-            };
-        }
-        let Some(first) = psi::value_args(f, e).next() else { return Ty::Unknown };
-        if f.own_token(first, T::Mul).is_some() || (psi::is_named_arg(f, first) && f.tree.child(first, K::ValueArgumentName).map(|n| f.text(n)) != Some(b"value")) {
-            return Ty::Unknown;
-        }
-        return match psi::arg_expression(f, first) {
-            Some(a) => cx.type_of(a),
-            None => Ty::Unknown,
-        };
+        return state_value_arg(cx, e, b"value");
+    }
+    if is_library_call(cx, e, "rememberUpdatedState", &[COMPOSE]) {
+        return state_value_arg(cx, e, b"newValue");
     }
     if is_library_call(cx, e, "derivedStateOf", &[COMPOSE]) && f.tree.child(e, K::TypeArgumentList).is_none() {
         return match lambda_result(f, e) {
@@ -264,7 +264,7 @@ pub(super) fn state_class(cx: &mut Sem, e: u32) -> Option<&'static str> {
     if is_library_call(cx, e, "mutableStateOf", &[COMPOSE]) {
         return Some("androidx.compose.runtime.MutableState");
     }
-    if is_library_call(cx, e, "derivedStateOf", &[COMPOSE]) {
+    if is_library_call(cx, e, "derivedStateOf", &[COMPOSE]) || is_library_call(cx, e, "rememberUpdatedState", &[COMPOSE]) {
         return Some("androidx.compose.runtime.State");
     }
     if is_library_call(cx, e, "remember", &[COMPOSE]) || is_library_call(cx, e, "rememberSaveable", &[COMPOSE_SAVEABLE]) {
@@ -537,6 +537,179 @@ class Controls(val isReady: Boolean, val count: Int) {
                 ("Controls.kt".to_string(), 5, 9, msg("nullableWhen")),
                 ("Controls.kt".to_string(), 6, 9, msg("parensIf")),
                 ("Controls.kt".to_string(), 7, 9, msg("modeLazy")),
+            ]
+        );
+    }
+
+    #[test]
+    fn remember_updated_state_and_inferred_booleans_with_unresolved_base() {
+        let compose_stub = "\
+package androidx.compose.runtime
+
+annotation class Composable
+interface State<out T> { val value: T }
+interface MutableState<T> : State<T> { override var value: T }
+fun <T> mutableStateOf(value: T): MutableState<T> = TODO()
+@Composable fun <T> rememberUpdatedState(newValue: T): State<T> = TODO()
+operator fun <T> State<T>.getValue(thisObj: Any?, property: Any?): T = value
+operator fun <T> MutableState<T>.setValue(thisObj: Any?, property: Any?, value: T) {}
+";
+        let example = "\
+package sample
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+
+@Composable
+fun draw(isActive: Boolean) {
+    val recent by rememberUpdatedState(isActive)
+    val isValid by rememberUpdatedState(isActive)
+    val label by rememberUpdatedState(\"ok\")
+    val holder = rememberUpdatedState(isActive)
+}
+
+interface Source {
+    fun query(): Boolean
+}
+
+enum class Mode { ON, OFF }
+
+class Item(val source: Source, val mode: Mode, val hint: Boolean?) : Base() {
+    var toggled by mutableStateOf(false)
+    val direct = source.query()
+    val inverted = source.query().not()
+    val deferred by lazy { source.query() }
+    val fallback = hint ?: source.query()
+    val optional = hint ?: false
+    val choice = when (mode) {
+        Mode.ON -> true
+        Mode.OFF -> source.query()
+    }
+    val conditional = if (hint == null) source.query() else false
+    val selected = when (mode) {
+        Mode.ON -> true
+        else -> false
+    }
+    val isFine = true
+    val title = \"name\"
+}
+";
+        let expected = vec![
+            ("src/main/kotlin/Example.kt".to_string(), 11, 9, msg("recent")),
+            ("src/main/kotlin/Example.kt".to_string(), 23, 52, msg("hint")),
+            ("src/main/kotlin/Example.kt".to_string(), 24, 9, msg("toggled")),
+            ("src/main/kotlin/Example.kt".to_string(), 25, 9, msg("direct")),
+            ("src/main/kotlin/Example.kt".to_string(), 26, 9, msg("inverted")),
+            ("src/main/kotlin/Example.kt".to_string(), 27, 9, msg("deferred")),
+            ("src/main/kotlin/Example.kt".to_string(), 28, 9, msg("fallback")),
+            ("src/main/kotlin/Example.kt".to_string(), 29, 9, msg("optional")),
+            ("src/main/kotlin/Example.kt".to_string(), 30, 9, msg("choice")),
+            ("src/main/kotlin/Example.kt".to_string(), 34, 9, msg("conditional")),
+            ("src/main/kotlin/Example.kt".to_string(), 35, 9, msg("selected")),
+        ];
+
+        let Some(without_base) = run_on_files(
+            "boolean_property_naming::remember_updated_state_and_inferred_booleans_with_unresolved_base::absent",
+            &[
+                ("src/main/kotlin/ComposeStub.kt", compose_stub),
+                ("src/main/kotlin/Example.kt", example),
+            ],
+        ) else {
+            return;
+        };
+        assert_eq!(without_base, expected);
+
+        let Some(with_base) = run_on_files(
+            "boolean_property_naming::remember_updated_state_and_inferred_booleans_with_unresolved_base::present",
+            &[
+                ("src/main/kotlin/ComposeStub.kt", compose_stub),
+                ("src/main/kotlin/Example.kt", example),
+                ("src/main/kotlin/Base.kt", "package sample\nopen class Base\n"),
+            ],
+        ) else {
+            return;
+        };
+        assert_eq!(with_base, expected);
+    }
+
+    #[test]
+    fn remember_updated_state_and_unresolved_base_controls() {
+        let compose_stub = "\
+package androidx.compose.runtime
+
+annotation class Composable
+interface State<out T> { val value: T }
+interface MutableState<T> : State<T> { override var value: T }
+fun <T> mutableStateOf(value: T): MutableState<T> = TODO()
+@Composable fun <T> rememberUpdatedState(newValue: T): State<T> = TODO()
+operator fun <T> State<T>.getValue(thisObj: Any?, property: Any?): T = value
+operator fun <T> MutableState<T>.setValue(thisObj: Any?, property: Any?, value: T) {}
+";
+        let custom_pkg = "\
+package custom
+
+class Box(val v: String)
+operator fun Box.getValue(thisObj: Any?, property: Any?): String = v
+fun rememberUpdatedState(newValue: Boolean): Box = Box(\"no\")
+";
+        let controls = "\
+package sample
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+
+@Composable
+fun composeControls(isActive: Boolean) {
+    val named by rememberUpdatedState(newValue = isActive)
+    val explicit by rememberUpdatedState<Boolean?>(null)
+    val wrongNamed by rememberUpdatedState(other = isActive)
+}
+
+fun unrelatedControl(isActive: Boolean) {
+    val fake by custom.rememberUpdatedState(isActive)
+}
+
+interface Source {
+    fun query(): Boolean
+}
+
+class MyDelegate {
+    operator fun getValue(thisObj: Any?, property: Any?): String = \"x\"
+}
+
+class ShadowedMembers(val source: Source) : MissingBase() {
+    interface Source {
+        fun query(): Int
+    }
+    fun mutableStateOf(value: Boolean): MyDelegate = MyDelegate()
+    fun lazy(block: () -> Boolean): MyDelegate = MyDelegate()
+    val ownMutable by mutableStateOf(true)
+    val ownLazy by lazy { true }
+    val ownSource = source.query()
+    val missingCall = unknownBaseMethod()
+    val missingProp = unknownBaseProp
+}
+";
+        let Some(got) = run_on_files(
+            "boolean_property_naming::remember_updated_state_and_unresolved_base_controls",
+            &[
+                ("ComposeStub.kt", compose_stub),
+                ("Custom.kt", custom_pkg),
+                ("Controls.kt", controls),
+            ],
+        ) else {
+            return;
+        };
+        assert_eq!(
+            got,
+            vec![
+                ("Controls.kt".to_string(), 10, 9, msg("named")),
+                ("Controls.kt".to_string(), 11, 9, msg("explicit")),
             ]
         );
     }

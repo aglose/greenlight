@@ -82,10 +82,10 @@ fn sample() -> Generated {
 fn sample_has_the_inventory_and_the_supported_starters() {
     let g = sample();
     let names: Vec<&str> = g.files.keys().map(String::as_str).collect();
-    assert_eq!(names, ["INVENTORY.md", "design_system_detector.rs", "external_constant_detector.rs", "inventory.json", "semantic_color_detector.rs"]);
+    assert_eq!(names, ["INVENTORY.md", "class_naming_detector.rs", "design_system_detector.rs", "external_constant_detector.rs", "gradle_dependency_detector.rs", "inventory.json", "semantic_color_detector.rs"]);
     let m = &g.model;
-    assert_eq!(m.issues.len(), 7);
-    assert_eq!(m.detectors.len(), 5);
+    assert_eq!(m.issues.len(), 9);
+    assert_eq!(m.detectors.len(), 7);
     // One detector, several issues; every issue's metadata as written.
     let ds = m.detectors.iter().find(|d| d.name == "DesignSystemDetector").unwrap();
     assert_eq!(ds.issues.len(), 2);
@@ -128,12 +128,12 @@ fn sample_flags_what_it_does_not_translate_with_places() {
         "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:28:32 briefDescription: `Strings` is not defined in the given sources",
         "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:29:27 explanation: call to `computeExplanation(…)` is not evaluated",
         "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:31:24 priority: `Priorities` is not defined in the given sources",
-        "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:19:13 `MissingDetector` is not defined in the given sources",
+        "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:21:13 `MissingDetector` is not defined in the given sources",
     ] {
         assert!(unresolved.iter().any(|u| u == expect), "missing unresolved {expect:?} in {unresolved:#?}");
     }
     assert!(
-        unresolved.iter().any(|u| u.starts_with("src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:18:13 `LegacyDetector` is not defined") && u.contains("LegacyDetector.java` is Java, which is not read")),
+        unresolved.iter().any(|u| u.starts_with("src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:20:13 `LegacyDetector` is not defined") && u.contains("LegacyDetector.java` is Java, which is not read")),
         "{unresolved:#?}"
     );
 
@@ -145,12 +145,12 @@ fn sample_flags_what_it_does_not_translate_with_places() {
         assert!(unsupported.iter().any(|u| u == expect), "missing {expect:?} in {unsupported:#?}");
     }
     let has = |loc: &str, what: &str| unsupported.iter().any(|u| u.starts_with(loc) && u.contains(what));
-    assert!(has("src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:17:18", "`getApplicableUastTypes`"), "{unsupported:#?}");
-    assert!(has("src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:19:18", "`createUastHandler`"), "{unsupported:#?}");
+    assert!(!has("src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:17:18", "`getApplicableUastTypes`"), "{unsupported:#?}");
+    assert!(!has("src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:19:18", "`createUastHandler`"), "{unsupported:#?}");
     assert!(has("src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:25:18", "`applicableSuperClasses`"), "{unsupported:#?}");
     assert!(has("src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:21:83", "quick fix"), "{unsupported:#?}");
     assert!(has("src/main/kotlin/com/example/lint/TaskWiringDetector.kt:12:40", "scanner interface `ClassScanner`"), "{unsupported:#?}");
-    assert!(has("src/main/kotlin/com/example/lint/TaskWiringDetector.kt:12:63", "scanner interface `GradleScanner`"), "{unsupported:#?}");
+    assert!(!has("src/main/kotlin/com/example/lint/TaskWiringDetector.kt:12:63", "scanner interface `GradleScanner`"), "{unsupported:#?}");
     assert!(has("src/main/kotlin/com/example/lint/TaskWiringDetector.kt:13:18", "`checkClass`"), "{unsupported:#?}");
 }
 
@@ -165,7 +165,9 @@ fn unsupported_detectors_get_no_rust_and_unresolved_ones_do_not_compile_silently
     assert!(ext.contains("compile_error!(\"lint_scaffold: priority unresolved at src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:31:24:"), "{ext}");
     assert!(ext.contains("\"ExternalConstants\","), "the id is a literal and stays: {ext}");
     // The supported starters are free of them.
+    assert!(!g.files["class_naming_detector.rs"].contains("compile_error!"));
     assert!(!g.files["design_system_detector.rs"].contains("compile_error!"));
+    assert!(!g.files["gradle_dependency_detector.rs"].contains("compile_error!"));
     assert!(!g.files["semantic_color_detector.rs"].contains("compile_error!"));
 }
 
@@ -217,6 +219,8 @@ fn output_is_the_same_for_any_input_order_and_location() {
     for rel in [
         "kotlin/com/example/lint/ViewModelScopeDetector.kt",
         "kotlin/com/example/lint/TaskWiringDetector.kt",
+        "kotlin/com/example/lint/ClassNamingDetector.kt",
+        "kotlin/com/example/lint/GradleDependencyDetector.kt",
         "kotlin/com/example/lint/SampleIssueRegistry.kt",
         "kotlin/com/example/lint/SemanticColorDetector.kt",
         "kotlin/com/example/lint/DesignSystemDetector.kt",
@@ -855,4 +859,254 @@ fn a_quick_fix_is_listed_but_does_not_block_the_starter() {
         assert!(cmd.contains(flag), "the docs' parity example lacks {flag}: {cmd}");
         assert!(cli.contains(&format!("\"{flag}\"")), "greenlight parity has no {flag}");
     }
+}
+
+// --- Issue #222: UAST handlers, Gradle scanners, explicit enum imports ------------------------------
+
+#[test]
+fn uast_handler_generates_applicable_types_and_visitor_stubs() {
+    let src = kt(
+        "p",
+        &["com.android.tools.lint.client.api.UElementHandler", "org.jetbrains.uast.*"],
+        "class R : IssueRegistry() { override val issues = listOf(U.A) }
+class U : Detector(), SourceCodeScanner {
+    override fun getApplicableUastTypes(): List<Class<out UElement>> =
+        listOf(UClass::class.java, UMethod::class.java, UAnnotation::class.java, org.jetbrains.uast.UCallExpression::class.java)
+
+    override fun createUastHandler(context: JavaContext): UElementHandler {
+        return object : UElementHandler() {
+            override fun visitClass(node: UClass) {}
+            override fun visitMethod(node: UMethod) {}
+            override fun visitAnnotation(node: UAnnotation) {}
+            override fun visitCallExpression(node: UCallExpression) {}
+        }
+    }
+
+    companion object {
+        val A = Issue.create(\"UastCheck\", \"b\", \"e\", Category.CORRECTNESS, 5, Severity.WARNING, Implementation(U::class.java, Scope.JAVA_FILE_SCOPE))
+    }
+}",
+    );
+    let g = scan("uast-ok", &[("U.kt", &src)]);
+    let rs = &g.files["u.rs"];
+    assert!(!rs.contains("compile_error!"), "{rs}");
+    assert!(rs.contains("fn applicable_uast_types(&self) -> &'static [Uast] {\n        &[Uast::Class, Uast::Method, Uast::Annotation, Uast::CallExpression]\n    }"), "{rs}");
+    for stub in [
+        "fn visit_class(&self, cx: &mut JavaContext, class: u32)",
+        "fn visit_method(&self, cx: &mut JavaContext, function: u32)",
+        "fn visit_annotation(&self, cx: &mut JavaContext, entry: u32)",
+        "fn visit_call_expression(&self, cx: &mut JavaContext, call: u32)",
+    ] {
+        assert!(rs.contains(stub), "missing {stub}:\n{rs}");
+    }
+    assert!(diags(&g, DiagKind::Unsupported).is_empty(), "{:?}", diags(&g, DiagKind::Unsupported));
+}
+
+#[test]
+fn uast_handler_rejects_unsupported_types_collisions_and_non_inline_handlers() {
+    let uast_det = |types: &str, handler: &str| {
+        kt(
+            "p",
+            &["com.android.tools.lint.client.api.UElementHandler", "org.jetbrains.uast.*"],
+            &format!(
+                "class R : IssueRegistry() {{ override val issues = listOf(D.A) }}\nclass D : Detector(), SourceCodeScanner {{\n    {types}\n    {handler}\n    companion object {{\n        val A = Issue.create(\"A\", \"b\", \"e\", Category.CORRECTNESS, 5, Severity.WARNING, Implementation(D::class.java, Scope.JAVA_FILE_SCOPE))\n    }}\n}}"
+            ),
+        )
+    };
+    let cases: &[(&str, &str, &str, &str)] = &[
+        (
+            "unsupported UAST type",
+            "override fun getApplicableUastTypes() = listOf(ULambdaExpression::class.java)",
+            "override fun createUastHandler(context: JavaContext) = object : UElementHandler() { override fun visitLambdaExpression(node: ULambdaExpression) {} }",
+            "`ULambdaExpression` has no unambiguous counterpart",
+        ),
+        (
+            "ambiguous UVariable",
+            "override fun getApplicableUastTypes() = listOf(UVariable::class.java)",
+            "override fun createUastHandler(context: JavaContext) = object : UElementHandler() { override fun visitVariable(node: UVariable) {} }",
+            "`UVariable` has no unambiguous counterpart",
+        ),
+        (
+            "colliding visitField and visitLocalVariable",
+            "override fun getApplicableUastTypes() = listOf(UField::class.java, ULocalVariable::class.java)",
+            "override fun createUastHandler(context: JavaContext) = object : UElementHandler() {\n        override fun visitField(node: UField) {}\n        override fun visitLocalVariable(node: ULocalVariable) {}\n    }",
+            "collides with `visitField`",
+        ),
+        (
+            "incomplete UAST pair",
+            "override fun getApplicableUastTypes() = listOf(UClass::class.java)",
+            "",
+            "UAST handler is incomplete",
+        ),
+        (
+            "non-inline handler",
+            "override fun getApplicableUastTypes() = listOf(UClass::class.java)",
+            "override fun createUastHandler(context: JavaContext): UElementHandler = HelperHandler(context)",
+            "does not return an inline `object : UElementHandler()",
+        ),
+        (
+            "mismatched visitor not in applicable types",
+            "override fun getApplicableUastTypes() = listOf(UClass::class.java)",
+            "override fun createUastHandler(context: JavaContext) = object : UElementHandler() { override fun visitMethod(node: UMethod) {} }",
+            "not listed by `getApplicableUastTypes`",
+        ),
+    ];
+    for (name, types, handler, expect) in cases {
+        let src = uast_det(types, handler);
+        let g = scan("uast-bad", &[("D.kt", &src)]);
+        assert!(!g.files.contains_key("d.rs"), "{name}: starter should not be generated:\n{}", g.files.get("d.rs").cloned().unwrap_or_default());
+        assert!(diags(&g, DiagKind::Unsupported).iter().any(|d| d.contains(expect)), "{name}: expected {expect:?} in {:?}", diags(&g, DiagKind::Unsupported));
+    }
+
+    // An unresolved external constant in `getApplicableUastTypes` produces a `compile_error!` placeholder.
+    let ext = uast_det(
+        "override fun getApplicableUastTypes() = EXTERNAL_TYPES",
+        "override fun createUastHandler(context: JavaContext) = object : UElementHandler() { override fun visitClass(node: UClass) {} }",
+    );
+    let g = scan("uast-unres", &[("D.kt", &ext)]);
+    let rs = &g.files["d.rs"];
+    assert!(rs.contains("compile_error!(\"lint_scaffold: getApplicableUastTypes unresolved"), "{rs}");
+    assert!(diags(&g, DiagKind::Unresolved).iter().any(|d| d.contains("getApplicableUastTypes:")), "{:?}", diags(&g, DiagKind::Unresolved));
+}
+
+#[test]
+fn gradle_scanner_generates_starters_for_dependency_callbacks_and_blocks_unsupported_dsls() {
+    let gradle_det = |body: &str| {
+        kt(
+            "p",
+            &[],
+            &format!(
+                "class R : IssueRegistry() {{ override val issues = listOf(G.A) }}\nclass G : Detector(), GradleScanner {{\n{body}\n    companion object {{\n        private val DEP_BLOCKS = setOf(\"dependencies\", \"constraints\", \"declarativeDependencies\")\n        val A = Issue.create(\"GradleDep\", \"b\", \"e\", Category.CORRECTNESS, 5, Severity.ERROR, Implementation(G::class.java, Scope.GRADLE_SCOPE))\n    }}\n}}"
+            ),
+        )
+    };
+
+    // Supported: dependency property assignment + method call.
+    let ok_src = gradle_det(
+        "    override fun checkDslPropertyAssignment(
+        context: GradleContext, property: String, value: String, parent: String,
+        parentParent: String?, propertyCookie: Any, valueCookie: Any, statementCookie: Any,
+    ) {
+        if (parent !in DEP_BLOCKS) return
+    }
+    override fun checkMethodCall(
+        context: GradleContext, statement: String, parent: String?, parentParent: String?,
+        namedArguments: Map<String, String>, unnamedArguments: List<String>, cookie: Any,
+    ) {
+        if (parent != \"dependencies\" && parentParent != \"dependencies\") return
+    }",
+    );
+    let g = scan("gradle-ok", &[("G.kt", &ok_src)]);
+    let rs = &g.files["g.rs"];
+    assert!(!rs.contains("compile_error!"), "{rs}");
+    assert!(rs.contains("fn wants_gradle_dependencies(&self) -> bool {\n        true\n    }"), "{rs}");
+    assert!(rs.contains("fn check_dsl_property_assignment(&self, cx: &mut GradleContext, dep: &GradleDependency)"), "{rs}");
+    assert!(rs.contains("fn wants_gradle_method_calls(&self) -> bool {\n        true\n    }"), "{rs}");
+    assert!(rs.contains("fn check_method_call(&self, cx: &mut GradleContext, call: &GradleMethodCall)"), "{rs}");
+    assert!(diags(&g, DiagKind::Unsupported).is_empty(), "{:?}", diags(&g, DiagKind::Unsupported));
+    assert!(diags(&g, DiagKind::Note).iter().any(|n| n.contains("build.gradle.kts")), "{:?}", diags(&g, DiagKind::Note));
+
+    // Unsupported DSLs, dynamic expressions, and unsupported callbacks.
+    let bad_cases: &[(&str, &str, &str)] = &[
+        (
+            "android DSL block",
+            "    override fun checkDslPropertyAssignment(context: GradleContext, property: String, value: String, parent: String, parentParent: String?, propertyCookie: Any, valueCookie: Any, statementCookie: Any) { if (parent == \"android\") return }",
+            "Gradle DSL block `android`",
+        ),
+        (
+            "defaultConfig in set",
+            "    override fun checkDslPropertyAssignment(context: GradleContext, property: String, value: String, parent: String, parentParent: String?, propertyCookie: Any, valueCookie: Any, statementCookie: Any) { if (parent in setOf(\"defaultConfig\", \"buildTypes\")) return }",
+            "Gradle DSL block `defaultConfig`",
+        ),
+        (
+            "when on parent for plugins",
+            "    override fun checkMethodCall(context: GradleContext, statement: String, parent: String?, parentParent: String?, namedArguments: Map<String, String>, unnamedArguments: List<String>, cookie: Any) { when (parent) { \"plugins\" -> return } }",
+            "Gradle DSL block `plugins`",
+        ),
+        (
+            "android DSL property minSdk",
+            "    override fun checkDslPropertyAssignment(context: GradleContext, property: String, value: String, parent: String, parentParent: String?, propertyCookie: Any, valueCookie: Any, statementCookie: Any) { if (property == \"minSdk\") return }",
+            "Gradle DSL property `minSdk`",
+        ),
+        (
+            "dynamic block call",
+            "    override fun checkDslPropertyAssignment(context: GradleContext, property: String, value: String, parent: String, parentParent: String?, propertyCookie: Any, valueCookie: Any, statementCookie: Any) { if (parent == computeBlock()) return }",
+            "dynamic or unresolved expression",
+        ),
+        (
+            "dynamic predicate startsWith",
+            "    override fun checkMethodCall(context: GradleContext, statement: String, parent: String?, parentParent: String?, namedArguments: Map<String, String>, unnamedArguments: List<String>, cookie: Any) { if (parent?.startsWith(\"dep\") == true) return }",
+            "dynamic predicate `startsWith",
+        ),
+        (
+            "visitBuildScript",
+            "    override fun visitBuildScript(context: Context) {}",
+            "Gradle `visitBuildScript` is not in greenlight::api::lint",
+        ),
+        (
+            "wrong param count",
+            "    override fun checkMethodCall(context: GradleContext, statement: String) {}",
+            "does not take a recognised `GradleScanner` parameter list",
+        ),
+    ];
+    for (name, body, expect) in bad_cases {
+        let src = gradle_det(body);
+        let g = scan("gradle-bad", &[("G.kt", &src)]);
+        assert!(!g.files.contains_key("g.rs"), "{name}: starter should not be generated:\n{}", g.files.get("g.rs").cloned().unwrap_or_default());
+        assert!(diags(&g, DiagKind::Unsupported).iter().any(|d| d.contains(expect)), "{name}: expected {expect:?} in {:?}", diags(&g, DiagKind::Unsupported));
+    }
+}
+
+#[test]
+fn explicit_imports_of_category_and_severity_resolve_as_bare_constants() {
+    let src = kt(
+        "p",
+        &[
+            "com.android.tools.lint.detector.api.Category.CORRECTNESS",
+            "com.android.tools.lint.detector.api.Category.Companion.SECURITY",
+            "com.android.tools.lint.detector.api.Severity.ERROR",
+            "com.android.tools.lint.detector.api.Severity.FATAL as FAT",
+            "com.android.tools.lint.detector.api.Scope.JAVA_FILE_SCOPE",
+        ],
+        "class R : IssueRegistry() { override val issues = listOf(D.A, D.B) }
+class D : Detector(), SourceCodeScanner {
+    override fun getApplicableMethodNames() = listOf(\"a\")
+    override fun visitMethodCall(context: JavaContext, node: UCallExpression, method: PsiMethod) {}
+    companion object {
+        val A = Issue.create(\"A\", \"b\", \"e\", CORRECTNESS, 6, ERROR, Implementation(D::class.java, JAVA_FILE_SCOPE))
+        val B = Issue.create(id = \"B\", briefDescription = \"b\", explanation = \"e\", category = SECURITY, priority = 7, severity = FAT, implementation = Implementation(D::class.java, JAVA_FILE_SCOPE))
+    }
+}",
+    );
+    let g = scan("enum-imp-ok", &[("D.kt", &src)]);
+    assert_eq!(g.model.issues.len(), 2);
+    assert_eq!(g.model.issues[0].category.as_ref().unwrap().rust, "CORRECTNESS");
+    assert_eq!(g.model.issues[0].severity.as_ref().unwrap().rust, "Error");
+    assert_eq!(g.model.issues[1].category.as_ref().unwrap().rust, "SECURITY");
+    assert_eq!(g.model.issues[1].severity.as_ref().unwrap().lint, "FATAL");
+    assert_eq!(g.model.issues[1].severity.as_ref().unwrap().rust, "Error");
+    let rs = &g.files["d.rs"];
+    assert!(!rs.contains("compile_error!"), "{rs}");
+
+    // Genuinely unknown, unimported, or wrong-package values stay unresolved placeholders.
+    let bad = kt(
+        "p",
+        &[
+            "com.example.Category.CORRECTNESS",
+            "com.android.tools.lint.detector.api.Severity.IGNORE",
+        ],
+        "class R : IssueRegistry() { override val issues = listOf(D.A) }
+class D : Detector(), SourceCodeScanner {
+    override fun getApplicableMethodNames() = listOf(\"a\")
+    override fun visitMethodCall(context: JavaContext, node: UCallExpression, method: PsiMethod) {}
+    companion object {
+        val A = Issue.create(id = \"A\", briefDescription = \"b\", explanation = \"e\", category = CORRECTNESS, priority = 5, severity = IGNORE, implementation = Implementation(D::class.java, Scope.JAVA_FILE_SCOPE))
+    }
+}",
+    );
+    let g = scan("enum-imp-bad", &[("D.kt", &bad)]);
+    assert!(g.model.issues[0].category.is_err(), "wrong package must stay unresolved");
+    assert!(g.model.issues[0].severity.is_err(), "Severity.IGNORE has no greenlight equivalent");
+    let rs = &g.files["d.rs"];
+    assert_eq!(rs.matches("compile_error!").count(), 2, "{rs}");
 }

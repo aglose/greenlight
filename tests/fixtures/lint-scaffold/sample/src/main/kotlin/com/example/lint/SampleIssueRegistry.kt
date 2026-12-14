@@ -13,6 +13,8 @@ class SampleIssueRegistry : IssueRegistry() {
             SemanticColorDetector.RAW_COLOR,
             SemanticColorDetector.RAW_COLOR_TEXT,
             ExternalConstantDetector.ISSUE,
+            ClassNamingDetector.ISSUE,
+            GradleDependencyDetector.ISSUE,
             ViewModelScopeDetector.ISSUE,
             TaskWiringDetector.ISSUE,
             LegacyDetector.ISSUE,

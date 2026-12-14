@@ -277,7 +277,7 @@ pub fn analyze(inputs: &Inputs) -> Model {
                                 kind: DiagKind::Note,
                                 loc: issue.loc.clone(),
                                 subject: subject.clone(),
-                                message: format!("scope `Scope.{n}` is not one greenlight scans as such (class files, Gradle and other files are out of scope)"),
+                                message: format!("scope `Scope.{n}` is not one greenlight scans as such (class files, TOML and other files are out of scope)"),
                                 text: String::new(),
                                 blocks: false,
                             });
@@ -314,6 +314,11 @@ pub fn analyze(inputs: &Inputs) -> Model {
         if let Some(m) = &det.method {
             if let Err(u) = &m.names {
                 diags.push(unresolved_diag(&det.name, Unresolved { reason: format!("getApplicableMethodNames: {}", u.reason), ..u.clone() }));
+            }
+        }
+        if let Some(uast) = &det.uast {
+            if let Err(u) = &uast.types {
+                diags.push(unresolved_diag(&det.name, Unresolved { reason: format!("getApplicableUastTypes: {}", u.reason), ..u.clone() }));
             }
         }
         if let Some(a) = &det.attribute {
@@ -447,7 +452,10 @@ const SCOPES_SCANNED: &[&str] = &[
     "ALL_RESOURCES_SCOPE",
     "MANIFEST",
     "MANIFEST_SCOPE",
+    "MANIFEST_AND_RESOURCE_SCOPE",
     "JAVA_AND_RESOURCE_FILES",
+    "GRADLE_FILE",
+    "GRADLE_SCOPE",
 ];
 
 fn issue_subject(i: &IssueInfo) -> String {
@@ -706,6 +714,11 @@ fn positional_shape(ev: &Evaluator, fi: usize, e: u32) -> Shape {
         K::BoolConst => Shape::Enabled,
         K::StringTemplate => Shape::MoreInfo,
         K::Call if psi::callee_name(&f, e) == Some(b"Implementation") => Shape::Implementation,
+        K::NameRef => match ev.imported_enum(fi, e) {
+            Some((ref ty, _)) if ty == "Category" => Shape::Category,
+            Some((ref ty, _)) if ty == "Severity" => Shape::Severity,
+            _ => Shape::Unknown,
+        },
         K::DotQualified => {
             if let Some(segs) = ev.path(fi, e) {
                 if segs.len() >= 2 {
@@ -786,14 +799,14 @@ enum Cb {
 
 fn classify(name: &str) -> Cb {
     match name {
-        "getApplicableMethodNames" | "visitMethodCall" | "getApplicableAttributes" | "visitAttribute" | "appliesTo" => Cb::Handled,
+        "getApplicableMethodNames" | "visitMethodCall" | "getApplicableUastTypes" | "createUastHandler" | "getApplicableAttributes" | "visitAttribute" | "appliesTo" | "checkDslPropertyAssignment" | "checkMethodCall" => Cb::Handled,
         "getApplicableConstructorTypes" | "visitConstructor" => Cb::NotScaffolded("greenlight::api::lint has `applicable_constructor_types` / `visit_constructor`; the scaffold does not translate constructor visits yet"),
-        "getApplicableUastTypes" | "createUastHandler" => Cb::NotScaffolded("UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)"),
         "getApplicableElements" | "visitElement" => Cb::NotScaffolded("greenlight::api::lint has `applicable_elements` / `visit_element`; the scaffold does not translate element visits yet"),
         "applicableSuperClasses" | "visitClass" => Cb::NotScaffolded("`applicableSuperClasses` is not in greenlight::api::lint: use `visit_class` and `cx.is_subtype_of` (port by hand)"),
         "afterCheckRootProject" | "afterCheckProject" | "beforeCheckRootProject" | "beforeCheckEachProject" | "afterCheckEachProject" | "beforeCheckProject" => Cb::NotScaffolded("project-wide callbacks map to `wants_project` / `after_check_project` facts in greenlight::api::lint, not one to one (port by hand)"),
         "getApplicableReferenceNames" | "visitReference" => Cb::Unsupported("reference visits are not in greenlight::api::lint"),
-        "checkClass" | "checkCall" | "checkInstruction" | "getApplicableAsmNodeTypes" | "getApplicableCallOwners" | "getApplicableCallNames" | "checkFolder" | "run" | "checkOtherFile" | "checkBinaryResource" | "checkDslPropertyAssignment" | "visitBuildScript" | "checkTomlDocument" | "checkResourceFolder" => Cb::Unsupported("class-file, Gradle, other-file and resource-folder scanners are not in greenlight::api::lint"),
+        "visitBuildScript" => Cb::Unsupported("Gradle `visitBuildScript` is not in greenlight::api::lint (only Kotlin `build.gradle.kts` dependency declarations via `check_dsl_property_assignment` and dependency-block calls via `check_method_call` are exposed)"),
+        "checkClass" | "checkCall" | "checkInstruction" | "getApplicableAsmNodeTypes" | "getApplicableCallOwners" | "getApplicableCallNames" | "checkFolder" | "run" | "checkOtherFile" | "checkBinaryResource" | "checkTomlDocument" | "checkResourceFolder" => Cb::Unsupported("class-file, other-file, resource-folder and TOML scanners are not in greenlight::api::lint"),
         "beforeCheckFile" | "afterCheckFile" | "beforeCheckFileInProject" | "visitDocument" | "visitElementAfter" | "visitAttributeAfter" | "visitDocumentEnd" => Cb::Unsupported("scanner lifecycle callback with no counterpart in greenlight::api::lint"),
         _ => Cb::Unsupported("override of a callback the scaffold does not recognise"),
     }
@@ -955,6 +968,515 @@ fn block(blockers: &mut Vec<Diag>, ev: &Evaluator, fi: usize, subject: &str, nod
     blockers.push(Diag { kind: DiagKind::Unsupported, loc: ev.loc(fi, node), subject: subject.to_string(), message, text: one_line(f.text_str(node), 100), blocks: true });
 }
 
+fn uast_type_of(name: &str) -> Option<UastKind> {
+    let simple = name.strip_prefix("org.jetbrains.uast.").unwrap_or(name);
+    Some(match simple {
+        "UFile" => UastKind::File,
+        "UImportStatement" => UastKind::Import,
+        "UClass" => UastKind::Class,
+        "UMethod" => UastKind::Method,
+        "UField" | "ULocalVariable" => UastKind::Property,
+        "UParameter" => UastKind::ValueParameter,
+        "UAnnotation" => UastKind::Annotation,
+        "UCallExpression" => UastKind::CallExpression,
+        "USimpleNameReferenceExpression" => UastKind::ReferenceExpression,
+        _ => return None,
+    })
+}
+
+fn uast_visitor_kind(name: &str) -> Option<UastKind> {
+    Some(match name {
+        "visitFile" => UastKind::File,
+        "visitImportStatement" => UastKind::Import,
+        "visitClass" => UastKind::Class,
+        "visitMethod" => UastKind::Method,
+        "visitField" | "visitLocalVariable" => UastKind::Property,
+        "visitParameter" => UastKind::ValueParameter,
+        "visitAnnotation" => UastKind::Annotation,
+        "visitCallExpression" => UastKind::CallExpression,
+        "visitSimpleNameReferenceExpression" => UastKind::ReferenceExpression,
+        _ => return None,
+    })
+}
+
+/// Evaluate `getApplicableUastTypes()` into `UastKind`s. Unsupported UAST class literals block the
+/// starter; unresolved constants become `Err(Unresolved)` so the starter holds a `compile_error!`.
+fn read_uast_types(ev: &mut Evaluator, fi: usize, det_name: &str, fun: u32, blockers: &mut Vec<Diag>) -> Field<Vec<UastKind>> {
+    let e = returned_expr(ev, fi, fun)?;
+    match ev.eval(fi, e)? {
+        Value::Null => Ok(Vec::new()),
+        Value::List(items) => {
+            let mut out = Vec::new();
+            for v in items {
+                match v {
+                    Value::Class(cls, _) => {
+                        let qualified = cls.starts_with("org.jetbrains.uast.");
+                        if !qualified && ev.is_non_uast_type(fi, e, &cls) {
+                            block(blockers, ev, fi, det_name, e, format!("`getApplicableUastTypes`: `{cls}` is not an `org.jetbrains.uast` type"));
+                            continue;
+                        }
+                        match uast_type_of(&cls) {
+                            Some(kind) => {
+                                if !out.contains(&kind) {
+                                    out.push(kind);
+                                }
+                            }
+                            None => block(blockers, ev, fi, det_name, e, format!("`getApplicableUastTypes`: `{cls}` has no unambiguous counterpart in `greenlight::api::lint::Uast`")),
+                        }
+                    }
+                    _ => return Err(ev.unres(fi, e, "list holds a value that is not a `UElement::class.java` class literal")),
+                }
+            }
+            Ok(out)
+        }
+        _ => Err(ev.unres(fi, e, "not a list of `UElement::class.java` class literals")),
+    }
+}
+
+/// Read an inline `object : UElementHandler() { override fun visit... }` returned by `createUastHandler`.
+fn read_uast_handler(ev: &Evaluator, fi: usize, det_name: &str, fun: u32, blockers: &mut Vec<Diag>) -> Vec<UastVisitor> {
+    let files = ev.files;
+    let f = files[fi].file();
+    if psi::value_params(&f, fun).count() != 1 {
+        block(blockers, ev, fi, det_name, fun, "`createUastHandler` does not take (context)".into());
+        return Vec::new();
+    }
+    let expr = match returned_expr(ev, fi, fun) {
+        Ok(e) => psi::deparenthesize(&f, e),
+        Err(_) => {
+            block(blockers, ev, fi, det_name, fun, "`createUastHandler` does not return a single inline `object : UElementHandler() { … }` (port by hand)".into());
+            return Vec::new();
+        }
+    };
+    if f.tree.k(expr) != K::ObjectLiteral {
+        block(blockers, ev, fi, det_name, expr, "`createUastHandler` does not return an inline `object : UElementHandler() { … }` (port by hand)".into());
+        return Vec::new();
+    }
+    let Some(obj) = f.tree.child(expr, K::ObjectDeclaration) else {
+        block(blockers, ev, fi, det_name, expr, "`createUastHandler` object literal is malformed".into());
+        return Vec::new();
+    };
+    let supers = supertypes(&f, obj);
+    let ok_super = supers.len() == 1 && supers[0].name == "UElementHandler" && supers[0].is_call && !supers[0].is_delegated;
+    if !ok_super {
+        block(blockers, ev, fi, det_name, expr, "`createUastHandler` object literal does not extend `UElementHandler()` alone (port by hand)".into());
+        return Vec::new();
+    }
+    let Some(body) = f.tree.child(obj, K::ClassBody) else {
+        block(blockers, ev, fi, det_name, expr, "`createUastHandler` has no body".into());
+        return Vec::new();
+    };
+    let mut visitors: Vec<UastVisitor> = Vec::new();
+    let mut seen_kinds: Vec<(UastKind, String)> = Vec::new();
+    for m in f.tree.children(body) {
+        if f.tree.k(m) != K::Fun || !f.has_modifier(m, Soft::Override) {
+            continue;
+        }
+        let Some(vname) = f.name(m).map(|b| String::from_utf8_lossy(b).into_owned()) else { continue };
+        let at = f.name_node(m).unwrap_or(m);
+        let Some(kind) = uast_visitor_kind(&vname) else {
+            block(blockers, ev, fi, det_name, at, format!("`createUastHandler`: `{vname}` has no unambiguous counterpart in `greenlight::api::lint`"));
+            continue;
+        };
+        if psi::value_params(&f, m).count() != 1 {
+            block(blockers, ev, fi, det_name, m, format!("`{vname}` does not take one UAST node parameter"));
+            continue;
+        }
+        if let Some((_, prev)) = seen_kinds.iter().find(|(k, _)| *k == kind) {
+            block(
+                blockers,
+                ev,
+                fi,
+                det_name,
+                at,
+                format!("`createUastHandler`: `{vname}` collides with `{prev}` (both map to `Detector::{}`)", kind.rust_hook()),
+            );
+            continue;
+        }
+        if matches!(vname.as_str(), "visitField" | "visitLocalVariable") {
+            blockers.push(note(
+                ev,
+                fi,
+                at,
+                det_name,
+                &format!("`{vname}` maps to `Detector::visit_property` (`Uast::Property`), which visits all Kotlin `val`/`var` properties (both member/top-level and local): check `psi::is_local` if needed"),
+            ));
+        }
+        seen_kinds.push((kind, vname.clone()));
+        visitors.push(UastVisitor { kind, kotlin_name: vname, fun: fun_ref(ev, fi, m) });
+    }
+    if visitors.is_empty() && !blockers.iter().any(|d| d.blocks) {
+        block(blockers, ev, fi, det_name, expr, "`createUastHandler` overrides no `UElementHandler` visitor methods".into());
+    }
+    visitors
+}
+
+/// Blocks that `greenlight::api::lint`'s Gradle dependency / method-call hooks deliver.
+const SUPPORTED_GRADLE_BLOCKS: &[&str] = &["dependencies", "declarativeDependencies", "constraints"];
+
+/// Non-dependency Gradle/Android DSL blocks that `greenlight::api::lint` does not expose.
+const UNSUPPORTED_GRADLE_BLOCKS: &[&str] = &[
+    "android",
+    "defaultConfig",
+    "buildTypes",
+    "productFlavors",
+    "flavorDimensions",
+    "compileOptions",
+    "kotlinOptions",
+    "buildFeatures",
+    "packaging",
+    "packagingOptions",
+    "signingConfigs",
+    "lint",
+    "lintOptions",
+    "plugins",
+    "repositories",
+    "tasks",
+    "allprojects",
+    "subprojects",
+    "testOptions",
+    "sourceSets",
+    "composeOptions",
+    "aaptOptions",
+    "androidResources",
+    "publishing",
+    "dependencyResolutionManagement",
+    "pluginManagement",
+    "java",
+    "kotlin",
+    "ksp",
+    "kapt",
+    "hilt",
+    "room",
+    "splits",
+    "externalNativeBuild",
+    "dataBinding",
+    "viewBinding",
+];
+
+/// Android/Gradle DSL properties outside dependency blocks that `greenlight::api::lint` does not expose.
+const UNSUPPORTED_GRADLE_PROPERTIES: &[&str] = &[
+    "compileSdk",
+    "compileSdkVersion",
+    "minSdk",
+    "minSdkVersion",
+    "targetSdk",
+    "targetSdkVersion",
+    "applicationId",
+    "versionCode",
+    "versionName",
+    "namespace",
+    "jvmTarget",
+    "sourceCompatibility",
+    "targetCompatibility",
+    "minifyEnabled",
+    "isMinifyEnabled",
+    "shrinkResources",
+    "isShrinkResources",
+    "abiFilters",
+    "multiDexEnabled",
+    "testInstrumentationRunner",
+    "kotlinCompilerExtensionVersion",
+    "buildToolsVersion",
+    "ndkVersion",
+];
+
+fn is_name_ref(f: &KtFile, n: u32, target: &str) -> bool {
+    let n = psi::deparenthesize(f, n);
+    f.tree.k(n) == K::NameRef && f.text_str(n) == target
+}
+
+fn check_gradle_block_value(
+    ev: &mut Evaluator,
+    fi: usize,
+    det_name: &str,
+    cb_name: &str,
+    param_name: &str,
+    expr: u32,
+    checks_dep_parent_parent: bool,
+    is_parent_parent: bool,
+    blockers: &mut Vec<Diag>,
+) {
+    match ev.eval(fi, expr) {
+        Ok(Value::Null) => {}
+        Ok(Value::Str(s)) => {
+            let unsupported = if is_parent_parent {
+                UNSUPPORTED_GRADLE_BLOCKS.contains(&s.as_str())
+            } else {
+                UNSUPPORTED_GRADLE_BLOCKS.contains(&s.as_str()) || (!checks_dep_parent_parent && !SUPPORTED_GRADLE_BLOCKS.contains(&s.as_str()))
+            };
+            if unsupported {
+                block(
+                    blockers,
+                    ev,
+                    fi,
+                    det_name,
+                    expr,
+                    format!("`{cb_name}` inspects Gradle DSL block `{s}`: greenlight::api::lint only exposes Kotlin `build.gradle.kts` dependency declarations and dependency-block calls, not `{s}` blocks"),
+                );
+            }
+        }
+        Ok(_) => {
+            block(
+                blockers,
+                ev,
+                fi,
+                det_name,
+                expr,
+                format!("`{cb_name}` compares `{param_name}` against a non-string value: cannot verify it only inspects dependency blocks"),
+            );
+        }
+        Err(u) => {
+            block(
+                blockers,
+                ev,
+                fi,
+                det_name,
+                expr,
+                format!("`{cb_name}` compares `{param_name}` against a dynamic or unresolved expression ({}): cannot verify it only inspects dependency blocks", u.reason),
+            );
+        }
+    }
+}
+
+fn check_gradle_block_collection(
+    ev: &mut Evaluator,
+    fi: usize,
+    det_name: &str,
+    cb_name: &str,
+    param_name: &str,
+    expr: u32,
+    checks_dep_parent_parent: bool,
+    is_parent_parent: bool,
+    blockers: &mut Vec<Diag>,
+) {
+    match ev.eval(fi, expr) {
+        Ok(Value::List(items)) => {
+            for item in items {
+                match item {
+                    Value::Str(s) => {
+                        let unsupported = if is_parent_parent {
+                            UNSUPPORTED_GRADLE_BLOCKS.contains(&s.as_str())
+                        } else {
+                            UNSUPPORTED_GRADLE_BLOCKS.contains(&s.as_str()) || (!checks_dep_parent_parent && !SUPPORTED_GRADLE_BLOCKS.contains(&s.as_str()))
+                        };
+                        if unsupported {
+                            block(
+                                blockers,
+                                ev,
+                                fi,
+                                det_name,
+                                expr,
+                                format!("`{cb_name}` inspects Gradle DSL block `{s}`: greenlight::api::lint only exposes Kotlin `build.gradle.kts` dependency declarations and dependency-block calls, not `{s}` blocks"),
+                            );
+                        }
+                    }
+                    _ => {
+                        block(
+                            blockers,
+                            ev,
+                            fi,
+                            det_name,
+                            expr,
+                            format!("`{cb_name}` checks `{param_name}` against a collection with non-string values: cannot verify it only inspects dependency blocks"),
+                        );
+                    }
+                }
+            }
+        }
+        Ok(_) => {
+            block(
+                blockers,
+                ev,
+                fi,
+                det_name,
+                expr,
+                format!("`{cb_name}` checks `{param_name}` against a non-list value: cannot verify it only inspects dependency blocks"),
+            );
+        }
+        Err(u) => {
+            block(
+                blockers,
+                ev,
+                fi,
+                det_name,
+                expr,
+                format!("`{cb_name}` checks `{param_name}` against a dynamic or unresolved expression ({}): cannot verify it only inspects dependency blocks", u.reason),
+            );
+        }
+    }
+}
+
+/// Inspect a `GradleScanner` callback body (`checkDslPropertyAssignment` or `checkMethodCall`) for
+/// unsupported DSL blocks/properties and dynamic block predicates.
+fn check_gradle_callback(
+    ev: &mut Evaluator,
+    fi: usize,
+    det_name: &str,
+    cb_name: &str,
+    fun: u32,
+    property_param: Option<&str>,
+    parent_param: &str,
+    parent_parent_param: Option<&str>,
+    blockers: &mut Vec<Diag>,
+) {
+    let files = ev.files;
+    let f = files[fi].file();
+    let Some(body) = psi::body_expression(&f, fun) else { return };
+
+    // First pass: check whether the callback filters on `parentParent == "dependencies"` (or `!=`).
+    let mut checks_dep_parent_parent = false;
+    if let Some(pp) = parent_parent_param {
+        for n in f.tree.descendants(body) {
+            if f.tree.k(n) == K::Binary && matches!(f.op_text(n), b"==" | b"!=") {
+                let mut kids = f.tree.children(n);
+                let (Some(l), Some(_), Some(r)) = (kids.next(), kids.next(), kids.next()) else { continue };
+                let other = if is_name_ref(&f, l, pp) {
+                    r
+                } else if is_name_ref(&f, r, pp) {
+                    l
+                } else {
+                    continue;
+                };
+                if matches!(ev.eval(fi, other), Ok(Value::Str(ref s)) if s == "dependencies") {
+                    checks_dep_parent_parent = true;
+                }
+            }
+        }
+    }
+
+    // Second pass: validate comparisons, `in`/`!in`, `when`, and string-method predicates on `parent`/`parentParent`/`property`.
+    for n in f.tree.descendants(body) {
+        match f.tree.k(n) {
+            K::Binary => {
+                let op = f.op_text(n);
+                let mut kids = f.tree.children(n);
+                let (Some(l), Some(_), Some(r)) = (kids.next(), kids.next(), kids.next()) else { continue };
+                match op {
+                    b"==" | b"!=" => {
+                        if is_name_ref(&f, l, parent_param) {
+                            check_gradle_block_value(ev, fi, det_name, cb_name, parent_param, r, checks_dep_parent_parent, false, blockers);
+                        } else if is_name_ref(&f, r, parent_param) {
+                            check_gradle_block_value(ev, fi, det_name, cb_name, parent_param, l, checks_dep_parent_parent, false, blockers);
+                        } else if let Some(pp) = parent_parent_param {
+                            if is_name_ref(&f, l, pp) {
+                                check_gradle_block_value(ev, fi, det_name, cb_name, pp, r, checks_dep_parent_parent, true, blockers);
+                            } else if is_name_ref(&f, r, pp) {
+                                check_gradle_block_value(ev, fi, det_name, cb_name, pp, l, checks_dep_parent_parent, true, blockers);
+                            }
+                        }
+                        if let Some(prop) = property_param {
+                            let other = if is_name_ref(&f, l, prop) {
+                                Some(r)
+                            } else if is_name_ref(&f, r, prop) {
+                                Some(l)
+                            } else {
+                                None
+                            };
+                            if let Some(other) = other {
+                                if let Ok(Value::Str(s)) = ev.eval(fi, other) {
+                                    if UNSUPPORTED_GRADLE_PROPERTIES.contains(&s.as_str()) {
+                                        block(
+                                            blockers,
+                                            ev,
+                                            fi,
+                                            det_name,
+                                            other,
+                                            format!("`{cb_name}` inspects Gradle DSL property `{s}`: greenlight::api::lint only exposes Kotlin `build.gradle.kts` dependency declarations, not `{s}`"),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    b"in" | b"!in" => {
+                        if is_name_ref(&f, l, parent_param) {
+                            check_gradle_block_collection(ev, fi, det_name, cb_name, parent_param, r, checks_dep_parent_parent, false, blockers);
+                        } else if let Some(pp) = parent_parent_param {
+                            if is_name_ref(&f, l, pp) {
+                                check_gradle_block_collection(ev, fi, det_name, cb_name, pp, r, checks_dep_parent_parent, true, blockers);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            K::When => {
+                let Some(subj) = f.tree.first_child(n).filter(|&c| f.tree.k(c) != K::WhenEntry) else { continue };
+                let (matched_param, is_pp) = if is_name_ref(&f, subj, parent_param) {
+                    (parent_param, false)
+                } else if let Some(pp) = parent_parent_param.filter(|pp| is_name_ref(&f, subj, pp)) {
+                    (pp, true)
+                } else {
+                    continue;
+                };
+                for entry in f.tree.children(n).filter(|&c| f.tree.k(c) == K::WhenEntry) {
+                    for cond in f.tree.children(entry) {
+                        match f.tree.k(cond) {
+                            K::WhenConditionExpr => {
+                                if let Some(expr) = f.tree.first_child(cond) {
+                                    check_gradle_block_value(ev, fi, det_name, cb_name, matched_param, expr, checks_dep_parent_parent, is_pp, blockers);
+                                }
+                            }
+                            K::WhenConditionInRange => {
+                                if let Some(expr) = f.tree.last_child(cond).filter(|&c| psi::is_expression(f.tree.k(c))) {
+                                    check_gradle_block_collection(ev, fi, det_name, cb_name, matched_param, expr, checks_dep_parent_parent, is_pp, blockers);
+                                }
+                            }
+                            K::WhenConditionIsPattern => {
+                                block(
+                                    blockers,
+                                    ev,
+                                    fi,
+                                    det_name,
+                                    cond,
+                                    format!("`{cb_name}` branches on `{matched_param}` with a type check: cannot verify it only inspects dependency blocks"),
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            K::DotQualified | K::SafeQualified => {
+                let Some((recv, sel)) = psi::qualified_parts(&f, n) else { continue };
+                if f.tree.k(sel) != K::Call {
+                    continue;
+                }
+                let matched_param = if is_name_ref(&f, recv, parent_param) {
+                    Some((parent_param, false))
+                } else {
+                    parent_parent_param.filter(|pp| is_name_ref(&f, recv, pp)).map(|pp| (pp, true))
+                };
+                let Some((param, is_pp)) = matched_param else { continue };
+                let Some(callee) = psi::callee_name(&f, sel).map(|b| String::from_utf8_lossy(b).into_owned()) else { continue };
+                match callee.as_str() {
+                    "equals" => {
+                        let args: Vec<u32> = psi::value_args(&f, sel).collect();
+                        if let Some(arg_expr) = args.first().and_then(|&a| psi::arg_expression(&f, a)) {
+                            check_gradle_block_value(ev, fi, det_name, cb_name, param, arg_expr, checks_dep_parent_parent, is_pp, blockers);
+                        } else {
+                            block(blockers, ev, fi, det_name, n, format!("`{cb_name}` calls `{param}.equals(…)` with dynamic arguments: cannot verify it only inspects dependency blocks"));
+                        }
+                    }
+                    "startsWith" | "endsWith" | "contains" | "matches" => {
+                        block(
+                            blockers,
+                            ev,
+                            fi,
+                            det_name,
+                            n,
+                            format!("`{cb_name}` filters `{param}` with dynamic predicate `{callee}(…)`: cannot verify it only inspects dependency blocks"),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> DetectorInfo {
     let files = ev.files;
     let f = files[fi].file();
@@ -975,9 +1497,9 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
             "Detector" if s.is_call => base = base.or(Some(Base::Detector)),
             "ResourceXmlDetector" if s.is_call => base = base.or(Some(Base::ResourceXml)),
             "LayoutDetector" if s.is_call => base = base.or(Some(Base::Layout)),
-            "SourceCodeScanner" | "XmlScanner" if !s.is_call => {}
-            "ClassScanner" | "GradleScanner" | "OtherFileScanner" | "BinaryResourceScanner" | "ResourceFolderScanner" | "TomlScanner" => {
-                block(&mut blockers, ev, fi, &name, s.node, format!("scanner interface `{}` (class-file, Gradle, other-file and resource-folder scanning is not in greenlight::api::lint)", s.name))
+            "SourceCodeScanner" | "XmlScanner" | "GradleScanner" if !s.is_call => {}
+            "ClassScanner" | "OtherFileScanner" | "BinaryResourceScanner" | "ResourceFolderScanner" | "TomlScanner" => {
+                block(&mut blockers, ev, fi, &name, s.node, format!("scanner interface `{}` (class-file, other-file, resource-folder and TOML scanning is not in greenlight::api::lint)", s.name))
             }
             "UastScanner" | "JavaPsiScanner" | "JavaScanner" => block(&mut blockers, ev, fi, &name, s.node, format!("legacy scanner interface `{}`: not read; port by hand", s.name)),
             other => {
@@ -1022,7 +1544,7 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
         }
     }
 
-    // The two shapes.
+    // Supported shapes.
     let has = |n: &str| funs.contains_key(n);
     let mut method = None;
     if has("getApplicableMethodNames") || has("visitMethodCall") {
@@ -1040,6 +1562,49 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
             }
         }
         method = Some(MethodShape { names, visit: funs.get("visitMethodCall").map(|&v| fun_ref(ev, fi, v)) });
+    }
+    let mut uast = None;
+    if has("getApplicableUastTypes") || has("createUastHandler") {
+        if !(has("getApplicableUastTypes") && has("createUastHandler")) {
+            let at = funs.get("getApplicableUastTypes").or(funs.get("createUastHandler")).copied().unwrap_or(class);
+            block(&mut blockers, ev, fi, &name, at, "UAST handler is incomplete: it needs both `getApplicableUastTypes` and `createUastHandler`".into());
+        }
+        let types = match funs.get("getApplicableUastTypes") {
+            Some(&m) => read_uast_types(ev, fi, &name, m, &mut blockers),
+            None => Err(ev.unres(fi, class, "`createUastHandler` without `getApplicableUastTypes`")),
+        };
+        let visitors = match funs.get("createUastHandler") {
+            Some(&h) => read_uast_handler(ev, fi, &name, h, &mut blockers),
+            None => Vec::new(),
+        };
+        if let Ok(ref list) = types {
+            for v in &visitors {
+                if !list.contains(&v.kind) {
+                    let at = funs.get("createUastHandler").copied().unwrap_or(class);
+                    block(
+                        &mut blockers,
+                        ev,
+                        fi,
+                        &name,
+                        at,
+                        format!("`createUastHandler` overrides `{}` (`Uast::{}`), which is not listed by `getApplicableUastTypes`", v.kotlin_name, v.kind.rust_variant()),
+                    );
+                }
+            }
+            for &k in list {
+                if !visitors.iter().any(|v| v.kind == k) {
+                    let at = funs.get("getApplicableUastTypes").copied().unwrap_or(class);
+                    blockers.push(note(
+                        ev,
+                        fi,
+                        at,
+                        &name,
+                        &format!("`getApplicableUastTypes` lists `Uast::{}`, but `createUastHandler` does not override a matching visitor method", k.rust_variant()),
+                    ));
+                }
+            }
+        }
+        uast = Some(UastShape { types, visitors });
     }
     let mut attribute = None;
     if has("getApplicableAttributes") || has("visitAttribute") || has("appliesTo") {
@@ -1059,8 +1624,52 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
         let applies = funs.get("appliesTo").map(|&m| applies_to(ev, fi, m));
         attribute = Some(AttrShape { attributes, manifest: Ok(ManifestScope::No), applies_to: applies, visit: funs.get("visitAttribute").map(|&v| fun_ref(ev, fi, v)) });
     }
-    if method.is_none() && attribute.is_none() && !blockers.iter().any(|d| d.blocks) {
-        block(&mut blockers, ev, fi, &name, class, "no supported shape: neither a method visitor (`getApplicableMethodNames` + `visitMethodCall`) nor an attribute visitor (`getApplicableAttributes` + `visitAttribute`)".into());
+    let mut gradle = None;
+    if has("checkDslPropertyAssignment") || has("checkMethodCall") {
+        let mut dsl_property = None;
+        if let Some(&m) = funs.get("checkDslPropertyAssignment") {
+            let params: Vec<u32> = psi::value_params(&f, m).collect();
+            if !matches!(params.len(), 6 | 7 | 8) {
+                block(&mut blockers, ev, fi, &name, m, "`checkDslPropertyAssignment` does not take a recognised `GradleScanner` parameter list (6, 7 or 8 parameters)".into());
+            } else {
+                let p_name = |idx: usize| params.get(idx).and_then(|&p| f.name(p)).map(|b| String::from_utf8_lossy(b).into_owned());
+                let prop_param = p_name(1);
+                let parent_param = p_name(3).unwrap_or_default();
+                let pp_param = if params.len() >= 7 { p_name(4) } else { None };
+                if !parent_param.is_empty() {
+                    check_gradle_callback(ev, fi, &name, "checkDslPropertyAssignment", m, prop_param.as_deref(), &parent_param, pp_param.as_deref(), &mut blockers);
+                }
+            }
+            dsl_property = Some(fun_ref(ev, fi, m));
+        }
+        let mut method_call = None;
+        if let Some(&m) = funs.get("checkMethodCall") {
+            let params: Vec<u32> = psi::value_params(&f, m).collect();
+            if !matches!(params.len(), 6 | 7) {
+                block(&mut blockers, ev, fi, &name, m, "`checkMethodCall` does not take a recognised `GradleScanner` parameter list (6 or 7 parameters)".into());
+            } else {
+                let p_name = |idx: usize| params.get(idx).and_then(|&p| f.name(p)).map(|b| String::from_utf8_lossy(b).into_owned());
+                let parent_param = p_name(2).unwrap_or_default();
+                let pp_param = p_name(3);
+                if !parent_param.is_empty() {
+                    check_gradle_callback(ev, fi, &name, "checkMethodCall", m, None, &parent_param, pp_param.as_deref(), &mut blockers);
+                }
+            }
+            method_call = Some(fun_ref(ev, fi, m));
+        }
+        if !blockers.iter().any(|d| d.blocks) {
+            blockers.push(note(
+                ev,
+                fi,
+                class,
+                &name,
+                "`GradleScanner`: greenlight::api::lint only runs Gradle hooks on Kotlin `build.gradle.kts` dependency declarations and dependency-block calls, not Groovy `build.gradle` scripts",
+            ));
+        }
+        gradle = Some(GradleShape { dsl_property, method_call });
+    }
+    if method.is_none() && uast.is_none() && attribute.is_none() && gradle.is_none() && !blockers.iter().any(|d| d.blocks) {
+        block(&mut blockers, ev, fi, &name, class, "no supported shape: none of method visitor (`getApplicableMethodNames` + `visitMethodCall`), UAST handler (`getApplicableUastTypes` + `createUastHandler`), attribute visitor (`getApplicableAttributes` + `visitAttribute`) or Gradle dependency scanner (`checkDslPropertyAssignment` / `checkMethodCall`)".into());
     }
 
     // Quick fixes are listed wherever they are; the starter reports nothing, so none is carried.
@@ -1095,7 +1704,9 @@ fn read_detector(ev: &mut Evaluator, inputs: &Inputs, fi: usize, class: u32) -> 
         base,
         callbacks,
         method,
+        uast,
         attribute,
+        gradle,
         diags: blockers,
         issues: Vec::new(),
         rust_file: None,

@@ -14,9 +14,11 @@
 //!   default, detector, scopes and overridden callbacks, plus every unresolved expression,
 //!   unsupported shape and note with `file:line:column`;
 //! - `inventory.json`: the same, for tools;
-//! - one `<detector>.rs` starter per detector of a supported shape (a method visitor, or an XML
-//!   attribute visitor): the `Issue` statics, `issues()` and the `applicable_*` lists filled from
-//!   literals, and hook bodies that report nothing, each with the original Kotlin beside a TODO.
+//! - one `<detector>.rs` starter per detector of a supported shape (a method visitor, a UAST
+//!   handler, an XML attribute visitor, or a Kotlin `build.gradle.kts` Gradle dependency/call
+//!   scanner): the `Issue` statics, `issues()` and the `applicable_*` / `wants_gradle_*` hooks
+//!   filled from literals, and hook bodies that report nothing, each with the original Kotlin
+//!   beside a TODO.
 //!
 //! A starter is not registered anywhere, does not touch the lint handoff and does not disable the
 //! original detector: review it, port the bodies, check it with `greenlight parity --custom`

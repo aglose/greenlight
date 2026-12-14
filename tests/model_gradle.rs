@@ -162,6 +162,39 @@ fn model_of_a_composite_build_names_an_included_builds_task_that_did_not_run() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// #220: a composite build with an intentionally missing transitive dependency in an included
+/// library still writes usable module/classpath records for healthy modules, records the
+/// unresolved dependency in `failed`, exits 1 from `model`, and is rejected with exit 2 by
+/// `check --require-model`.
+#[test]
+fn model_of_a_composite_build_with_missing_transitive_dependency_isolates_failure() {
+    let Some(gradle) = gradle() else { return };
+    let root = std::env::temp_dir().join(format!("greenlight-model-gradle-missing-dep-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    composite(&root);
+    write(
+        &root,
+        "lib2/util/build.gradle.kts",
+        "plugins { id(\"test.conventions\") }\ngroup = \"com.example\"\nversion = \"1.0\"\ndependencies { api(\"com.example:missing-transitive:9.9.9\") }\n",
+    );
+    write(&root, "app/src/main/kotlin/App.kt", "class App\n");
+    write_properties(&root, "false");
+    let o = run_model(&root, &gradle, Some("--no-configuration-cache"));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(1), "{err}");
+    let (modules, failed) = modules_and_failed(&root);
+    assert_eq!(modules, [":app", ":base-logic", ":build-logic", ":lib2:util", ":lib:core"], "{err}");
+    assert!(
+        failed.iter().any(|f| f.contains("com.example:missing-transitive:9.9.9")),
+        "missing transitive dep should be in failed: {failed:?}\n{err}"
+    );
+    let text = std::fs::read_to_string(root.join(".greenlight/model")).unwrap();
+    assert!(text.contains("module\t:app\tapp\nproject-deps\t:lib2:util :lib:core\n"), "{text}");
+    let check = Command::new(BIN).arg("check").arg(&root).arg("--require-model").output().unwrap();
+    assert_eq!(check.status.code(), Some(2), "strict check must reject incomplete model:\n{}", String::from_utf8_lossy(&check.stderr));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// ROOT's `gradle.properties`: the configuration cache on, configure-on-demand COD, and Isolated
 /// Projects on, as Element X has them (`model` turns Isolated Projects off for its own run).
 fn write_properties(root: &Path, cod: &str) {

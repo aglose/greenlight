@@ -6,6 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "support/jar.rs"]
+mod jar_support;
+
 const BIN: &str = env!("CARGO_BIN_EXE_greenlight");
 
 fn run(args: &[&str]) -> Output {
@@ -808,4 +811,298 @@ fn baseline_imported_only_leaves_own_entries_of_rules_that_did_not_run() {
     let o = run(&["check", s(&dir), "--strict"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- Mixed Kotlin + Java lint hand-off and report import (#221) ---------------------------------
+
+fn copy_dir_all(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        if src.is_dir() {
+            copy_dir_all(&src, &dst);
+        } else {
+            std::fs::copy(&src, &dst).unwrap();
+        }
+    }
+}
+
+/// Minimal JVM class file with `access`, `sup`, `interfaces`, `fields` and `methods` (no bodies).
+fn stub_class(
+    access: u16,
+    name: &str,
+    sup: Option<&str>,
+    interfaces: &[&str],
+    fields: &[(u16, &str, &str)],
+    methods: &[(u16, &str, &str)],
+) -> Vec<u8> {
+    let mut pool: Vec<Vec<u8>> = Vec::new();
+    let utf8 = |pool: &mut Vec<Vec<u8>>, s: &str| -> u16 {
+        let mut v = vec![1u8];
+        v.extend((s.len() as u16).to_be_bytes());
+        v.extend(s.as_bytes());
+        pool.push(v);
+        pool.len() as u16
+    };
+    let class = |pool: &mut Vec<Vec<u8>>, s: &str| -> u16 {
+        let idx = utf8(pool, s);
+        let mut v = vec![7u8];
+        v.extend(idx.to_be_bytes());
+        pool.push(v);
+        pool.len() as u16
+    };
+    let this = class(&mut pool, name);
+    let sup = sup.map(|s| class(&mut pool, s)).unwrap_or(0);
+    let ifaces: Vec<u16> = interfaces.iter().map(|i| class(&mut pool, i)).collect();
+    let field_entries: Vec<(u16, u16, u16)> = fields.iter().map(|&(f, n, d)| (f, utf8(&mut pool, n), utf8(&mut pool, d))).collect();
+    let method_entries: Vec<(u16, u16, u16)> = methods.iter().map(|&(f, n, d)| (f, utf8(&mut pool, n), utf8(&mut pool, d))).collect();
+
+    let mut c = vec![0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 52];
+    c.extend(((pool.len() + 1) as u16).to_be_bytes());
+    for e in &pool {
+        c.extend(e);
+    }
+    c.extend(access.to_be_bytes());
+    c.extend(this.to_be_bytes());
+    c.extend(sup.to_be_bytes());
+    c.extend((ifaces.len() as u16).to_be_bytes());
+    for i in ifaces {
+        c.extend(i.to_be_bytes());
+    }
+    c.extend((field_entries.len() as u16).to_be_bytes());
+    for (f, n, d) in field_entries {
+        c.extend(f.to_be_bytes());
+        c.extend(n.to_be_bytes());
+        c.extend(d.to_be_bytes());
+        c.extend(0u16.to_be_bytes());
+    }
+    c.extend((method_entries.len() as u16).to_be_bytes());
+    for (f, n, d) in method_entries {
+        c.extend(f.to_be_bytes());
+        c.extend(n.to_be_bytes());
+        c.extend(d.to_be_bytes());
+        c.extend(0u16.to_be_bytes());
+    }
+    c.extend(0u16.to_be_bytes()); // class attributes
+    c
+}
+
+/// Synthetic `platforms/android-36/android.jar` and `data/api-versions.xml` covering
+/// `TextView.setText`, `VibrationEffect.createOneShot` (API 26), `Build.VERSION.SDK_INT`,
+/// `Build.VERSION_CODES.O`, `@RequiresApi`, and `sample.R.string.sample_label`.
+fn write_synthetic_android_sdk(sdk_root: &Path) -> PathBuf {
+    let platform = sdk_root.join("platforms/android-36");
+    std::fs::create_dir_all(platform.join("data")).unwrap();
+    let android_jar = platform.join("android.jar");
+    let entries = vec![
+        ("java/lang/Object.class", stub_class(0x0021, "java/lang/Object", None, &[], &[], &[])),
+        ("java/lang/CharSequence.class", stub_class(0x0601, "java/lang/CharSequence", Some("java/lang/Object"), &[], &[], &[])),
+        ("java/lang/String.class", stub_class(0x0031, "java/lang/String", Some("java/lang/Object"), &["java/lang/CharSequence"], &[], &[])),
+        ("kotlin/Any.class", stub_class(0x0021, "kotlin/Any", None, &[], &[], &[])),
+        ("kotlin/Unit.class", stub_class(0x0031, "kotlin/Unit", Some("kotlin/Any"), &[], &[], &[])),
+        ("kotlin/Int.class", stub_class(0x0031, "kotlin/Int", Some("kotlin/Any"), &[], &[], &[])),
+        ("kotlin/Long.class", stub_class(0x0031, "kotlin/Long", Some("kotlin/Any"), &[], &[], &[])),
+        ("kotlin/CharSequence.class", stub_class(0x0601, "kotlin/CharSequence", Some("kotlin/Any"), &[], &[], &[])),
+        ("kotlin/String.class", stub_class(0x0031, "kotlin/String", Some("kotlin/Any"), &["kotlin/CharSequence"], &[], &[])),
+        (
+            "android/widget/TextView.class",
+            stub_class(
+                0x0021,
+                "android/widget/TextView",
+                Some("java/lang/Object"),
+                &[],
+                &[],
+                &[(0x0001, "setText", "(Ljava/lang/CharSequence;)V"), (0x0001, "setText", "(I)V")],
+            ),
+        ),
+        (
+            "android/os/VibrationEffect.class",
+            stub_class(
+                0x0421,
+                "android/os/VibrationEffect",
+                Some("java/lang/Object"),
+                &[],
+                &[],
+                &[(0x0009, "createOneShot", "(JI)Landroid/os/VibrationEffect;")],
+            ),
+        ),
+        ("android/os/Build.class", stub_class(0x0021, "android/os/Build", Some("java/lang/Object"), &[], &[], &[])),
+        ("android/os/Build$VERSION.class", stub_class(0x0021, "android/os/Build$VERSION", Some("java/lang/Object"), &[], &[(0x0019, "SDK_INT", "I")], &[])),
+        ("android/os/Build$VERSION_CODES.class", stub_class(0x0021, "android/os/Build$VERSION_CODES", Some("java/lang/Object"), &[], &[(0x0019, "O", "I")], &[])),
+        ("androidx/annotation/RequiresApi.class", stub_class(0x2601, "androidx/annotation/RequiresApi", Some("java/lang/Object"), &[], &[], &[(0x0401, "value", "()I")])),
+        ("sample/R.class", stub_class(0x0031, "sample/R", Some("java/lang/Object"), &[], &[], &[])),
+        ("sample/R$string.class", stub_class(0x0031, "sample/R$string", Some("java/lang/Object"), &[], &[(0x0019, "sample_label", "I")], &[])),
+    ];
+    std::fs::write(&android_jar, jar_support::jar(&entries)).unwrap();
+    std::fs::write(
+        platform.join("data/api-versions.xml"),
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<api version="3">
+    <class name="java/lang/Object" since="1"/>
+    <class name="java/lang/CharSequence" since="1"/>
+    <class name="java/lang/String" since="1"/>
+    <class name="android/os/Build" since="1"/>
+    <class name="android/os/Build$VERSION" since="1">
+        <field name="SDK_INT" since="4"/>
+    </class>
+    <class name="android/os/Build$VERSION_CODES" since="1">
+        <field name="O" since="26"/>
+    </class>
+    <class name="android/widget/TextView" since="1">
+        <method name="setText(Ljava/lang/CharSequence;)V" since="1"/>
+        <method name="setText(I)V" since="1"/>
+    </class>
+    <class name="android/os/VibrationEffect" since="26">
+        <method name="createOneShot(JI)Landroid/os/VibrationEffect;" since="26"/>
+    </class>
+</api>
+"#,
+    )
+    .unwrap();
+    android_jar
+}
+
+fn json_findings(o: &Output) -> Vec<String> {
+    stdout(o).lines().filter(|l| l.contains("\"rule\":\"")).map(|l| l.trim().trim_end_matches(',').to_string()).collect()
+}
+
+/// #221: Mixed-source (Kotlin + Java) Android app regression for `NewApi` and `SetTextI18n`
+/// (AGP/Lint 9.3.2, compileSdk 36, minSdk 25, fresh debug model).
+///
+/// - Default hand-off keeps `NewApi` and `SetTextI18n` with Android Lint while `.java` sources
+///   exist (while XML-only checks like `HardcodedText` still hand off).
+/// - Native `check --require-model` reports Kotlin `NewApi` and `SetTextI18n`, stays silent on
+///   clean controls (`R.string.*`, `SDK_INT >= VERSION_CODES.O`, `@RequiresApi`), and misses the
+///   Java equivalents (Java analysis stays off the native path).
+/// - Importing Android Lint's report retains both Java findings and deduplicates the Kotlin ones
+///   with zero duplicates; `--imported-only` and two-tier baselines keep the two jobs aligned.
+/// - On the Kotlin-only path (without `JavaProbe.java`), `NewApi` and `SetTextI18n` hand off to
+///   greenlight cleanly with no `.java` note.
+#[test]
+fn mixed_java_and_kotlin_new_api_and_set_text_i18n_handoff_and_import() {
+    use greenlight::model::{key, Model, Module, SourceDir, MODEL_FILE};
+
+    let dir = std::env::temp_dir().join(format!("greenlight-two-tier-java-mixed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-handoff/java-mixed-newapi-settext");
+    copy_dir_all(&fixture, &dir);
+
+    let sdk_root = std::env::temp_dir().join(format!("greenlight-two-tier-sdk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&sdk_root);
+    let android_jar = write_synthetic_android_sdk(&sdk_root);
+
+    let snapshot = key::Snapshot::of(&dir);
+    let model = Model {
+        key: snapshot.key(),
+        key_files: snapshot.hashes,
+        modules: vec![Module {
+            path: ":app".into(),
+            dir: "app".into(),
+            kind: Some("app".into()),
+            agp: Some("9.3.2".into()),
+            min_sdk: Some(25),
+            target_sdk: Some(36),
+            compile_sdk: Some(36),
+            namespace: Some("sample".into()),
+            boot: vec![android_jar],
+            source_dirs: vec![
+                SourceDir { set: "main".into(), kind: "java".into(), path: "app/src/main/java".into() },
+                SourceDir { set: "main".into(), kind: "res".into(), path: "app/src/main/res".into() },
+                SourceDir { set: "main".into(), kind: "manifest".into(), path: "app/src/main/AndroidManifest.xml".into() },
+            ],
+            ..Module::default()
+        }],
+        ..Model::default()
+    };
+    std::fs::create_dir_all(dir.join(".greenlight")).unwrap();
+    std::fs::write(dir.join(MODEL_FILE), model.write()).unwrap();
+
+    // 1. Default hand-off keeps NewApi and SetTextI18n with Android Lint while .java exists.
+    let (ids, err) = bare_handoff(&dir, &["--only", "NewApi,SetTextI18n,HardcodedText"]);
+    assert_eq!(ids, vec!["HardcodedText"], "Java sources must keep NewApi and SetTextI18n with Android Lint: {err}");
+    assert!(err.contains("The project has .java sources lint checks (app/src/main/java/sample/JavaProbe.java, and maybe more)"), "{err}");
+
+    let init = run(&["rules", "--lint-handoff", s(&dir), "--only", "NewApi,SetTextI18n,HardcodedText"]);
+    assert_eq!(code(&init), 0, "{}", stderr(&init));
+    let init_out = stdout(&init);
+    assert!(init_out.contains("'HardcodedText'") && !init_out.contains("'NewApi'") && !init_out.contains("'SetTextI18n'"), "{init_out}");
+    assert!(init_out.contains("app/src/main/java/sample/JavaProbe.java"), "{init_out}");
+
+    // 2. Native greenlight check: finds both Kotlin violations, 0 on clean controls, 0 in Java.
+    let native = run(&["check", s(&dir), "--require-model", "--no-baseline", "--only", "NewApi,SetTextI18n", "--format", "json"]);
+    assert_eq!(code(&native), 1, "{}", stderr(&native));
+    let native_rows = json_findings(&native);
+    assert_eq!(native_rows.len(), 2, "expected 2 Kotlin findings only:\n{}", stdout(&native));
+    assert!(native_rows.iter().any(|l| l.contains("\"rule\":\"SetTextI18n\"") && l.contains("\"file\":\"app/src/main/java/sample/KotlinProbe.kt\"") && l.contains("\"line\":10,\"col\":23") && l.contains("\"severity\":\"warning\"")), "{native_rows:?}");
+    assert!(native_rows.iter().any(|l| l.contains("\"rule\":\"NewApi\"") && l.contains("\"file\":\"app/src/main/java/sample/KotlinProbe.kt\"") && l.contains("\"line\":11,\"col\":25") && l.contains("\"severity\":\"error\"") && l.contains("API level 26 (current min is 25)")), "{native_rows:?}");
+    assert!(!native_rows.iter().any(|l| l.contains("JavaProbe.java")), "native path must not report Java findings: {native_rows:?}");
+
+    // 3. Combined run with Android Lint report import: retains both Java findings and deduplicates
+    //    both Kotlin findings (4 total, 0 duplicates, 0 on clean controls).
+    let report = dir.join("lint-results-debug.xml");
+    let merged = run(&[
+        "check",
+        s(&dir),
+        "--require-model",
+        "--no-baseline",
+        "--only",
+        "NewApi,SetTextI18n",
+        "--import-lint",
+        s(&report),
+        "--require-imports",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(code(&merged), 1, "{}", stderr(&merged));
+    let merged_rows = json_findings(&merged);
+    assert_eq!(merged_rows.len(), 4, "expected 2 Java + 2 Kotlin findings with no duplicates:\n{}", stdout(&merged));
+    assert!(merged_rows.iter().any(|l| l.contains("\"rule\":\"SetTextI18n\"") && l.contains("\"file\":\"app/src/main/java/sample/JavaProbe.java\"") && l.contains("\"line\":10,\"col\":22") && l.contains("\"severity\":\"warning\"")), "{merged_rows:?}");
+    assert!(merged_rows.iter().any(|l| l.contains("\"rule\":\"NewApi\"") && l.contains("\"file\":\"app/src/main/java/sample/JavaProbe.java\"") && l.contains("\"line\":11,\"col\":25") && l.contains("\"severity\":\"error\"") && l.contains("API level 26 (current min is 25)")), "{merged_rows:?}");
+    assert_eq!(merged_rows.iter().filter(|l| l.contains("KotlinProbe.kt")).count(), 2, "Kotlin findings must not duplicate: {merged_rows:?}");
+    assert_eq!(merged_rows.iter().filter(|l| l.contains("JavaProbe.java")).count(), 2, "Java findings must both be retained: {merged_rows:?}");
+
+    // 4. Deep-tier `--imported-only`: reports only the 2 Java findings (Kotlin ones are native).
+    let imported = run(&[
+        "check",
+        s(&dir),
+        "--require-model",
+        "--no-baseline",
+        "--only",
+        "NewApi,SetTextI18n",
+        "--imported-only",
+        "--require-imports",
+        "--import-lint",
+        s(&report),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(code(&imported), 1, "{}", stderr(&imported));
+    let imported_rows = json_findings(&imported);
+    assert_eq!(imported_rows.len(), 2, "expected only the 2 Java findings in --imported-only:\n{}", stdout(&imported));
+    assert!(imported_rows.iter().all(|l| l.contains("JavaProbe.java")), "{imported_rows:?}");
+
+    // 5. Two-tier baseline round-trip: Java findings marked `@lint`, Kotlin findings unmarked.
+    let bl = dir.join("greenlight-baseline.txt");
+    let mk_bl = run(&["baseline", s(&dir), "--require-model", "--only", "NewApi,SetTextI18n", "--import-lint", s(&report), "--baseline", s(&bl)]);
+    assert_eq!(code(&mk_bl), 0, "{}", stderr(&mk_bl));
+    let bl_text = std::fs::read_to_string(&bl).unwrap();
+    assert!(bl_text.contains("app/src/main/java/sample/JavaProbe.java\n  NewApi @lint ") && bl_text.contains("\n  SetTextI18n @lint "), "{bl_text}");
+    assert!(bl_text.contains("app/src/main/java/sample/KotlinProbe.kt\n  NewApi ") && !bl_text.split("KotlinProbe.kt").nth(1).unwrap().contains("@lint"), "{bl_text}");
+    let fast_strict = run(&["check", s(&dir), "--require-model", "--only", "NewApi,SetTextI18n", "--baseline", s(&bl), "--strict"]);
+    assert_eq!(code(&fast_strict), 0, "{}", stderr(&fast_strict));
+    let deep_strict = run(&["check", s(&dir), "--require-model", "--only", "NewApi,SetTextI18n", "--imported-only", "--require-imports", "--import-lint", s(&report), "--baseline", s(&bl), "--strict"]);
+    assert_eq!(code(&deep_strict), 0, "{}", stderr(&deep_strict));
+
+    // 6. Kotlin-only path: removing JavaProbe.java hands NewApi and SetTextI18n off to greenlight
+    //    and keeps Java analysis off the Kotlin-only path.
+    std::fs::remove_file(dir.join("app/src/main/java/sample/JavaProbe.java")).unwrap();
+    let (kt_only_ids, kt_only_err) = bare_handoff(&dir, &["--only", "NewApi,SetTextI18n,HardcodedText"]);
+    assert_eq!(kt_only_ids, vec!["HardcodedText", "NewApi", "SetTextI18n"], "{kt_only_err}");
+    assert!(!kt_only_err.contains(".java"), "{kt_only_err}");
+    let kt_only_check = run(&["check", s(&dir), "--require-model", "--no-baseline", "--only", "NewApi,SetTextI18n", "--format", "json"]);
+    assert_eq!(code(&kt_only_check), 1, "{}", stderr(&kt_only_check));
+    assert_eq!(json_findings(&kt_only_check), native_rows);
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&sdk_root);
 }

@@ -1,8 +1,10 @@
 {
   "tool": "lint_scaffold",
   "kotlinSources": [
+    "src/main/kotlin/com/example/lint/ClassNamingDetector.kt",
     "src/main/kotlin/com/example/lint/DesignSystemDetector.kt",
     "src/main/kotlin/com/example/lint/ExternalConstantDetector.kt",
+    "src/main/kotlin/com/example/lint/GradleDependencyDetector.kt",
     "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
     "src/main/kotlin/com/example/lint/SemanticColorDetector.kt",
     "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
@@ -48,6 +50,14 @@
           "declaredAs": "ExternalConstantDetector.ISSUE"
         },
         {
+          "issue": "LegacyClassName",
+          "declaredAs": "ClassNamingDetector.ISSUE"
+        },
+        {
+          "issue": "ForbiddenGradleDependency",
+          "declaredAs": "GradleDependencyDetector.ISSUE"
+        },
+        {
           "issue": "ViewModelScope",
           "declaredAs": "ViewModelScopeDetector.ISSUE"
         },
@@ -59,7 +69,7 @@
           "unresolved": {
             "location": {
               "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
-              "line": 18,
+              "line": 20,
               "column": 13
             },
             "reason": "`LegacyDetector` is not defined in the given sources (`src/main/java/com/example/lint/LegacyDetector.java` is Java, which is not read)",
@@ -70,7 +80,7 @@
           "unresolved": {
             "location": {
               "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
-              "line": 19,
+              "line": 21,
               "column": 13
             },
             "reason": "`MissingDetector` is not defined in the given sources",
@@ -392,6 +402,120 @@
     },
     {
       "location": {
+        "file": "src/main/kotlin/com/example/lint/ClassNamingDetector.kt",
+        "line": 27,
+        "column": 9
+      },
+      "declaredAs": "ClassNamingDetector.ISSUE",
+      "id": {
+        "value": "LegacyClassName"
+      },
+      "briefDescription": {
+        "value": "Avoid Legacy class prefix"
+      },
+      "explanation": {
+        "value": "Classes should not use the Legacy prefix."
+      },
+      "category": {
+        "value": {
+          "lint": "CORRECTNESS",
+          "greenlight": "CORRECTNESS"
+        }
+      },
+      "priority": {
+        "value": 6
+      },
+      "severity": {
+        "value": {
+          "lint": "ERROR",
+          "greenlight": "Error"
+        }
+      },
+      "enabledByDefault": {
+        "value": true
+      },
+      "implementation": {
+        "value": {
+          "detector": "ClassNamingDetector",
+          "scopes": [
+            {
+              "value": [
+                "JAVA_FILE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "ClassNamingDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 16,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "ISSUE"
+    },
+    {
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/GradleDependencyDetector.kt",
+        "line": 47,
+        "column": 9
+      },
+      "declaredAs": "GradleDependencyDetector.ISSUE",
+      "id": {
+        "value": "ForbiddenGradleDependency"
+      },
+      "briefDescription": {
+        "value": "Forbidden Gradle dependency"
+      },
+      "explanation": {
+        "value": "Do not depend on internal debug libraries."
+      },
+      "category": {
+        "value": {
+          "lint": "CORRECTNESS",
+          "greenlight": "CORRECTNESS"
+        }
+      },
+      "priority": {
+        "value": 6
+      },
+      "severity": {
+        "value": {
+          "lint": "ERROR",
+          "greenlight": "Error"
+        }
+      },
+      "enabledByDefault": {
+        "value": true
+      },
+      "implementation": {
+        "value": {
+          "detector": "GradleDependencyDetector",
+          "scopes": [
+            {
+              "value": [
+                "GRADLE_SCOPE"
+              ]
+            }
+          ]
+        }
+      },
+      "detector": "GradleDependencyDetector",
+      "registered": [
+        {
+          "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
+          "line": 17,
+          "column": 13
+        }
+      ],
+      "argumentsNotCarried": [],
+      "rustStatic": "ISSUE"
+    },
+    {
+      "location": {
         "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
         "line": 28,
         "column": 9
@@ -440,7 +564,7 @@
       "registered": [
         {
           "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
-          "line": 16,
+          "line": 18,
           "column": 13
         }
       ],
@@ -497,7 +621,7 @@
       "registered": [
         {
           "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
-          "line": 17,
+          "line": 19,
           "column": 13
         }
       ],
@@ -632,6 +756,82 @@
       "starter": "external_constant_detector.rs"
     },
     {
+      "name": "ClassNamingDetector",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/ClassNamingDetector.kt",
+        "line": 15,
+        "column": 1
+      },
+      "supertypes": [
+        "Detector",
+        "SourceCodeScanner"
+      ],
+      "issues": [
+        "LegacyClassName"
+      ],
+      "overrides": [
+        {
+          "name": "getApplicableUastTypes",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ClassNamingDetector.kt",
+            "line": 16,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        },
+        {
+          "name": "createUastHandler",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/ClassNamingDetector.kt",
+            "line": 18,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        }
+      ],
+      "starter": "class_naming_detector.rs"
+    },
+    {
+      "name": "GradleDependencyDetector",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/GradleDependencyDetector.kt",
+        "line": 12,
+        "column": 1
+      },
+      "supertypes": [
+        "Detector",
+        "GradleScanner"
+      ],
+      "issues": [
+        "ForbiddenGradleDependency"
+      ],
+      "overrides": [
+        {
+          "name": "checkDslPropertyAssignment",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/GradleDependencyDetector.kt",
+            "line": 13,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        },
+        {
+          "name": "checkMethodCall",
+          "location": {
+            "file": "src/main/kotlin/com/example/lint/GradleDependencyDetector.kt",
+            "line": 29,
+            "column": 5
+          },
+          "status": "handled",
+          "reason": ""
+        }
+      ],
+      "starter": "gradle_dependency_detector.rs"
+    },
+    {
       "name": "ViewModelScopeDetector",
       "location": {
         "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
@@ -653,8 +853,8 @@
             "line": 17,
             "column": 5
           },
-          "status": "not-scaffolded",
-          "reason": "UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)"
+          "status": "handled",
+          "reason": ""
         },
         {
           "name": "createUastHandler",
@@ -663,8 +863,8 @@
             "line": 19,
             "column": 5
           },
-          "status": "not-scaffolded",
-          "reason": "UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)"
+          "status": "handled",
+          "reason": ""
         },
         {
           "name": "applicableSuperClasses",
@@ -703,7 +903,7 @@
             "column": 5
           },
           "status": "unsupported",
-          "reason": "class-file, Gradle, other-file and resource-folder scanners are not in greenlight::api::lint"
+          "reason": "class-file, other-file, resource-folder and TOML scanners are not in greenlight::api::lint"
         }
       ],
       "starter": null
@@ -795,10 +995,22 @@
       "blocksStarter": false
     },
     {
+      "kind": "note",
+      "location": {
+        "file": "src/main/kotlin/com/example/lint/GradleDependencyDetector.kt",
+        "line": 12,
+        "column": 1
+      },
+      "subject": "GradleDependencyDetector",
+      "message": "`GradleScanner`: greenlight::api::lint only runs Gradle hooks on Kotlin `build.gradle.kts` dependency declarations and dependency-block calls, not Groovy `build.gradle` scripts",
+      "text": "",
+      "blocksStarter": false
+    },
+    {
       "kind": "unresolved",
       "location": {
         "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
-        "line": 18,
+        "line": 20,
         "column": 13
       },
       "subject": "SampleIssueRegistry",
@@ -810,7 +1022,7 @@
       "kind": "unresolved",
       "location": {
         "file": "src/main/kotlin/com/example/lint/SampleIssueRegistry.kt",
-        "line": 19,
+        "line": 21,
         "column": 13
       },
       "subject": "SampleIssueRegistry",
@@ -826,20 +1038,8 @@
         "column": 40
       },
       "subject": "TaskWiringDetector",
-      "message": "scanner interface `ClassScanner` (class-file, Gradle, other-file and resource-folder scanning is not in greenlight::api::lint)",
+      "message": "scanner interface `ClassScanner` (class-file, other-file, resource-folder and TOML scanning is not in greenlight::api::lint)",
       "text": "Detector.ClassScanner",
-      "blocksStarter": true
-    },
-    {
-      "kind": "unsupported",
-      "location": {
-        "file": "src/main/kotlin/com/example/lint/TaskWiringDetector.kt",
-        "line": 12,
-        "column": 63
-      },
-      "subject": "TaskWiringDetector",
-      "message": "scanner interface `GradleScanner` (class-file, Gradle, other-file and resource-folder scanning is not in greenlight::api::lint)",
-      "text": "Detector.GradleScanner",
       "blocksStarter": true
     },
     {
@@ -850,7 +1050,7 @@
         "column": 18
       },
       "subject": "TaskWiringDetector",
-      "message": "`checkClass`: class-file, Gradle, other-file and resource-folder scanners are not in greenlight::api::lint",
+      "message": "`checkClass`: class-file, other-file, resource-folder and TOML scanners are not in greenlight::api::lint",
       "text": "checkClass",
       "blocksStarter": true
     },
@@ -862,33 +1062,9 @@
         "column": 9
       },
       "subject": "TaskWiring",
-      "message": "scope `Scope.CLASS_FILE_SCOPE` is not one greenlight scans as such (class files, Gradle and other files are out of scope)",
+      "message": "scope `Scope.CLASS_FILE_SCOPE` is not one greenlight scans as such (class files, TOML and other files are out of scope)",
       "text": "",
       "blocksStarter": false
-    },
-    {
-      "kind": "unsupported",
-      "location": {
-        "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
-        "line": 17,
-        "column": 18
-      },
-      "subject": "ViewModelScopeDetector",
-      "message": "`getApplicableUastTypes`: UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)",
-      "text": "getApplicableUastTypes",
-      "blocksStarter": true
-    },
-    {
-      "kind": "unsupported",
-      "location": {
-        "file": "src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt",
-        "line": 19,
-        "column": 18
-      },
-      "subject": "ViewModelScopeDetector",
-      "message": "`createUastHandler`: UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)",
-      "text": "createUastHandler",
-      "blocksStarter": true
     },
     {
       "kind": "unsupported",

@@ -159,6 +159,22 @@ pub fn render(model: &Model, det: &DetectorInfo) -> String {
             out.push_str("    }\n");
         }
     }
+    if let Some(u) = &det.uast {
+        out.push_str("\n    fn applicable_uast_types(&self) -> &'static [Uast] {\n");
+        match &u.types {
+            Ok(kinds) => out.push_str(&format!("        &[{}]\n", kinds.iter().map(|k| format!("Uast::{}", k.rust_variant())).collect::<Vec<_>>().join(", "))),
+            Err(unres) => out.push_str(&format!("        {}\n", placeholder("getApplicableUastTypes", unres))),
+        }
+        out.push_str("    }\n");
+        for v in &u.visitors {
+            out.push_str("\n    #[allow(unused_variables)]\n");
+            out.push_str(&format!("    fn {}(&self, cx: &mut JavaContext, {}: u32) {{\n", v.kind.rust_hook(), v.kind.rust_param()));
+            out.push_str("        // TODO(port): translate by hand. This starter reports nothing.\n");
+            out.push_str(&format!("        // Kotlin `{}` ({}):\n        //\n", v.kotlin_name, v.fun.loc));
+            comment_lines(&mut out, "        ", &v.fun.text);
+            out.push_str("    }\n");
+        }
+    }
     if let Some(a) = &det.attribute {
         out.push_str(&applies_to_fn(a, det.base));
         out.push_str("\n    fn applicable_attributes(&self) -> &'static [&'static str] {\n");
@@ -173,6 +189,28 @@ pub fn render(model: &Model, det: &DetectorInfo) -> String {
             out.push_str("    fn visit_attribute(&self, cx: &mut XmlContext, element: u32, attribute: &Attr) {\n");
             out.push_str("        // TODO(port): translate by hand. This starter reports nothing.\n");
             out.push_str(&format!("        // Kotlin `visitAttribute` ({}):\n        //\n", v.loc));
+            comment_lines(&mut out, "        ", &v.text);
+            out.push_str("    }\n");
+        }
+    }
+    if let Some(g) = &det.gradle {
+        if let Some(v) = &g.dsl_property {
+            out.push_str("\n    // Kotlin `build.gradle.kts` dependency declarations only (not Groovy `build.gradle`).\n");
+            out.push_str("    fn wants_gradle_dependencies(&self) -> bool {\n        true\n    }\n");
+            out.push_str("\n    #[allow(unused_variables)]\n");
+            out.push_str("    fn check_dsl_property_assignment(&self, cx: &mut GradleContext, dep: &GradleDependency) {\n");
+            out.push_str("        // TODO(port): translate by hand. This starter reports nothing.\n");
+            out.push_str(&format!("        // Kotlin `checkDslPropertyAssignment` ({}):\n        //\n", v.loc));
+            comment_lines(&mut out, "        ", &v.text);
+            out.push_str("    }\n");
+        }
+        if let Some(v) = &g.method_call {
+            out.push_str("\n    // Kotlin `build.gradle.kts` dependency-block calls only (not Groovy `build.gradle`).\n");
+            out.push_str("    fn wants_gradle_method_calls(&self) -> bool {\n        true\n    }\n");
+            out.push_str("\n    #[allow(unused_variables)]\n");
+            out.push_str("    fn check_method_call(&self, cx: &mut GradleContext, call: &GradleMethodCall) {\n");
+            out.push_str("        // TODO(port): translate by hand. This starter reports nothing.\n");
+            out.push_str(&format!("        // Kotlin `checkMethodCall` ({}):\n        //\n", v.loc));
             comment_lines(&mut out, "        ", &v.text);
             out.push_str("    }\n");
         }

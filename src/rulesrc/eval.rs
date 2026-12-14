@@ -3401,7 +3401,7 @@ impl Host for Interp<'_> {
                 None => return Some(Err("an argument with no element in the PSI".into())),
             }
         }
-        Some(Ok(KaFnCall { call: c.call, params: c.params, mapping }))
+        Some(Ok(KaFnCall { call: c.call, params: c.params, callable_id: c.callable_id, mapping }))
     }
 
     fn session_enter(&mut self) -> u32 {

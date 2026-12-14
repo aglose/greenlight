@@ -148,16 +148,23 @@ const CLEAN: &[&str] = &[
 const UNSUPPORTED: &[(&str, &str)] = &[
     ("DesignSystemDetectorTest/testJavaCaller", "java-source"),
     ("UnsupportedCasesTest/testAllowCompilationErrors", "lint-config"),
+    ("UnsupportedCasesTest/testAllowCompilationErrorsUnresolved", "lint-config"),
     ("UnsupportedCasesTest/testAllowDuplicates", "lint-config"),
+    ("UnsupportedCasesTest/testAllowMissingSdkClean", "lint-config"),
+    ("UnsupportedCasesTest/testAllowMissingSdkPositive", "lint-config"),
+    ("UnsupportedCasesTest/testAllowMissingSdkSuppressed", "lint-config"),
     ("UnsupportedCasesTest/testImageFile", "binary"),
     ("UnsupportedCasesTest/testJarLibrary", "compiled"),
+    ("UnsupportedCasesTest/testJavaStubWithAllowMissingSdk", "java-source"),
     ("UnsupportedCasesTest/testKotlinLanguageLevel", "lint-config"),
+    ("UnsupportedCasesTest/testMultiModuleOutOfRootReport", "path-outside-root"),
     ("UnsupportedCasesTest/testNoDefaultTestMode", "test-mode"),
     ("UnsupportedCasesTest/testOverrideConfig", "lint-config"),
+    ("UnsupportedCasesTest/testReportFromSingleModule", "lint-config"),
     ("UnsupportedCasesTest/testTwoModules", "multi-module"),
 ];
 
-const SUMMARY: &str = "21 cases: 12 compared";
+const SUMMARY: &str = "28 cases: 12 compared";
 
 /// The two semantic-colour cases that carry findings, and a clean one.
 const PALETTE: &str = "SemanticColorDetectorTest/testPaletteColours";
@@ -183,7 +190,7 @@ fn the_good_port_passes_every_compared_case_and_no_unsupported_case_counts() {
         assert_verdict(&out, name, "UNSUPPORTED");
         assert!(verdict(&out, name).contains(reason), "{name}: reason {reason} missing: {}", verdict(&out, name));
     }
-    assert!(out.contains(&format!("{SUMMARY}, 12 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors")), "{out}");
+    assert!(out.contains(&format!("{SUMMARY}, 12 passed, 0 failed, 16 unsupported, 0 unverified, 0 not ported, 0 errors")), "{out}");
     // Unsupported cases would have passed had they been compared (all are clean): not counted.
     assert_eq!(out.lines().filter(|l| l.starts_with("PASS")).count(), POSITIVE.len() + CLEAN.len(), "{out}");
 }
@@ -215,7 +222,7 @@ fn the_broken_port_fails_on_a_missed_finding_and_on_an_extra_one_in_a_clean_case
         assert_verdict(&out, &name, "NOT-PORTED");
         assert!(verdict(&out, &name).contains("SemanticColorToken"), "{}", verdict(&out, &name));
     }
-    assert!(out.contains("21 cases: 8 compared, 3 passed, 5 failed, 9 unsupported, 0 unverified, 4 not ported, 0 errors"), "{out}");
+    assert!(out.contains("28 cases: 8 compared, 3 passed, 5 failed, 16 unsupported, 0 unverified, 4 not ported, 0 errors"), "{out}");
     assert_eq!(out.lines().filter(|l| l.starts_with("PASS")).count(), 3, "{out}");
     for (name, _) in UNSUPPORTED {
         assert_verdict(&out, name, "UNSUPPORTED");
@@ -276,7 +283,7 @@ fn a_port_lacking_an_issue_never_passes_that_issues_cases() {
     assert_verdict(&out, PALETTE, "NOT-PORTED");
     assert!(verdict(&out, PALETTE).contains("SemanticColourToken"), "{out}");
     assert_verdict(&out, CLEAN_COLOURS, "NOT-PORTED");
-    assert!(out.contains("21 cases: 8 compared, 8 passed, 0 failed, 9 unsupported, 0 unverified, 4 not ported, 0 errors"), "{out}");
+    assert!(out.contains("28 cases: 8 compared, 8 passed, 0 failed, 16 unsupported, 0 unverified, 4 not ported, 0 errors"), "{out}");
     // The user restricts the run to ids the port has: the others are not selected, and it passes.
     let (status, out) = driver(&export.0, &["--issue", "DesignSystemComposable"], &good);
     assert_eq!(status, 0, "{out}");
@@ -449,7 +456,7 @@ fn options_for_greenlight_go_after_with_and_a_plugin_is_one() {
     assert!(out.contains("4 cases for SemanticColorToken: 4 compared, 4 passed"), "{out}");
     let (status, out) = driver_cmd(&export(), &[], &[bin, "--with", "--plugin", plugin]);
     assert_eq!(status, 0, "{out}");
-    assert!(out.contains("12 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors"), "{out}");
+    assert!(out.contains("12 passed, 0 failed, 16 unsupported, 0 unverified, 0 not ported, 0 errors"), "{out}");
     // Without the plugin the same binary has no port: nothing is compared.
     let (status, out) = driver_cmd(&export(), &[], &[bin]);
     assert_eq!(status, 1, "{out}");
@@ -533,4 +540,133 @@ fn the_committed_export_keeps_modules_reasons_and_clean_cases() {
     let clean = manifest(CLEAN_COLOURS);
     assert!(clean.contains("\"status\": \"clean\"") && clean.contains("\"findings\": {}"), "{clean}");
     assert!(case(CLEAN_COLOURS).join("lint-results.xml").is_file());
+}
+
+/// Issue #223 fixture matrix: option-bearing cases, Java stubs, and multi-module out-of-root
+/// report locations keep explicit unsupported reasons and never drop flags silently.
+#[test]
+fn fixture_matrix_unsupported_cases_preserve_explicit_reasons() {
+    let root = export();
+    let manifest = |name: &str| {
+        let (class, method) = name.split_once('/').unwrap();
+        std::fs::read_to_string(root.join(format!("{SUITE}.{class}")).join(method).join("case.json")).unwrap()
+    };
+    for name in [
+        "UnsupportedCasesTest/testAllowMissingSdkPositive",
+        "UnsupportedCasesTest/testAllowMissingSdkClean",
+        "UnsupportedCasesTest/testAllowMissingSdkSuppressed",
+    ] {
+        let m = manifest(name);
+        assert!(m.contains("\"status\": \"unsupported\""), "{name}: {m}");
+        assert!(m.contains("lint-config: allowMissingSdk"), "{name}: {m}");
+        assert!(!m.contains("\"removableOptions\""), "{name}: default export must not emit opt-in validation fields: {m}");
+    }
+    for name in ["UnsupportedCasesTest/testAllowCompilationErrors", "UnsupportedCasesTest/testAllowCompilationErrorsUnresolved"] {
+        let m = manifest(name);
+        assert!(m.contains("\"status\": \"unsupported\"") && m.contains("lint-config: allowCompilationErrors"), "{name}: {m}");
+    }
+    let dup = manifest("UnsupportedCasesTest/testAllowDuplicates");
+    assert!(dup.contains("\"status\": \"unsupported\"") && dup.contains("lint-config: allowDuplicates"), "{dup}");
+
+    let rf = manifest("UnsupportedCasesTest/testReportFromSingleModule");
+    assert!(rf.contains("\"status\": \"unsupported\"") && rf.contains("lint-config: reportFrom"), "{rf}");
+
+    let java_stub = manifest("UnsupportedCasesTest/testJavaStubWithAllowMissingSdk");
+    assert!(
+        java_stub.contains("\"status\": \"unsupported\"")
+            && java_stub.contains("java-source:")
+            && java_stub.contains("lint-config: allowMissingSdk"),
+        "{java_stub}"
+    );
+
+    let multi_out = manifest("UnsupportedCasesTest/testMultiModuleOutOfRootReport");
+    assert!(
+        multi_out.contains("\"status\": \"unsupported\"")
+            && multi_out.contains("multi-module:")
+            && multi_out.contains("path-outside-root:"),
+        "{multi_out}"
+    );
+}
+
+/// Opt-in migration diagnostics in case.json surface removable options in parity-cases.sh,
+/// while keeping unsupported cases UNSUPPORTED (never counted as PASS, failing --strict).
+#[test]
+fn migration_diagnostics_never_count_unsupported_cases_as_pass() {
+    let Some(good) = example("ported_greenlight") else { return };
+    if windows() {
+        return;
+    }
+    let export = Damaged::new("migration-diag");
+    let inject = |name: &str, removable: &str, retained: &str, eligible: bool| {
+        export.edit(
+            name,
+            "case.json",
+            "  \"files\": [",
+            &format!(
+                "  \"removableOptions\": {removable},\n  \"retainedOptions\": {retained},\n  \"eligibleAfterOptionRemoval\": {eligible},\n  \"files\": ["
+            ),
+        );
+    };
+    inject("UnsupportedCasesTest/testAllowMissingSdkPositive", "[\"allowMissingSdk\"]", "[]", true);
+    inject("UnsupportedCasesTest/testAllowMissingSdkClean", "[\"allowMissingSdk\"]", "[]", true);
+    inject("UnsupportedCasesTest/testJavaStubWithAllowMissingSdk", "[\"allowMissingSdk\"]", "[]", false);
+    inject(
+        "UnsupportedCasesTest/testAllowCompilationErrorsUnresolved",
+        "[]",
+        "[\"allowCompilationErrors: rerun failed\"]",
+        false,
+    );
+
+    let (status, out) = driver(&export.0, &["--diagnose"], &good);
+    assert_eq!(status, 0, "{out}");
+    assert!(out.contains("28 cases: 12 compared, 12 passed, 0 failed, 16 unsupported, 0 unverified, 0 not ported, 0 errors"), "{out}");
+    assert!(out.contains("migration: removable=[\"allowMissingSdk\"] retained=[] eligible=true"), "{out}");
+    assert!(out.contains("migration: removable=[\"allowMissingSdk\"] retained=[] eligible=false"), "{out}");
+    assert!(out.contains("migration: 2 unsupported case(s) eligible for comparison after removing validated options"), "{out}");
+    assert_eq!(out.lines().filter(|l| l.starts_with("PASS")).count(), POSITIVE.len() + CLEAN.len(), "{out}");
+
+    // Even with --diagnose, --strict still fails on unsupported cases.
+    let (status, out) = driver(&export.0, &["--strict", "--diagnose"], &good);
+    assert_eq!(status, 1, "{out}");
+
+    // Selecting a migratable unsupported case alone is never a pass.
+    let (status, out) = driver(&export.0, &["--diagnose", "--case", &format!("{SUITE}.UnsupportedCasesTest/testAllowMissingSdkPositive")], &good);
+    assert_eq!(status, 1, "{out}");
+    assert!(out.contains("0 compared, 0 passed"), "{out}");
+    assert!(out.contains("1 unsupported"), "{out}");
+}
+
+/// Safety invariant: parity-cases.sh rejects report locations and manifest file paths that
+/// attempt to escape the export root.
+#[test]
+fn report_and_manifest_paths_cannot_escape_export_root() {
+    let Some(good) = example("ported_greenlight") else { return };
+    if windows() {
+        return;
+    }
+    let only = format!("{SUITE}.{MATERIAL}");
+
+    // Report location with ../ traversal.
+    let dotdot = Damaged::new("loc-dotdot");
+    dotdot.edit(MATERIAL, "lint-results.xml", "file=\"src/test/pkg/test.kt\"", "file=\"../outside.kt\"");
+    let (status, out) = driver(&dotdot.0, &["--case", &only], &good);
+    assert_eq!(status, 2, "{out}");
+    assert_verdict(&out, MATERIAL, "ERROR");
+    assert!(verdict(&out, MATERIAL).contains("escapes"), "{out}");
+
+    // Report location with absolute path.
+    let abs = Damaged::new("loc-abs");
+    abs.edit(MATERIAL, "lint-results.xml", "file=\"src/test/pkg/test.kt\"", "file=\"/etc/hosts\"");
+    let (status, out) = driver(&abs.0, &["--case", &only], &good);
+    assert_eq!(status, 2, "{out}");
+    assert_verdict(&out, MATERIAL, "ERROR");
+    assert!(verdict(&out, MATERIAL).contains("escapes"), "{out}");
+
+    // Manifest files list with ../ traversal.
+    let file_escape = Damaged::new("file-escape");
+    file_escape.edit(MATERIAL, "case.json", "\"files\": [", "\"files\": [\"../escape.kt\", ");
+    let (status, out) = driver(&file_escape.0, &["--case", &only], &good);
+    assert_eq!(status, 2, "{out}");
+    assert_verdict(&out, MATERIAL, "ERROR");
+    assert!(verdict(&out, MATERIAL).contains("escapes"), "{out}");
 }

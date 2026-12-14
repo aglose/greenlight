@@ -54,9 +54,10 @@
 //                   for one of its dependencies, `android.jar`, ...)
 //   timing          resolve <start epoch ms> <end epoch ms>          (the task's own run)
 //
-// A configuration's records come out together or not at all: one that throws while it is resolved
-// has an `error` record instead, and costs the module nothing else. The task never fails the build
-// for it, so that the other modules' tasks run.
+// Each provider of a configuration is read in isolation: one that throws records an `error`
+// without discarding usable records from the configuration's other providers or from other
+// configurations, and compile classpaths are resolved before runtime configurations. The task
+// never fails the build for it, so that the other modules' tasks run.
 //
 // And to `_timing.txt` under `-Dgreenlight.outDir`, for `model`'s timing line:
 //
@@ -275,6 +276,9 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
     @Override
     List<String> transform(ResolvedComponentResult root) {
         def out = new ArrayList<String>()
+        if (perConfig) {
+            out.add(GreenlightUtil.line("classpath-projects", projPath, configName))
+        }
         def visited = new HashSet<Object>()
         def queue = new ArrayDeque<ResolvedComponentResult>()
         visited.add(root.id)
@@ -325,33 +329,35 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
 }
 
 /**
- * What one configuration resolves to: `head` (its `config` record) and the records of `lines`, all
- * of them or, when one throws, an `error` record naming `what`. The providers stay apart from every
- * other configuration's and are read one by one in the task's action, so that a throw is caught
- * there and costs only this configuration. Under the configuration cache Gradle computes them when
- * it stores the entry, and one that throws fails the store as a whole (nothing is cached, and
- * `model` runs Gradle again without the cache), so no caught failure is ever cached.
+ * What one configuration resolves to: each provider in `lines` is read in isolation so that a
+ * throw in one (for example, a Gradle binary-store error while serializing the dependency graph)
+ * records an `error` line naming `what` without discarding usable records from the other
+ * providers of this configuration or any other configuration. Identical error lines within the
+ * same part are emitted once. Under the configuration cache Gradle computes them when it stores
+ * the entry, and one that throws fails the store as a whole (nothing is cached, and `model` runs
+ * Gradle again without the cache), so no caught failure is ever cached.
  */
 class GreenlightPart {
     final String projPath
     final String what
-    final List<String> head
     final List<Provider<List<String>>> lines = new ArrayList<>()
 
-    GreenlightPart(String projPath, String what, List<String> head) {
+    GreenlightPart(String projPath, String what) {
         this.projPath = projPath
         this.what = what
-        this.head = head
     }
 
     List<String> read() {
-        def out = new ArrayList<String>(head)
-        try {
-            for (Provider<List<String>> p : lines) {
+        def out = new ArrayList<String>()
+        for (Provider<List<String>> p : lines) {
+            try {
                 out.addAll(p.get())
+            } catch (Exception e) {
+                def err = GreenlightUtil.line("error", projPath, what, GreenlightUtil.causes(e))
+                if (!out.contains(err)) {
+                    out.add(err)
+                }
             }
-        } catch (Exception e) {
-            return [GreenlightUtil.line("error", projPath, what, GreenlightUtil.causes(e))]
         }
         return out
     }
@@ -1001,9 +1007,67 @@ gradle.projectsEvaluated { g ->
         // those tasks ran, which without the configuration cache fails every module of a KMP or
         // JVM build ("Querying the mapped value of provider ... before task ':x:desktopMainClasses'
         // has completed"). A plain provider has no producer, and its files are listed, not built.
-        def artifactLines = { Configuration cfg, String kind, String cn, Closure view ->
+        def artifactLines = { Configuration cfg, String kind, String cn, String headLine, Closure view ->
             p.providers.provider {
-                new GreenlightArtifactMapper(kind, projPath, cn).lines(cfg.incoming.artifactView(view).artifacts)
+                def out = new GreenlightArtifactMapper(kind, projPath, cn).lines(cfg.incoming.artifactView(view).artifacts)
+                if (headLine != null) {
+                    out.add(0, headLine)
+                }
+                out
+            }
+        }
+
+        // Resolve compile classpaths before any runtime-usage configuration (`lintChecks`,
+        // `lintPublish`, `*RuntimeClasspath`) so a runtime resolution failure in this project
+        // cannot precede or taint its compile classpath records (#220).
+        wanted.each { c ->
+            def n = c.name
+            try {
+                def part = new GreenlightPart(projPath, n)
+                def depRecord = isTestConfig(n) ? "test-project-dep" : "project-dep"
+                part.lines.add(
+                    c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord, true))
+                )
+                def makeView = { String type ->
+                    artifactLines(c, "artifact", n, null) { v ->
+                        v.lenient(true)
+                        v.attributes { a -> a.attribute(artifactType, type) }
+                        v.componentFilter(externalOnly)
+                    }
+                }
+                def configHead = GreenlightUtil.line("config", projPath, n)
+                if (isAndroid) {
+                    def aarJars = makeView("android-classes-jar")
+                    def plainJars = makeView("jar")
+                    // Only query the plain-jar fallback when the AAR view returned no artifacts,
+                    // avoiding an extra artifact-view pass on successful Android builds.
+                    part.lines.add(p.providers.provider {
+                        def primary = aarJars.get()
+                        def out = primary.any { it.startsWith("artifact\t") }
+                            ? primary
+                            : fallbackCombiner.apply(primary, plainJars.get())
+                        out.add(0, configHead)
+                        out
+                    })
+                } else {
+                    def plainJars = makeView("jar")
+                    part.lines.add(p.providers.provider {
+                        def out = plainJars.get()
+                        out.add(0, configHead)
+                        out
+                    })
+                }
+                // The build's own files, whatever their type, for a directory among them: the
+                // views above ask for jars. Only file dependencies: nothing to transform.
+                if (!isTestConfig(n)) {
+                    part.lines.add(artifactLines(c, "classDir", n, null) { v ->
+                        v.lenient(true)
+                        v.componentFilter(filesOnly)
+                    })
+                }
+                task.parts.add(part)
+            } catch (Throwable t) {
+                emit("error", projPath, n, GreenlightUtil.causes(t))
             }
         }
 
@@ -1035,9 +1099,9 @@ gradle.projectsEvaluated { g ->
                     }
                 }
                 if (!noManifests && cn != "detektPlugins" && dc.canBeResolved) {
-                    def part = new GreenlightPart(projPath, cn, [])
+                    def part = new GreenlightPart(projPath, cn)
                     part.lines.add(
-                        artifactLines(dc, "lint-checks-jar", cn) { v ->
+                        artifactLines(dc, "lint-checks-jar", cn, null) { v ->
                             v.lenient(true)
                             v.componentFilter(externalOnly)
                         }
@@ -1046,42 +1110,6 @@ gradle.projectsEvaluated { g ->
                 }
             } catch (Throwable t) {
                 emit("error", projPath, cn, GreenlightUtil.causes(t))
-            }
-        }
-
-        wanted.each { c ->
-            def n = c.name
-            try {
-                def part = new GreenlightPart(projPath, n, [GreenlightUtil.line("config", projPath, n), GreenlightUtil.line("classpath-projects", projPath, n)])
-                def depRecord = isTestConfig(n) ? "test-project-dep" : "project-dep"
-                part.lines.add(
-                    c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord, true))
-                )
-                def makeView = { String type ->
-                    artifactLines(c, "artifact", n) { v ->
-                        v.lenient(true)
-                        v.attributes { a -> a.attribute(artifactType, type) }
-                        v.componentFilter(externalOnly)
-                    }
-                }
-                if (isAndroid) {
-                    def aarJars = makeView("android-classes-jar")
-                    def plainJars = makeView("jar")
-                    part.lines.add(aarJars.zip(plainJars, fallbackCombiner))
-                } else {
-                    part.lines.add(makeView("jar"))
-                }
-                // The build's own files, whatever their type, for a directory among them: the
-                // views above ask for jars. Only file dependencies: nothing to transform.
-                if (!isTestConfig(n)) {
-                    part.lines.add(artifactLines(c, "classDir", n) { v ->
-                        v.lenient(true)
-                        v.componentFilter(filesOnly)
-                    })
-                }
-                task.parts.add(part)
-            } catch (Throwable t) {
-                emit("error", projPath, n, GreenlightUtil.causes(t))
             }
         }
 
@@ -1096,19 +1124,19 @@ gradle.projectsEvaluated { g ->
             runtimeWanted.each { c ->
                 def n = c.name
                 try {
-                    def part = new GreenlightPart(projPath, n, [GreenlightUtil.line("manifest-config", projPath, n)])
+                    def part = new GreenlightPart(projPath, n)
                     part.lines.add(
                         c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, "project-dep"))
                     )
                     part.lines.add(
-                        artifactLines(c, "manifest", n) { v ->
+                        artifactLines(c, "manifest", n, GreenlightUtil.line("manifest-config", projPath, n)) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-manifest") }
                             v.componentFilter(externalOnly)
                         }
                     )
                     part.lines.add(
-                        artifactLines(c, "lint-jar", n) { v ->
+                        artifactLines(c, "lint-jar", n, null) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-lint") }
                             v.componentFilter(externalOnly)

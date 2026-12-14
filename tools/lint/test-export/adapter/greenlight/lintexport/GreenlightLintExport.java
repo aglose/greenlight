@@ -11,8 +11,12 @@ import com.android.tools.lint.checks.infrastructure.MultiRun;
 import com.android.tools.lint.client.api.LintListener;
 import com.android.tools.lint.detector.api.Issue;
 import com.android.tools.lint.detector.api.Scope;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -23,16 +27,28 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.rules.TestRule;
 import org.junit.rules.TestWatcher;
 import org.junit.runner.Description;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 /**
  * Exports the cases of a lint-tests ({@code LintDetectorTest}) suite for {@code greenlight parity
@@ -52,6 +68,12 @@ public final class GreenlightLintExport {
     /** The system property naming the export directory. */
     public static final String PROPERTY = "greenlight.lintExport";
 
+    /**
+     * Opt-in differential validation of lint-tests task options ({@code true} or {@code 1}).
+     * Off by default: flags are never dropped silently, and unsupported cases stay unsupported.
+     */
+    public static final String VALIDATE_OPTIONS_PROPERTY = "greenlight.lintExport.validateOptions";
+
     /** The version of the export format, {@code "format"} in every manifest. */
     public static final int FORMAT = 1;
 
@@ -61,6 +83,12 @@ public final class GreenlightLintExport {
     public static File exportRoot() {
         String dir = System.getProperty(PROPERTY);
         return dir == null || dir.isEmpty() ? null : new File(dir).getAbsoluteFile();
+    }
+
+    /** Whether opt-in differential option validation is enabled. */
+    public static boolean validateOptionsEnabled() {
+        String v = System.getProperty(VALIDATE_OPTIONS_PROPERTY);
+        return v != null && (v.equalsIgnoreCase("true") || v.equals("1"));
     }
 
     /** A lint task that exports its run: in place of {@code TestLintTask.lint()}. */
@@ -302,16 +330,22 @@ public final class GreenlightLintExport {
             }
             Case k = Case.next(this);
             Capture capture = new Capture(k.dir.toPath().resolve("tree"));
-            listener(capture);
             // Before the run: lint-tests sets some of these fields itself while it runs.
-            reasons.addAll(changedSettings(this));
+            List<ChangedSetting> changed = changedSettingDetails(this);
+            for (ChangedSetting cs : changed) {
+                reasons.add(cs.reason);
+            }
+            Map<String, Object> snapshot = (validateOptionsEnabled() && !changed.isEmpty() && defaultModeRuns)
+                    ? snapshotTask(this)
+                    : null;
+            listener(capture);
             TestLintResult result = super.run();
             try {
                 k.reasons.addAll(reasons);
                 if (!defaultModeRuns) {
                     k.reasons.add("test-mode: TestMode.DEFAULT does not run; its results are the ones exported");
                 }
-                export(k, capture, result);
+                export(k, capture, result, changed, snapshot);
             } catch (Throwable t) {
                 k.reasons.add("export-error: " + t);
                 k.status = "unsupported";
@@ -320,7 +354,12 @@ public final class GreenlightLintExport {
             return result;
         }
 
-        private void export(Case k, Capture capture, TestLintResult result) throws IOException {
+        private void export(
+                Case k,
+                Capture capture,
+                TestLintResult result,
+                List<ChangedSetting> changed,
+                Map<String, Object> snapshot) throws IOException {
             for (Issue issue : getCheckedIssues()) {
                 k.issues.add(issue.getId());
             }
@@ -370,6 +409,9 @@ public final class GreenlightLintExport {
                     k.findings.merge(m.group(1), 1, Integer::sum);
                 }
             }
+            if (snapshot != null && report != null && capture.error == null) {
+                validateChangedOptions(k, changed, snapshot, report);
+            }
             if (!k.reasons.isEmpty()) {
                 k.status = "unsupported";
             } else if (report == null) {
@@ -388,11 +430,20 @@ public final class GreenlightLintExport {
          * as they are. Another module's file is {@code ../<module>/…}.
          */
         private static String checkPaths(String report, Case k) {
-            Path root = k.dir.toPath().resolve(k.root);
+            Path root = k.dir.toPath().resolve(k.root).normalize();
             Matcher m = FILE_ATTR.matcher(report);
             while (m.find()) {
                 String path = m.group(2);
-                if (path.startsWith("/") || path.startsWith("../") || path.contains(":") || !Files.isRegularFile(root.resolve(path))) {
+                Path resolved = root.resolve(path).normalize();
+                if (path.isEmpty()
+                        || path.startsWith("/")
+                        || path.startsWith("\\")
+                        || path.startsWith("../")
+                        || path.contains("/../")
+                        || path.equals("..")
+                        || path.contains(":")
+                        || !resolved.startsWith(root)
+                        || !Files.isRegularFile(resolved)) {
                     k.reasons.add("path-outside-root: " + path);
                 }
             }
@@ -416,6 +467,16 @@ public final class GreenlightLintExport {
             "configuredOptions", "optionSetter", "customScope", "driverConfigurator", "variantName",
             "vital", "clientFactory"));
 
+    private static final class ChangedSetting {
+        final String field;
+        final String reason;
+
+        ChangedSetting(String field, String reason) {
+            this.field = field;
+            this.reason = reason;
+        }
+    }
+
     /**
      * What of the task's configuration differs from a fresh {@link TestLintTask}, apart from
      * {@link #NEUTRAL_SETTINGS}, as {@code lint-config} reasons. Every setting that is not known
@@ -429,21 +490,349 @@ public final class GreenlightLintExport {
      */
     public static List<String> changedSettings(TestLintTask task) {
         List<String> out = new ArrayList<>();
+        for (ChangedSetting cs : changedSettingDetails(task)) {
+            out.add(cs.reason);
+        }
+        return out;
+    }
+
+    private static List<ChangedSetting> changedSettingDetails(TestLintTask task) {
+        List<ChangedSetting> out = new ArrayList<>();
         try {
             TestLintTask fresh = new TestLintTask();
-            for (java.lang.reflect.Field f : TestLintTask.class.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.isSynthetic() || NEUTRAL_SETTINGS.contains(f.getName())) {
+            for (Field f : TestLintTask.class.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.isSynthetic() || NEUTRAL_SETTINGS.contains(f.getName())) {
                     continue;
                 }
                 f.setAccessible(true);
                 if (!sameSetting(f.get(task), f.get(fresh))) {
-                    out.add("lint-config: " + f.getName() + " is set (lint-tests' default differs)");
+                    out.add(new ChangedSetting(
+                            f.getName(),
+                            "lint-config: " + f.getName() + " is set (lint-tests' default differs)"));
                 }
             }
         } catch (Throwable t) {
-            out.add("export-error: the task's settings could not be compared: " + firstLine(t));
+            out.add(new ChangedSetting(
+                    null,
+                    "export-error: the task's settings could not be compared: " + firstLine(t)));
         }
         return out;
+    }
+
+    /** Ephemeral fields populated during {@link TestLintTask#run()} that must not be copied to a reference rerun. */
+    private static final Set<String> RUNTIME_TASK_FIELDS = new TreeSet<>(Arrays.asList(
+            "listeners", "runner", "tempDir", "projectMocks", "dirToProjectDescription", "checkedIssues"));
+
+    /** Snapshots the task's pre-run configuration for opt-in differential option validation. */
+    private static Map<String, Object> snapshotTask(TestLintTask task) {
+        Map<String, Object> snap = new LinkedHashMap<>();
+        try {
+            for (Field f : TestLintTask.class.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())
+                        || f.isSynthetic()
+                        || RUNTIME_TASK_FIELDS.contains(f.getName())) {
+                    continue;
+                }
+                f.setAccessible(true);
+                snap.put(f.getName(), shallowCopy(f.get(task)));
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+        return snap;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void copyFieldValue(Field f, Object target, Object value) throws IllegalAccessException {
+        if (Modifier.isFinal(f.getModifiers())) {
+            Object existing = f.get(target);
+            if (existing instanceof Collection && value instanceof Collection) {
+                ((Collection) existing).clear();
+                ((Collection) existing).addAll((Collection) value);
+                return;
+            }
+            if (existing instanceof Map && value instanceof Map) {
+                ((Map) existing).clear();
+                ((Map) existing).putAll((Map) value);
+                return;
+            }
+        }
+        f.set(target, shallowCopy(value));
+    }
+
+    private static Object shallowCopy(Object value) {
+        if (value == null) {
+            return null;
+        }
+        Class<?> cls = value.getClass();
+        if (cls.isArray()) {
+            int len = Array.getLength(value);
+            Object copy = Array.newInstance(cls.getComponentType(), len);
+            System.arraycopy(value, 0, copy, 0, len);
+            return copy;
+        }
+        if (value instanceof List<?>) {
+            return new ArrayList<>((List<?>) value);
+        }
+        if (value instanceof EnumSet<?>) {
+            return ((EnumSet<?>) value).clone();
+        }
+        if (value instanceof Set<?>) {
+            return new LinkedHashSet<>((Set<?>) value);
+        }
+        if (value instanceof Map<?, ?>) {
+            return new LinkedHashMap<>((Map<?, ?>) value);
+        }
+        return value;
+    }
+
+    /**
+     * Opt-in differential validation: for each changed setting on the task, reruns a plain
+     * {@link TestLintTask} in {@link TestMode#DEFAULT} with that setting reset to lint-tests'
+     * default and compares the XML findings (issue IDs, locations, messages and severities).
+     * Never mutates {@code k.reasons} or {@code k.status}: unsupported cases stay unsupported.
+     */
+    private static void validateChangedOptions(
+            Case k,
+            List<ChangedSetting> changed,
+            Map<String, Object> snapshot,
+            String originalXml) {
+        k.optionValidationRan = true;
+        List<String> individuallyRemovable = new ArrayList<>();
+        Map<String, String> fieldToReason = new LinkedHashMap<>();
+        for (ChangedSetting cs : changed) {
+            if (cs.field == null) {
+                continue;
+            }
+            fieldToReason.put(cs.field, cs.reason);
+            String verdict = probeWithoutOptions(snapshot, Collections.singletonList(cs.field), originalXml);
+            if (verdict == null) {
+                individuallyRemovable.add(cs.field);
+            } else {
+                k.retainedOptions.add(cs.field + ": " + verdict);
+            }
+        }
+        if (individuallyRemovable.size() == 1) {
+            k.removableOptions.addAll(individuallyRemovable);
+        } else if (individuallyRemovable.size() > 1) {
+            String combined = probeWithoutOptions(snapshot, individuallyRemovable, originalXml);
+            if (combined == null) {
+                k.removableOptions.addAll(individuallyRemovable);
+            } else {
+                for (String field : individuallyRemovable) {
+                    k.retainedOptions.add(field + ": combined removal failed (" + combined + ")");
+                }
+            }
+        }
+        Set<String> removableReasons = new HashSet<>();
+        for (String field : k.removableOptions) {
+            String r = fieldToReason.get(field);
+            if (r != null) {
+                removableReasons.add(r);
+            }
+        }
+        k.eligibleAfterOptionRemoval = !k.removableOptions.isEmpty()
+                && k.retainedOptions.isEmpty()
+                && !k.reasons.isEmpty()
+                && removableReasons.containsAll(k.reasons);
+    }
+
+    /**
+     * Runs a fresh {@link TestLintTask} from {@code snapshot} with {@code resetFields} reset to
+     * lint-tests' defaults. Returns {@code null} when the rerun succeeds and its XML findings
+     * match {@code originalXml} on issue IDs, locations, messages and severities; otherwise
+     * returns a human-readable reason why the option(s) cannot be removed.
+     */
+    private static String probeWithoutOptions(
+            Map<String, Object> snapshot,
+            List<String> resetFields,
+            String originalXml) {
+        try {
+            TestLintTask fresh = new TestLintTask();
+            TestLintTask probe = new TestLintTask();
+            for (Map.Entry<String, Object> entry : snapshot.entrySet()) {
+                Field f = TestLintTask.class.getDeclaredField(entry.getKey());
+                f.setAccessible(true);
+                copyFieldValue(f, probe, entry.getValue());
+            }
+            for (String fieldName : resetFields) {
+                Field f = TestLintTask.class.getDeclaredField(fieldName);
+                f.setAccessible(true);
+                copyFieldValue(f, probe, f.get(fresh));
+            }
+            // Clear ignoredTestModes so TestMode.DEFAULT always runs in the probe.
+            try {
+                Field ignored = TestLintTask.class.getDeclaredField("ignoredTestModes");
+                ignored.setAccessible(true);
+                copyFieldValue(ignored, probe, ignored.get(fresh));
+            } catch (NoSuchFieldException ignored) {
+                // lint-tests version without ignoredTestModes
+            }
+            probe.testModes(TestMode.DEFAULT);
+            TestLintResult probeResult = probe.run();
+            String[] probeXml = new String[1];
+            probeResult.checkXmlReport(new TestResultChecker[] {s -> probeXml[0] = s}, s -> s);
+            if (probeXml[0] == null) {
+                return "rerun produced no XML report";
+            }
+            return diffXmlReports(originalXml, probeXml[0]);
+        } catch (Throwable t) {
+            return "rerun failed (" + firstLine(t) + ")";
+        }
+    }
+
+    /**
+     * Compares two lint XML reports by issue IDs, locations (file, line, column), messages and
+     * severities (multiset equality, preserving duplicate counts). Returns {@code null} if they
+     * match exactly, or a concise description of the first difference.
+     */
+    public static String diffXmlReports(String originalXml, String rerunXml) {
+        List<XmlFinding> orig;
+        List<XmlFinding> rerun;
+        try {
+            orig = parseXmlFindings(originalXml);
+            rerun = parseXmlFindings(rerunXml);
+        } catch (Exception e) {
+            return "XML report could not be parsed (" + firstLine(e) + ")";
+        }
+        if (orig.equals(rerun)) {
+            return null;
+        }
+        if (orig.size() != rerun.size()) {
+            return "finding count differed (original " + orig.size() + ", rerun " + rerun.size() + ")";
+        }
+        for (int i = 0; i < orig.size(); i++) {
+            XmlFinding a = orig.get(i);
+            XmlFinding b = rerun.get(i);
+            if (!a.equals(b)) {
+                List<String> diffs = new ArrayList<>();
+                if (!a.id.equals(b.id)) {
+                    diffs.add("id (" + a.id + " vs " + b.id + ")");
+                }
+                if (!a.locations.equals(b.locations)) {
+                    diffs.add("location (" + a.locations + " vs " + b.locations + ")");
+                }
+                if (!a.severity.equals(b.severity)) {
+                    diffs.add("severity (" + a.severity + " vs " + b.severity + ")");
+                }
+                if (!a.message.equals(b.message)) {
+                    diffs.add("message (" + a.message + " vs " + b.message + ")");
+                }
+                return "findings differed in " + String.join(", ", diffs);
+            }
+        }
+        return "findings differed";
+    }
+
+    private static List<XmlFinding> parseXmlFindings(String xml) throws Exception {
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        dbf.setExpandEntityReferences(false);
+        DocumentBuilder db = dbf.newDocumentBuilder();
+        Document doc = db.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        NodeList nodes = doc.getElementsByTagName("issue");
+        List<XmlFinding> out = new ArrayList<>(nodes.getLength());
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element el = (Element) nodes.item(i);
+            String id = el.getAttribute("id");
+            String severity = el.getAttribute("severity");
+            String message = el.getAttribute("message");
+            NodeList locNodes = el.getElementsByTagName("location");
+            List<XmlLocation> locs = new ArrayList<>(locNodes.getLength());
+            for (int j = 0; j < locNodes.getLength(); j++) {
+                Element loc = (Element) locNodes.item(j);
+                locs.add(new XmlLocation(
+                        loc.getAttribute("file"),
+                        loc.getAttribute("line"),
+                        loc.getAttribute("column")));
+            }
+            out.add(new XmlFinding(id, severity, message, locs));
+        }
+        Collections.sort(out);
+        return out;
+    }
+
+    private static final class XmlLocation implements Comparable<XmlLocation> {
+        final String file;
+        final String line;
+        final String column;
+
+        XmlLocation(String file, String line, String column) {
+            this.file = file == null ? "" : file;
+            this.line = line == null ? "" : line;
+            this.column = column == null ? "" : column;
+        }
+
+        @Override
+        public int compareTo(XmlLocation o) {
+            int c = file.compareTo(o.file);
+            if (c != 0) return c;
+            c = line.compareTo(o.line);
+            if (c != 0) return c;
+            return column.compareTo(o.column);
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (!(obj instanceof XmlLocation)) return false;
+            XmlLocation o = (XmlLocation) obj;
+            return file.equals(o.file) && line.equals(o.line) && column.equals(o.column);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(file, line, column);
+        }
+
+        @Override
+        public String toString() {
+            return file + ":" + line + ":" + column;
+        }
+    }
+
+    private static final class XmlFinding implements Comparable<XmlFinding> {
+        final String id;
+        final String severity;
+        final String message;
+        final List<XmlLocation> locations;
+
+        XmlFinding(String id, String severity, String message, List<XmlLocation> locations) {
+            this.id = id == null ? "" : id;
+            this.severity = severity == null ? "" : severity;
+            this.message = message == null ? "" : message;
+            this.locations = locations;
+        }
+
+        @Override
+        public int compareTo(XmlFinding o) {
+            int c = id.compareTo(o.id);
+            if (c != 0) return c;
+            int min = Math.min(locations.size(), o.locations.size());
+            for (int i = 0; i < min; i++) {
+                c = locations.get(i).compareTo(o.locations.get(i));
+                if (c != 0) return c;
+            }
+            c = Integer.compare(locations.size(), o.locations.size());
+            if (c != 0) return c;
+            c = severity.compareTo(o.severity);
+            if (c != 0) return c;
+            return message.compareTo(o.message);
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (!(obj instanceof XmlFinding)) return false;
+            XmlFinding o = (XmlFinding) obj;
+            return id.equals(o.id)
+                    && severity.equals(o.severity)
+                    && message.equals(o.message)
+                    && locations.equals(o.locations);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(id, severity, message, locations);
+        }
     }
 
     /** Equal settings: both unset, or both set and equal (an empty set is not an unset one). */
@@ -590,6 +979,10 @@ public final class GreenlightLintExport {
         final List<String> files = new ArrayList<>();
         final Map<String, Integer> findings = new TreeMap<>();
         String report;
+        boolean optionValidationRan;
+        final List<String> removableOptions = new ArrayList<>();
+        final List<String> retainedOptions = new ArrayList<>();
+        boolean eligibleAfterOptionRemoval;
 
         private Case(String name, String test) {
             this.name = name;
@@ -668,6 +1061,11 @@ public final class GreenlightLintExport {
             s.append("  \"root\": ").append(json(root)).append(",\n");
             s.append("  \"report\": ").append(report == null ? "null" : json(report)).append(",\n");
             s.append("  \"modules\": ").append(json(modules)).append(",\n");
+            if (optionValidationRan) {
+                s.append("  \"removableOptions\": ").append(json(removableOptions)).append(",\n");
+                s.append("  \"retainedOptions\": ").append(json(retainedOptions)).append(",\n");
+                s.append("  \"eligibleAfterOptionRemoval\": ").append(eligibleAfterOptionRemoval).append(",\n");
+            }
             s.append("  \"files\": ").append(json(files)).append("\n");
             s.append("}\n");
             try {

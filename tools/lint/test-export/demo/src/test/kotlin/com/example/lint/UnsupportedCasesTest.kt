@@ -2,6 +2,7 @@ package com.example.lint
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.image
 import com.android.tools.lint.checks.infrastructure.TestFiles.jar
+import com.android.tools.lint.checks.infrastructure.TestFiles.java
 import com.android.tools.lint.checks.infrastructure.TestFiles.kotlin
 import com.android.tools.lint.checks.infrastructure.TestFiles.xml
 import com.android.tools.lint.checks.infrastructure.TestLintTask.lint
@@ -79,5 +80,168 @@ class UnsupportedCasesTest : GreenlightLintDetectorTest() {
     /** lint-config: duplicate reports kept. */
     fun testAllowDuplicates() {
         lint().files(plain).allowDuplicates().run().expectClean()
+    }
+
+    /** lint-config: allowMissingSdk() on the positive Kotlin case (same code as DesignSystemDetectorTest.testMaterialButton). */
+    fun testAllowMissingSdkPositive() {
+        lint().files(
+            material,
+            kotlin(
+                """
+                package test.pkg
+
+                import androidx.compose.material3.Button
+                import androidx.compose.material3.Text
+
+                fun Screen() {
+                    Button(onClick = {}) { Text("ok") }
+                }
+                """
+            ).indented()
+        ).allowMissingSdk().run().expect(
+            """
+            src/test/pkg/test.kt:7: Warning: Use DsButton from the design system instead of Material's Button [DesignSystemComposable]
+                Button(onClick = {}) { Text("ok") }
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            src/test/pkg/test.kt:7: Warning: Use DsText from the design system instead of Material's Text [DesignSystemComposable]
+                Button(onClick = {}) { Text("ok") }
+                                       ~~~~~~~~~~
+            0 errors, 2 warnings
+            """
+        )
+    }
+
+    /** lint-config: allowMissingSdk() on the clean Kotlin case. */
+    fun testAllowMissingSdkClean() {
+        lint().files(
+            material,
+            kotlin(
+                """
+                package test.pkg
+
+                fun Button(onClick: () -> Unit, content: () -> Unit) {}
+
+                fun Screen() {
+                    Button(onClick = {}) {}
+                }
+                """
+            ).indented()
+        ).allowMissingSdk().run().expectClean()
+    }
+
+    /** lint-config: allowMissingSdk() on the suppressed Kotlin case. */
+    fun testAllowMissingSdkSuppressed() {
+        lint().files(
+            material,
+            kotlin(
+                """
+                package test.pkg
+
+                import android.annotation.SuppressLint
+                import androidx.compose.material3.Button
+                import androidx.compose.material3.Text
+
+                @SuppressLint("DesignSystemComposable")
+                fun Screen() {
+                    Button(onClick = {}) { Text("ok") }
+                }
+                """
+            ).indented()
+        ).allowMissingSdk().run().expectClean()
+    }
+
+    /** lint-config: allowCompilationErrors() with a genuine compilation error and unresolved reference. */
+    fun testAllowCompilationErrorsUnresolved() {
+        lint().files(
+            material,
+            kotlin(
+                """
+                package test.pkg
+
+                import androidx.compose.material3.Button
+
+                fun broken(x: UnresolvedType = ) {}
+
+                fun Screen() {
+                    Button(onClick = {}) {}
+                }
+                """
+            ).indented()
+        ).allowCompilationErrors().run().expect(
+            """
+            src/test/pkg/test.kt:8: Warning: Use DsButton from the design system instead of Material's Button [DesignSystemComposable]
+                Button(onClick = {}) {}
+                ~~~~~~~~~~~~~~~~~~~~~~~
+            0 errors, 1 warning
+            """
+        )
+    }
+
+    /** lint-config: reportFrom() set on a single-module project. */
+    fun testReportFromSingleModule() {
+        val app = project(plain).name("app")
+        lint().projects(app).reportFrom(app).run().expectClean()
+    }
+
+    /** java-source + lint-config: a Java stub alongside Kotlin and allowMissingSdk(). */
+    fun testJavaStubWithAllowMissingSdk() {
+        lint().files(
+            material,
+            java(
+                """
+                package test.stub;
+
+                public class StubHelper {
+                    public static void noop() {}
+                }
+                """
+            ).indented(),
+            kotlin(
+                """
+                package test.pkg
+
+                import androidx.compose.material3.Text
+                import test.stub.StubHelper
+
+                fun Screen() {
+                    StubHelper.noop()
+                    Text("ok")
+                }
+                """
+            ).indented()
+        ).allowMissingSdk().run().expect(
+            """
+            src/test/pkg/test.kt:8: Warning: Use DsText from the design system instead of Material's Text [DesignSystemComposable]
+                Text("ok")
+                ~~~~~~~~~~
+            0 errors, 1 warning
+            """
+        )
+    }
+
+    /** multi-module + path-outside-root: finding in app with default multi-module report path outside root=tree. */
+    fun testMultiModuleOutOfRootReport() {
+        val lib = project(material).name("lib")
+        val app = project(
+            kotlin(
+                """
+                package test.pkg
+
+                import androidx.compose.material3.Text
+
+                fun Screen() {
+                    Text("ok")
+                }
+                """
+            ).indented()
+        ).name("app").dependsOn(lib)
+        lint().projects(lib, app).run().expect(
+            """
+            src/test/pkg/test.kt:6: Warning: Use DsText from the design system instead of Material's Text [DesignSystemComposable]
+                Text("ok")
+                ~~~~~~~~~~
+            0 errors, 1 warning
+            """
+        )
     }
 }

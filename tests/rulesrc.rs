@@ -1977,7 +1977,8 @@ class CalleeParameter(config: Config) : Rule(config, "A mapped parameter is the 
         }
         let run = engine.run();
         let found: Vec<String> = run.findings.iter().map(|f| format!("{}:{}:{} {}", run.files[f.file as usize].rel, f.line, f.col, f.msg)).collect();
-        let warnings = engine.cfg.rulesrc_session.warnings();
+        let mut warnings = engine.cfg.warnings.clone();
+        warnings.extend(engine.cfg.rulesrc_session.warnings());
         let notes = engine.cfg.rulesrc_session.notes();
         let _ = std::fs::remove_dir_all(&root);
         (found, warnings, notes)
@@ -2007,4 +2008,201 @@ class CalleeParameter(config: Config) : Rule(config, "A mapped parameter is the 
     assert!(found.is_empty(), "{found:?}");
     assert!(warnings.is_empty(), "{warnings:?}");
     assert!(notes.iter().any(|n| n.contains("CalleeParameter")), "{notes:?}");
+}
+
+/// Issue 219: local extension helpers declared on `KaFunctionCall<*>` (member or top-level) run in
+/// `RequiresAnalysisApi` rules without blocking admission, resolve `symbol.callableId?.packageName`
+/// and `argumentMapping[expression]?.name`, and preserve the withheld fallback when call
+/// resolution is ambiguous.
+#[test]
+fn a_ka_function_call_extension_helper_runs_and_preserves_ambiguous_fallback() {
+    let rules = r#"package p219
+
+import dev.detekt.api.Config
+import dev.detekt.api.Entity
+import dev.detekt.api.Finding
+import dev.detekt.api.RequiresAnalysisApi
+import dev.detekt.api.Rule
+import dev.detekt.api.RuleSet
+import dev.detekt.api.RuleSetId
+import dev.detekt.api.RuleSetProvider
+import org.jetbrains.kotlin.analysis.api.analyze
+import org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall
+import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtParameter
+import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
+
+class P219Provider : RuleSetProvider {
+    override val ruleSetId = RuleSetId("P219")
+    override fun instance(): RuleSet = RuleSet(ruleSetId, listOf(::ParameterCheck, ::ForwardingCheck, ::TopLevelExtCheck))
+}
+
+class ParameterCheck(config: Config) : Rule(config, "Boolean names"), RequiresAnalysisApi {
+    override fun visitParameter(parameter: KtParameter) {
+        super.visitParameter(parameter)
+        if (parameter.name != "enabled" || parameter.typeReference?.text != "Boolean") return
+        val scope = parameter.parent.parent as? KtNamedFunction ?: return
+        val forwarded = analyze(parameter) {
+            scope.collectDescendantsOfType<KtCallExpression>().any { site ->
+                val call = site.resolveToCall()?.singleFunctionCallOrNull() ?: return@any false
+                call.isAllowed()
+            }
+        }
+        if (!forwarded) report(Finding(Entity.from(parameter), "Use isEnabled"))
+    }
+
+    private fun KaFunctionCall<*>.isAllowed(): Boolean =
+        symbol.callableId?.packageName?.asString() == "widgets"
+}
+
+class ForwardingCheck(config: Config) : Rule(config, "Boolean forwarding"), RequiresAnalysisApi {
+    override fun visitParameter(parameter: KtParameter) {
+        super.visitParameter(parameter)
+        if (parameter.name != "enabled" || parameter.typeReference?.text != "Boolean") return
+        val scope = parameter.parent.parent as? KtNamedFunction ?: return
+        val forwarded = analyze(parameter) {
+            scope.collectDescendantsOfType<KtCallExpression>().any { site ->
+                val call = site.resolveToCall()?.singleFunctionCallOrNull() ?: return@any false
+                call.forwardsToAllowed(parameter, site)
+            }
+        }
+        if (!forwarded) report(Finding(Entity.from(parameter), "Use isEnabled"))
+    }
+
+    private fun KaFunctionCall<*>.forwardsToAllowed(parameter: KtParameter, site: KtCallExpression): Boolean {
+        if (symbol.callableId?.packageName?.asString() != "widgets") return false
+        return site.valueArguments.any { arg ->
+            val expression = arg.getArgumentExpression() ?: return@any false
+            argumentMapping[expression]?.name?.asString() == parameter.name
+        }
+    }
+}
+
+private fun KaFunctionCall<*>.isWidgetCall(): Boolean =
+    symbol.callableId?.packageName?.asString() == "widgets"
+
+class TopLevelExtCheck(config: Config) : Rule(config, "Boolean names via top-level ext"), RequiresAnalysisApi {
+    override fun visitParameter(parameter: KtParameter) {
+        super.visitParameter(parameter)
+        if (parameter.name != "enabled" || parameter.typeReference?.text != "Boolean") return
+        val scope = parameter.parent.parent as? KtNamedFunction ?: return
+        val forwarded = analyze(parameter) {
+            scope.collectDescendantsOfType<KtCallExpression>().any { site ->
+                val call = site.resolveToCall()?.singleFunctionCallOrNull() ?: return@any false
+                call.isWidgetCall()
+            }
+        }
+        if (!forwarded) report(Finding(Entity.from(parameter), "Use isEnabled"))
+    }
+}
+"#;
+    let run_with = |label: &str, active: &str, sources: &[(&str, &str)]| {
+        let root = std::env::temp_dir().join(format!("greenlight-rulesrc-219-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let module = root.join("rules/src/main");
+        std::fs::create_dir_all(module.join("kotlin/p219")).unwrap();
+        std::fs::create_dir_all(module.join("resources/META-INF/services")).unwrap();
+        std::fs::write(module.join("kotlin/p219/Rules.kt"), rules).unwrap();
+        std::fs::write(module.join("resources/META-INF/services/dev.detekt.api.RuleSetProvider"), "p219.P219Provider\n").unwrap();
+        for (rel, content) in sources {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, content).unwrap();
+        }
+        std::fs::write(root.join("detekt.yml"), format!("P219:\n  active: true\n  {active}:\n    active: true\n")).unwrap();
+        std::fs::write(root.join("greenlight.toml"), "exclude = [\"rules/**\", \"*.xml\", \"*.yml\"]\n\n[detekt]\nconfig = \"detekt.yml\"\ntype-resolution = \"full\"\nbuild-upon-default-config = false\nrule-sources = [\"rules\"]\nconfig-version = \"2.0.0-alpha.7\"\n").unwrap();
+        let mut engine = engine(&root);
+        for (m, st) in engine.metas.iter().zip(engine.states.iter_mut()) {
+            if !greenlight::rulesrc::run::is_source_meta(m) {
+                st.active = false;
+            }
+        }
+        let run = engine.run();
+        let found: Vec<String> = run.findings.iter().map(|f| format!("{}:{}:{} {}", run.files[f.file as usize].rel, f.line, f.col, f.msg)).collect();
+        let mut warnings = engine.cfg.warnings.clone();
+        warnings.extend(engine.cfg.rulesrc_session.warnings());
+        let notes = engine.cfg.rulesrc_session.notes();
+        let _ = std::fs::remove_dir_all(&root);
+        (found, warnings, notes)
+    };
+
+    // 1. No-call violation: reports finding at 3:10, no warnings.
+    let no_call = [("src/Sample.kt", "package sample\n\nfun show(enabled: Boolean) = enabled\n")];
+    let (found, warnings, _) = run_with("no-call", "ParameterCheck", &no_call);
+    assert_eq!(found, ["src/Sample.kt:3:10 Use isEnabled"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    // Also via a top-level `KaFunctionCall<*>` extension helper.
+    let (found, warnings, _) = run_with("no-call-top", "TopLevelExtCheck", &no_call);
+    assert_eq!(found, ["src/Sample.kt:3:10 Use isEnabled"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    // 2. Allowed package (`widgets`): suppressed/exempted (both top-level and member calls).
+    let allowed = [
+        ("src/Widgets.kt", "package widgets\n\nfun render(flag: Boolean) {}\n"),
+        ("src/Sample.kt", "package sample\n\nimport widgets.render\n\nfun show(enabled: Boolean) = render(enabled)\n"),
+    ];
+    let (found, warnings, _) = run_with("allowed", "ParameterCheck", &allowed);
+    assert!(found.is_empty(), "{found:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    let allowed_member = [
+        ("src/Widgets.kt", "package widgets\n\nclass Panel {\n    fun draw(flag: Boolean) {}\n}\n"),
+        ("src/Sample.kt", "package sample\n\nimport widgets.Panel\n\nfun show(enabled: Boolean, p: Panel) = p.draw(enabled)\n"),
+    ];
+    let (found, warnings, _) = run_with("allowed-member", "ParameterCheck", &allowed_member);
+    assert!(found.is_empty(), "{found:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    // 3. Same-named function in another package (`other`): NOT exempted.
+    let other_pkg = [
+        ("src/Widgets.kt", "package widgets\n\nfun render(flag: Boolean) {}\n"),
+        ("src/Other.kt", "package other\n\nfun render(flag: Boolean) {}\n"),
+        ("src/Sample.kt", "package sample\n\nimport other.render\n\nfun show(enabled: Boolean) = render(enabled)\n"),
+    ];
+    let (found, warnings, _) = run_with("other-pkg", "ParameterCheck", &other_pkg);
+    assert_eq!(found, ["src/Sample.kt:5:10 Use isEnabled"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    // 4. Forwarding case comparing `argumentMapping[expression]?.name` with the parameter name:
+    //    `Sample.kt`'s `show(enabled)` is exempted when forwarded to `widgets.render(enabled)`
+    //    (only `Widgets.kt`'s own unforwarded `enabled` is reported), and reported when forwarded
+    //    to a differently named parameter `widgets.render(active)`.
+    let fwd_match = [
+        ("src/Widgets.kt", "package widgets\n\nfun render(enabled: Boolean) {}\n"),
+        ("src/Sample.kt", "package sample\n\nimport widgets.render\n\nfun show(enabled: Boolean) = render(enabled)\n"),
+    ];
+    let (found, warnings, _) = run_with("fwd-match", "ForwardingCheck", &fwd_match);
+    assert_eq!(found, ["src/Widgets.kt:3:12 Use isEnabled"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    let fwd_mismatch = [
+        ("src/Widgets.kt", "package widgets\n\nfun render(active: Boolean) {}\n"),
+        ("src/Sample.kt", "package sample\n\nimport widgets.render\n\nfun show(enabled: Boolean) = render(enabled)\n"),
+    ];
+    let (found, warnings, _) = run_with("fwd-mismatch", "ForwardingCheck", &fwd_mismatch);
+    assert_eq!(found, ["src/Sample.kt:5:10 Use isEnabled"], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    // 5. Ambiguous / unresolved call: preserves the fallback (withheld, no false positive, no warning).
+    let unresolved = [
+        ("src/Sample.kt", "package sample\n\nfun show(enabled: Boolean) = unknownRender(enabled)\n"),
+    ];
+    let (found, warnings, notes) = run_with("unresolved", "ParameterCheck", &unresolved);
+    assert!(found.is_empty(), "{found:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(notes.iter().any(|n| n.contains("ParameterCheck")), "{notes:?}");
+
+    let ambiguous = [
+        ("src/Widgets.kt", "package widgets\n\nfun render(flag: Boolean) {}\n"),
+        ("src/Other.kt", "package other\n\nfun render(flag: Boolean) {}\n"),
+        ("src/Sample.kt", "package sample\n\nimport widgets.*\nimport other.*\n\nfun show(enabled: Boolean) = render(enabled)\n"),
+    ];
+    let (found, warnings, notes) = run_with("ambiguous", "ParameterCheck", &ambiguous);
+    assert!(found.is_empty(), "{found:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(notes.iter().any(|n| n.contains("ParameterCheck")), "{notes:?}");
 }

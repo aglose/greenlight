@@ -137,6 +137,80 @@ pub struct MethodShape {
     pub visit: Option<FunRef>,
 }
 
+/// The UAST element types that map unambiguously to `greenlight::api::lint::Uast`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UastKind {
+    File,
+    Import,
+    Class,
+    Method,
+    Property,
+    ValueParameter,
+    Annotation,
+    CallExpression,
+    ReferenceExpression,
+}
+
+impl UastKind {
+    pub fn rust_variant(self) -> &'static str {
+        match self {
+            UastKind::File => "File",
+            UastKind::Import => "Import",
+            UastKind::Class => "Class",
+            UastKind::Method => "Method",
+            UastKind::Property => "Property",
+            UastKind::ValueParameter => "ValueParameter",
+            UastKind::Annotation => "Annotation",
+            UastKind::CallExpression => "CallExpression",
+            UastKind::ReferenceExpression => "ReferenceExpression",
+        }
+    }
+
+    pub fn rust_hook(self) -> &'static str {
+        match self {
+            UastKind::File => "visit_file",
+            UastKind::Import => "visit_import",
+            UastKind::Class => "visit_class",
+            UastKind::Method => "visit_method",
+            UastKind::Property => "visit_property",
+            UastKind::ValueParameter => "visit_value_parameter",
+            UastKind::Annotation => "visit_annotation",
+            UastKind::CallExpression => "visit_call_expression",
+            UastKind::ReferenceExpression => "visit_reference_expression",
+        }
+    }
+
+    pub fn rust_param(self) -> &'static str {
+        match self {
+            UastKind::File => "file",
+            UastKind::Import => "import",
+            UastKind::Class => "class",
+            UastKind::Method => "function",
+            UastKind::Property => "property",
+            UastKind::ValueParameter => "param",
+            UastKind::Annotation => "entry",
+            UastKind::CallExpression => "call",
+            UastKind::ReferenceExpression => "reference",
+        }
+    }
+}
+
+pub struct UastVisitor {
+    pub kind: UastKind,
+    pub kotlin_name: String,
+    pub fun: FunRef,
+}
+
+pub struct UastShape {
+    pub types: Field<Vec<UastKind>>,
+    pub visitors: Vec<UastVisitor>,
+}
+
+pub struct GradleShape {
+    pub dsl_property: Option<FunRef>,
+    pub method_call: Option<FunRef>,
+}
+
 /// Whether lint visits the manifest for a detector, from the scopes of its issues.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ManifestScope {
@@ -174,7 +248,9 @@ pub struct DetectorInfo {
     pub base: Option<Base>,
     pub callbacks: Vec<Callback>,
     pub method: Option<MethodShape>,
+    pub uast: Option<UastShape>,
     pub attribute: Option<AttrShape>,
+    pub gradle: Option<GradleShape>,
     /// What the detector's source shows that the scaffold does not translate; those with `blocks`
     /// are why no Rust is written for it.
     pub diags: Vec<Diag>,

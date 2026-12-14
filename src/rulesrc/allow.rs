@@ -145,6 +145,8 @@ pub enum HostClass {
     KaType,
     /// `org.jetbrains.kotlin.name.ClassId`.
     ClassId,
+    /// `org.jetbrains.kotlin.name.CallableId`: what `KaCallableSymbol.callableId` gives (nullable).
+    CallableId,
     /// `KaSymbol`: what `KtReference.resolveToSymbol()` gives (nullable).
     KaSymbol,
     /// `KaVariableSymbol` (a `KaSymbol` and a `KaNamedSymbol`): what `KtParameter.symbol` gives.

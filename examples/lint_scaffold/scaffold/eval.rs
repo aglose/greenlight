@@ -119,17 +119,23 @@ impl<'a> Evaluator<'a> {
             let Some((recv, sel)) = psi::qualified_parts(&f, n) else { return Err(self.unres(fi, n, "malformed expression")) };
             match f.tree.k(sel) {
                 K::Call => return self.call(fi, sel, Some(recv)),
-                // `Name::class.java`
+                // `Name::class.java` or `org.jetbrains.uast.UClass::class.java`
                 K::NameRef if f.tree.k(recv) == K::ClassLiteral && f.text_str(sel) == "java" => {
-                    let c = f.tree.first_child(recv).filter(|&c| f.tree.k(c) == K::NameRef);
-                    return match c {
-                        Some(c) => {
+                    if let Some(c) = f.tree.first_child(recv) {
+                        if f.tree.k(c) == K::NameRef {
                             let name = f.text_str(c).to_string();
                             let target = self.find_class(fi, c, &name);
-                            Ok(Value::Class(name, target))
+                            return Ok(Value::Class(name, target));
                         }
-                        None => Err(self.unres(fi, n, "class literal of a qualified or generic type")),
-                    };
+                        if let Some(segs) = self.path(fi, c) {
+                            let parts: Vec<&str> = segs.iter().map(|s| s.name.as_str()).collect();
+                            if parts.len() == 4 && parts[..3] == ["org", "jetbrains", "uast"] {
+                                let fq = parts.join(".");
+                                return Ok(Value::Class(fq, Err("external UAST type".into())));
+                            }
+                        }
+                    }
+                    return Err(self.unres(fi, n, "class literal of a qualified or generic type"));
                 }
                 _ => {}
             }
@@ -141,6 +147,12 @@ impl<'a> Evaluator<'a> {
             let package_only = segs[..segs.len() - 2].iter().all(|s| s.name.chars().next().is_some_and(|c| c.is_lowercase()));
             if ENUM_TYPES.contains(&ty.as_str()) && package_only {
                 return Ok(Value::Enum(ty.clone(), segs[segs.len() - 1].name.clone()));
+            }
+        }
+        // Explicit import of a lint enum constant used as a bare name (`import ...Category.CORRECTNESS`).
+        if segs.len() == 1 {
+            if let Some((ty, member)) = self.imported_enum(fi, n) {
+                return Ok(Value::Enum(ty, member));
             }
         }
         let (pfi, prop) = self.resolve_prop(fi, n, &segs).map_err(|why| self.unres(fi, n, why))?;
@@ -584,6 +596,54 @@ impl<'a> Evaluator<'a> {
     /// A property of a class or object body, or of its companion.
     fn member_prop(&self, fi: usize, class: u32, name: &str) -> Option<u32> {
         self.own_prop(fi, class, name).or_else(|| self.companion(fi, class).and_then(|c| self.own_prop(fi, c, name)))
+    }
+
+    /// If `n` is a bare name that an explicit import in `fi` binds to a known Android Lint enum
+    /// constant (`com.android.tools.lint.detector.api.Category.CORRECTNESS`, `...Severity.ERROR`,
+    /// `...Scope.*`, `com.android.resources.ResourceFolderType.*`), returns `(enum_type, member)`.
+    /// Shadowing by an enclosing class member or inherited scope takes precedence (returns `None`).
+    pub fn imported_enum(&self, fi: usize, n: u32) -> Option<(String, String)> {
+        let f = self.files[fi].file();
+        if f.tree.k(n) != K::NameRef {
+            return None;
+        }
+        let name = f.text_str(n);
+        if !matches!(self.scoped_prop(fi, n, name), Ok(None)) {
+            return None;
+        }
+        let explicit: Vec<&Import> = self.meta[fi].imports.iter().filter(|i| !i.star && i.local() == name).collect();
+        if explicit.len() != 1 {
+            return None;
+        }
+        lint_enum_path(&explicit[0].path).map(|(ty, member)| (ty.to_string(), member))
+    }
+
+    /// Whether a simple class name in `fi` is explicitly imported from a package other than
+    /// `org.jetbrains.uast` or declared locally in the given sources (so it is not a UAST type).
+    pub fn is_non_uast_type(&self, fi: usize, at: u32, name: &str) -> bool {
+        if self.find_class(fi, at, name).is_ok() {
+            return true;
+        }
+        let explicit: Vec<&Import> = self.meta[fi].imports.iter().filter(|i| !i.star && i.local() == name).collect();
+        if !explicit.is_empty() {
+            return explicit.iter().any(|i| {
+                let p: Vec<&str> = i.path.iter().map(String::as_str).collect();
+                !(p.len() == 4 && p[..3] == ["org", "jetbrains", "uast"])
+            });
+        }
+        false
+    }
+}
+
+fn lint_enum_path(path: &[String]) -> Option<(&'static str, String)> {
+    let p: Vec<&str> = path.iter().map(String::as_str).collect();
+    match p.as_slice() {
+        ["com", "android", "tools", "lint", "detector", "api", "Category", member] => Some(("Category", (*member).to_string())),
+        ["com", "android", "tools", "lint", "detector", "api", "Category", "Companion", member] => Some(("Category", (*member).to_string())),
+        ["com", "android", "tools", "lint", "detector", "api", "Severity", member] => Some(("Severity", (*member).to_string())),
+        ["com", "android", "tools", "lint", "detector", "api", "Scope", member] => Some(("Scope", (*member).to_string())),
+        ["com", "android", "resources", "ResourceFolderType", member] => Some(("ResourceFolderType", (*member).to_string())),
+        _ => None,
     }
 }
 

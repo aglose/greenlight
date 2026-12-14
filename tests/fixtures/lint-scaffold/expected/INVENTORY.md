@@ -11,17 +11,19 @@ reads them (`Issue.getExplanation`); greenlight's reports do not print them, so 
 
 ## Summary
 
-- Kotlin sources read: 6
+- Kotlin sources read: 8
 - Java and Groovy files found and not read: 2
 - Registries: 1
-- Issues: 7 (7 listed in a registry)
-- Detectors: 5 (3 with a starter, 2 without)
-- Unresolved: 6, unsupported: 9, notes: 2
+- Issues: 9 (9 listed in a registry)
+- Detectors: 7 (5 with a starter, 2 without)
+- Unresolved: 6, unsupported: 6, notes: 3
 
 ## Inputs
 
+- `src/main/kotlin/com/example/lint/ClassNamingDetector.kt`
 - `src/main/kotlin/com/example/lint/DesignSystemDetector.kt`
 - `src/main/kotlin/com/example/lint/ExternalConstantDetector.kt`
+- `src/main/kotlin/com/example/lint/GradleDependencyDetector.kt`
 - `src/main/kotlin/com/example/lint/SampleIssueRegistry.kt`
 - `src/main/kotlin/com/example/lint/SemanticColorDetector.kt`
 - `src/main/kotlin/com/example/lint/TaskWiringDetector.kt`
@@ -41,10 +43,12 @@ Not read:
 3. `RawPaletteColor` — `SemanticColorDetector.RAW_COLOR`
 4. `RawPaletteColorText` — `SemanticColorDetector.RAW_COLOR_TEXT`
 5. `ExternalConstants` — `ExternalConstantDetector.ISSUE`
-6. `ViewModelScope` — `ViewModelScopeDetector.ISSUE`
-7. `TaskWiring` — `TaskWiringDetector.ISSUE`
-8. **UNRESOLVED** at src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:18:13: `LegacyDetector` is not defined in the given sources (`src/main/java/com/example/lint/LegacyDetector.java` is Java, which is not read) — `LegacyDetector.ISSUE`
-9. **UNRESOLVED** at src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:19:13: `MissingDetector` is not defined in the given sources — `MissingDetector.ISSUE`
+6. `LegacyClassName` — `ClassNamingDetector.ISSUE`
+7. `ForbiddenGradleDependency` — `GradleDependencyDetector.ISSUE`
+8. `ViewModelScope` — `ViewModelScopeDetector.ISSUE`
+9. `TaskWiring` — `TaskWiringDetector.ISSUE`
+10. **UNRESOLVED** at src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:20:13: `LegacyDetector` is not defined in the given sources (`src/main/java/com/example/lint/LegacyDetector.java` is Java, which is not read) — `LegacyDetector.ISSUE`
+11. **UNRESOLVED** at src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:21:13: `MissingDetector` is not defined in the given sources — `MissingDetector.ISSUE`
 
 ## Detectors
 
@@ -76,16 +80,34 @@ Not read:
   - `getApplicableAttributes` (src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:17:5) — handled
   - `visitAttribute` (src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:19:5) — handled
 
+### ClassNamingDetector (src/main/kotlin/com/example/lint/ClassNamingDetector.kt:15:1)
+
+- Starter: `class_naming_detector.rs`
+- Supertypes: `Detector`, `SourceCodeScanner`
+- Issues: `LegacyClassName`
+- Overrides:
+  - `getApplicableUastTypes` (src/main/kotlin/com/example/lint/ClassNamingDetector.kt:16:5) — handled
+  - `createUastHandler` (src/main/kotlin/com/example/lint/ClassNamingDetector.kt:18:5) — handled
+
+### GradleDependencyDetector (src/main/kotlin/com/example/lint/GradleDependencyDetector.kt:12:1)
+
+- Starter: `gradle_dependency_detector.rs`
+- Supertypes: `Detector`, `GradleScanner`
+- Issues: `ForbiddenGradleDependency`
+- Overrides:
+  - `checkDslPropertyAssignment` (src/main/kotlin/com/example/lint/GradleDependencyDetector.kt:13:5) — handled
+  - `checkMethodCall` (src/main/kotlin/com/example/lint/GradleDependencyDetector.kt:29:5) — handled
+
 ### ViewModelScopeDetector (src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:16:1)
 
 - Starter: **none** (see the unsupported shapes below)
 - Supertypes: `Detector`, `SourceCodeScanner`
 - Issues: `ViewModelScope`
 - Overrides:
-  - `getApplicableUastTypes` (src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:17:5) — not scaffolded: UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)
-  - `createUastHandler` (src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:19:5) — not scaffolded: UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand)
+  - `getApplicableUastTypes` (src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:17:5) — handled
+  - `createUastHandler` (src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:19:5) — handled
   - `applicableSuperClasses` (src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:25:5) — not scaffolded: `applicableSuperClasses` is not in greenlight::api::lint: use `visit_class` and `cx.is_subtype_of` (port by hand)
-- Blocked by 3 unsupported item(s), listed under Unsupported
+- Blocked by 1 unsupported item(s), listed under Unsupported
 
 ### TaskWiringDetector (src/main/kotlin/com/example/lint/TaskWiringDetector.kt:12:1)
 
@@ -93,8 +115,8 @@ Not read:
 - Supertypes: `Detector`, `ClassScanner`, `GradleScanner`
 - Issues: `TaskWiring`
 - Overrides:
-  - `checkClass` (src/main/kotlin/com/example/lint/TaskWiringDetector.kt:13:5) — unsupported: class-file, Gradle, other-file and resource-folder scanners are not in greenlight::api::lint
-- Blocked by 3 unsupported item(s), listed under Unsupported
+  - `checkClass` (src/main/kotlin/com/example/lint/TaskWiringDetector.kt:13:5) — unsupported: class-file, other-file, resource-folder and TOML scanners are not in greenlight::api::lint
+- Blocked by 2 unsupported item(s), listed under Unsupported
 
 ## Issues
 
@@ -191,6 +213,38 @@ Not read:
 - Declared: `ExternalConstantDetector.ISSUE` at src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:26:9
 - Registered: src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:15:13
 
+### LegacyClassName
+
+- id: `LegacyClassName`
+- briefDescription: `Avoid Legacy class prefix`
+- explanation: `Classes should not use the Legacy prefix.`
+- category: `Category.CORRECTNESS` → `Category::CORRECTNESS`
+- priority: 6
+- severity: `Severity.ERROR` → `Severity::Error`
+- enabledByDefault: true
+- Detector: `ClassNamingDetector` (src/main/kotlin/com/example/lint/ClassNamingDetector.kt:15:1)
+- Scope: `Scope.JAVA_FILE_SCOPE`
+- Scanner callbacks overridden: `getApplicableUastTypes`, `createUastHandler`
+- Starter: `class_naming_detector.rs` (`ISSUE`)
+- Declared: `ClassNamingDetector.ISSUE` at src/main/kotlin/com/example/lint/ClassNamingDetector.kt:27:9
+- Registered: src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:16:13
+
+### ForbiddenGradleDependency
+
+- id: `ForbiddenGradleDependency`
+- briefDescription: `Forbidden Gradle dependency`
+- explanation: `Do not depend on internal debug libraries.`
+- category: `Category.CORRECTNESS` → `Category::CORRECTNESS`
+- priority: 6
+- severity: `Severity.ERROR` → `Severity::Error`
+- enabledByDefault: true
+- Detector: `GradleDependencyDetector` (src/main/kotlin/com/example/lint/GradleDependencyDetector.kt:12:1)
+- Scope: `Scope.GRADLE_SCOPE`
+- Scanner callbacks overridden: `checkDslPropertyAssignment`, `checkMethodCall`
+- Starter: `gradle_dependency_detector.rs` (`ISSUE`)
+- Declared: `GradleDependencyDetector.ISSUE` at src/main/kotlin/com/example/lint/GradleDependencyDetector.kt:47:9
+- Registered: src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:17:13
+
 ### ViewModelScope
 
 - id: `ViewModelScope`
@@ -205,7 +259,7 @@ Not read:
 - Scanner callbacks overridden: `getApplicableUastTypes`, `createUastHandler`, `applicableSuperClasses`
 - Starter: none
 - Declared: `ViewModelScopeDetector.ISSUE` at src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:28:9
-- Registered: src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:16:13
+- Registered: src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:18:13
 
 ### TaskWiring
 
@@ -221,7 +275,7 @@ Not read:
 - Scanner callbacks overridden: `checkClass`
 - Starter: none
 - Declared: `TaskWiringDetector.ISSUE` at src/main/kotlin/com/example/lint/TaskWiringDetector.kt:17:9
-- Registered: src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:17:13
+- Registered: src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:19:13
 
 ## Unresolved
 
@@ -229,22 +283,20 @@ Not read:
 - src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:28:32 — **unresolved** (ExternalConstants): briefDescription: `Strings` is not defined in the given sources — `Strings.BRIEF`
 - src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:29:27 — **unresolved** (ExternalConstants): explanation: call to `computeExplanation(…)` is not evaluated — `computeExplanation()`
 - src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:31:24 — **unresolved** (ExternalConstants): priority: `Priorities` is not defined in the given sources — `Priorities.NORMAL`
-- src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:18:13 — **unresolved** (SampleIssueRegistry): `LegacyDetector` is not defined in the given sources (`src/main/java/com/example/lint/LegacyDetector.java` is Java, which is not read) — `LegacyDetector.ISSUE`
-- src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:19:13 — **unresolved** (SampleIssueRegistry): `MissingDetector` is not defined in the given sources — `MissingDetector.ISSUE`
+- src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:20:13 — **unresolved** (SampleIssueRegistry): `LegacyDetector` is not defined in the given sources (`src/main/java/com/example/lint/LegacyDetector.java` is Java, which is not read) — `LegacyDetector.ISSUE`
+- src/main/kotlin/com/example/lint/SampleIssueRegistry.kt:21:13 — **unresolved** (SampleIssueRegistry): `MissingDetector` is not defined in the given sources — `MissingDetector.ISSUE`
 
 ## Unsupported
 
 - src/main/java/com/example/lint/LegacyDetector.java:1:1 — **unsupported** (src/main/java/com/example/lint/LegacyDetector.java): Java source: greenlight does not parse Java or Groovy; the file was not read (port it by hand, or leave the detector to Android Lint)
 - src/main/java/com/example/lint/legacy.gradle:1:1 — **unsupported** (src/main/java/com/example/lint/legacy.gradle): Groovy source: greenlight does not parse Java or Groovy; the file was not read (port it by hand, or leave the detector to Android Lint)
-- src/main/kotlin/com/example/lint/TaskWiringDetector.kt:12:40 — **unsupported** (TaskWiringDetector): scanner interface `ClassScanner` (class-file, Gradle, other-file and resource-folder scanning is not in greenlight::api::lint) — `Detector.ClassScanner`
-- src/main/kotlin/com/example/lint/TaskWiringDetector.kt:12:63 — **unsupported** (TaskWiringDetector): scanner interface `GradleScanner` (class-file, Gradle, other-file and resource-folder scanning is not in greenlight::api::lint) — `Detector.GradleScanner`
-- src/main/kotlin/com/example/lint/TaskWiringDetector.kt:13:18 — **unsupported** (TaskWiringDetector): `checkClass`: class-file, Gradle, other-file and resource-folder scanners are not in greenlight::api::lint — `checkClass`
-- src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:17:18 — **unsupported** (ViewModelScopeDetector): `getApplicableUastTypes`: UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand) — `getApplicableUastTypes`
-- src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:19:18 — **unsupported** (ViewModelScopeDetector): `createUastHandler`: UAST handler: greenlight::api::lint has `applicable_uast_types` and the `visit_*` hooks; the scaffold does not translate handlers (port by hand) — `createUastHandler`
+- src/main/kotlin/com/example/lint/TaskWiringDetector.kt:12:40 — **unsupported** (TaskWiringDetector): scanner interface `ClassScanner` (class-file, other-file, resource-folder and TOML scanning is not in greenlight::api::lint) — `Detector.ClassScanner`
+- src/main/kotlin/com/example/lint/TaskWiringDetector.kt:13:18 — **unsupported** (TaskWiringDetector): `checkClass`: class-file, other-file, resource-folder and TOML scanners are not in greenlight::api::lint — `checkClass`
 - src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:21:83 — **unsupported** (ViewModelScopeDetector): quick fix (`LintFix`): greenlight has no fixes; the starter reports without one — `LintFix`
 - src/main/kotlin/com/example/lint/ViewModelScopeDetector.kt:25:18 — **unsupported** (ViewModelScopeDetector): `applicableSuperClasses`: `applicableSuperClasses` is not in greenlight::api::lint: use `visit_class` and `cx.is_subtype_of` (port by hand) — `applicableSuperClasses`
 
 ## Notes
 
 - src/main/kotlin/com/example/lint/ExternalConstantDetector.kt:16:1 — **note** (ExternalConstantDetector): `appliesTo` is not overridden: the starter relies on a default that is a guess to REVIEW: lint's `Detector.appliesTo` accepts every resource folder type (lint-api 32.5.3), and greenlight's default is every resource file but the manifest
-- src/main/kotlin/com/example/lint/TaskWiringDetector.kt:17:9 — **note** (TaskWiring): scope `Scope.CLASS_FILE_SCOPE` is not one greenlight scans as such (class files, Gradle and other files are out of scope)
+- src/main/kotlin/com/example/lint/GradleDependencyDetector.kt:12:1 — **note** (GradleDependencyDetector): `GradleScanner`: greenlight::api::lint only runs Gradle hooks on Kotlin `build.gradle.kts` dependency declarations and dependency-block calls, not Groovy `build.gradle` scripts
+- src/main/kotlin/com/example/lint/TaskWiringDetector.kt:17:9 — **note** (TaskWiring): scope `Scope.CLASS_FILE_SCOPE` is not one greenlight scans as such (class files, TOML and other files are out of scope)

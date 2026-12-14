@@ -87,11 +87,30 @@ impl KtRule for Rule {
         if f.has_modifier(decl, Soft::Const) || f.has_modifier(decl, Soft::Override) || pattern.contains_match(&name) {
             return;
         }
-        match property_type(cx, decl) {
+        let ty = match property_type(cx, decl) {
+            Ty::Unknown => declared_boolean_type(cx, decl),
+            t => t,
+        };
+        match ty {
             Ty::Class { fq, null: Null::NotNull | Null::Nullable, .. } if &*fq == "kotlin.Boolean" || &*fq == "java.lang.Boolean" => {}
             _ => return,
         }
         out.name(f, decl, format!("Boolean property name should match a {} pattern. Actual name is {}", self.text, name));
+    }
+}
+
+/// Explicitly written `Boolean`, `kotlin.Boolean`, or `java.lang.Boolean` when `property_type`
+/// returned `Ty::Unknown` (for instance, inside a class with an unresolved supertype).
+fn declared_boolean_type(cx: &mut Sem, decl: u32) -> Ty {
+    let f = cx.f;
+    let type_ref = match f.tree.k(decl) {
+        K::Property => psi::declared_type(f, decl),
+        K::ValueParameter if !f.has_modifier(decl, Soft::Vararg) => f.tree.child(decl, K::TypeReference),
+        _ => None,
+    };
+    match type_ref {
+        Some(t) => cx.type_of_ref_explicit_boolean(t),
+        None => Ty::Unknown,
     }
 }
 
@@ -170,8 +189,11 @@ fn lambda_result(f: &KtFile, call: u32) -> Option<u32> {
         return None;
     }
     let block = f.tree.child(lit, K::Block)?;
-    let last = f.tree.last_child(block)?;
-    if !psi::is_expression(f.tree.k(last)) || matches!(f.tree.k(last), K::Return | K::Throw | K::Break | K::Continue | K::If | K::When | K::Try) {
+    let last = psi::deparenthesize(f, f.tree.last_child(block)?);
+    if !psi::is_expression(f.tree.k(last)) || matches!(f.tree.k(last), K::Return | K::Throw | K::Break | K::Continue | K::Try) {
+        return None;
+    }
+    if f.tree.k(last) == K::When && !crate::sem::solve::when_has_else(f, last) {
         return None;
     }
     if f.tree.descendants(block).any(|d| f.tree.k(d) == K::Return) {
@@ -280,5 +302,242 @@ mod tests {
         let table = crate::oracle::compare(&run, &expected, &|_| true, false);
         let p = &table["BooleanPropertyNaming"];
         assert!(p.both > 0 && p.extra == 0 && p.same_col == p.both && p.same_msg == p.both && p.missed <= 1, "both {} missed {} extra {} {:?}", p.both, p.missed, p.extra, p.extra_examples);
+    }
+
+    fn run_on_files(test_name: &str, files: &[(&str, &str)]) -> Option<Vec<(String, u32, u32, String)>> {
+        let classpath = crate::test_support::classpath_file(test_name)?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("greenlight-bpn-{}-{stamp}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (rel, body) in files {
+            let p = dir.join(rel);
+            if let Some(parent) = p.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(&p, body).unwrap();
+        }
+        let mut cfg = Config::new(dir.clone());
+        cfg.only = vec!["BooleanPropertyNaming".to_string()];
+        cfg.lint_enabled = false;
+        cfg.detekt = crate::yaml::parse("naming:\n  BooleanPropertyNaming:\n    active: true\n");
+        cfg.detekt_defaults = false;
+        cfg.read_classpath_file(Path::new(&classpath));
+        let run = Engine::new(cfg).run();
+        let _ = std::fs::remove_dir_all(&dir);
+        let files = run.files;
+        let mut out: Vec<(String, u32, u32, String)> = run
+            .findings
+            .into_iter()
+            .map(|f| (files[f.file as usize].rel.clone(), f.line, f.col, f.msg))
+            .collect();
+        out.sort();
+        Some(out)
+    }
+
+    fn msg(name: &str) -> String {
+        format!("Boolean property name should match a ^(is|has|are) pattern. Actual name is {name}")
+    }
+
+    #[test]
+    fn explicit_booleans_with_unresolved_supertype_and_lazy_conditionals() {
+        let example = "\
+package sample
+
+class Child(val visible: Boolean) : Base() {
+    val finished: Boolean = false
+    val complete: kotlin.Boolean = false
+    var running: Boolean? = null
+    val changed = true
+}
+
+class Plain(val isReady: Boolean) {
+    val cached by lazy { true }
+    val loaded by lazy { if (isReady) true else false }
+    val selected by lazy { when { isReady -> false; else -> true } }
+    val label by lazy { if (isReady) \"one\" else \"two\" }
+}
+";
+        let expected = vec![
+            ("src/main/kotlin/Example.kt".to_string(), 3, 17, msg("visible")),
+            ("src/main/kotlin/Example.kt".to_string(), 4, 9, msg("finished")),
+            ("src/main/kotlin/Example.kt".to_string(), 5, 9, msg("complete")),
+            ("src/main/kotlin/Example.kt".to_string(), 6, 9, msg("running")),
+            ("src/main/kotlin/Example.kt".to_string(), 7, 9, msg("changed")),
+            ("src/main/kotlin/Example.kt".to_string(), 11, 9, msg("cached")),
+            ("src/main/kotlin/Example.kt".to_string(), 12, 9, msg("loaded")),
+            ("src/main/kotlin/Example.kt".to_string(), 13, 9, msg("selected")),
+        ];
+
+        let Some(without_base) = run_on_files(
+            "boolean_property_naming::explicit_booleans_with_unresolved_supertype_and_lazy_conditionals::absent",
+            &[("src/main/kotlin/Example.kt", example)],
+        ) else {
+            return;
+        };
+        assert_eq!(without_base, expected);
+
+        let Some(with_base) = run_on_files(
+            "boolean_property_naming::explicit_booleans_with_unresolved_supertype_and_lazy_conditionals::present",
+            &[
+                ("src/main/kotlin/Example.kt", example),
+                ("src/main/kotlin/Base.kt", "package sample\nopen class Base\n"),
+            ],
+        ) else {
+            return;
+        };
+        assert_eq!(with_base, expected);
+    }
+
+    #[test]
+    fn explicit_booleans_with_unresolved_supertype_respect_shadows() {
+        let src = "\
+package sample
+
+class OwnShadow(val ctorShadow: Boolean) : MissingBase() {
+    class Boolean
+    val bodyShadow: Boolean = Boolean()
+    val fqOk: kotlin.Boolean = false
+    val javaOk: java.lang.Boolean? = null
+}
+
+class CompanionShadow(val ctorShadow: Boolean) : MissingBase() {
+    companion object {
+        class Boolean
+    }
+    val bodyShadow: Boolean = Boolean()
+}
+
+class OuterShadow {
+    class Boolean
+    inner class Inner(val ctorShadow: Boolean) : MissingBase() {
+        val bodyShadow: Boolean = Boolean()
+    }
+}
+
+open class KnownBase {
+    class Boolean
+}
+
+class MixedSuper(val ctorShadow: Boolean) : KnownBase(), MissingInterface {
+    val bodyShadow: Boolean = Boolean()
+}
+
+class TypeParamShadow<Boolean>(val ctorShadow: Boolean) : MissingBase() {
+    val bodyShadow: Boolean? = null
+}
+
+class KotlinPkgShadow : MissingBase() {
+    class kotlin {
+        class Boolean
+    }
+    val fqShadow: kotlin.Boolean = kotlin.Boolean()
+}
+
+class VarargCtor(vararg val many: Boolean) : MissingBase()
+
+fun localShadow() {
+    class Boolean
+    class Local(val ctorShadow: Boolean) : MissingBase() {
+        val bodyShadow: Boolean = Boolean()
+    }
+}
+";
+        let same_pkg_shadow = "\
+package shadowed
+
+class Boolean
+
+class Child(val ctorShadow: Boolean) : MissingBase() {
+    val bodyShadow: Boolean = Boolean()
+    val fqOk: kotlin.Boolean = false
+}
+";
+        let typealias_shadow = "\
+package aliased
+
+typealias Boolean = Int
+
+class Child(val ctorShadow: Boolean) : MissingBase() {
+    val bodyShadow: Boolean = 0
+    val fqOk: kotlin.Boolean = false
+}
+";
+        let import_shadow = "\
+package imported
+
+import other.Boolean
+
+class Child(val ctorShadow: Boolean) : MissingBase() {
+    val bodyShadow: Boolean = Boolean()
+    val fqOk: kotlin.Boolean = false
+}
+";
+        let import_alias_shadow = "\
+package importaliased
+
+import other.Flag as Boolean
+
+class Child(val ctorShadow: Boolean) : MissingBase() {
+    val bodyShadow: Boolean = Boolean()
+    val fqOk: kotlin.Boolean = false
+}
+";
+        let Some(got) = run_on_files(
+            "boolean_property_naming::explicit_booleans_with_unresolved_supertype_respect_shadows",
+            &[
+                ("Sample.kt", src),
+                ("Shadowed.kt", same_pkg_shadow),
+                ("Aliased.kt", typealias_shadow),
+                ("Imported.kt", import_shadow),
+                ("ImportAliased.kt", import_alias_shadow),
+            ],
+        ) else {
+            return;
+        };
+        assert_eq!(
+            got,
+            vec![
+                ("Aliased.kt".to_string(), 7, 9, msg("fqOk")),
+                ("ImportAliased.kt".to_string(), 7, 9, msg("fqOk")),
+                ("Imported.kt".to_string(), 7, 9, msg("fqOk")),
+                ("Sample.kt".to_string(), 6, 9, msg("fqOk")),
+                ("Sample.kt".to_string(), 7, 9, msg("javaOk")),
+                ("Shadowed.kt".to_string(), 7, 9, msg("fqOk")),
+            ]
+        );
+    }
+
+    #[test]
+    fn lazy_conditional_controls() {
+        let src = "\
+package sample
+
+class Controls(val isReady: Boolean, val count: Int) {
+    val nullableIf by lazy { if (isReady) true else null }
+    val nullableWhen by lazy { when (count) { 1 -> true; else -> null } }
+    val parensIf by lazy { (if (isReady) true else false) }
+    val modeLazy by lazy(LazyThreadSafetyMode.NONE) { if (isReady) true else false }
+    val mixedIf by lazy { if (isReady) true else \"two\" }
+    val mixedWhen by lazy { when { isReady -> true; else -> 1 } }
+    val ifNoElse by lazy { if (isReady) true }
+    val whenNoElse by lazy { when (count) { 1 -> true } }
+    val earlyReturn by lazy { if (isReady) return@lazy \"no\"; true }
+}
+";
+        let Some(got) = run_on_files(
+            "boolean_property_naming::lazy_conditional_controls",
+            &[("Controls.kt", src)],
+        ) else {
+            return;
+        };
+        assert_eq!(
+            got,
+            vec![
+                ("Controls.kt".to_string(), 4, 9, msg("nullableIf")),
+                ("Controls.kt".to_string(), 5, 9, msg("nullableWhen")),
+                ("Controls.kt".to_string(), 6, 9, msg("parensIf")),
+                ("Controls.kt".to_string(), 7, 9, msg("modeLazy")),
+            ]
+        );
     }
 }

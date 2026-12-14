@@ -29,7 +29,10 @@
 //! incomplete (Gradle could not resolve everything when it was made), the minSdk checks while
 //! minSdk is not known, the checks of Kotlin sources when the project has `.java` files lint
 //! checks (in a module's source directories), and those of build scripts when it has a Groovy
-//! `build.gradle`.
+//! `build.gradle`; and the checks of the classes XML names ([`CLASS_LOOKUP`]) unless every
+//! Android module is decided by `missing_class::undecidable`, the predicate `check` reports by
+//! (#186: lint reports a class it does not find whatever its package, greenlight only where it
+//! knows what lint finds).
 
 use crate::engine::{Engine, MIN_SDK_CHECKS};
 use crate::rules::{Origin, RuleMeta};
@@ -221,12 +224,18 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
         at += n;
     }
     let (java, groovy) = unread_files(cfg);
+    // A package a project `package-info.java` annotates is unknown to the typed checks, so
+    // greenlight reports no call into it (`lint::types::annotated_package_infos`). Where that file
+    // is Java lint reads and `unread_files` counts, the checks of Kotlin stay with lint anyway; one
+    // it does not count (`exclude`d, or outside the source sets, where lint does not read it)
+    // would leave the call reported by neither: the typed checks stay with lint then.
+    let package_info = if java.is_none() && cfg.types_enabled { crate::rules::lint::types::annotated_package_infos(&cfg.root).into_iter().next().map(|(rel, _)| rel) } else { None };
     let library = crate::lintjars::library_issue_ids();
     let min_sdk_unknown = !cfg.min_sdk_known && cfg.model.as_deref().is_none_or(|m| m.modules.iter().any(|md| md.kind.is_some() && md.min_sdk.is_none()));
     let mut core: BTreeMap<&'static str, ()> = BTreeMap::new();
     let mut lib: BTreeMap<&'static str, &'static RuleMeta> = BTreeMap::new();
     let (mut kept, mut kept_typed, mut kept_model, mut stale, mut min_sdk) = (Vec::new(), 0usize, 0usize, 0usize, Vec::new());
-    let (mut kept_java, mut kept_groovy, mut handed_typed) = (0usize, 0usize, 0usize);
+    let (mut kept_java, mut kept_groovy, mut kept_package_info, mut handed_typed) = (0usize, 0usize, 0usize, 0usize);
     // Without the libraries the checks that need types find less (`CommitPrefEdits` misses
     // `getSharedPreferences(..).edit()`): they stay with lint, as with --keep-typed. Without the
     // model, the checks that read it say nothing (`MockLocation`).
@@ -236,6 +245,10 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     // need types or read the model stay with lint, wherever they would report.
     let incomplete = cfg.model.as_deref().filter(|m| !m.failed.is_empty());
     let mut kept_incomplete = 0usize;
+    // The checks of the classes XML names (#186): greenlight reports a missing class lint reports
+    // only where the model says all that lint's lookup sees; asked once, if one is on.
+    let mut class_lookup: Option<Option<String>> = None;
+    let mut kept_class: Vec<&'static str> = Vec::new();
     for (i, &m) in engine.metas.iter().enumerate() {
         if m.origin != Origin::Lint || !engine.states[i].active {
             continue;
@@ -256,12 +269,16 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
         } else if java.is_some() && reads_kotlin.get(i).copied().unwrap_or(false) {
             // Lint's detectors read Java as they read Kotlin; greenlight reads no Java.
             kept_java += 1;
+        } else if package_info.is_some() && t && reads_kotlin.get(i).copied().unwrap_or(false) {
+            kept_package_info += 1;
         } else if groovy && reads_scripts.get(i).copied().unwrap_or(false) {
             kept_groovy += 1;
         } else if engine.stale_held_rule(i) {
             stale += 1;
         } else if min_sdk_unknown && MIN_SDK_CHECKS.contains(&m.id) {
             min_sdk.push(m.id);
+        } else if CLASS_LOOKUP.contains(&m.id) && class_lookup.get_or_insert_with(|| class_lookup_undecidable(cfg)).is_some() {
+            kept_class.push(m.id);
         } else if library.contains(m.id) {
             handed_typed += usize::from(t || model);
             lib.insert(m.id, m);
@@ -302,6 +319,9 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     if let (true, Some(file)) = (kept_java > 0, &java) {
         notes.push(format!("The project has .java sources lint checks ({file}, and maybe more), which greenlight does not read: the {kept_java} checks of Kotlin sources stay with lint, which checks Java with them. A .java file outside every module's source directories does not count; one that should not, `exclude` it."));
     }
+    if let (true, Some(file)) = (kept_package_info > 0, &package_info) {
+        notes.push(format!("{file} annotates its package, and greenlight does not read Java: it reports no call into that package, while lint may (the file is excluded, or outside the source sets lint reads). The {kept_package_info} checks of Kotlin sources that need types stay with lint."));
+    }
     if kept_groovy > 0 {
         notes.push(format!("The project has Groovy build scripts (build.gradle), which greenlight does not read: the {kept_groovy} checks of build scripts stay with lint."));
     }
@@ -317,6 +337,12 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     }
     if !min_sdk.is_empty() {
         notes.push(format!("minSdk is not known for every Android module (from [lint] min-sdk or the model): {} stay with lint.", min_sdk.join(", ")));
+    }
+    if let (false, Some(Some(why))) = (kept_class.is_empty(), &class_lookup) {
+        notes.push(format!(
+            "{} stay with lint: greenlight decides whether a class an XML file names exists only where the model says all that lint's lookup sees, and {why}.",
+            kept_class.join(", ")
+        ));
     }
     if !cfg.lint_include.is_empty() || !cfg.lint_exclude.is_empty() || !cfg.include.is_empty() || !cfg.exclude.is_empty() {
         notes.push("greenlight.toml or the command line narrows the files greenlight checks (include / exclude): lint skips these issues in the files left out too.".into());
@@ -427,6 +453,44 @@ pub fn version_notes(h: &Handoff, format: Format) -> Vec<String> {
     notes
 }
 
+/// The issues of lint's `MissingClassDetector`: whether a class an XML file names exists, and
+/// what lint checks of one it finds. greenlight's answer is lint's only where the model says all
+/// that lint's lookup sees (`missing_class::undecidable`); elsewhere it is silent on a class it
+/// cannot see, which lint may report missing or check.
+pub const CLASS_LOOKUP: [&str; 3] = ["MissingClass", "Instantiatable", "InnerclassSeparator"];
+
+/// Why greenlight's answer to [`CLASS_LOOKUP`] may not be the lint run's somewhere in the project
+/// (`None`: it is lint's everywhere): `missing_class::undecidable`, the predicate `check` decides
+/// by, for some Android module. That predicate judges each module by its debug variants, so the
+/// hand-off is for a debug lint run (`lintDebug`, `lint<Flavor>Debug`); XML of a source set no
+/// debug variant builds (`src/release/res/layout`), which `check` leaves alone, keeps them with
+/// lint too (`missing_class::unjudged_xml`).
+fn class_lookup_undecidable(cfg: &crate::config::Config) -> Option<String> {
+    let Some(model) = cfg.model.as_deref() else {
+        return Some("there is no .greenlight/model".into());
+    };
+    let narrowed = cfg.narrows_walk();
+    let scope = crate::rules::lint::missing_class::RunScope::new(&cfg.root, narrowed.as_deref());
+    let android = |m: &crate::model::Module| m.kind.is_some() || !m.boot.is_empty() || m.source_dirs.iter().any(|d| d.kind == "res" || d.kind == "manifest");
+    let mut why: Vec<String> = Vec::new();
+    for m in model.modules.iter().filter(|m| android(m)) {
+        let w = crate::rules::lint::missing_class::undecidable(model, m, &scope).or_else(|| crate::rules::lint::missing_class::unjudged_xml(m, &cfg.root));
+        if let Some(w) = w {
+            if !why.contains(&w) {
+                why.push(w);
+            }
+            if narrowed.is_some() {
+                break;
+            }
+        }
+    }
+    match why.len() {
+        0 => None,
+        1 => why.pop(),
+        n => Some(format!("{} (and {} more such reasons)", why[0], n - 1)),
+    }
+}
+
 /// What the project has that greenlight does not read and lint does: the first `.java` file
 /// lint would analyse (relative to the root), and whether there are Groovy module scripts
 /// (`build.gradle`). A `.java` file counts only in a module's source directories: the Java and
@@ -482,8 +546,9 @@ fn unread_files(cfg: &crate::config::Config) -> (Option<String>, bool) {
 /// Visits the files under `dir` in name order, with their path relative to `root`
 /// (`/`-separated) and their name, until `visit` answers `false`. Hidden directories, build
 /// outputs (a `build` directory outside a source set: `src/main/java/a/build/` is a package)
-/// and other tools' trees are skipped.
-fn walk(root: &std::path::Path, dir: &std::path::Path, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
+/// and other tools' trees are skipped. The typed lint checks look for `package-info.java` with it
+/// too (`lint::types::annotated_package_infos`), so that the two agree on what the tree holds.
+pub(crate) fn walk(root: &std::path::Path, dir: &std::path::Path, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
     let Ok(rd) = std::fs::read_dir(dir) else { return true };
     let mut entries: Vec<_> = rd.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
@@ -766,6 +831,7 @@ if (gradle.metaClass.respondsTo(gradle, 'getLifecycle') || gradle.hasProperty('l
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     fn sample() -> Handoff {
@@ -825,6 +891,42 @@ mod tests {
         assert_eq!(unread_files(&cfg).0, None);
         write(&dir.join("shared/src/androidMain/java/S.java"), "class S {}\n");
         assert_eq!(unread_files(&cfg).0.as_deref(), Some("shared/src/androidMain/java/S.java"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An annotated `package-info.java` the hand-off does not count as Java (excluded, or outside
+    /// every source set): greenlight leaves calls into its package unreported while lint reports
+    /// them (lint 9.3.2, `CheckResult` with `@Deprecated package p;` in either place), so the
+    /// checks that need types stay with lint; the others do not.
+    #[test]
+    fn an_uncounted_annotated_package_info_keeps_the_typed_checks_with_lint() {
+        let dir = std::env::temp_dir().join(format!("greenlight-handoff-package-info-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        write(&dir.join("app/build.gradle.kts"), "");
+        write(&dir.join("app/src/main/kotlin/q/Other.kt"), "package q\n\nimport p.Api\n\nfun other(a: Api) {\n    a.compute()\n}\n");
+        let plan_with = |exclude: &[&str]| {
+            let mut cfg = crate::config::Config::new(dir.clone());
+            cfg.only = vec!["CheckResult".into(), "SdCardPath".into()];
+            cfg.exclude = exclude.iter().map(|s| s.to_string()).collect();
+            cfg.classpath = vec![dir.join("annotation-jvm.jar")];
+            plan(&Engine::new(cfg), &Options::default())
+        };
+        let excluded = ["**/package-info.java"];
+        assert_eq!(plan_with(&excluded).ids, ["CheckResult", "SdCardPath"], "no package-info.java");
+        // In a source set and excluded: lint reads it.
+        write(&dir.join("app/src/main/java/p/package-info.java"), "@Deprecated\npackage p;\n");
+        let h = plan_with(&excluded);
+        assert_eq!(h.ids, ["SdCardPath"], "{:?}", h.notes);
+        assert!(h.notes.iter().any(|n| n.starts_with("app/src/main/java/p/package-info.java annotates its package")), "{:?}", h.notes);
+        // Not excluded: Java lint reads, and every check of Kotlin stays with lint.
+        assert!(plan_with(&[]).ids.is_empty());
+        // Without a package annotation it changes nothing.
+        write(&dir.join("app/src/main/java/p/package-info.java"), "package p;\n");
+        assert_eq!(plan_with(&excluded).ids, ["CheckResult", "SdCardPath"]);
+        std::fs::remove_file(dir.join("app/src/main/java/p/package-info.java")).unwrap();
+        // Outside every source set: lint does not read it, greenlight still counts it.
+        write(&dir.join("tools/gen/p/package-info.java"), "@Deprecated\npackage p;\n");
+        assert_eq!(plan_with(&[]).ids, ["SdCardPath"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

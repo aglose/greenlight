@@ -816,6 +816,10 @@ struct RawModule {
     test_project_deps: Vec<String>,
     /// Configuration → its artifacts' numbers, in the order given.
     classpaths: BTreeMap<String, Vec<usize>>,
+    /// Compile classpath configuration → the project modules on it.
+    classpath_projects: BTreeMap<String, Vec<String>>,
+    namespace: Option<String>,
+    codegen: Option<Vec<String>>,
     /// Configuration → its library manifests' numbers, in the order given.
     manifests: BTreeMap<String, Vec<usize>>,
     compile_sdk: Option<u32>,
@@ -829,6 +833,7 @@ struct RawModule {
     desugaring: Option<bool>,
     desugaring_libs: Vec<String>,
     source_dirs: Vec<super::SourceDir>,
+    jvm_source_dirs: Vec<super::SourceDir>,
     detekt: Vec<super::DetektModel>,
 }
 
@@ -971,9 +976,10 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                     m.desugaring_libs = f.get(3).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
                 }
             }
-            (Some("src-dir"), 5) => {
+            (Some(record @ ("src-dir" | "jvm-src-dir")), 5) => {
                 let sd = super::SourceDir { set: f[2].into(), kind: f[3].into(), path: rel_path(f[4], root) };
-                let list = &mut modules.entry(f[1]).or_default().source_dirs;
+                let m = modules.entry(f[1]).or_default();
+                let list = if record == "src-dir" { &mut m.source_dirs } else { &mut m.jvm_source_dirs };
                 if !list.contains(&sd) {
                     list.push(sd);
                 }
@@ -1045,6 +1051,23 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
             }
             (Some("test-project-dep"), 3) => {
                 modules.entry(f[1]).or_default().test_project_deps.push(f[2].into());
+            }
+            (Some("classpath-projects"), 3) => {
+                modules.entry(f[1]).or_default().classpath_projects.entry(f[2].into()).or_default();
+            }
+            (Some("classpath-project-dep"), 4) => {
+                modules.entry(f[1]).or_default().classpath_projects.entry(f[2].into()).or_default().push(f[3].into());
+            }
+            (Some("namespace"), 3) if !f[2].is_empty() => modules.entry(f[1]).or_default().namespace = Some(f[2].into()),
+            (Some("codegen"), n) if n >= 2 => {
+                let what = f.get(2).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string);
+                let m = modules.entry(f[1]).or_default();
+                let list = m.codegen.get_or_insert_with(Vec::new);
+                for w in what {
+                    if !list.contains(&w) {
+                        list.push(w);
+                    }
+                }
             }
             (Some("config"), 3) => {
                 modules.entry(f[1]).or_default().classpaths.entry(f[2].into()).or_default();
@@ -1134,6 +1157,20 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 project_deps: m.project_deps,
                 test_project_deps: m.test_project_deps,
                 classpaths: m.classpaths.into_iter().map(|(n, ids)| (n, ids.into_iter().map(|i| number[i]).collect())).collect(),
+                classpath_projects: m
+                    .classpath_projects
+                    .into_iter()
+                    .map(|(n, mut deps)| {
+                        deps.sort();
+                        deps.dedup();
+                        (n, deps)
+                    })
+                    .collect(),
+                namespace: m.namespace,
+                codegen: m.codegen.map(|mut w| {
+                    w.sort();
+                    w
+                }),
                 manifests: m.manifests.into_iter().map(|(n, ids)| (n, ids.into_iter().map(|i| m_number[i]).collect())).collect(),
                 placeholders: m.placeholders,
                 res_values: m.res_values,
@@ -1143,6 +1180,7 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 desugaring: m.desugaring,
                 desugaring_libs: m.desugaring_libs,
                 source_dirs: m.source_dirs,
+                jvm_source_dirs: m.jvm_source_dirs,
                 detekt: m.detekt,
                 ..Module::default()
             }
@@ -1191,11 +1229,47 @@ mod tests {
     /// Without the configuration cache, Gradle refuses to read a `resolvedArtifacts.map(...)`
     /// provider before the tasks that build the configuration's own files ran (a test classpath
     /// holds its module's classes), and every module of a KMP or JVM build failed. Artifacts are
-    /// read through a plain provider instead.
+    /// read through a plain provider instead. (Five views: lint-checks jars, compile jars or AARs,
+    /// #186's directories of classes, manifests, lint.jars.)
     #[test]
     fn artifacts_are_not_read_through_a_provider_that_waits_for_tasks() {
         assert!(!super::INIT_SCRIPT.contains(".resolvedArtifacts.map(new"));
-        assert_eq!(super::INIT_SCRIPT.matches("artifactLines(").count(), 4);
+        assert_eq!(super::INIT_SCRIPT.matches("artifactLines(").count(), 5);
+    }
+
+    /// #186: the project modules on each compile classpath, the namespace and what generates code
+    /// are read per module; a module the script said nothing of has them unknown (`None`, no
+    /// configuration), and one with no generator has an empty list.
+    #[test]
+    fn classpath_projects_namespace_and_codegen_are_read() {
+        use super::read_raw;
+        use std::path::Path;
+        let raw = "module\t:app\t/p/app\n\
+                   config\t:app\tdebugCompileClasspath\n\
+                   classpath-projects\t:app\tdebugCompileClasspath\n\
+                   classpath-project-dep\t:app\tdebugCompileClasspath\t:lib\n\
+                   classpath-project-dep\t:app\tdebugCompileClasspath\t:core\n\
+                   classpath-project-dep\t:app\tdebugCompileClasspath\t:lib\n\
+                   classpath-projects\t:app\treleaseCompileClasspath\n\
+                   namespace\t:app\tcom.example.app\n\
+                   codegen\t:app\tksp\n\
+                   codegen\t:app\tdataBinding kapt\n\
+                   codegen\t:app\tksp\n\
+                   module\t:lib\t/p/lib\n\
+                   codegen\t:lib\t\n\
+                   namespace\t:lib\t\n\
+                   module\t:old\t/p/old\n";
+        let model = read_raw(raw, Path::new("/p")).0;
+        let m = |path: &str| model.modules.iter().find(|m| m.path == path).unwrap();
+        assert_eq!(m(":app").classpath_projects, vec![("debugCompileClasspath".to_string(), vec![":core".to_string(), ":lib".to_string()]), ("releaseCompileClasspath".to_string(), Vec::new())]);
+        assert_eq!(m(":app").namespace.as_deref(), Some("com.example.app"));
+        assert_eq!(m(":app").codegen, Some(vec!["dataBinding".to_string(), "kapt".to_string(), "ksp".to_string()]));
+        assert_eq!((m(":lib").codegen.clone(), m(":lib").namespace.clone()), (Some(Vec::new()), None));
+        assert_eq!((m(":old").codegen.clone(), m(":old").classpath_projects.len()), (None, 0));
+        // The init script writes the lines it is read for.
+        for line in ["\"classpath-projects\"", "\"classpath-project-dep\"", "\"namespace\"", "\"codegen\""] {
+            assert!(super::INIT_SCRIPT.contains(line), "{line}");
+        }
     }
 
     /// `--only-stale`: the modules resolved again replace theirs, and the model is the one a full

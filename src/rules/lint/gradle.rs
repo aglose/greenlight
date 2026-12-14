@@ -221,54 +221,26 @@ impl LintCheck for Check {
     }
 
     fn gradle_node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        // Lint visits a module's build script only: not `settings.gradle.kts`, nor another
-        // `*.gradle.kts` (one applied with `apply(from = …)`, or none at all).
-        let name = f.path.rsplit('/').next().unwrap_or(f.path);
-        if name != "build.gradle.kts" {
+        if !is_module_build_script(f) {
             return;
         }
-        let tree = f.tree;
-        if tree.k(n) == K::File {
+        if f.tree.k(n) == K::File {
             if dsl::script(f, out) {
                 out.fact(ANDROID_SCRIPT, n, 0, b"", b"", b"", 0);
             }
             return;
         }
-        let Some(property) = callee_name(f, n) else { return };
-        // `UastGradleVisitor.handleMethodCall`: one unnamed argument that is not a lambda, the
-        // call a statement of a named block (`isMethodCallInClosure`).
-        if tree.child(n, K::LambdaArgument).is_some() {
-            return;
-        }
-        let mut args = value_args(f, n);
-        let (Some(arg), None) = (args.next(), args.next()) else { return };
-        if is_named_arg(f, arg) {
-            return;
-        }
-        let Some(value) = arg_expression(f, arg) else { return };
-        if tree.k(value) == K::Lambda {
-            return;
-        }
-        // An unqualified call: its parents are the named blocks around it.
-        if tree.parent_of(n).is_some_and(|p| matches!(tree.k(p), K::DotQualified | K::SafeQualified)) {
-            return;
-        }
-        let Some(block) = statement_of_block(f, n) else { return };
-        let Some(parent_call) = block_call(f, block) else { return };
-        let parent = callee_name(f, parent_call);
-        let parent_parent = parent_call_parent(f, parent_call);
-        let in_dependencies = matches!(parent, Some(b"dependencies") | Some(b"declarativeDependencies"))
-            || parent_parent.as_deref() == Some(&b"dependencies"[..]) && property == b"implementation";
-        if !in_dependencies {
-            return;
-        }
-        // `files(…)` paths are another check.
-        if f.text(value).starts_with(b"files") {
-            return;
-        }
+        let Some(st) = dependency_statement(f, n) else { return };
+        let (property, value) = (st.property, st.value);
+        let tree = f.tree;
         // Record declared dependency coordinates or catalog accessors for KaptUsageInsteadOfKsp,
         // DuplicatePlatformClasses, and GradleCompatible (wearable `compile` vs `compileOnly`).
-        record_declared_dep(f, n, property, value, out);
+        if let Some(notation) = dependency_notation(f, value) {
+            match notation {
+                Notation::Coordinate(ga) => out.fact(DECLARED_DEP, n, f.span(n).0, property, &ga, b"", 0),
+                Notation::Catalog(accessor) => out.fact(DECLARED_DEP, n, f.span(n).0, property, b"", accessor, 0),
+            }
+        }
         // The dependency string as lint renders it, and the node it reports at.
         let (dep, at) = match dependency_string(f, value) {
             Some(Some(d)) => (d, value),
@@ -417,16 +389,161 @@ const KAPT_KSP_MSG: &str =
 const DUPLICATE_SOLUTIONS: &str =
     "Solutions include finding newer versions or alternative libraries that don't have the same problem (for example, for `httpclient` use `HttpUrlConnection` or `okhttp` instead), or repackaging the library using something like `jarjar`.";
 
-/// Record a `DECLARED_DEP` fact for a dependency call in `dependencies { }`.
-fn record_declared_dep(f: &KtFile, call: u32, config: &[u8], value: u32, out: &mut Sink) {
+// --- Dependency declarations ----------------------------------------------------------------
+//
+// What this check and the opt-in dependency callback (`api::lint::Detector::check_dsl_property_assignment`,
+// `PluginExtV1::check_gradle_dependency`) both take for a dependency declaration: one recognition,
+// so the two cannot drift. Only what the one walk of a module's `build.gradle.kts` already has:
+// no second pass, no evaluation, no model.
+
+/// Whether lint visits this script with its Gradle scanners: a module's `build.gradle.kts`, not
+/// `settings.gradle.kts` nor another `*.gradle.kts` (one applied with `apply(from = …)`, or none at
+/// all). Groovy scripts are not parsed.
+pub fn is_module_build_script(f: &KtFile) -> bool {
+    f.path.rsplit('/').next().unwrap_or(f.path) == "build.gradle.kts"
+}
+
+/// Whether greenlight can tell that lint analyses the module of this build script, so that its
+/// dependency declarations may be handed to the opt-in callback (whose findings no engine filter
+/// can tell from the built-in checks' own, which make this test per finding in `finish`). lint
+/// analyses the projects that have its task: an Android module (or a JVM module applying
+/// `com.android.lint`) of the build `gradle lint` runs in; not the root project of a build whose
+/// root applies no such plugin, not a JVM module, not `buildSrc`, not a build of build logic or
+/// any other included build. A miss is allowed here, an extra finding is not, so:
+///
+/// - with a model, the model's kind of the script's module decides (`app`, `lib` or `feature`; a
+///   module the model does not have, or of another kind, is not delivered);
+/// - without one, the script itself must say so (`gradle_dsl::says_android`: an Android plugin
+///   applied by its literal id, or `android { }` at its top level, what makes the built-in checks'
+///   `ANDROID_SCRIPT`), and it must not lie in `buildSrc` or below a directory, other than the
+///   root, with a `settings.gradle(.kts)` of its own. A module whose convention plugin alone makes
+///   it an Android module is missed.
+///
+/// Only a module's `build.gradle.kts` (`is_module_build_script`) is ever delivered. The engine
+/// asks this once per build script, and only when a check that subscribes is on in it.
+pub fn lint_analyses(f: &KtFile, model: Option<&crate::model::Model>) -> bool {
+    if !is_module_build_script(f) {
+        return false;
+    }
+    let dir = f.path.rsplit_once('/').map_or("", |(d, _)| d);
+    if let Some(model) = model {
+        return model.find_module(dir).and_then(|m| m.kind.as_deref()).is_some_and(|k| matches!(k, "app" | "lib" | "feature"));
+    }
+    !in_another_build(f.root, dir) && dsl::says_android(f)
+}
+
+/// Whether `dir` (relative to the root, `/`-separated) is `buildSrc` or lies in it, or it or a
+/// directory above it below the root has a settings script: a build other than the root's.
+fn in_another_build(root: &str, dir: &str) -> bool {
+    if dir == "buildSrc" || dir.starts_with("buildSrc/") {
+        return true;
+    }
+    let root = std::path::Path::new(root);
+    let mut d = dir;
+    while !d.is_empty() {
+        let at = root.join(d);
+        if at.join("settings.gradle.kts").is_file() || at.join("settings.gradle").is_file() {
+            return true;
+        }
+        d = d.rsplit_once('/').map_or("", |(up, _)| up);
+    }
+    false
+}
+
+/// A call lint's `UastGradleVisitor.handleMethodCall` hands to `checkDslPropertyAssignment` that
+/// greenlight takes for a dependency statement: `property(value)` as a statement of a
+/// `dependencies { }` block (or `declarativeDependencies { }`, or `implementation(…)` one block
+/// deeper, `constraints { }`).
+pub struct DependencyStatement<'a> {
+    /// The call itself (lint's `statementCookie`).
+    pub call: u32,
+    /// Its callee, a name (lint's `propertyCookie`, `methodIdentifier`).
+    pub callee: u32,
+    /// The configuration, as written: `implementation`, `debugImplementation`, `ksp`, …
+    pub property: &'a [u8],
+    /// The one argument's expression, as written (lint's `valueCookie`; its text is lint's `value`).
+    pub value: u32,
+    /// The name of the block the call is a statement of (lint's `parent`; empty if that block's
+    /// call has no simple name, as lint's `""`).
+    pub parent: &'a [u8],
+    /// The receiver of that block's call (`androidMain` of `androidMain.dependencies { }`), else
+    /// the name of the block around it (lint's `parentParent`).
+    pub parent_parent: Option<Vec<u8>>,
+}
+
+/// The dependency statement `n` is, if it is one (`n` a `K::Call` of a module's build script).
+pub fn dependency_statement<'a>(f: &KtFile<'a>, n: u32) -> Option<DependencyStatement<'a>> {
+    let tree = f.tree;
+    let property = callee_name(f, n)?;
+    // `UastGradleVisitor.handleMethodCall`: one unnamed argument that is not a lambda, the
+    // call a statement of a named block (`isMethodCallInClosure`).
+    if tree.child(n, K::LambdaArgument).is_some() {
+        return None;
+    }
+    let mut args = value_args(f, n);
+    let (Some(arg), None) = (args.next(), args.next()) else { return None };
+    if is_named_arg(f, arg) {
+        return None;
+    }
+    let value = arg_expression(f, arg)?;
+    if tree.k(value) == K::Lambda {
+        return None;
+    }
+    // An unqualified call: its parents are the named blocks around it.
+    if tree.parent_of(n).is_some_and(|p| matches!(tree.k(p), K::DotQualified | K::SafeQualified)) {
+        return None;
+    }
+    let block = statement_of_block(f, n)?;
+    let parent_call = block_call(f, block)?;
+    let parent = callee_name(f, parent_call);
+    let parent_parent = parent_call_parent(f, parent_call);
+    let in_dependencies = matches!(parent, Some(b"dependencies") | Some(b"declarativeDependencies"))
+        || parent_parent.as_deref() == Some(&b"dependencies"[..]) && property == b"implementation";
+    if !in_dependencies {
+        return None;
+    }
+    // `files(…)` paths are another check.
+    if f.text(value).starts_with(b"files") {
+        return None;
+    }
+    Some(DependencyStatement { call: n, callee: tree.first_child(n)?, property, value, parent: parent.unwrap_or(b""), parent_parent })
+}
+
+/// What a dependency statement's value declares, when greenlight can tell without evaluating it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Notation<'a> {
+    /// A version-catalog accessor, a plain dotted chain of names (`libs.androidx.room.compiler`),
+    /// as written (comments between its parts included).
+    Catalog(&'a [u8]),
+    /// `group:artifact` of a string coordinate whose group and artifact are literal text (its
+    /// version, after the last `:`, may be a template).
+    Coordinate(Vec<u8>),
+}
+
+/// The notation of a statement's value (inside parentheses), if it is one greenlight recognises.
+pub fn dependency_notation<'a>(f: &KtFile<'a>, value: u32) -> Option<Notation<'a>> {
     let v = deparenthesize(f, value);
     if let Some(ga) = extract_group_artifact_from_expr(f, v) {
-        out.fact(DECLARED_DEP, call, f.span(call).0, config, &ga, b"", 0);
-        return;
+        return Some(Notation::Coordinate(ga));
     }
-    if is_catalog_accessor(f, v) {
-        out.fact(DECLARED_DEP, call, f.span(call).0, config, b"", f.text(v), 0);
+    is_catalog_accessor(f, v).then(|| Notation::Catalog(f.text(v)))
+}
+
+/// A dependency declaration: a statement whose notation greenlight recognises. Exactly the
+/// statements this check records as `DECLARED_DEP`, of a module's `build.gradle.kts`.
+pub struct DeclaredDependency<'a> {
+    pub statement: DependencyStatement<'a>,
+    pub notation: Notation<'a>,
+}
+
+/// The dependency declaration `n` is, if it is one: the callback's event.
+pub fn declared_dependency<'a>(f: &KtFile<'a>, n: u32) -> Option<DeclaredDependency<'a>> {
+    if f.tree.k(n) != K::Call || !is_module_build_script(f) {
+        return None;
     }
+    let statement = dependency_statement(f, n)?;
+    let notation = dependency_notation(f, statement.value)?;
+    Some(DeclaredDependency { statement, notation })
 }
 
 /// Extract `group:artifact` from a string literal or string template whose group and artifact are
@@ -753,7 +870,14 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 
 /// The block a call is a statement of, when it is directly one (`isMethodCallInClosure`).
 fn statement_of_block(f: &KtFile, call: u32) -> Option<u32> {
-    f.tree.parent_of(call).filter(|&b| f.tree.k(b) == K::Block)
+    let tree = f.tree;
+    // `@Suppress("X") implementation(…)`: the annotation wraps the statement, and lint's visitor
+    // reaches the call all the same (its cookies are the call's, not the annotation's).
+    let mut statement = call;
+    if let Some(a) = tree.parent_of(call).filter(|&a| tree.k(a) == K::Annotated && tree.last_child(a) == Some(call)) {
+        statement = a;
+    }
+    tree.parent_of(statement).filter(|&b| tree.k(b) == K::Block)
 }
 
 /// The call whose lambda a block is the body of (`getSurroundingNamedBlock`).
@@ -781,10 +905,11 @@ fn parent_call_parent(f: &KtFile, parent_call: u32) -> Option<Vec<u8>> {
         }
         return Some(f.text(recv).to_vec());
     }
-    // `getSurroundingNamedBlock` skips binary expressions and calls between.
+    // `getSurroundingNamedBlock` skips binary expressions and calls between; an annotation on the
+    // block's call (`@Suppress("X") dependencies { }`) wraps it as one on a statement does.
     let mut x = parent_call;
     while let Some(p) = tree.parent_of(x) {
-        if matches!(tree.k(p), K::Binary | K::Call | K::ValueArgument | K::ValueArgumentList | K::LambdaArgument) {
+        if matches!(tree.k(p), K::Binary | K::Call | K::ValueArgument | K::ValueArgumentList | K::LambdaArgument) || tree.k(p) == K::Annotated && tree.last_child(p) == Some(x) {
             x = p;
         } else {
             break;
@@ -905,5 +1030,245 @@ fn non_constant(f: &KtFile, e: u32) -> bool {
             })
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kotlin::KtWorkspace;
+
+    /// Every form a dependency may be declared in, one per line, with whether greenlight
+    /// recognises it (`docs/CUSTOM-RULES.md`, section 5, has the same list).
+    const SCRIPT: &str = r#"plugins { id("com.android.library") }
+
+dependencies {
+    implementation(libs.example.images)
+    debugImplementation("com.example:debug:1.0")
+    ksp( /* c */ libs.room.compiler)
+    api(libs./* c */example.core)
+    testImplementation("com.example:t:$v")
+    implementation("$group:a:1.0")
+    implementation(platform(libs.compose.bom))
+    implementation(project(":core"))
+    implementation(files("a.jar"))
+    add("implementation", libs.example.images)
+    implementation(dep)
+    implementation(group = "g", name = "a", version = "1")
+    implementation(dependencyNotation = "g:a:1")
+    implementation(libs.example.images) { isTransitive = false }
+    implementation((libs.example.paren))
+    implementation(libs.example.images.get())
+    constraints {
+        implementation("com.example:constrained:1.0")
+        api("com.example:x:1.0")
+    }
+    "implementation"(libs.example.quoted)
+    // a comment before
+    implementation /* between */ (libs.example.spaced)
+    implementation("""com.example:raw:1.0""")
+    implementation("com.example:tab\t:1.0")
+    implementation("com.example:at:1.0@aar")
+    implementation(libs.bundles.ui)
+    implementation(kotlin("stdlib"))
+    implementation(group + ":a:1.0")
+}
+
+buildscript {
+    dependencies {
+        classpath("com.android.tools.build:gradle:8.0.0")
+    }
+}
+
+kotlin {
+    sourceSets {
+        androidMain.dependencies {
+            implementation(libs.example.kmp)
+        }
+    }
+}
+
+val x = listOf(1).map { implementation(libs.example.lambda) }
+"#;
+
+    fn with_script<R>(path: &str, src: &str, then: impl FnOnce(&KtFile) -> R) -> R {
+        let mut ws = KtWorkspace::default();
+        ws.parse_script(src.as_bytes());
+        let mut f = KtFile::new(path, src.as_bytes(), &ws.lexed, &ws.tree);
+        f.script = true;
+        then(&f)
+    }
+
+    fn line_col(f: &KtFile, off: u32) -> String {
+        let (l, c) = f.lexed.line_col(f.src, off);
+        format!("{l}:{c}")
+    }
+
+    /// The callback's events: where each cookie starts, and what it is handed.
+    fn events(f: &KtFile) -> Vec<String> {
+        (0..f.tree.len())
+            .filter_map(|n| declared_dependency(f, n))
+            .map(|d| {
+                let st = &d.statement;
+                let (notation, kind) = match &d.notation {
+                    Notation::Catalog(a) => (String::from_utf8_lossy(a).into_owned(), "catalog"),
+                    Notation::Coordinate(ga) => (String::from_utf8_lossy(ga).into_owned(), "coordinate"),
+                };
+                format!(
+                    "{} {} value={} {} {kind} {notation} in {}/{} property@{} value@{}",
+                    line_col(f, f.span(st.call).0),
+                    String::from_utf8_lossy(st.property),
+                    line_col(f, f.span(st.value).0),
+                    String::from_utf8_lossy(f.text(st.value)),
+                    String::from_utf8_lossy(st.parent),
+                    st.parent_parent.as_deref().map_or("-".into(), String::from_utf8_lossy),
+                    line_col(f, f.span(st.callee).0),
+                    line_col(f, f.span(st.value).0),
+                )
+            })
+            .collect()
+    }
+
+    /// The `DECLARED_DEP` facts the built-in check records walking the same script, as
+    /// (offset, configuration, group:artifact, accessor).
+    fn declared_facts(f: &KtFile) -> Vec<(u32, Vec<u8>, Vec<u8>, Vec<u8>)> {
+        let mut out = Sink::new();
+        for n in 0..f.tree.len() {
+            if Check.gradle_kinds().contains(&f.tree.k(n)) {
+                Check.gradle_node(f, n, &mut out);
+            }
+        }
+        let s = |x: crate::rules::Str| out.facts.bytes[x.start as usize..(x.start + x.len) as usize].to_vec();
+        out.facts.facts.iter().filter(|x| x.tag == DECLARED_DEP).map(|x| (x.off, s(x.a), s(x.b), s(x.c))).collect()
+    }
+
+    #[test]
+    fn the_declarations_delivered_are_those_greenlight_recognises() {
+        with_script("app/build.gradle.kts", SCRIPT, |f| {
+            assert_eq!(
+                events(f),
+                [
+                    "4:5 implementation value=4:20 libs.example.images catalog libs.example.images in dependencies/- property@4:5 value@4:20",
+                    "5:5 debugImplementation value=5:25 \"com.example:debug:1.0\" coordinate com.example:debug in dependencies/- property@5:5 value@5:25",
+                    // A comment before the value or inside it moves no range.
+                    "6:5 ksp value=6:18 libs.room.compiler catalog libs.room.compiler in dependencies/- property@6:5 value@6:18",
+                    "7:5 api value=7:9 libs./* c */example.core catalog libs./* c */example.core in dependencies/- property@7:5 value@7:9",
+                    // A template version: the coordinate without it.
+                    "8:5 testImplementation value=8:24 \"com.example:t:$v\" coordinate com.example:t in dependencies/- property@8:5 value@8:24",
+                    // Parentheses: the value as written (lint's), the notation inside.
+                    "18:5 implementation value=18:20 (libs.example.paren) catalog libs.example.paren in dependencies/- property@18:5 value@18:20",
+                    "21:9 implementation value=21:24 \"com.example:constrained:1.0\" coordinate com.example:constrained in constraints/dependencies property@21:9 value@21:24",
+                    "26:5 implementation value=26:35 libs.example.spaced catalog libs.example.spaced in dependencies/- property@26:5 value@26:35",
+                    "29:5 implementation value=29:20 \"com.example:at:1.0@aar\" coordinate com.example:at in dependencies/- property@29:5 value@29:20",
+                    "30:5 implementation value=30:20 libs.bundles.ui catalog libs.bundles.ui in dependencies/- property@30:5 value@30:20",
+                    "37:9 classpath value=37:19 \"com.android.tools.build:gradle:8.0.0\" coordinate com.android.tools.build:gradle in dependencies/buildscript property@37:9 value@37:19",
+                    "44:13 implementation value=44:28 libs.example.kmp catalog libs.example.kmp in dependencies/androidMain property@44:13 value@44:28",
+                ]
+            );
+        });
+    }
+
+    /// An annotation on the statement (`@Suppress("X") implementation(…)`) does not hide it: lint's
+    /// visitor reaches the call, and its cookies are the call's (the real lint's report of
+    /// `tests/fixtures/ported-gradle-lint/suppress/`). The annotation then suppresses by its names.
+    #[test]
+    fn an_annotated_statement_is_a_declaration_at_the_call() {
+        let src = "dependencies {\n    @Suppress(\"X\")\n    implementation(libs.a.b)\n    @Suppress(\"Y\") @SuppressLint(\"Z\") api(libs.c.d)\n}\n";
+        with_script("app/build.gradle.kts", src, |f| {
+            assert_eq!(
+                events(f),
+                [
+                    "3:5 implementation value=3:20 libs.a.b catalog libs.a.b in dependencies/- property@3:5 value@3:20",
+                    "4:39 api value=4:43 libs.c.d catalog libs.c.d in dependencies/- property@4:39 value@4:43",
+                ]
+            );
+        });
+    }
+
+    /// An annotation on the block's call (`@Suppress("X") dependencies { }`) leaves lint's
+    /// `parentParent` as it is without one (the real lint's report of
+    /// `tests/fixtures/ported-gradle-lint/forms/`).
+    #[test]
+    fn an_annotated_block_keeps_the_block_around_it() {
+        let src = "buildscript {\n    @Suppress(\"X\") dependencies {\n        classpath(libs.a.b)\n    }\n}\ndependencies {\n    @Suppress(\"X\")\n    constraints {\n        implementation(libs.c.d)\n    }\n}\n";
+        with_script("app/build.gradle.kts", src, |f| {
+            assert_eq!(
+                events(f),
+                [
+                    "3:9 classpath value=3:19 libs.a.b catalog libs.a.b in dependencies/buildscript property@3:9 value@3:19",
+                    "9:9 implementation value=9:24 libs.c.d catalog libs.c.d in constraints/dependencies property@9:9 value@9:24",
+                ]
+            );
+            assert_eq!(declared_facts(f).len(), 2);
+        });
+    }
+
+    /// Which scripts' declarations are handed over: those of a module greenlight can tell lint
+    /// analyses (docs/CUSTOM-RULES.md, "Which scripts").
+    #[test]
+    fn declarations_are_handed_over_where_lint_analyses_the_module() {
+        let decl = "dependencies {\n    implementation(libs.a.b)\n}\n";
+        let says = |path: &str, head: &str| with_script(path, &format!("{head}{decl}"), |f| lint_analyses(f, None));
+        assert!(says("app/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(says("app/build.gradle.kts", "plugins {\n    @Suppress(\"X\") id(\"com.android.application\")\n}\n"));
+        assert!(says("app/build.gradle.kts", "plugins {\n    alias(libs.plugins.convention)\n}\nandroid {\n    namespace = \"a\"\n}\n"));
+        assert!(says("lint/build.gradle.kts", "plugins {\n    `java-library`\n    id(\"com.android.lint\")\n}\n"));
+        assert!(says("build.gradle.kts", "plugins {\n    id(\"com.android.application\")\n}\n"), "a root that is an Android module");
+        assert!(says("app/build.gradle.kts", "apply(plugin = \"com.android.library\")\n"));
+        // Not: nothing Android in the script, an alias only, a plugin not applied, a convention
+        // plugin, a JVM module, `android { }` not at the top level, another script.
+        assert!(!says("app/build.gradle.kts", ""));
+        assert!(!says("app/build.gradle.kts", "plugins {\n    alias(libs.plugins.android.library)\n}\n"));
+        assert!(!says("build.gradle.kts", "plugins {\n    id(\"com.android.library\") version \"9.0\" apply false\n}\n"));
+        assert!(!says("app/build.gradle.kts", "plugins {\n    id(\"example.android.library\")\n}\n"));
+        assert!(!says("jvm/build.gradle.kts", "plugins {\n    `java-library`\n}\n"));
+        assert!(!says("app/build.gradle.kts", "subprojects {\n    android {\n    }\n}\n"));
+        assert!(!says("app/deps.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(!says("buildSrc/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(!says("buildSrc/lib/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        // With a model, its kind of the module decides, whatever the script says.
+        let model = crate::model::Model::parse("greenlight-model\t2\nkey\t0\nmodule\t:\t.\nmodule\t:app\tapp\nkind\tlib\nmodule\t:jvm\tjvm\nmodule\t:t\tt\nkind\ttest\n").unwrap();
+        let with = |path: &str, head: &str| with_script(path, &format!("{head}{decl}"), |f| lint_analyses(f, Some(&model)));
+        assert!(with("app/build.gradle.kts", "plugins {\n    id(\"example.android.library\")\n}\n"));
+        assert!(!with("jvm/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(!with("build.gradle.kts", ""));
+        assert!(!with("t/build.gradle.kts", ""));
+        assert!(!with("gone/build.gradle.kts", "plugins {\n    id(\"com.android.library\")\n}\n"));
+        assert!(!with("app/settings.gradle.kts", ""));
+    }
+
+    /// The callback and the built-in check take the same statements for dependency declarations,
+    /// with the same configuration and notation: one recognition, so they cannot drift.
+    #[test]
+    fn the_callback_and_the_built_in_check_recognise_the_same_declarations() {
+        with_script("app/build.gradle.kts", SCRIPT, |f| {
+            let from_events: Vec<(u32, Vec<u8>, Vec<u8>, Vec<u8>)> = (0..f.tree.len())
+                .filter_map(|n| declared_dependency(f, n))
+                .map(|d| {
+                    let (ga, accessor) = match d.notation {
+                        Notation::Coordinate(ga) => (ga, Vec::new()),
+                        Notation::Catalog(a) => (Vec::new(), a.to_vec()),
+                    };
+                    (f.span(d.statement.call).0, d.statement.property.to_vec(), ga, accessor)
+                })
+                .collect();
+            let facts = declared_facts(f);
+            assert_eq!(facts.len(), 12);
+            assert_eq!(from_events, facts);
+        });
+    }
+
+    /// Lint's Gradle scanners see a module's `build.gradle.kts` only: no event for another Kotlin
+    /// script, and none for a Groovy `build.gradle` (which greenlight never parses: were its text
+    /// handed over as Kotlin, still nothing).
+    #[test]
+    fn only_a_modules_kotlin_build_script_has_declarations() {
+        for path in ["build.gradle", "app/build.gradle", "settings.gradle.kts", "gradle/deps.gradle.kts", "app/build.gradle.kts.bak"] {
+            with_script(path, SCRIPT, |f| {
+                assert!(events(f).is_empty(), "{path}");
+                assert!(declared_facts(f).is_empty(), "{path}");
+            });
+        }
+        with_script("build.gradle.kts", SCRIPT, |f| assert_eq!(events(f).len(), 12));
     }
 }

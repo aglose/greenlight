@@ -1,14 +1,15 @@
 //! A plugin built against a newer extension than this greenlight's: its `PluginExtV1` has fields
-//! after the ones this greenlight knows, and asks for a kind of XML file it does not know. greenlight
-//! must read the fields it knows (`AbiProbe` is a lint issue, `check` runs, no typed hooks) and
-//! nothing else: every hook it must not call aborts. `tests/plugin.rs` loads it.
+//! after the ones this greenlight knows, and asks for a kind of XML file it does not know, and its
+//! rule's `issue_caps` has a phase and a kind of XML file it does not know. greenlight must read the
+//! fields and bits it knows (`AbiProbe` is a lint issue, `check` runs, no typed hooks) and nothing
+//! else: every hook it must not call aborts. `tests/plugin.rs` loads it.
 
 #[allow(dead_code)] // each plugin of `examples/abi/` uses part of it
 #[path = "common.rs"]
 mod common;
 
 use common::*;
-use greenlight::plugin::{PluginExtV1, PluginV1, ABI};
+use greenlight::plugin::{IssueCapsV1, PluginExtV1, PluginV1, ABI, CAP_KOTLIN};
 
 /// `PluginExtV1` as a later build might have it: the same fields, then more.
 #[repr(C)]
@@ -23,6 +24,8 @@ extern "C" fn later_hook() {
 }
 
 static API: PluginV1 = plugin(ABI);
+/// `AbiProbe`: Kotlin, and a phase and a kind of XML file of a later greenlight.
+static CAPS: [IssueCapsV1; 1] = [IssueCapsV1 { phases: CAP_KOTLIN | 1 << 30, xml_kinds: 1 << 31 }];
 static EXT: ExtNewer = ExtNewer {
     v1: PluginExtV1 {
         // The end of its last field, as `PluginExtV1::SIZE` is of this greenlight's.
@@ -41,6 +44,9 @@ static EXT: ExtNewer = ExtNewer {
         check_typed_parsed: None,
         check_xml_v2: None,
         finish_project: None,
+        issue_caps: CAPS.as_ptr(),
+        // A hook this greenlight knows, which serves no rule of the plugin: never called.
+        check_gradle_dependency: Some(never_check_gradle_dependency),
     },
     later_flags: u64::MAX,
     later_hook,

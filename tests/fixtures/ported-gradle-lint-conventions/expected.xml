@@ -1,0 +1,408 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="DependencyProbeProperty"
+        severity="Hint"
+        message="property implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="7"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeProperty"
+        severity="Hint"
+        message="property implementation libs.example.core dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.core)"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="8"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeStatement"
+        severity="Hint"
+        message="statement implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="7"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeStatement"
+        severity="Hint"
+        message="statement implementation libs.example.core dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.core)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="8"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeValue"
+        severity="Hint"
+        message="value implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="7"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeValue"
+        severity="Hint"
+        message="value implementation libs.example.core dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.core)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="8"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="SampleOnlyDependency"
+        severity="Error"
+        message="`libs.example.images` is for the samples only: declare it in a module under `samples/`"
+        category="Correctness"
+        priority="6"
+        summary="Sample-only dependency outside the samples"
+        explanation="…"
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="7"
+            column="20"/>
+    </issue>
+
+
+    <issue
+        id="DependencyProbeProperty"
+        severity="Hint"
+        message="property implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="direct/build.gradle.kts"
+            line="12"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeStatement"
+        severity="Hint"
+        message="statement implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="direct/build.gradle.kts"
+            line="12"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeValue"
+        severity="Hint"
+        message="value implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="direct/build.gradle.kts"
+            line="12"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="SampleOnlyDependency"
+        severity="Error"
+        message="`libs.example.images` is for the samples only: declare it in a module under `samples/`"
+        category="Correctness"
+        priority="6"
+        summary="Sample-only dependency outside the samples"
+        explanation="…"
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="direct/build.gradle.kts"
+            line="12"
+            column="20"/>
+    </issue>
+
+
+    <issue
+        id="DependencyProbeProperty"
+        severity="Hint"
+        message="property implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="lintjvm/build.gradle.kts"
+            line="8"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeProperty"
+        severity="Hint"
+        message="property api &quot;com.example:core:1.0.0&quot; dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    api(&quot;com.example:core:1.0.0&quot;)"
+        errorLine2="    ~~~">
+        <location
+            file="lintjvm/build.gradle.kts"
+            line="9"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeStatement"
+        severity="Hint"
+        message="statement implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lintjvm/build.gradle.kts"
+            line="8"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeStatement"
+        severity="Hint"
+        message="statement api &quot;com.example:core:1.0.0&quot; dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    api(&quot;com.example:core:1.0.0&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lintjvm/build.gradle.kts"
+            line="9"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeValue"
+        severity="Hint"
+        message="value implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lintjvm/build.gradle.kts"
+            line="8"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeValue"
+        severity="Hint"
+        message="value api &quot;com.example:core:1.0.0&quot; dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    api(&quot;com.example:core:1.0.0&quot;)"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lintjvm/build.gradle.kts"
+            line="9"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="SampleOnlyDependency"
+        severity="Error"
+        message="`libs.example.images` is for the samples only: declare it in a module under `samples/`"
+        category="Correctness"
+        priority="6"
+        summary="Sample-only dependency outside the samples"
+        explanation="…"
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lintjvm/build.gradle.kts"
+            line="8"
+            column="20"/>
+    </issue>
+
+
+    <issue
+        id="DependencyProbeProperty"
+        severity="Hint"
+        message="property implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="styled/build.gradle.kts"
+            line="13"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeProperty"
+        severity="Hint"
+        message="property api &quot;com.example:core:1.0.0&quot; dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    api(&quot;com.example:core:1.0.0&quot;)"
+        errorLine2="    ~~~">
+        <location
+            file="styled/build.gradle.kts"
+            line="14"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeStatement"
+        severity="Hint"
+        message="statement implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="styled/build.gradle.kts"
+            line="13"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeStatement"
+        severity="Hint"
+        message="statement api &quot;com.example:core:1.0.0&quot; dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    api(&quot;com.example:core:1.0.0&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="styled/build.gradle.kts"
+            line="14"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeValue"
+        severity="Hint"
+        message="value implementation libs.example.images dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="styled/build.gradle.kts"
+            line="13"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="DependencyProbeValue"
+        severity="Hint"
+        message="value api &quot;com.example:core:1.0.0&quot; dependencies/-"
+        category="Lint"
+        priority="1"
+        summary="Dependency probe"
+        explanation="Reports every dependency declaration lint hands over."
+        errorLine1="    api(&quot;com.example:core:1.0.0&quot;)"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="styled/build.gradle.kts"
+            line="14"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="SampleOnlyDependency"
+        severity="Error"
+        message="`libs.example.images` is for the samples only: declare it in a module under `samples/`"
+        category="Correctness"
+        priority="6"
+        summary="Sample-only dependency outside the samples"
+        explanation="…"
+        errorLine1="    implementation(libs.example.images)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="styled/build.gradle.kts"
+            line="13"
+            column="20"/>
+    </issue>
+
+
+</issues>

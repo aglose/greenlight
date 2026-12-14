@@ -131,13 +131,81 @@ class DesignSystemDetectorTest : GreenlightLintDetectorTest() {
     }
 
     /**
-     * Same names as Material's, a different class: a member `Button`, a member `Text`.
-     *
-     * Not a case that tells a right port from a wrong one: greenlight's resolver does not resolve a
-     * member call on a class declared in the sources, so no port's `visit_method_call` is ever
-     * called for these (docs/KNOWN-GAPS.md, "Ported detectors"), and the case passes for every
-     * port. The cases that do are the two top-level ones above, a design system's own `Button`
-     * and `Text` (functions of another package).
+     * Member calls on classes of Material's package declared in the sources: on a constructor
+     * call, an object, a typed local, an inferred one, a property and a companion. Their
+     * containing class is in `androidx.compose.material3`, so the detector reports them.
+     */
+    fun testMaterialMemberCalls() {
+        lint().files(
+            material,
+            kotlin(
+                "src/androidx/compose/material3/Toolbox.kt",
+                """
+                package androidx.compose.material3
+
+                class Toolbox {
+                    fun Text(text: String) {}
+
+                    companion object {
+                        fun Button(label: String) {}
+                    }
+                }
+
+                object Kit {
+                    fun Button(label: String) {}
+                }
+                """
+            ).indented(),
+            kotlin(
+                """
+                package test.pkg
+
+                import androidx.compose.material3.Kit
+                import androidx.compose.material3.Toolbox
+
+                class Holder(val toolbox: Toolbox)
+
+                fun Screen(holder: Holder) {
+                    Toolbox().Text("x")
+                    Kit.Button("x")
+                    val toolbox: Toolbox = Toolbox()
+                    toolbox.Text("x")
+                    val inferred = Toolbox()
+                    inferred.Text("x")
+                    holder.toolbox.Text("x")
+                    Toolbox.Button("x")
+                }
+                """
+            ).indented()
+        ).run().expect(
+            """
+            src/test/pkg/Holder.kt:9: Warning: Use DsText from the design system instead of Material's Text [DesignSystemComposable]
+                Toolbox().Text("x")
+                ~~~~~~~~~~~~~~~~~~~
+            src/test/pkg/Holder.kt:10: Warning: Use DsButton from the design system instead of Material's Button [DesignSystemComposable]
+                Kit.Button("x")
+                ~~~~~~~~~~~~~~~
+            src/test/pkg/Holder.kt:12: Warning: Use DsText from the design system instead of Material's Text [DesignSystemComposable]
+                toolbox.Text("x")
+                ~~~~~~~~~~~~~~~~~
+            src/test/pkg/Holder.kt:14: Warning: Use DsText from the design system instead of Material's Text [DesignSystemComposable]
+                inferred.Text("x")
+                ~~~~~~~~~~~~~~~~~~
+            src/test/pkg/Holder.kt:15: Warning: Use DsText from the design system instead of Material's Text [DesignSystemComposable]
+                holder.toolbox.Text("x")
+                ~~~~~~~~~~~~~~~~~~~~~~~~
+            src/test/pkg/Holder.kt:16: Warning: Use DsButton from the design system instead of Material's Button [DesignSystemComposable]
+                Toolbox.Button("x")
+                ~~~~~~~~~~~~~~~~~~~
+            0 errors, 6 warnings
+            """
+        )
+    }
+
+    /**
+     * Same names as Material's, a different class: a member `Button`, a member `Text` of a class
+     * of `test.pkg`. Clean in lint; a port that does not check the method's class (the broken
+     * one) reports `toolkit.Button(…)`.
      */
     fun testSameNamedMemberMethodsAreClean() {
         lint().files(

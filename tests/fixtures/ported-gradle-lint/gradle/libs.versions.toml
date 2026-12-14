@@ -1,0 +1,15 @@
+[versions]
+agp = "9.6.0-alpha02"
+example = "1.0.0"
+
+[libraries]
+example-core = { module = "com.example:core", version.ref = "example" }
+example-images = { module = "com.example:images", version.ref = "example" }
+example-images-extra = { module = "com.example:images-extra", version.ref = "example" }
+example-ui-compose-material = { module = "com.example:ui-compose-material", version.ref = "example" }
+
+[bundles]
+ui = ["example-core", "example-images"]
+
+[plugins]
+android-library = { id = "com.android.library", version.ref = "agp" }

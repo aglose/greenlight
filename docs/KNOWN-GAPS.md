@@ -49,6 +49,18 @@ tools, run off the pull request path) still catches.
   fixed `InvalidAnalyticsName` on non-2-arg `logEvent`/`put*` and shadowed local `Bundle`
   variables. Remaining limitations are syntactic misses (cross-file type aliases, inferred
   receivers without type resolution).
+- **UnusedAttribute in gradients.** lint 9.6 leaves alone, in a module that depends on AppCompat,
+  every attribute of a `<gradient>` (or of an `<item>` in one) and `android:fillType`
+  (`ApiDetector.isAttributeOfGradientOrGradientItem`); greenlight does too, measured with AGP
+  9.3.2 in `lint-model/unused_attribute_appcompat`. Whether a module depends on AppCompat comes
+  from the model (`Model::depends_on`), or from the classpath in lint's command-line layout. Where
+  greenlight cannot tell, it leaves them alone: a miss, never an over-report. That is a module the
+  model has no classpaths for, and a Gradle build with no model whose classpath has AppCompat
+  (there it cannot tell which modules depend on it; with no model the hand-off keeps
+  `UnusedAttribute` with lint unless the minSdk is known without one, from `[lint] min-sdk`, say).
+  Its other exemptions are greenlight's too (`is_unused_attr_exempt`, by name, and
+  `isAlreadyWarnedDrawableFile`, measured in `lint-types/api/unused_attribute_benign` and
+  `unused_attribute_reported`).
 - **Gradle script checks** (`gradle_dsl.rs`): a script that declares its own `String.invoke`
   makes lint read `"name"("group:artifact:1.+")` differently; greenlight still reads it as
   Gradle's.
@@ -67,6 +79,41 @@ tools, run off the pull request path) still catches.
     LintImplPsiEquals / LintImplUseUast** (`lint_detector/basic`) and **KotlincFE10 /
     UastImplementation** (`lint_impl/basic`): the fixtures hold a `build.gradle.kts`, which lint
     9.6's command line refuses ("is a Gradle project"); they need a `./gradlew lint` run.
+
+## Dependency declarations handed to rules (`check_dsl_property_assignment`, #192)
+
+Measured against the real lint 9.6 on `tests/fixtures/ported-gradle-lint` and
+`tests/fixtures/ported-gradle-lint-conventions` (docs/CUSTOM-RULES.md, section 5); every one is a miss (a port of a `GradleScanner` reports less than its original,
+never more), and Android Lint's own run still has them.
+
+- **Declarations lint hands over that greenlight does not** (it cannot tell them without evaluating
+  the script): a string template in the group or artifact (`"$group:a:1.0"`, `"${g}:a"`), a
+  `"""…"""` string or an escape other than `\$ \" \\ \'`, `libs.x.get()`, `kotlin("stdlib")`,
+  `platform(…)`, `enforcedPlatform(…)`, `testFixtures(…)`, `project(…)`, `files(…)`,
+  `fileTree(…)`, a variable or `group + ":a:1.0"`, `api(…)` or another configuration than
+  `implementation` in a block inside `dependencies { }` (`constraints { }`, `add { }`), and a string callee (`"implementation"(…)`). A port
+  that needs one stays with lint.
+- **Groovy `build.gradle`** has no declaration events: lint visits the script, greenlight never
+  parses Groovy.
+- **Modules greenlight cannot tell lint analyses** (`tests/fixtures/ported-gradle-lint-conventions`):
+  without a model, a module that is an Android one only through a convention plugin
+  (`id("example.android.library")`, no `android { }` in its script) or only through a catalog
+  alias (`alias(libs.plugins.android.library)`, no `android { }`); with a model, a JVM module
+  applying `com.android.lint` (lint runs a `GradleScanner` on its script; the model gives it no
+  kind). And, as for every lint finding, a module whose script names no Android plugin while
+  another module's does (`styled/` there, a convention plugin and `android { }`) is left out by
+  the engine's module filter. Declarations are handed over only where greenlight can tell (the
+  model's kind, or the script itself: docs/CUSTOM-RULES.md, "Which scripts"), so these are misses.
+- **Named arguments are not a gap.** The brief for #192 assumed lint hands
+  `implementation(dependencyNotation = …)` to `checkDslPropertyAssignment` and greenlight does
+  not. The real lint does not: it routes a call with named arguments, one or several, to
+  `GradleScanner.checkMethodCall`, so a port of `checkDslPropertyAssignment` has the same events
+  (`undelivered/` in the reference fixture, lines 30 to 32). A check ported from
+  `checkMethodCall` has no callback in greenlight at all.
+- **Not a gap, for the record:** a `//noinspection Id` comment before the *first* statement of a
+  `dependencies { }` block silences `Id` for the whole block in lint (the block starts at that
+  statement), so the later statements of `suppress/` are quiet too; greenlight agrees (the same
+  report, line by line).
 
 ## A module that other modules check as a dependency (v0.2.4)
 
@@ -120,6 +167,9 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
   a receiver of a type parameter or a nullable extension receiver, Java sources, a method that
   overrides two (lint takes the first supertype's), and a method of an enum entry
   (`thread/adversarial`: 9 missed, `thread/contexts`: 3).
+- **UnusedAttribute** on `android:fontFamily` below API level 16: lint 9.6 reports it, adding
+  "Did you mean `app:fontFamily` ?" in a project that depends on AppCompat, which greenlight does
+  not tell; it leaves the attribute to lint (`api/unused_attribute_reported`: 1 missed).
 - **Instantiatable** on a `sealed` Activity subclass (protected constructor): lint 9.6 reports
   "The default constructor must be public", greenlight does not (`missing_class/basic`).
 - **UseSupportActionBar** after a smart cast or `as` cast to `AppCompatActivity`, and inside an
@@ -544,6 +594,93 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
 - `#pending` entries match findings imported from a deep-tier report (`[import]`), and
   unmatched entries for rules only covered by an imported report stay pending rather than stale.
 
+## The classes XML names (`MissingClass`, `Instantiatable`, `InnerclassSeparator`, #186)
+
+lint 9.6 reports a class an XML file names that its lookup does not find in the project or the
+lint variant's compile classpath, whatever its package. greenlight does so only for a module the
+model *decides* (`missing_class::undecidable`, one predicate for `check` and the hand-off);
+elsewhere it reports only project-package classes, as before #186. The hand-off skips the three
+ids only where every Android module is decided, so lint keeps them otherwise.
+
+- **Which lint run.** greenlight judges a module by its debug variants (`debug`, `freeDebug`):
+  what `lintDebug` and `lint<Flavor>Debug` check, the run the hand-off is for. A class only a
+  release variant has (a `releaseImplementation` library, a file under `src/release`) is reported
+  missing, as `lintDebug` reports it; `lintRelease` or `lint` (every variant) may report
+  differently. Where the debug variants disagree (flavors with different libraries, project
+  modules or source sets with sources), or the model has none (a model made with
+  `--build-type release` or `--variant`), the module is undecided.
+- **Undecided, with a model too (the ids stay with lint):**
+  - the run does not read every file: `include` / `exclude` (greenlight.toml or the command line)
+    or `[[detekt.sets]]` files-within. `[lint]` include/exclude and a targeted run narrow what is
+    reported, not what is read, while the project check is on, so they do not;
+  - a model made by 0.4.2 or before (no `classpath-projects`, `namespace` or `codegen` records:
+    run `greenlight model`), an incomplete one (Gradle could not resolve the graph, or download or
+    transform an artifact: `error` records), a module out of date in it;
+  - a module whose libraries or boot classpath are not on disk; a project module on a judged
+    classpath that the model lacks, that is outside the project (an included build), that has no
+    build script of its own (greenlight would take its files for another module's), or that has sources outside `main` and whose variant the
+    depending variant uses is not known (a JVM or KMP module with extra source sets; an Android
+    one where no single variant's words are all in the depending variant's);
+  - a module, or one on its classpath, whose class lookup has classes greenlight does not read:
+    KSP, kapt, an annotation processor (a non-test `*annotationProcessor`, `kapt*`, `ksp*`
+    configuration with dependencies), data or view binding, AIDL, RenderScript, a plugin applied
+    from this list: Safe Args (`androidx.navigation.safeargs`, `.kotlin`), SQLDelight
+    (`app.cash.sqldelight`, `com.squareup.sqldelight`), Wire, protobuf (`com.google.protobuf`),
+    Apollo (`com.apollographql.apollo`, `apollo3`), BuildConfig (`com.github.gmazzo.buildconfig`),
+    BuildKonfig, OpenAPI Generator, moko-resources, Compose Multiplatform (`org.jetbrains.compose`,
+    for its resource accessors); test fixtures of a project module (`testFixtures(project(..))`)
+    or a directory of classes (`files("classes")`) on a main classpath; a Java or Kotlin source
+    directory under `build` or `generated`;
+  - a source directory greenlight does not read as the module's: absolute, outside the project,
+    under a directory the walk skips (`build`, hidden ones), or named by another module too; or a
+    Java or Kotlin source directory (not a test one) that has, at any depth, a directory the walk
+    skips (a package `com.example.build`, a hidden directory): lint reads the classes there,
+    greenlight does not. The model records a module's Java and Kotlin directories whether or not
+    they exist, so a directory created after `greenlight model` is still known;
+  - a manifest that names a class through a placeholder (`${applicationId}.Main`): lint resolves
+    it per variant, greenlight does not.
+- **Generators greenlight does not detect:** a plugin not on the list above that adds generated
+  sources through the variant API (`variant.sources.java.addGeneratedSourceDirectory`), which
+  leaves no trace in the DSL's source sets, and an annotation processor added to a configuration
+  in `withDependencies` or at resolution time (the init script reads declared dependencies only,
+  resolving nothing). A class such a generator makes, named from XML, would be reported missing
+  by greenlight and not by lint after a build; none was found in the projects measured. A project
+  that has one should `--keep MissingClass` and say so in an issue.
+- **Silent per reference:** a name a `.java` file of the module may declare; `R`, `BuildConfig`
+  and `Manifest` (and classes nested in them); XML in a test source set. XML in a source set no
+  debug variant builds (`src/release/res/layout`) is not checked at all, as `lintDebug` does not
+  check it, and the hand-off keeps the three ids with lint wherever a module has XML there that
+  can name a class (a manifest; a file in `layout`, `menu`, `xml` or `transition`; a drawable
+  with a `class` attribute or a class-name tag; `values/analytics.xml`:
+  `missing_class::unjudged_xml`), for a lint run of another variant. A Kotlin file in a directory the model does not place in a source set is
+  taken as seen by every variant.
+- **Directories the walk skips inside source directories.** Where any Java or Kotlin source
+  directory of the project (the model's; without a model, `<module>/src/<set>/java` and
+  `kotlin`) has such a directory, undecided modules report no class missing: a class there may
+  be declared in a package greenlight reads elsewhere. The walk itself still skips them (detekt,
+  ktlint and the other checks do not read those files either).
+- **Without a model** greenlight knows no variants, so XML in `src/release` (or any source set)
+  is checked like `main`'s and a project-package class missing there is reported, though
+  `lintDebug` does not check that file (as before #186). The hand-off keeps the ids with lint in
+  any run without a model.
+- **`Instantiatable` and `InnerclassSeparator`** check a class where it was found, reading its
+  details from that classpath. In an undecided module, with a model, a library class is checked
+  only where it is on one of that module's own debug compile classpaths (none where the model has
+  no debug variant of it: such a class is taken to exist and not checked), and a project class
+  only where it is declared in `main` or a source set a debug variant of its module builds (a
+  class only in `src/release` is taken to exist and not checked; `lintDebug` reports it
+  missing, and the ids stay with lint). With `--classpath` and no model, that one classpath is
+  every module's, as before #186.
+- **Before #186 and #209**, `check` attached the model's classpath after configuring the checks,
+  so with a model and no `--classpath` `MissingClass` ignored the libraries, `Instantiatable` and
+  `InnerclassSeparator` did not run at all, and the checks that keep the classpath from
+  `configure` (`sdk_int`, `androidx_work`, `androidx_uiautomator`, `view_binding_type`,
+  `recycler_view`, `slices`, `wrong_thread_interprocedural`, `registered`, `work_manager`,
+  `view_type`, and `UnusedAttribute`'s API table) saw none, while the hand-off gave their ids to
+  greenlight. The classpath is now given before the checks are configured
+  (`model::attach_for_run`); `tests/lint_types.rs` checks that every lint-types case finds the
+  same from a model as from the same jars given as `--classpath`.
+
 ## Two jobs, one baseline (`--imported-only`, `rules --lint-handoff`)
 
 Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
@@ -585,6 +722,14 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
   records, else `<module>/src/`) and outside `exclude`; a module the model has no Java or Kotlin
   `src-dir` for (a KMP module) is looked through whole under its `src/`, so Java in a source set
   that no variant compiles still keeps the checks.
+- **A `package-info.java` the generator does not count.** The typed lint checks leave a package
+  that a project `package-info.java` annotates unknown, so greenlight reports no call into it
+  (`CheckResult` on a method there, which lint 9.3.2 reports with the package annotated
+  `@Deprecated` or `@RequiresApi`). They look for those files in the whole tree, `exclude`d paths
+  and directories outside every source set included, which is more than lint reads. When such a
+  file is one the generator does not count as Java (excluded, or outside the source
+  directories), it keeps the checks of Kotlin sources that need types with lint, as greenlight
+  would miss those calls; one such file anywhere keeps them for the whole project.
 - **Flavored and JVM modules.** `lintDebug` does not run in a module with product flavors
   (`lint<Flavor>Debug`) or in a `com.android.lint` JVM module (`lint`); the deep job must name
   those tasks, and `--require-imports` does not notice a module that wrote no report.
@@ -592,17 +737,29 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
 
 ## Ported detectors (`greenlight::api::lint`)
 
-- **Member calls on classes declared in the sources.** A `Detector`'s `visit_method_call` is called
-  only for a call greenlight's resolver resolves (`cx.resolve(n)` in `src/api/lint.rs`): a
-  top-level function, or a call on a library class. A member call on a class of the project's own
-  sources (`Toolbox().Text("x")`, `Kit.Button("x")`, `toolkit.Button("x")`, with the class in
-  `androidx.compose.material3`) is not resolved, so the detector is never called for it, though
-  lint reports it (probe: three such calls beside a top-level `Text`; the ported design-system
-  detector reports only the top-level one). A port of a detector that reports member calls of
-  source classes misses them. Consequence for the lint-tests export (docs/CUSTOM-RULES.md section
-  5): a positive member-call case would fail for every port, and the clean case
-  `testSameNamedMemberMethodsAreClean` passes for every port, so it checks nothing; the cases that
-  tell a right port from a wrong one are the top-level ones (`testDesignSystemButtonIsClean`).
+- **Member calls with no classpath.** A `Detector`'s `visit_method_call` is called only for a call
+  greenlight's resolver resolves (`cx.resolve(n)` in `src/api/lint.rs`). A member call on a class
+  of the sources (`Toolbox().Text("x")`, `Kit.Button("x")`, `toolbox.Text("x")`,
+  `holder.toolbox.Text("x")`, `Toolbox.Button("x")` on the companion) resolves to the member, as a
+  library class's does (#207; lint-tests case `testMaterialMemberCalls`). Where the extensions of
+  that name cannot all be told (no classpath, so not the default imports; an import greenlight
+  cannot resolve; a receiver around the call it cannot type) it resolves only when a member
+  certainly applies, since the compiler then takes the member over every extension: a public
+  member function, not generic, without a `vararg`, not `@Deprecated` with `HIDDEN` in its
+  arguments, on a receiver known not to be null (or called with `?.`), each argument of a known
+  type that is a subtype of the parameter's, each lambda of the parameter's arity with no
+  parameter type written. Anything less is still not resolved, and the detector is not called:
+  an argument whose type greenlight cannot tell (with no classpath, a value declared as
+  `val s: String`), an `internal`, `private` or `protected` member, a generic one, one with a
+  `vararg`, a lambda with a declared parameter type (`toolbox.Text { s: String -> }`; lint takes
+  the member only when that type fits). Lint resolves some of these to the member (an `internal`
+  one, as `Text$app`; a generic or `vararg` one that fits; a typed lambda that fits); those are
+  misses (probe: `tests/ported_rules.rs`,
+  `member_calls_that_do_not_surely_apply_stay_unresolved`). A member called without a receiver
+  (inside its class, in `with(toolbox) { … }`) is resolved with a classpath only.
+- **A call written with its package in full** (`androidx.compose.material3.Text("x")`) is resolved
+  with a classpath only: without one, the first name (`androidx`) could be a declaration of the
+  default imports, which greenlight cannot see.
 
 ## Code to consolidate
 

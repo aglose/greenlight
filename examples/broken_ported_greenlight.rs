@@ -4,9 +4,10 @@
 //! here for `tests/lint_tests_export.rs`; never load it, copy from it, or register its detector.
 //!
 //! - missed finding: it never reports `Text` (the replacement table lacks it), so the positive
-//!   case `testMaterialButton` misses a finding;
+//!   cases `testMaterialButton` and `testMaterialMemberCalls` miss findings;
 //! - extra finding in a clean case: it does not check that the called function is Material's,
-//!   so the design system's own `Button` (`testDesignSystemButtonIsClean`) is reported.
+//!   so the design system's own `Button` (`testDesignSystemButtonIsClean`) and another class's
+//!   member `Button` (`testSameNamedMemberMethodsAreClean`) are reported.
 //!
 //! Compare it with the good port:
 //!

@@ -496,10 +496,11 @@ libraries, for a fast syntax-only gate (`--stats` then says `type rules: off`). 
 types is decided under its configuration (`ForbiddenMethodCall` does with methods to forbid, as it
 has by default; `ForbiddenSuperclass` only with parent classes to forbid), in `[[detekt.sets]]` runs
 too. A lint check with a part that needs types (or that reads the `--classpath` libraries) is off
-whole, so nothing reports from half its evidence; the baseline entries of those rules are held, not
-reported gone, and `baseline` refuses to rewrite a baseline that holds some (in a `[[detekt.sets]]`
-run's files, as that run decides). `greenlight explain RULE` says whether a rule needs types under
-its default configuration (a check reading the `--classpath` libraries among them).
+whole, so nothing reports from half its evidence (a plugin that says which phases serve each of its
+rules is judged rule by rule: docs/CUSTOM-RULES.md, "Per-rule phases"); the baseline entries of those
+rules are held, not reported gone, and `baseline` refuses to rewrite a baseline that holds some (in a
+`[[detekt.sets]]` run's files, as that run decides). `greenlight explain RULE` says whether a rule
+needs types under its default configuration (a check reading the `--classpath` libraries among them).
 The file holds paths into the Gradle cache, the SDK, the JDK and the project; it is not committed.
 They are written portably: a path under the Gradle user home, the Android SDK, `JAVA_HOME` or the
 project's root starts with `$GRADLE_USER_HOME`, `$ANDROID_HOME`, `$JAVA_HOME` or `$ROOT` (the first
@@ -558,8 +559,14 @@ module has which `lint.jar`: every library check then runs everywhere, as before
 The model also records the detekt plugins the build adds: compose-rules' release sets `[detekt]
 compose-rules-version` unless greenlight.toml says it.
 
-Not in the model yet: the classpaths of included builds and `buildSrc`, each module's classpath on
-its own (the rules see their union), merged manifests and compiler plugins.
+The modules of included builds are in the model as the root build's are: `includeBuild(...)`, a
+plugin build's (`pluginManagement { includeBuild(...) }`), and those an included build includes.
+A module that builds Gradle plugins (`java-gradle-plugin`, `kotlin-dsl`) brings the build's own
+libraries (AGP, KGP, …): where the other modules have one of them too, the rules see it at the
+other modules' versions only, not at the plugin build's.
+
+Not in the model yet: the classpath of `buildSrc`, each module's classpath on its own (the rules
+see their union), merged manifests and compiler plugins.
 
 ### Taking over existing baselines
 

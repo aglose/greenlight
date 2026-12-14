@@ -932,11 +932,12 @@ impl Engine {
             next += n;
         }
         // `--no-types`: every rule on with a part in the second pass is off, whole (a lint
-        // check's issues with it), so none reports from half its evidence, and its baseline
-        // entries are held, not reported as gone (`types_off`). Whether a rule has such a part is
-        // asked after configuration: `ForbiddenMethodCall` has one only with methods to forbid,
-        // and alpha.5's syntactic `UnusedParameter` none. A check reading the libraries outside
-        // the second pass is off likewise when there were libraries to read.
+        // check's issues with it, but those its `typed_issues` leaves out), so none reports from
+        // half its evidence, and its baseline entries are held, not reported as gone
+        // (`types_off`). Whether a rule has such a part is asked after configuration:
+        // `ForbiddenMethodCall` has one only with methods to forbid, and alpha.5's syntactic
+        // `UnusedParameter` none. A check reading the libraries outside the second pass is off
+        // likewise when there were libraries to read.
         // A module whose part of the model is out of date: what is judged from the libraries or
         // from the model is not judged there (`run_one` drops those findings).
         // Computed before `--no-types` turns the typed rules off: `model_judged` then says

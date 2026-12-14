@@ -265,9 +265,9 @@ pub trait LintCheck: Send + Sync {
     fn sem_kinds(&self) -> &'static [K] {
         &[]
     }
-    /// Which of `issues` the second pass reports, where not all of them are: the others are
-    /// decided without types, and count as such (`Registry::typed`). `None`: all of them, when
-    /// the check has a second pass.
+    /// Which of `issues` the second pass reports (or records the facts `finish` reports them
+    /// from), where not all of them are: the others are decided without types, and count as such
+    /// (`Registry::typed`). `None`: all of them, when the check has a second pass.
     fn typed_issues(&self) -> Option<&'static [&'static RuleMeta]> {
         None
     }
@@ -779,7 +779,8 @@ impl Registry {
     }
 
     /// Parallel to `metas`: whether each rule needs names and types (has a part in the second
-    /// pass). A lint check's issues share its answer, as they share its code.
+    /// pass). A lint check's issues share its answer, as they share its code, but for those its
+    /// `typed_issues` leaves out (`compose_runtime`'s, a plugin's with per-rule phases).
     pub fn typed(&self) -> Vec<bool> {
         let kt = self.kt.iter().map(|r| !r.sem_kinds().is_empty() || r.wants_sem_file());
         let checks = self.checks.iter().flat_map(|c| {

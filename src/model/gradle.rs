@@ -860,6 +860,21 @@ fn rel_path(raw: &str, root: &Path) -> String {
     }
 }
 
+/// Several artifact views may fail on the same missing graph edge, each with a
+/// different temporary store. Normalize only that path so the existing per-configuration
+/// deduplication keeps distinct causes, affected configurations and modules.
+fn failure_message(why: &str) -> String {
+    const PREFIX: &str = "Problems writing to Binary store in ";
+    if let Some((before, tail)) = why.split_once(PREFIX) {
+        if let Some((file, after)) = tail.split_once(" (exist: ") {
+            if file.ends_with(".bin") && after.contains(" has no target nodes") {
+                return format!("{before}{PREFIX}<temporary file> (exist: {after}");
+            }
+        }
+    }
+    why.to_string()
+}
+
 /// What the init script wrote (its header says what), as a model without a key or JDK, and the
 /// daemon's Java home. Lines come in whatever order the projects ran; the model does not
 /// depend on it.
@@ -1122,7 +1137,7 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                     list.push((f[3], f[4]));
                 }
             }
-            (Some("error"), n) if n >= 3 => model.failed.push((format!("{} {}", f[1], f[2]), f.get(3).copied().unwrap_or("").into())),
+            (Some("error"), n) if n >= 3 => model.failed.push((format!("{} {}", f[1], f[2]), failure_message(f.get(3).copied().unwrap_or("")))),
             _ => {}
         }
     }
@@ -1776,6 +1791,24 @@ lint-checks-jar\t:app\tlintChecks\tfile:checks.jar\t/p/app/libs/checks.jar
         let try_pos = part_body.find("try {").expect("try block");
         assert!(loop_pos < try_pos, "try/catch must be inside the per-provider loop");
         assert!(part_body.contains("if (!out.contains(err))"));
+    }
+
+    #[test]
+    fn repeated_binary_store_paths_do_not_multiply_graph_failures() {
+        let cause = "Could not resolve configuration ':lib:debugRuntimeClasspath'.; caused by: Problems writing to Binary store in /tmp/gradle1.bin (exist: true); caused by: Edge 'project :lib' -> example:api:1 has no target nodes.";
+        let line = format!("error\t:lib\tdebugCompileClasspath\t{cause}\n");
+        let mut raw = line.clone();
+        raw.push_str(&line.replace("gradle1.bin", "gradle2.bin"));
+        raw.push_str(&line.replace("debugCompile", "debugRuntime"));
+        raw.push_str(&line.replace("example:api", "example:ui"));
+        let (model, _) = read_raw(&raw, Path::new("/p"));
+        assert_eq!(model.failed.len(), 3);
+        assert_eq!(model.incomplete_modules(), [":lib"]);
+        assert!(model.failed.iter().all(|(_, msg)| !msg.contains("/tmp/")));
+        let edge = model.first_binary_store_edge_error().unwrap();
+        assert_eq!(edge.configuration, "debugRuntimeClasspath");
+        let io = "Problems writing to Binary store in /tmp/gradle1.bin (exist: true); caused by: IOException";
+        assert_eq!(failure_message(io), io);
     }
 
     /// #220: when a runtime classpath fails with Gradle's binary-store missing-target-nodes error,

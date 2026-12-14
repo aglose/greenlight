@@ -3,7 +3,7 @@
 # tools/lint/test-export/adapter; the format is docs/CUSTOM-RULES.md section 5, "Exporting
 # lint-tests cases"). One parity run per case, on the case's own tree and lint's report of it.
 #
-# usage: parity-cases.sh [--issue ID] [--case GLOB] [--strict] [-v] EXPORT_DIR -- GREENLIGHT... [--with OPTION...]
+# usage: parity-cases.sh [--issue ID] [--case GLOB] [--strict] [--diagnose] [-v] EXPORT_DIR -- GREENLIGHT... [--with OPTION...]
 #
 #   EXPORT_DIR    the export: one directory per case, each with its case.json
 #   GREENLIGHT…   the greenlight that has the port, as a command: the binary your rule crate
@@ -14,6 +14,7 @@
 #   --issue ID    only the cases whose test checks ID, compared for ID alone (parity --only ID)
 #   --case GLOB   only the cases whose name (<test class>/<method>) matches GLOB
 #   --strict      an unsupported case fails the run instead of being listed apart
+#   --diagnose    print migration diagnostics for unsupported cases (from opt-in option validation)
 #   -v            print greenlight's table for every case, not only for those that fail
 #
 # A case PASSes only when all of this holds, each shown by greenlight itself:
@@ -37,7 +38,7 @@
 set -u
 
 usage() {
-    echo "usage: parity-cases.sh [--issue ID] [--case GLOB] [--strict] [-v] EXPORT_DIR -- GREENLIGHT... [--with OPTION...]" >&2
+    echo "usage: parity-cases.sh [--issue ID] [--case GLOB] [--strict] [--diagnose] [-v] EXPORT_DIR -- GREENLIGHT... [--with OPTION...]" >&2
     exit 2
 }
 die() {
@@ -48,6 +49,7 @@ die() {
 issue=""
 pattern="*"
 strict=0
+diagnose=0
 verbose=0
 while [ $# -gt 0 ]; do
     case $1 in
@@ -62,6 +64,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --strict) strict=1; shift ;;
+        --diagnose) diagnose=1; shift ;;
         -v) verbose=1; shift ;;
         --) die "no EXPORT_DIR" ;;
         -*) die "unknown option $1" ;;
@@ -136,7 +139,18 @@ report_counts() {
         }' "$1" | LC_ALL=C sort
 }
 
-passed=0 failed=0 unsupported=0 unverified=0 notported=0 errors=0 selected=0
+# Locations in a lint report that escape the case root (absolute, .., drive/URI).
+report_locations() {
+    awk '
+        match($0, /[[:space:]]file="[^"]*"/) {
+            p = substr($0, RSTART, RLENGTH)
+            sub(/^[[:space:]]file="/, "", p)
+            sub(/"$/, "", p)
+            print p
+        }' "$1"
+}
+
+passed=0 failed=0 unsupported=0 unverified=0 notported=0 errors=0 selected=0 migratable=0
 out=$(mktemp)
 err=$(mktemp)
 list=$(mktemp)
@@ -183,6 +197,17 @@ while IFS= read -r manifest; do
         findings|clean) ;;
         unsupported)
             echo "UNSUPPORTED  $name: $(line "$manifest" reasons)"
+            removable=$(line "$manifest" removableOptions)
+            retained=$(line "$manifest" retainedOptions)
+            eligible=$(line "$manifest" eligibleAfterOptionRemoval)
+            if [ -n "$removable" ] || [ -n "$retained" ]; then
+                echo "    migration: removable=${removable:-[]} retained=${retained:-[]} eligible=${eligible:-false}"
+                if [ "$eligible" = "true" ]; then
+                    migratable=$((migratable + 1))
+                fi
+            elif [ $diagnose = 1 ]; then
+                echo "    migration: not validated (export with -PgreenlightLintExportValidateOptions=true)"
+            fi
             unsupported=$((unsupported + 1))
             continue
             ;;
@@ -225,12 +250,24 @@ while IFS= read -r manifest; do
         prefix=${root_rel#tree/}/
         strings "$files_json" > "$out"
         while IFS= read -r f; do
+            case "/$f/" in
+                *//*|*/../*|*/./*|*:*) problem="the manifest lists $f, which escapes tree/"; break ;;
+            esac
             [ -f "$dir/tree/$f" ] || { problem="the manifest lists $f, which is not under tree/"; break; }
             case $f in
                 "$prefix"*.kt|"$prefix"*.kts|"$prefix"*.xml) analysable=$((analysable + 1)) ;;
             esac
         done < "$out"
         [ -n "$problem" ] || [ $analysable -gt 0 ] || problem="no file of the manifest under $root_rel is one greenlight analyses (.kt, .kts, .xml)"
+    fi
+    if [ -z "$problem" ]; then
+        report_locations "$dir/$report_rel" > "$out"
+        while IFS= read -r loc; do
+            case "/$loc/" in
+                //|*//*|*/../*|*/./*|*:*) problem="$report_rel references $loc, which escapes $root_rel"; break ;;
+            esac
+            [ -f "$dir/$root_rel/$loc" ] || { problem="$report_rel references $loc, which is not under $root_rel"; break; }
+        done < "$out"
     fi
     if [ -z "$problem" ]; then
         counts "$findings_json" > "$out"
@@ -364,6 +401,9 @@ done < "$list"
 
 compared=$((passed + failed))
 echo "$selected cases${issue:+ for $issue}: $compared compared, $passed passed, $failed failed, $unsupported unsupported, $unverified unverified, $notported not ported, $errors errors"
+if [ $diagnose = 1 ] || [ $migratable -gt 0 ]; then
+    echo "migration: $migratable unsupported case(s) eligible for comparison after removing validated options"
+fi
 [ $errors -eq 0 ] || exit 2
 if [ $compared -eq 0 ]; then
     echo "parity-cases.sh: no case compared${issue:+ for $issue}: nothing is verified" >&2

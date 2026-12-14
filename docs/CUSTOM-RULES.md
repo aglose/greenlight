@@ -1579,6 +1579,9 @@ EXPORT_DIR/
 | `root` | the directory to run greenlight on, relative to the case: `tree/<module>` |
 | `report` | `lint-results.xml`, or `null` when lint wrote none |
 | `modules` | the module directories under `tree/` |
+| `removableOptions` | (opt-in, when `greenlight.lintExport.validateOptions=true`) task options whose removal produced an identical reference rerun (same issue IDs, locations, messages and severities) |
+| `retainedOptions` | (opt-in) task options whose removal failed or changed the reference findings, with why |
+| `eligibleAfterOptionRemoval` | (opt-in) `true` when removing `removableOptions` leaves no other unsupported reason |
 | `files` | every file under `tree/`, relative to it |
 
 A case's statuses:
@@ -1609,6 +1612,8 @@ A case's statuses:
 | `lint-error`, `no-capture`, `export-error` | lint threw, did not run in the default mode, or the export itself failed |
 
 A `lint.xml` among a test's files is part of the tree, and greenlight reads it as lint did.
+
+**Opt-in differential option validation (migration diagnostic).** By default, every non-default task setting (`allowMissingSdk()`, `allowCompilationErrors()`, `allowDuplicates()`, `reportFrom()`, …) marks the case `unsupported` and flags are never dropped silently. When migrating an existing suite, pass `-Dgreenlight.lintExport.validateOptions=true` (in the demo, `-PgreenlightLintExportValidateOptions=true` or `tools/lint/test-export/export.sh --validate-options`): for each unsupported case with changed task settings, the adapter runs a reference `TestLintTask` rerun in `TestMode.DEFAULT` with each candidate option reset to lint-tests' default and compares the XML findings across issue IDs, locations (file, line, column), messages, severities and duplicate counts. The case remains `unsupported` (never counted as a pass), and its manifest records `removableOptions`, `retainedOptions`, and `eligibleAfterOptionRemoval`. Pass `--diagnose` to `tools/lint/parity-cases.sh` to print the migration summary alongside the normal verdicts.
 
 **Paths.** lint-tests writes a report's paths relative to the project it reports from; with one
 module that is `tree/<module>`, the `root` greenlight runs on, so the report's file, line and
@@ -1712,7 +1717,7 @@ PASS         com.example.lint.DesignSystemDetectorTest/testDesignSystemButtonIsC
 …
 UNSUPPORTED  com.example.lint.DesignSystemDetectorTest/testJavaCaller: ["java-source: app/src/test/pkg/Screen.java (greenlight does not parse Java)"]
 …
-21 cases: 12 compared, 12 passed, 0 failed, 9 unsupported, 0 unverified, 0 not ported, 0 errors
+28 cases: 12 compared, 12 passed, 0 failed, 16 unsupported, 0 unverified, 0 not ported, 0 errors
 ```
 
 **A broken port fails.** `examples/broken_ported_greenlight.rs` is a greenlight whose design-system
@@ -1749,7 +1754,7 @@ these (`UnsupportedCasesTest` and the Java case: each is exported with its reaso
 
 | tested | not tested (detection written, no case triggers it) |
 | --- | --- |
-| `java-source`, `multi-module` (its tree keeps `tree/app` and `tree/lib`, and `modules` lists both), `compiled` (`jar(…)`), `binary` (`image(…)`; the file also gets `file-type`), `test-mode` (a suite without `TestMode.DEFAULT`; lint-tests then runs no default mode, so `no-capture` comes with it), `lint-config` (`overrideConfig`, and the settings found by comparing the task: `allowCompilationErrors`, `kotlinLanguageLevel`, `allowDuplicates`) | `groovy`, `gradle-model`, `generated-stub`, `classpath`, `incremental`, `custom-client`, `multi-run`, `path-outside-root`, `lint-error`, `export-error`; the other `lint-config` calls (`baseline`, `configureOption`, …, and the remaining settings of the table) and `compiled` forms (`bytecode`, Maven libraries) |
+| `java-source`, `multi-module` (its tree keeps `tree/app` and `tree/lib`, and `modules` lists both), `path-outside-root`, `compiled` (`jar(…)`), `binary` (`image(…)`; the file also gets `file-type`), `test-mode` (a suite without `TestMode.DEFAULT`; lint-tests then runs no default mode, so `no-capture` comes with it), `lint-config` (`overrideConfig`, and the settings found by comparing the task: `allowMissingSdk`, `allowCompilationErrors`, `kotlinLanguageLevel`, `allowDuplicates`, `reportFrom`) | `groovy`, `gradle-model`, `generated-stub`, `classpath`, `incremental`, `custom-client`, `multi-run`, `lint-error`, `export-error`; the other `lint-config` calls (`baseline`, `configureOption`, …, and the remaining settings of the table) and `compiled` forms (`bytecode`, Maven libraries) |
 
 Several modules are kept, not compared: comparing needs a root greenlight reads as several modules,
 and the report's `../<module>/…` paths rewritten to it. Gradle-model cases and compiled inputs are

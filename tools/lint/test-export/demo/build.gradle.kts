@@ -24,6 +24,9 @@ tasks.test {
     if (export != null) {
         val dir = file(export)
         systemProperty("greenlight.lintExport", dir.absolutePath)
+        if (providers.gradleProperty("greenlightLintExportValidateOptions").orNull?.equals("true", ignoreCase = true) == true) {
+            systemProperty("greenlight.lintExport.validateOptions", "true")
+        }
         outputs.upToDateWhen { false }
         doFirst { delete(dir) }
     }

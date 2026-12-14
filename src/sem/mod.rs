@@ -360,6 +360,10 @@ pub struct Sem<'a> {
     pub(crate) parsed_clean: Option<bool>,
     /// `type_of_ref_builtins` is resolving: Kotlin's built-in classes exist with no classpath.
     builtins: bool,
+    /// `type_of_ref_explicit_boolean` is resolving: an unresolved supertype does not block
+    /// resolving an explicitly written `Boolean` / `kotlin.Boolean` / `java.lang.Boolean`
+    /// unless a visible classifier in scope shadows it.
+    ignore_unresolved_supers: bool,
 }
 
 /// The classes `type_of_ref_builtins` takes as existing with no classpath: Kotlin's built-in
@@ -462,7 +466,7 @@ pub(crate) fn name_str(mut b: &[u8]) -> &str {
 impl<'a> Sem<'a> {
     pub fn new(f: &'a KtFile<'a>, w: &'a World, fs: &'a FileStub, c: &'a mut Cache) -> Sem<'a> {
         let Spare { types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, recvs, envs, lres, cands, fitting, flows, flow_idx, name_idx } = std::mem::take(&mut c.spare);
-        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false }
+        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false, ignore_unresolved_supers: false }
     }
 
     pub fn why(&mut self, w: Why) -> Why {
@@ -719,6 +723,39 @@ impl<'a> Sem<'a> {
         let t = self.resolve_text(text, &ctx);
         self.builtins = was;
         t
+    }
+
+    /// Resolves an explicitly written `Boolean`, `kotlin.Boolean`, or `java.lang.Boolean`
+    /// `TypeReference` (nullable or not) even when an enclosing class has an unresolved supertype,
+    /// while still respecting every visible shadow (local classifiers, type parameters, own,
+    /// companion, resolved-superclass, and enclosing-class nested classifiers, explicit imports,
+    /// same-package classifiers, and unknown star imports for qualified names). Not cached in
+    /// `type_refs`.
+    pub fn type_of_ref_explicit_boolean(&mut self, type_ref: u32) -> Ty {
+        let t = self.type_of_ref(type_ref);
+        if !matches!(t, Ty::Unknown) {
+            return t;
+        }
+        if self.local_classifier_may_mean(type_ref) {
+            return Ty::Unknown;
+        }
+        let te = parse_type(self.f.text_str(type_ref));
+        let TExpr::User { ref segs, ref args, .. } = te else { return Ty::Unknown };
+        if !args.is_empty() {
+            return Ty::Unknown;
+        }
+        let names: Vec<&str> = segs.iter().map(String::as_str).collect();
+        if !matches!(names.as_slice(), ["Boolean"] | ["kotlin", "Boolean"] | ["java", "lang", "Boolean"]) {
+            return Ty::Unknown;
+        }
+        let ctx = self.node_ctx(type_ref);
+        let was = std::mem::replace(&mut self.ignore_unresolved_supers, true);
+        let resolved = self.resolve_texpr(&te, &ctx);
+        self.ignore_unresolved_supers = was;
+        match resolved {
+            Ty::Class { ref fq, null: Null::NotNull | Null::Nullable, .. } if &**fq == "kotlin.Boolean" || &**fq == "java.lang.Boolean" => resolved,
+            _ => Ty::Unknown,
+        }
     }
 
     /// The expanded class FQ of a `TypeReference` node, ignoring type arguments and projections
@@ -998,7 +1035,7 @@ impl<'a> Sem<'a> {
             found = Some(format!("{fq}.{name}"));
             break;
         }
-        if found.is_none() && !lin.complete {
+        if found.is_none() && !lin.complete && !self.ignore_unresolved_supers {
             return Err(());
         }
         Ok(found)

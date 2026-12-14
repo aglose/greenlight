@@ -109,11 +109,43 @@ never more), and Android Lint's own run still has them.
   not. The real lint does not: it routes a call with named arguments, one or several, to
   `GradleScanner.checkMethodCall`, so a port of `checkDslPropertyAssignment` has the same events
   (`undelivered/` in the reference fixture, lines 30 to 32). A check ported from
-  `checkMethodCall` has no callback in greenlight at all.
+  `checkMethodCall` has its own callback since #211 (next section).
+- **A named argument whose expression is annotated**: `implementation(dependencyNotation =
+  @Suppress("X") libs.example.images)`. lint reads an argument's name from its expression's PSI
+  parent, here the annotated expression, so it takes the argument as unnamed and hands the call to
+  `checkDslPropertyAssignment` too (`calls/`, `mySet(dependencyNotation = @Suppress("X") …)`).
+  greenlight does not hand it to the declarations callback: a miss. The method-call callback
+  hands it over as lint does, unnamed and without the annotation.
 - **Not a gap, for the record:** a `//noinspection Id` comment before the *first* statement of a
   `dependencies { }` block silences `Id` for the whole block in lint (the block starts at that
   statement), so the later statements of `suppress/` are quiet too; greenlight agrees (the same
   report, line by line).
+
+## Calls of the dependency blocks handed to rules (`check_method_call`, #211)
+
+Measured against the real lint 9.6 on the same fixtures (`calls/` holds the call forms;
+docs/CUSTOM-RULES.md, "Method calls of the dependency blocks"). The scripts are those of the
+declarations, with the same misses (Groovy, modules greenlight cannot tell lint analyses). Every one
+below is a miss, and Android Lint's own run still has them.
+
+- **Calls outside the dependency blocks.** lint hands *every* named call of a build script to
+  `checkMethodCall` (`android { }`, `plugins { id(…) }`, `apply(plugin = …)`, `compileSdk {
+  release(…) }`, top-level calls); greenlight hands over only those whose `parent` is
+  `dependencies` or `declarativeDependencies`, or whose `parentParent` is `dependencies`.
+- **Qualified calls and string callees in those blocks**: `project.dependencies.add(…)` (lint takes
+  `parent` and `parentParent` from the receiver, and puts the location at its start) and
+  `"implementation"(…)` (lint's `statement` is then `(`). A name in backticks, and a call whose
+  trailing lambda has an annotation, are not handed over either (no real-lint reference for them).
+- **Not gaps, for the record:** lint names no block for a call inside parentheses, a string
+  template, `?:`, `as`, `is`, `!`, `!!`, `[…]`, `if`, or in a labelled lambda, so neither tool hands
+  those over; and a string literal passed by name is in lint's `namedArguments`, as any other
+  expression is (`calls/`, line 42), although `UastGradleVisitor` reads the name through the
+  argument's PSI parent, which a string's UAST element could in principle not have. That PSI
+  parent is why an argument whose expression carries an annotation (`group = @Suppress("X") "g"`)
+  is unnamed in lint, its text without the annotation; greenlight hands it over the same way.
+  `parentParent` is found by the same walk as `parent`, from the block's call: over a `return`
+  (`run { return@run dependencies { … } }` has `run`), not over `?:` (`null ?: constraints { … }`
+  inside `dependencies { }` has none), in both tools (`calls/`, the last blocks).
 
 ## A module that other modules check as a dependency (v0.2.4)
 
@@ -717,7 +749,9 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
   `WrongThread`, `ThreadConstraint`, the Compose runtime checks) are reported by neither job unless
   the id is kept with `--keep` or `--keep-typed`. The generator keeps the checks of Kotlin sources
   whole when the project has `.java` files lint checks and those of build scripts when a module
-  has a Groovy `build.gradle`, as greenlight reads neither; it cannot keep only the Java files'
+  has a Groovy `build.gradle`, as greenlight reads neither, and always keeps the checks ported from
+  lint's `GradleScanner` (`check_dsl_property_assignment`, `check_method_call`), which greenlight
+  hands only a part of what lint hands the original; it cannot keep only the Java files'
   share. A `.java` file counts only in a module's source directories (the model's `src-dir`
   records, else `<module>/src/`) and outside `exclude`; a module the model has no Java or Kotlin
   `src-dir` for (a KMP module) is looked through whole under its `src/`, so Java in a source set

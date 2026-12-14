@@ -299,8 +299,8 @@ pub struct Engine {
     /// which project checks are on changes nothing of what they find.
     list_java: bool,
     any_gradle: bool,
-    /// The checks whose Gradle hooks are the dependency-declaration callback
-    /// (`LintCheck::wants_gradle_dependencies`): run in a build script only where
+    /// The checks whose Gradle hooks are the dependency-declaration and method-call callbacks
+    /// (`LintCheck::wants_gradle_dependencies`, `wants_gradle_method_calls`): run in a build script only where
     /// `lint::gradle::lint_analyses` says lint analyses its module.
     gradle_deps: Vec<u16>,
     /// The distinct path scopes among the rules (a rule's own excludes and includes, and which
@@ -1111,13 +1111,14 @@ impl Engine {
             for &k in c.kinds() {
                 dispatch[k as usize].push((kt_count + i) as u16);
             }
-            // A gated check's Gradle hooks serve its dependency rules (`IssuePhases::gradle`).
-            if served.is_none_or(|u| u.gradle) {
+            // A gated check's Gradle hooks serve its dependency rules (`IssuePhases::gradle`,
+            // `gradle_calls`).
+            if served.is_none_or(|u| u.gradle || u.gradle_calls) {
                 for &k in c.gradle_kinds() {
                     gradle_dispatch[k as usize].push(ci);
                     any_gradle = true;
                 }
-                if c.wants_gradle_dependencies() && !c.gradle_kinds().is_empty() {
+                if (c.wants_gradle_dependencies() || c.wants_gradle_method_calls()) && !c.gradle_kinds().is_empty() {
                     gradle_deps.push(ci);
                 }
             }
@@ -2896,11 +2897,11 @@ impl<'e> Worker<'e> {
                         self.on[r as usize] = false;
                     }
                 }
-                // A build script is entered by the Kotlin pass and the dependency declarations both
+                // A build script is entered by the Kotlin pass and the dependency callbacks alike
                 // (each hook of a gated check then hands over only what serves a rule on).
                 for &ci in &e.gated {
                     let ci = ci as usize;
-                    self.check_on[ci] = self.check_on[ci] && e.gate_open(ci, &self.on, |p| p.kotlin || p.gradle && file.kind == FileKind::Gradle);
+                    self.check_on[ci] = self.check_on[ci] && e.gate_open(ci, &self.on, |p| p.kotlin || (p.gradle || p.gradle_calls) && file.kind == FileKind::Gradle);
                 }
                 // detekt analyses every Kotlin file, scripts (`*.kts`, Gradle's included) too.
                 for &r in &e.kt_active {
@@ -2934,7 +2935,7 @@ impl<'e> Worker<'e> {
                     }
                 }
                 let gradle = file.kind == FileKind::Gradle && e.any_gradle;
-                // The dependency declarations go only to a script of a module lint analyses, as
+                // The dependency declarations and calls go only to a script of a module lint analyses, as
                 // far as greenlight can tell (asked once, and only when a check taking them is on).
                 if gradle && e.gradle_deps.iter().any(|&ci| self.check_on[ci as usize]) && !crate::rules::lint::gradle::lint_analyses(&kf, e.cfg.model.as_deref()) {
                     for &ci in &e.gradle_deps {

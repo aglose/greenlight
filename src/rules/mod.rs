@@ -205,6 +205,9 @@ pub struct IssuePhases {
     /// The dependency declarations of build scripts (`gradle_kinds`, `gradle_node`,
     /// `gradle_dependency`).
     pub gradle: bool,
+    /// The calls of the dependency blocks of build scripts (`gradle_kinds`, `gradle_node`,
+    /// `gradle_method_call`).
+    pub gradle_calls: bool,
 }
 
 /// The phases that serve any of several issues (`Engine::new` folds those of the issues on). A
@@ -212,7 +215,7 @@ pub struct IssuePhases {
 impl std::ops::BitOr for IssuePhases {
     type Output = IssuePhases;
     fn bitor(self, o: IssuePhases) -> IssuePhases {
-        IssuePhases { kotlin: self.kotlin || o.kotlin, typed: self.typed || o.typed, project: self.project || o.project, xml: self.xml | o.xml, gradle: self.gradle || o.gradle }
+        IssuePhases { kotlin: self.kotlin || o.kotlin, typed: self.typed || o.typed, project: self.project || o.project, xml: self.xml | o.xml, gradle: self.gradle || o.gradle, gradle_calls: self.gradle_calls || o.gradle_calls }
     }
 }
 
@@ -314,6 +317,15 @@ pub trait LintCheck: Send + Sync {
     }
     #[doc(hidden)]
     fn gradle_dependency(&self, _dep: &crate::api::lint::GradleDependency, _out: &mut Sink) {}
+    /// Whether `gradle_method_call` serves the check: it is handed the calls of the dependency
+    /// blocks of the modules' build scripts (`lint::gradle::method_call`), as
+    /// `wants_gradle_dependencies` says for the declarations.
+    #[doc(hidden)]
+    fn wants_gradle_method_calls(&self) -> bool {
+        false
+    }
+    #[doc(hidden)]
+    fn gradle_method_call(&self, _call: &crate::api::lint::GradleMethodCall, _out: &mut Sink) {}
 
     // XML: resource files and manifests.
     /// The kinds of XML file this check looks at. Empty: none.

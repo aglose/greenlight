@@ -341,8 +341,9 @@ fn a_plugin_with_issue_caps_enters_only_the_phases_of_the_rules_on() {
     let dir = probe_project("caps");
     std::fs::create_dir_all(dir.join("src/main/res/layout")).unwrap();
     std::fs::write(dir.join("src/main/res/layout/main.xml"), "<LinearLayout/>\n").unwrap();
-    // A dependency declaration `AbiGradle`'s hook would be handed (were it, the process aborts).
-    std::fs::write(dir.join("build.gradle.kts"), "plugins { id(\"com.android.application\") }\n\ndependencies {\n    implementation(\"com.example:a:1.0\")\n}\n").unwrap();
+    // A dependency declaration `AbiGradle`'s hook would be handed, and calls `AbiGradleCall`'s
+    // would (were either, the process aborts).
+    std::fs::write(dir.join("build.gradle.kts"), "plugins { id(\"com.android.application\") }\n\ndependencies {\n    implementation(\"com.example:a:1.0\")\n    implementation(group = \"com.example\", name = \"b\")\n}\n").unwrap();
     // `AbiProbe` (a custom rule) reports the start of each Kotlin file, the build script included.
     assert_eq!(probe(&dir, &plugin), [(1, 1, Origin::Custom), (1, 1, Origin::Custom)]);
 }
@@ -858,7 +859,7 @@ fn gradle_phases_project(tag: &str) -> PathBuf {
     let drawable = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <path android:fillColor=\"#FF0000\" />\n</vector>\n";
     for (rel, text) in [
         ("settings.gradle.kts", "include(\":app\", \":lib\")\n"),
-        ("app/build.gradle.kts", "plugins { id(\"com.android.application\") }\n\ndependencies {\n    implementation(\"com.example:a:1.0\")\n    implementation(libs.example.b)\n    api(\"com.example:c:1.0\")\n}\n"),
+        ("app/build.gradle.kts", "plugins { id(\"com.android.application\") }\n\ndependencies {\n    implementation(\"com.example:a:1.0\")\n    implementation(libs.example.b)\n    api(\"com.example:c:1.0\")\n    implementation(group = \"com.example\", name = \"e\", version = \"1.0\")\n}\n"),
         ("lib/build.gradle.kts", "plugins { id(\"com.android.library\") }\n\ndependencies {\n    implementation(\"com.example:d:1.0\")\n}\n"),
         ("legacy/build.gradle", "dependencies {\n    implementation(\"com.example:e:1.0\")\n}\n"),
         ("app/src/main/res/drawable/icon.xml", drawable),
@@ -886,6 +887,7 @@ fn a_plugin_is_handed_dependency_declarations_only_where_its_rule_is_on() {
     for only in ["PhasesXmlColor", "PhasesKotlinPrintln", "PhasesXmlColor,PhasesKotlinPrintln,PhasesTypedLambdaError,PhasesProjectDupe"] {
         let (_, counts) = phases_run(&dir, &[&mixed], only, false);
         assert_eq!(counts["phases-mixed"]["check_gradle_dependency"], 0, "{only}: {:?}", counts["phases-mixed"]);
+        assert_eq!(counts["phases-mixed"]["check_gradle_method_call"], 0, "{only}: {:?}", counts["phases-mixed"]);
     }
 
     let (found, counts) = phases_run(&dir, &[&mixed], "PhasesGradleCoordinate", false);
@@ -894,14 +896,26 @@ fn a_plugin_is_handed_dependency_declarations_only_where_its_rule_is_on() {
     assert_eq!(found, expected);
     let c = &counts["phases-mixed"];
     assert_eq!(c["check_gradle_dependency"], 4, "{c:?}");
-    for hook in ["check", "check_kt_parsed", "check_typed", "check_typed_parsed", "check_xml", "check_xml_v2", "finish_project"] {
+    for hook in ["check", "check_kt_parsed", "check_typed", "check_typed_parsed", "check_xml", "check_xml_v2", "finish_project", "check_gradle_method_call"] {
         assert_eq!(c[hook], 0, "{hook} entered with only the dependency rule on: {c:?}");
+    }
+
+    // Issue #211: the rule served by the calls of the dependency blocks alone. Once per call of
+    // the Kotlin scripts' dependency blocks (four in `app`, one in `lib`), no declaration, nothing
+    // of the Kotlin pass.
+    let (found, counts) = phases_run(&dir, &[&mixed], "PhasesGradleNamedCall", false);
+    assert_eq!(found, [format!("{app}:7:5: warning: Declare \"com.example\":\"e\" in the version catalog [PhasesGradleNamedCall]")]);
+    let c = &counts["phases-mixed"];
+    assert_eq!(c["check_gradle_method_call"], 5, "{c:?}");
+    for hook in ["check", "check_kt_parsed", "check_typed", "check_typed_parsed", "check_xml", "check_xml_v2", "finish_project", "check_gradle_dependency"] {
+        assert_eq!(c[hook], 0, "{hook} entered with only the method-call rule on: {c:?}");
     }
 
     std::fs::write(dir.join("lint.xml"), "<lint>\n    <issue id=\"PhasesGradleCoordinate\">\n        <ignore path=\"app/**\" />\n    </issue>\n</lint>\n").unwrap();
     let (found, counts) = phases_check(&[dir.as_os_str(), "--only".as_ref(), "PhasesGradleCoordinate".as_ref(), "--lint-config".as_ref(), dir.join("lint.xml").as_os_str()], &[&mixed], false);
     assert_eq!(found, [coordinate(lib, 4, "com.example:d")]);
     assert_eq!(counts["phases-mixed"]["check_gradle_dependency"], 1);
+    assert_eq!(counts["phases-mixed"]["check_gradle_method_call"], 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -973,6 +987,11 @@ fn the_plugin_suppresses_in_a_build_script_as_lint_does() {
 }
 
 #[test]
+fn the_plugins_gradle_ports_stay_with_lint_in_the_lint_handoff() {
+    with_gradle_plugin("the_plugins_gradle_ports_stay_with_lint_in_the_lint_handoff", |_, cli| gradle_reference::the_ports_stay_with_lint_in_the_handoff(cli));
+}
+
+#[test]
 fn the_plugin_is_handed_only_the_scripts_of_modules_lint_analyses() {
     with_gradle_plugin_and_model("the_plugin_is_handed_only_the_scripts_of_modules_lint_analyses", |run, with_model, _| {
         gradle_reference::the_convention_plugin_layout(run);
@@ -984,6 +1003,7 @@ fn the_plugin_is_handed_only_the_scripts_of_modules_lint_analyses() {
 fn the_plugin_is_handed_the_forms_of_the_table_and_no_groovy() {
     with_gradle_plugin("the_plugin_is_handed_the_forms_of_the_table_and_no_groovy", |run, _| {
         gradle_reference::the_forms_of_the_table(run);
+        gradle_reference::the_calls_of_the_table(run);
         gradle_reference::groovy_scripts_have_no_events(run);
     });
 }

@@ -334,6 +334,11 @@ uses (`PluginExtV1` in `src/plugin.rs`; an older plugin without it runs as befor
   `build.gradle.kts` recognises, as a read-only record (`GradleDependencyV1`: the script's path,
   the configuration, the value as written, its notation, the blocks around, and three byte
   ranges). No tree crosses, and the plugin parses nothing.
+- **The calls of the dependency blocks of those scripts** (`check_gradle_method_call`): a port of
+  `GradleScanner.checkMethodCall` (section 5, `check_method_call`) is handed, one call each, the
+  calls of `dependencies { }` blocks greenlight names as lint does, as a read-only record
+  (`GradleMethodCallV1`: the script's path, the call's name, the blocks around, its named and
+  unnamed arguments as written, and its byte range).
 - A lint issue stays a lint issue: configured by `lint.xml`, suppressed by `@SuppressLint`, and
   matched as lint's in `greenlight baseline --import`.
 
@@ -345,7 +350,7 @@ sees only its own facts: not the facts greenlight's checks share (`p.core`: reso
 used, classes declared), the model, or lint options. What a plugin cannot run: a `KtRule`'s or
 `LintCheck`'s own second-pass hooks (`sem_node`, `sem_file`: they need greenlight's resolver in
 the plugin's memory; write such a rule with `greenlight::api` instead), and Gradle-script hooks
-(`gradle_kinds`, `gradle_node`) other than the dependency declarations above. A greenlight older than the extension runs only the plugin's syntax rules: the
+(`gradle_kinds`, `gradle_node`) other than the dependency declarations and calls above. A greenlight older than the extension runs only the plugin's syntax rules: the
 others are listed but never report.
 
 **Per-rule phases.** One plugin may bundle rules of every kind: XML, Kotlin syntax, typed, and
@@ -358,8 +363,9 @@ does: no Kotlin file is handed to it, no second pass or library read is started 
 project file list or fact is built (what greenlight itself reads for every run stays: the build
 scripts' plugins while a lint rule is on, and the names of the project's `.java` files while a
 plugin with a project hook is loaded). Likewise a plugin is handed no dependency declaration
-unless a rule served by them (`CAP_GRADLE`) is on in that build script: no record is made and no
-call is made otherwise, and a build script whose only rule on is such a rule is not handed to
+unless a rule served by them (`CAP_GRADLE`) is on in that build script, and no call of a
+dependency block unless a rule served by those (`CAP_GRADLE_CALLS`) is: no record is made and no
+call is made otherwise, and a build script whose only rules on are such rules is not handed to
 the plugin's Kotlin pass. A rule with a project-wide hook is served in every file by
 each phase it records facts in, since its `finish` reads them from every file. All issues of one
 lint check share the check's phases (any hook of the check may report any of them). The phases
@@ -428,6 +434,7 @@ newer and an empty extension, and per-rule phases written by hand).
      | `finish_project` | absent: off, whatever `wants_project` says |
      | `issue_caps` | absent (as is a null pointer, or one not aligned for `IssueCapsV1`): every rule is served by every phase the plugin has, and a phase is entered wherever any of its rules is on |
      | `check_gradle_dependency` | absent: no dependency declaration is handed over (a null pointer too) |
+     | `check_gradle_method_call` | absent: no call of a dependency block is handed over (a null pointer too) |
 
    - *A newer plugin* (a larger struct): the host reads the fields it knows and never looks past
      them; bits of `xml_kinds` for kinds of file it does not know are ignored too.
@@ -435,7 +442,8 @@ newer and an empty extension, and per-rule phases written by hand).
      `issue_caps` points at one `IssueCapsV1 { phases: u32, xml_kinds: u32 }` per rule, in the
      order of `PluginV1::rules`. `phases` has a bit per phase (`CAP_KOTLIN` 1 for `check_kt_parsed`
      / `check`, `CAP_TYPED` 2 for `check_typed_parsed` / `check_typed`, `CAP_PROJECT` 4 for
-     `finish_project`, `CAP_GRADLE` 8 for `check_gradle_dependency`), `xml_kinds` a bit per kind
+     `finish_project`, `CAP_GRADLE` 8 for `check_gradle_dependency`, `CAP_GRADLE_CALLS` 16 for
+     `check_gradle_method_call`), `xml_kinds` a bit per kind
      of XML file as `xml_kinds` has. A rule's bits
      must name every phase whose hook may report it or record a fact that a project hook reporting
      it reads; greenlight then calls a hook only where a rule it serves is on, or is on in the run
@@ -444,12 +452,17 @@ newer and an empty extension, and per-rule phases written by hand).
      a whole does not run (its flag 0 or its hook null). A later phase is a new bit (and its hook a
      new field at the end of `PluginExtV1`); other per-rule data a later version needs is an array
      of its own. `CAP_GRADLE` was added so: its hook, `check_gradle_dependency`, is the field after
-     `issue_caps`. A plugin built before it never covers the field and is handed nothing; a host
-     built before it never reads the field and ignores the bit.
+     `issue_caps`; then `CAP_GRADLE_CALLS`, whose hook `check_gradle_method_call` is the field
+     after that. A plugin built before one never covers its field and is handed nothing by it; a
+     host built before one never reads its field and ignores its bit.
    - *Records handed to a hook* keep their layout: `GradleDependencyV1` (strings as
      `PluginStrV1`, then the statement's, the configuration's and the value's byte ranges, then
      `kind`: 1 a catalog accessor, 2 a string coordinate; a plugin skips a kind it does not know)
-     never changes. A later need is a new record with a hook of its own.
+     never changes; nor do `GradleMethodCallV1` (strings as `PluginStrV1`, then a pointer to
+     `named_len` `GradleNamedArgumentV1 { name, value }` and one to `unnamed_len` `PluginStrV1`,
+     either null when there are none, then the call's byte range) and `GradleNamedArgumentV1`.
+     `const` assertions in `src/plugin.rs` hold every offset and size. A later need is a new
+     record with a hook of its own.
 4. **An extension that cannot be read is no extension.** A null pointer, a `size` too small to
    hold `size` and `rule_count` (0 included), or a `rule_count` other than
    `PluginV1::rule_count`: the plugin runs exactly as one that does not export the extension
@@ -767,7 +780,12 @@ What each part does, as implemented:
   whose model is out of date, the minSdk checks (`NewApi`, `InlinedApi`, `UnusedAttribute`,
   `RtlCompat`) while minSdk is not known for every module, every check of Kotlin sources when the
   project has a `.java` file (lint checks Java with the same detectors; greenlight reads no Java),
-  and every check of build scripts when a module has a Groovy `build.gradle`. A check greenlight
+  every check of build scripts when a module has a Groovy `build.gradle`, and every check ported
+  from lint's `GradleScanner` through `check_dsl_property_assignment` or `check_method_call` (a
+  plugin's rules served by `CAP_GRADLE` or `CAP_GRADLE_CALLS`): greenlight hands such a port only
+  the dependency declarations and the calls of the dependency blocks of Kotlin build scripts,
+  where lint hands its original every property assignment and every named call of every build
+  script, so skipping it in lint's run could hide what the original finds. A check greenlight
   runs but misses some of lint's findings for (`docs/KNOWN-GAPS.md`) is handed off all the same:
   keep it with `--keep` if those findings matter. Libraries' `lint.jar`
   checks are skipped only in the modules the model says have them: lint reports `UnknownIssueId` for
@@ -870,6 +888,8 @@ plugin carries them too, and `tests/ported_rules.rs` and `tests/plugin.rs` run t
 | `context.isEnabled(ISSUE)` | `cx.is_enabled(&ISSUE)` |
 | `GradleScanner.checkDslPropertyAssignment(context, property, value, parent, parentParent, propertyCookie, valueCookie, statementCookie)`, for dependencies | `wants_gradle_dependencies() -> true` + `check_dsl_property_assignment(cx: &mut GradleContext, dep: &GradleDependency)`: `dep.property`, `dep.value`, `dep.parent`, `dep.parent_parent` as lint's; `dep.path` the script relative to the root. Called for the dependency declarations below only |
 | `context.getLocation(valueCookie)` / `(propertyCookie)` / `(statementCookie)` | `cx.value_location(dep)` / `cx.property_location(dep)` / `cx.statement_location(dep)` |
+| `GradleScanner.checkMethodCall(context, statement, parent, parentParent, namedArguments, unnamedArguments, cookie)`, in dependency blocks | `wants_gradle_method_calls() -> true` + `check_method_call(cx: &mut GradleContext, call: &GradleMethodCall)`: `call.statement`, `call.parent`, `call.parent_parent`, `call.named_arguments` (`namedArguments[k]` is `call.named_argument(k)`), `call.unnamed_arguments` as lint's; `call.path` the script. Called for the calls below only, before `check_dsl_property_assignment` for the same call |
+| `context.getLocation(cookie)` | `cx.location(call)` |
 
 | detekt | `greenlight::api::detekt` |
 | --- | --- |
@@ -914,10 +934,11 @@ The API leaves out what greenlight cannot do, rather than offer a hook that neve
 - **lint**: quick fixes (`LintFix`), lint options (`<option>` in `lint.xml`),
   `applicableSuperClasses` (use `visit_class` and `cx.is_subtype_of`), reference visits
   (`getApplicableReferenceNames`), the class-file and other-file scanners, partial results across
-  modules. Of the `GradleScanner`, only the dependency declarations of Kotlin build scripts (the
-  next section): not Groovy `build.gradle` scripts, which greenlight does not parse (a Groovy
-  check stays with Android Lint), not other DSL properties or method calls (`checkMethodCall`,
-  `android { }` settings), and no `GradleContext.getPropertyValue` or tree to walk. An `Issue`'s
+  modules. Of the `GradleScanner`, only the dependency declarations of Kotlin build scripts and the
+  calls of their dependency blocks (the next sections): not Groovy `build.gradle` scripts, which greenlight does not parse (a Groovy
+  check stays with Android Lint), not other DSL properties, not the method calls outside the
+  dependency blocks (`checkMethodCall` of `android { }`, `plugins { }`, `apply(…)`), and no
+  `GradleContext.getPropertyValue` or tree to walk. An `Issue`'s
   brief, explanation and priority are kept, not printed.
 - **detekt**: the `BindingContext` / Analysis API as such (the queries above are what there is),
   `visitElement` over every PSI element, autocorrect, debt. Detekt-shaped rules run on `.kt`
@@ -1003,7 +1024,7 @@ points, against what the row says.
 | `implementation(platform(libs.example.images))`, `implementation(enforcedPlatform(libs.example.images))`, `implementation(testFixtures(libs.example.images))` | no | | |
 | `implementation(project(":core"))`, `implementation(files("a.jar"))`, `implementation(fileTree("libs"))` | no | | |
 | `implementation(myDep)`, `implementation(group + ":a:1.0")` (a variable or property, a `+`) | no | | |
-| `add("implementation", libs.example.images)`, `implementation(dependencyNotation = libs.example.images)`, `implementation(group = "g", name = "a", version = "1")`, `implementation("g", "a", "1")` (named arguments, three strings) | no | | |
+| `add("implementation", libs.example.images)`, `implementation(dependencyNotation = libs.example.images)`, `implementation(group = "g", name = "a", version = "1")`, `implementation("g", "a", "1")`, `implementation(dependencyNotation = @Suppress("X") libs.example.images)` (named arguments, three strings; lint hands the last one over, its annotated argument unnamed: docs/KNOWN-GAPS.md) | no | | |
 | `implementation(libs.example.images) { isTransitive = false }` (a trailing lambda) | no | | |
 | `dependencies { constraints { api(libs.example.images) } }`, `dependencies { add { api(libs.example.images) } }` (another configuration than `implementation` in a block inside `dependencies { }`) | no | | |
 | `project.dependencies.add("implementation", libs.example.images)`, `project.dependencies.implementation(libs.example.images)`, `"implementation"(libs.example.images)` (a qualified call, a string callee) | no | | |
@@ -1057,6 +1078,107 @@ name and `(`, inside the accessor) moves none of them. `dep.statement`, `dep.pro
 script and as greenlight's own Gradle checks are: a `//noinspection Id` comment on the line
 before the statement (or before a block around it), `@Suppress`/`@SuppressLint` around it,
 `lint.xml`'s `ignore`; it is baselined as lint's.
+
+### Method calls of the dependency blocks
+
+lint's Kotlin-script visitor (`UastGradleVisitor.handleMethodCall`, lint-api 32.6.0-alpha02) hands
+*every* call of a build script that has a name to `GradleScanner.checkMethodCall(context,
+statement, parent, parentParent, namedArguments, unnamedArguments, cookie)`, and only then, if the
+call has one unnamed, non-lambda argument and is a statement of a block, to
+`checkDslPropertyAssignment` as well. So a dependency written with named arguments
+(`implementation(group = "g", name = "a", version = "1")`), with several arguments or with a
+trailing lambda reaches a `GradleScanner` through `checkMethodCall` only. A detector that says
+`wants_gradle_method_calls()` is handed, through `check_method_call`, the calls of the dependency
+blocks: in the same walk of the same scripts as the declarations ("Which scripts" above; Kotlin DSL
+only), one call per call, before the declaration of the same call. A run with no such detector on
+hands no call to anyone, and a plugin gets none unless a rule served by them (`CAP_GRADLE_CALLS`)
+is on in that script.
+`rules --lint-handoff` leaves such a detector's issues (and those of a
+`check_dsl_property_assignment` port) with lint, so lint's own run still reports what the original
+finds in the calls greenlight does not hand over.
+
+What lint passes, from its source: `statement` is the call's name; `parent` and `parentParent` are
+the first two of the call's receiver names (a qualified call), then the names of the block it is
+in and of that block's call's receiver or of the block around that one. lint finds the block by
+walking up from the call through binary expressions and the calls it is an argument of, then a
+`return`, to a block that is a lambda's body; the call of that lambda names it. `namedArguments`
+maps each `name = value` argument's name (without backticks) to its expression as written, in the
+order written; `unnamedArguments` holds the others as written, then the trailing lambda. The cookie
+is the call: `cx.location(call)` is its start, the call's name.
+
+**Which calls.** greenlight hands over a call
+
+- with a simple name (not a string, not in backticks), not qualified (`a.b(…)`) and not a receiver;
+- that is a statement of a block (annotated or not), inside the arguments of such a statement
+  (`implementation(platform(…))`, at any depth), an operand of a binary expression there (any but
+  `?:`: `+`, `to`, `==`, `&&`, `in`, `..`, `=`, `+=`, …), or the value of a `return`;
+- whose block is a dependency block: `call.parent` is `dependencies` (also in `buildscript { }`,
+  `subprojects { }` or `androidMain.dependencies { }`, as `call.parent_parent` says) or
+  `declarativeDependencies`, or `call.parent_parent` is `dependencies` (a call in any block
+  directly inside `dependencies { }`: `constraints { }`, `add { }`, a declaration's trailing lambda
+  such as `exclude(…)` in `implementation(x) { exclude(…) }`).
+
+lint itself names no block for a call inside parentheses, a string template, `?:`, `as`, `is`,
+`!`, `!!`, `[…]` or `if`, nor for a call in a labelled lambda, so neither hands those over.
+
+**Arguments as text.** Every argument is handed over as the source text of its expression, exactly
+as written and never evaluated: a string with its quotes, templates and escapes as written
+(`"$group:a:1"`, `"""…"""`, `"1"`), an accessor (`libs.example.images`), a call
+(`platform(libs.example.images)`, `libs.x.get()`), a variable's name, a binary expression
+(`group + ":a"`), a parenthesised one with its parentheses, comments inside the expression
+included. Not part of the text: `name =` (the name is the key), a `*` before a spread argument,
+and comments or line breaks between the parenthesis or `=` and the expression. An annotation on
+the expression (`group = @Suppress("X") "g"`) is not part of it either, and makes the argument
+unnamed, even with `name =`: lint reads the name from the expression's parent, which is then the
+annotated expression. The trailing lambda
+is its whole text, braces and label included (`{ isTransitive = false }`, `l@{ … }`). Line ends are
+`\n`. A call whose trailing lambda carries an annotation is not handed over.
+
+The first column of the table holds complete examples (a statement of `dependencies { }`, or a
+top-level block), the second the names of the calls handed over for it; `tests/gradle_reference/mod.rs`
+reads the table and checks every example through both entry points.
+
+| Call | Handed over | Notes |
+| --- | --- | --- |
+| `implementation(group = "com.example", name = "images", version = "1.0")` | `implementation` | named `group`, `name`, `version`, each `"…"` with its quotes; no declaration |
+| `implementation(dependencyNotation = libs.example.images)` | `implementation` | named `dependencyNotation`; no declaration |
+| `implementation("com.example", "images", "1.0")` | `implementation` | three unnamed |
+| `implementation(libs.example.images)` | `implementation` | one unnamed; the declaration as well, after it |
+| `implementation(libs.example.images) { isTransitive = false }` | `implementation` | unnamed `libs.example.images`, `{ isTransitive = false }` |
+| `implementation("com.example:images:1.0") { exclude(group = "com.example", module = "core") }` | `implementation`, `exclude` | `exclude`: parent `implementation`, parent's parent `dependencies` |
+| `implementation(platform(libs.example.images))` | `implementation`, `platform` | `platform`: parent `dependencies`, unnamed `libs.example.images` |
+| `implementation(pick(a("x") + b("y") to c("z")))` | `implementation`, `pick`, `a`, `b`, `c` | the operands of binary expressions |
+| `implementation(pick(*arrayOf(a("s"))))` | `implementation`, `pick`, `arrayOf`, `a` | `pick`'s unnamed `arrayOf(a("s"))`, without the `*` |
+| `implementation(pick { return@pick a("r") })` | `implementation`, `pick`, `a` | `a`: parent `pick`, parent's parent `dependencies` |
+| `@Suppress("X") implementation(group = "com.example", name = "images")` | `implementation` | at the call, not the annotation |
+| `acc += artifact("images")` | `artifact` | |
+| `dependencies { constraints { api("com.example:core:1.0") { because("pinned") } } }` | `constraints`, `api` | `api`: parent `constraints`, parent's parent `dependencies`; not `because` (its parent's parent is `constraints`) |
+| `androidMain.dependencies { api(libs.example.core, transitive = false) }` | `api` | parent's parent `androidMain`; unnamed `libs.example.core`, named `transitive` |
+| `buildscript { dependencies { classpath(group = "com.example", name = "core") } }` | `classpath` | parent's parent `buildscript` |
+| `declarativeDependencies { api(dependency = libs.example.images) }` | `api` | parent `declarativeDependencies` |
+| `subprojects { dependencies { add("implementation", "com.example:core:1.0") } }` | `add` | parent's parent `subprojects` |
+| `implementation(group = @Suppress("X") "com.example", name = "images")` | `implementation` | named `name`, unnamed `"com.example"`: an annotated argument is unnamed, its text without the annotation |
+| `implementation(pick(@Suppress("X") a("x")))` | `implementation`, `pick`, `a` | `pick`'s unnamed `a("x")` |
+| `run { return@run dependencies { implementation(a("x")) } }` | `implementation`, `a` | parent's parent `run`: lint steps over the `return` from the block's call too |
+| `dependencies { return@dependencies constraints { implementation("com.example:core:1.0") } }` | `constraints`, `implementation` | `implementation`: parent `constraints`, parent's parent `dependencies` |
+| `dependencies { null ?: constraints { implementation("com.example:core:1.0") } }` | none | lint names no block for `constraints` (after `?:`), so `implementation` has no parent's parent |
+| `implementation((a("x")))`, `implementation("${a("x")}")`, `implementation(null ?: a("x"))`, `implementation(a("x") as Any)`, `implementation(!a(true))`, `implementation(a("x")!!)` | `implementation` | not `a`: lint names no block for it (parentheses, a template, `?:`, `as`, `!`, `!!`) |
+| `implementation(pick l@{ a("x") })` | `implementation`, `pick` | `pick`'s unnamed `l@{ a("x") }`; not `a` (a labelled lambda) |
+| `listOf(1).forEach { implementation(a("x")) }` | none | lint's parent is `forEach`, not a dependency block |
+| `project.dependencies.add("implementation", libs.example.images)` (a qualified call) | none | lint hands it over (parent `dependencies`, parent's parent `project`, from the receiver); greenlight does not |
+| `"implementation"(libs.example.images)` (a string callee) | none | lint hands it over with `statement` `(`; greenlight does not |
+| `android { implementation(libs.example.images) }` | none | not a dependency block |
+
+**Against the real lint.** The module `calls/` of `tests/fixtures/ported-gradle-lint` holds these
+forms (and `undelivered/`, `forms/`, `comments/`, `crlf/`, `suppress/` and the rest hold the
+declarations, which are calls too); the probe of `tools/lint/gradle-deps/` reports, as
+`DependencyProbeCall`, every call lint hands to `checkMethodCall` whose `parent` is `dependencies`
+or `declarativeDependencies` or whose `parentParent` is `dependencies`, at its cookie, with its
+arguments; `examples/ported/dependency_probe.rs` is its port. On every module but `undelivered/` and
+the Groovy `legacy/`: no call missed, none extra, the same columns and messages (`calls/`'s
+declarations, most of them forms the declarations' table says no to, are left to lint). In
+`undelivered/`, lint has two calls greenlight does not hand over, the qualified one and the string
+callee, and nothing else.
 
 ### Worked examples
 

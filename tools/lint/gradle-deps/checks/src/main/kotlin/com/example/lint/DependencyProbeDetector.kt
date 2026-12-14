@@ -17,7 +17,11 @@ import com.android.tools.lint.detector.api.Severity
  * greenlight's `DependencyProbe` (tests/ported_rules.rs) is compared with. A fourth issue,
  * `DependencyProbeNested`, reports what lint hands over from any block directly inside
  * `dependencies { }` (`constraints { }`, `add { }`, a declaration's own lambda), with the
- * `parent` it passed.
+ * `parent` it passed. A fifth, `DependencyProbeCall`, reports what lint hands to `checkMethodCall`
+ * from a dependency block (lint calls it for every call of a script): a call whose `parent` is
+ * `dependencies` or `declarativeDependencies`, or whose `parentParent` is `dependencies`, at its
+ * cookie, with its name, both blocks, the named arguments in order and the unnamed ones (line
+ * ends and tabs written `\n`, `\t`, so that the report keeps them).
  */
 class DependencyProbeDetector : Detector(), GradleScanner {
     override fun checkDslPropertyAssignment(
@@ -34,7 +38,21 @@ class DependencyProbeDetector : Detector(), GradleScanner {
         context.report(AT_STATEMENT, statementCookie, context.getLocation(statementCookie), "statement $what")
     }
 
+    override fun checkMethodCall(
+        context: GradleContext, statement: String, parent: String?, parentParent: String?,
+        namedArguments: Map<String, String>, unnamedArguments: List<String>, cookie: Any,
+    ) {
+        if (parent !in CALL_BLOCKS && parentParent != "dependencies") return
+        val named = namedArguments.entries.joinToString(" | ") { "${it.key}=${escape(it.value)}" }
+        val unnamed = unnamedArguments.joinToString(" | ") { escape(it) }
+        context.report(CALL, cookie, context.getLocation(cookie), "call $statement $parent/${parentParent ?: "-"} named($named) unnamed($unnamed)")
+    }
+
     companion object {
+        private val CALL_BLOCKS = setOf("dependencies", "declarativeDependencies")
+
+        private fun escape(s: String) = s.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")
+
         private val DECLARATION_BLOCKS = setOf("dependencies", "constraints", "declarativeDependencies")
 
         private fun issue(id: String) = Issue.create(id, "Dependency probe", "Reports every dependency declaration lint hands over.",
@@ -43,5 +61,6 @@ class DependencyProbeDetector : Detector(), GradleScanner {
         val AT_PROPERTY = issue("DependencyProbeProperty")
         val AT_STATEMENT = issue("DependencyProbeStatement")
         val NESTED = issue("DependencyProbeNested")
+        val CALL = issue("DependencyProbeCall")
     }
 }

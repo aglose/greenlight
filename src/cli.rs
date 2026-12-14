@@ -1153,7 +1153,8 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
     for w in engine.cfg.rulesrc_session.warnings() {
         eprintln!("greenlight: warning: {w}");
     }
-    // Typed source rules that reported nothing where a type could not be told for certain.
+    // Typed source rules that reported nothing where a type could not be told for certain, and
+    // files with syntax errors no source rule ran on.
     if !a.quiet {
         for n in engine.cfg.rulesrc_session.notes() {
             eprintln!("greenlight: note: {n}");

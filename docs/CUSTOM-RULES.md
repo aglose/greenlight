@@ -592,7 +592,8 @@ says why:
   --source-subset` lists what is proven.
 - A rule that meets something at run time it cannot reproduce (an exception the JVM would
   throw, a budget) loses all its findings for the run, and `check` warns once. A file with
-  syntax errors is not given to source rules.
+  syntax errors is not given to source rules, and `check` notes once how many such files there
+  were and the first of them (detekt may report there; `--quiet` leaves the note out).
 - The ids are read as detekt reads them: in 2.x the class name, `override val ruleName`, or the
   provider's `mapOf(RuleName("X") to …)` key; in 1.x the first argument of `Issue(…)`
   (`javaClass.simpleName`, a string, a constant, or what a subclass passes a base class) or

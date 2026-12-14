@@ -52,8 +52,8 @@ inputs:
   model:
     description: >
       Check with library types: keep `.greenlight/model` and a bundle of the libraries it names
-      (`greenlight model --bundle`) with actions/cache, keyed on `greenlight model --print-key`
-      (the build files); on a miss, make both (this runs the project's Gradle wrapper, so set up a
+      (`greenlight model --bundle`) with actions/cache, keyed on the build files, model arguments,
+      runner target and resolved release; on a miss, make both (this runs the project's Gradle wrapper, so set up a
       JDK first). `check` then reads the libraries from the bundle alone, with `--require-model`:
       a model that is missing, out of date or incomplete (a library the bundle lacks, or a
       dependency Gradle could not resolve) fails the step (exit 2) instead of checking with
@@ -262,20 +262,35 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         GREENLIGHT: ${{ steps.setup.outputs.binary-path }}
+        GREENLIGHT_MODEL_ARGS: ${{ inputs.model-args }}
       run: |
         set -euo pipefail
-        echo "key=$("$GREENLIGHT" model --print-key .)" >> "$GITHUB_OUTPUT"
+        # Do not evaluate shell expressions while looking up a cache entry. A string like
+        # --variant "$FLAVOR" can mean different things on different runners.
+        literal="^[a-zA-Z0-9_./:=+,@% '\"-]*$"
+        if [[ ! $GREENLIGHT_MODEL_ARGS =~ $literal ]]; then
+          echo "greenlight: dynamic model arguments, skipping model cache"
+          exit 0
+        fi
+        build_key="$("$GREENLIGHT" model --print-key .)"
+        [[ "$build_key" =~ ^[[:xdigit:]]{32}$ ]] || { echo "invalid model key" >&2; exit 1; }
+        # Include the complete input, even Gradle options following --. Keep values out of keys.
+        digest() {
+          if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi
+        }
+        hash="$(printf '%s' "$GREENLIGHT_MODEL_ARGS" | digest)"
+        echo "key=$build_key-${hash%% *}" >> "$GITHUB_OUTPUT"
 
     - name: Restore greenlight's model and library bundle
       id: model-cache
-      if: inputs.model == 'true'
+      if: inputs.model == 'true' && steps.model-key.outputs.key != ''
       uses: actions/cache@v6
       with:
         path: |
           ${{ steps.setup.outputs.repo-prefix }}.greenlight/model
           ${{ steps.setup.outputs.bundle-dir }}
-        # The key says what the build files say: another key, another model.
-        key: ${{ inputs.cache-key-prefix }}-model-${{ runner.os }}-${{ steps.model-key.outputs.key }}
+        # Only an exact hit can skip generation. A different variant can be internally complete.
+        key: ${{ inputs.cache-key-prefix }}-model-${{ steps.setup.outputs.target }}-${{ steps.setup.outputs.version }}-${{ steps.model-key.outputs.key }}
 
     - name: Make greenlight's model and library bundle
       if: inputs.model == 'true' && steps.model-cache.outputs.cache-hit != 'true'

@@ -2030,6 +2030,7 @@ import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall
 import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtParameter
@@ -2054,8 +2055,13 @@ class ParameterCheck(config: Config) : Rule(config, "Boolean names"), RequiresAn
         if (!forwarded) report(Finding(Entity.from(parameter), "Use isEnabled"))
     }
 
-    private fun KaFunctionCall<*>.isAllowed(): Boolean =
-        symbol.callableId?.packageName?.asString() == "widgets"
+    private fun KaFunctionCall<*>.isAllowed(): Boolean {
+        val target = symbol
+        val pkg = target.callableId?.packageName
+            ?: (target as? KaConstructorSymbol)?.containingClassId?.packageFqName
+            ?: return false
+        return pkg.asString() == "widgets"
+    }
 }
 
 class ForwardingCheck(config: Config) : Rule(config, "Boolean forwarding"), RequiresAnalysisApi {
@@ -2134,6 +2140,19 @@ class TopLevelExtCheck(config: Config) : Rule(config, "Boolean names via top-lev
     let (found, warnings, _) = run_with("no-call", "ParameterCheck", &no_call);
     assert_eq!(found, ["src/Sample.kt:3:10 Use isEnabled"], "{warnings:?}");
     assert!(warnings.is_empty(), "{warnings:?}");
+
+    // A constructor has no callableId. Only its declaring class identifies the package.
+    for package in ["widgets", "other"] {
+        let panel = format!("package {package}\nclass Panel(val flag: Boolean)\n");
+        let sample = format!("package sample\nimport {package}.Panel\nfun show(enabled: Boolean) = Panel(enabled)\n");
+        let (found, warnings, notes) = run_with(package, "ParameterCheck", &[("src/Panel.kt", &panel), ("src/Sample.kt", &sample)]);
+        assert!(warnings.is_empty() && notes.is_empty(), "{warnings:?} {notes:?}");
+        if package == "widgets" {
+            assert!(found.is_empty(), "{found:?}");
+        } else {
+            assert_eq!(found, ["src/Sample.kt:3:10 Use isEnabled"]);
+        }
+    }
 
     // Also via a top-level `KaFunctionCall<*>` extension helper.
     let (found, warnings, _) = run_with("no-call-top", "TopLevelExtCheck", &no_call);

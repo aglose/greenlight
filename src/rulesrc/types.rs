@@ -104,7 +104,9 @@ pub enum KaCallableId {
     /// `class_name` (relative to `pkg`, e.g. `"C"` or `"Outer.Inner"`, `None` for top-level), and
     /// `callable_name` (the function's simple name).
     Id { pkg: String, class_name: Option<String>, callable_name: String },
-    /// Definitely `null` in Kotlin (constructors, local functions, members of local/anonymous
+    /// A constructor has no callable ID. Keep its owner for KaConstructorSymbol.containingClassId.
+    Constructor { pkg: String, rel: String },
+    /// Definitely `null` in Kotlin (local functions, members of local/anonymous
     /// classes).
     None,
     /// Not known for certain (e.g. candidates disagree on package/owner, or the owner class's
@@ -504,10 +506,7 @@ fn function_call(cx: &mut Sem, k: u32) -> KaCall {
 fn cand_callable_id(cx: &mut Sem, call: u32, c: &crate::sem::infer::Cand) -> KaCallableId {
     use crate::sem::SigKind;
     let s = &c.sig;
-    if s.kind == SigKind::Ctor {
-        return KaCallableId::None;
-    }
-    if s.kind != SigKind::Fun {
+    if !matches!(s.kind, SigKind::Fun | SigKind::Ctor) {
         return KaCallableId::Unknown;
     }
     if !s.member {
@@ -548,6 +547,7 @@ fn cand_callable_id(cx: &mut Sem, call: u32, c: &crate::sem::infer::Cand) -> KaC
         s.owner.strip_prefix(&pkg).and_then(|r| r.strip_prefix('.'))
     };
     match rel {
+        Some(r) if !r.is_empty() && s.kind == SigKind::Ctor => KaCallableId::Constructor { pkg, rel: r.to_string() },
         Some(r) if !r.is_empty() => KaCallableId::Id { pkg, class_name: Some(r.to_string()), callable_name: s.name.to_string() },
         _ => KaCallableId::Unknown,
     }
@@ -1282,7 +1282,7 @@ fun g(p: Int) {
             got,
             vec![
                 ("render(enabled)".to_string(), KaCallableId::Id { pkg: "widgets".into(), class_name: None, callable_name: "render".into() }),
-                ("Panel()".to_string(), KaCallableId::None),
+                ("Panel()".to_string(), KaCallableId::Constructor { pkg: "widgets".into(), rel: "Panel".into() }),
                 ("local(enabled)".to_string(), KaCallableId::None),
             ]
         );

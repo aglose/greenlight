@@ -671,6 +671,7 @@ fn host_supers(gen: ApiGen, c: HostClass) -> &'static [HostClass] {
         (_, H::Rule) | (_, H::BaseRule) => &[H::Visitor],
         (ApiGen::V1, H::CorrectableCodeSmell | H::ThresholdedCodeSmell) => &[H::CodeSmell, H::Finding],
         (ApiGen::V1, H::CodeSmell) => &[H::Finding],
+        (_, H::KaConstructorSymbol) => &[H::KaFunctionSymbol],
         (_, H::KaVariableSymbol) => &[H::KaSymbol],
         _ => &[],
     }

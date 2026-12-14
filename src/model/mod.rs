@@ -16,21 +16,44 @@
 //! lib-manifest  <group:name:version>  <path>  one library AAR manifest; numbered 0, 1, 2…
 //! module        <project path>  <directory>   `:app`  `app`; relative to the root, `.` for it
 //! kind          <app|lib|feature|test>        of the module above: Android module kind
+//! agp           <version>                     of the module above: the Android Gradle plugin's
+//!                                             version applied to it (`9.3.2`, `9.6.0-alpha02`);
+//!                                             absent in models of greenlight 0.4.0 and before
 //! sdk           <minSdk>  <targetSdk>         of the module above: defaultConfig SDK levels
 //! boot          <path>                        of the module above: android.jar of its compile SDK
 //! project-deps  <project paths>               of the module above: space-separated project deps
 //! test-project-deps  <project paths>          of the module above: those only its tests have
+//! classpath-projects  <configuration>  <project paths>  of the module above: the project modules
+//!                                             on that compile classpath (its own, its `api`
+//!                                             dependencies' and so on: not what another module
+//!                                             depends on with `implementation`); absent: not known,
+//!                                             as in models of greenlight 0.4.2 and before
+//! namespace     <package>                     of the module above: `android.namespace`
+//! codegen       <generators>                  of the module above: what puts classes on its lint's
+//!                                             class lookup that greenlight does not read,
+//!                                             space-separated: a generator (`kapt`, `ksp`,
+//!                                             `annotationProcessor`, `dataBinding`, `viewBinding`,
+//!                                             `aidl`, `renderScript`, `plugin:<id>` for a plugin
+//!                                             known to generate sources), `testFixtures` (a project's
+//!                                             test fixtures on a main compile classpath), `classDir`
+//!                                             (a directory of classes on one); empty: none; absent:
+//!                                             not known (a model of greenlight 0.4.2 and before)
+//! jvm-src-dir   <set>  <java|kotlin>  <path>  of the module above, one that is not Android's: a
+//!                                             source directory of its source set <set>, whether or
+//!                                             not it exists (absent in models before #186)
 //! classpath     <configuration>  <artifacts>  of the module above: numbers and ranges (`0-4 7`),
 //!                                             in the order Gradle gave them
 //! manifest-set  <configuration>  <manifests>  of the module above: indices into lib-manifest
 //! lint-jar-set  <lint.jars>                   of the module above: indices into lint-jar (the
 //!                                             library lint.jars of its runtime classpaths; absent:
 //!                                             not known, as in models of greenlight 0.2.3 and before)
-//! declared-dep  <configuration>  <project|module>  <path or group:name:version>
+//! declared-dep  <configuration>  <project|module|file>  <path, group:name:version or file:<name>>
 //!                                             of the module above: a dependency it declares on
-//!                                             detektPlugins, lintChecks or lintPublish
-//! lint-checks-jar  <group:name:version>  <path>  of the module above: an external lintChecks /
-//!                                             lintPublish jar
+//!                                             detektPlugins, lintChecks or lintPublish (`file`: one
+//!                                             file of a lintChecks / lintPublish `files(…)`, by its
+//!                                             file name, as its lint-checks-jar names it)
+//! lint-checks-jar  <group:name:version or file:<name>>  <path>  of the module above: a jar of its
+//!                                             lintChecks / lintPublish, external or a local file
 //! placeholder   <scope>  <name>  <value>      of the module above: a `manifestPlaceholders` entry
 //! res-value     <scope>  <type>  <name>  <value>   of the module above: a `resValue(type, name, value)`
 //! build-config-field  <scope>  <type>  <name>  <value>   of the module above: a `buildConfigField`
@@ -38,7 +61,13 @@
 //!                                             is on (`compileOptions.isCoreLibraryDesugaringEnabled`)
 //!                                             and its `coreLibraryDesugaring` dependencies
 //!                                             (`group:name:version`, space-separated; may be absent)
-//! failed        <project path and what> <why> something Gradle could not resolve
+//! failed        <project path and what> <why> something Gradle could not resolve: a configuration
+//!                                             (`:app debugRuntimeClasspath`), one of its
+//!                                             dependencies (`:app debugCompileClasspath: g:n:v`),
+//!                                             a module whose task wrote nothing (`:app
+//!                                             greenlightModel`), or the build's (`Gradle`,
+//!                                             `java.base`); <why> is the message and its causes',
+//!                                             down to the root, joined by "; caused by: "
 //! ```
 //!
 //! The `<scope>` of `placeholder`, `res-value` and `build-config-field` is where the build sets
@@ -109,6 +138,10 @@ struct ModelIndex {
     by_dir: HashMap<String, usize>,
     source_dirs: HashMap<String, (usize, usize)>,
     manifests: HashMap<String, (usize, usize)>,
+    /// `Module::jvm_source_dirs`, as `source_dirs` has the others.
+    jvm_source_dirs: HashMap<String, (usize, usize)>,
+    /// The source directories (Android's and others') more than one module names.
+    shared: std::collections::HashSet<String>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -200,6 +233,9 @@ pub struct Module {
     pub dir: String,
     /// Android module kind (`"app"`, `"lib"`, `"feature"`, `"test"`), if known.
     pub kind: Option<String>,
+    /// The version of the Android Gradle plugin applied to it (`9.3.2`), as the plugin says;
+    /// `None` for a module without it, or in a model written before the `agp` record.
+    pub agp: Option<String>,
     /// `defaultConfig.minSdk`, if known.
     pub min_sdk: Option<u32>,
     /// `defaultConfig.targetSdk`, if known.
@@ -218,6 +254,16 @@ pub struct Module {
     pub test_project_deps: Vec<String>,
     /// Its compile classpaths: the configuration's name and indices into `Model::artifacts`.
     pub classpaths: Vec<(String, Vec<usize>)>,
+    /// The project modules on each compile classpath, by configuration (the classes lint finds
+    /// there besides the libraries'). A configuration not listed: not known.
+    pub classpath_projects: Vec<(String, Vec<String>)>,
+    /// `android.namespace`: the package of a manifest's relative class names when it has no
+    /// `package` attribute.
+    pub namespace: Option<String>,
+    /// What puts classes on its lint's class lookup that greenlight does not read: a generator
+    /// (`ksp`, `kapt`, `annotationProcessor`, `dataBinding`, `viewBinding`, `aidl`, `renderScript`,
+    /// `plugin:<id>`), `testFixtures`, `classDir` (see the `codegen` record); `None`: not known.
+    pub codegen: Option<Vec<String>>,
     /// Its external library manifests: the configuration's name and indices into `Model::lib_manifests`.
     pub manifests: Vec<(String, Vec<usize>)>,
     /// Its `manifestPlaceholders`, from `defaultConfig`, the build types and the product flavors.
@@ -236,8 +282,13 @@ pub struct Module {
     pub desugaring: Option<bool>,
     /// The `coreLibraryDesugaring` dependencies, as `group:name:version`.
     pub desugaring_libs: Vec<String>,
-    /// Android `sourceSets` directories and manifests.
+    /// Android `sourceSets` directories and manifests (Java and Kotlin directories whether or not
+    /// they exist, in models written since #186; the others only when they do).
     pub source_dirs: Vec<SourceDir>,
+    /// The Java and Kotlin source directories of a module that is not Android's (the `java` and
+    /// Kotlin plugins' source sets, a multiplatform module's included), whether or not they exist.
+    /// Empty for an Android module, and in models written before #186.
+    pub jvm_source_dirs: Vec<SourceDir>,
     /// Module-level detekt extension/task configuration.
     pub detekt: Vec<DetektModel>,
     /// Indices into `Model::lint_jars`: the library lint.jars on its runtime classpaths. `None`
@@ -245,9 +296,11 @@ pub struct Module {
     /// for a module whose runtime classpaths were not asked for).
     pub lint_jars: Option<Vec<usize>>,
     /// Dependencies its build declares on `detektPlugins`, `lintChecks` and `lintPublish`:
-    /// (configuration, `project` or `module`, the project path or `group:name:version`).
+    /// (configuration, `project`, `module` or `file`, the project path, `group:name:version` or
+    /// `file:<file name>`).
     pub declared: Vec<(String, String, String)>,
-    /// The external jars of its `lintChecks` / `lintPublish`, as Gradle resolved them.
+    /// The jars of its `lintChecks` / `lintPublish` (external, or local files named
+    /// `file:<file name>`), as Gradle resolved them.
     pub lint_check_jars: Vec<Artifact>,
 }
 
@@ -293,6 +346,9 @@ impl Model {
             let mut by_dir = HashMap::with_capacity(self.modules.len());
             let mut source_dirs = HashMap::new();
             let mut manifests = HashMap::new();
+            let mut jvm_source_dirs = HashMap::new();
+            let mut claimed: HashMap<&str, usize> = HashMap::new();
+            let mut shared = std::collections::HashSet::new();
             for (mi, m) in self.modules.iter().enumerate() {
                 by_dir.entry(norm_dir(&m.dir).to_string()).or_insert(mi);
                 for (si, sd) in m.source_dirs.iter().enumerate() {
@@ -306,8 +362,19 @@ impl Model {
                         source_dirs.entry(p.to_string()).or_insert((mi, si));
                     }
                 }
+                for (si, sd) in m.jvm_source_dirs.iter().enumerate() {
+                    let p = sd.path.trim_matches('/');
+                    if !p.is_empty() {
+                        jvm_source_dirs.entry(p.to_string()).or_insert((mi, si));
+                    }
+                }
+                for sd in m.source_dirs.iter().chain(&m.jvm_source_dirs) {
+                    if claimed.insert(sd.path.trim_end_matches('/'), mi).is_some_and(|other| other != mi) {
+                        shared.insert(sd.path.trim_end_matches('/').to_string());
+                    }
+                }
             }
-            Box::new(ModelIndex { by_dir, source_dirs, manifests })
+            Box::new(ModelIndex { by_dir, source_dirs, manifests, jvm_source_dirs, shared })
         })
     }
 
@@ -362,6 +429,29 @@ impl Model {
             cur = up;
         }
         None
+    }
+
+    /// The module and source directory of a module that is not Android's (`Module::jvm_source_dirs`)
+    /// owning project-relative `rel`.
+    pub fn jvm_source_dir_for_file(&self, rel: &str) -> Option<(&Module, &SourceDir)> {
+        let idx = self.index();
+        if idx.jvm_source_dirs.is_empty() {
+            return None;
+        }
+        let mut cur = rel.trim_start_matches('/');
+        while let Some((up, _)) = cur.rsplit_once('/') {
+            if let Some(&(mi, si)) = idx.jvm_source_dirs.get(up) {
+                return Some((&self.modules[mi], &self.modules[mi].jvm_source_dirs[si]));
+            }
+            cur = up;
+        }
+        None
+    }
+
+    /// Whether more than one module names the source directory (or manifest) at `path`, as the
+    /// model writes it.
+    pub fn shared_source_dir(&self, path: &str) -> bool {
+        self.index().shared.contains(path.trim_end_matches('/'))
     }
 
     /// Whether the module at `module_dir` transitively depends on `group_artifact`
@@ -543,6 +633,10 @@ impl Model {
                     let k = field(1)?.to_string();
                     m.modules.last_mut().ok_or_else(bad)?.kind = Some(k);
                 }
+                "agp" => {
+                    let v = field(1)?.to_string();
+                    m.modules.last_mut().ok_or_else(bad)?.agp = Some(v);
+                }
                 "sdk" => {
                     let min = f.get(1).copied().unwrap_or("");
                     let target = f.get(2).copied().unwrap_or("");
@@ -588,6 +682,19 @@ impl Model {
                     let ids = parse_ids(f.get(2).copied().unwrap_or(""), m.artifacts.len()).ok_or_else(bad)?;
                     let name = field(1)?.to_string();
                     m.modules.last_mut().ok_or_else(bad)?.classpaths.push((name, ids));
+                }
+                "classpath-projects" => {
+                    let name = field(1)?.to_string();
+                    let deps: Vec<String> = f.get(2).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                    m.modules.last_mut().ok_or_else(bad)?.classpath_projects.push((name, deps));
+                }
+                "namespace" => {
+                    let ns = field(1)?.to_string();
+                    m.modules.last_mut().ok_or_else(bad)?.namespace = Some(ns);
+                }
+                "codegen" => {
+                    let what: Vec<String> = f.get(1).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                    m.modules.last_mut().ok_or_else(bad)?.codegen = Some(what);
                 }
                 "manifest-set" => {
                     let ids = parse_ids(f.get(2).copied().unwrap_or(""), m.lib_manifests.len()).ok_or_else(bad)?;
@@ -672,6 +779,10 @@ impl Model {
                 "src-dir" => {
                     let sd = SourceDir { set: field(1)?.to_string(), kind: field(2)?.to_string(), path: field(3)?.to_string() };
                     m.modules.last_mut().ok_or_else(bad)?.source_dirs.push(sd);
+                }
+                "jvm-src-dir" => {
+                    let sd = SourceDir { set: field(1)?.to_string(), kind: field(2)?.to_string(), path: field(3)?.to_string() };
+                    m.modules.last_mut().ok_or_else(bad)?.jvm_source_dirs.push(sd);
                 }
                 "detekt-config" => {
                     let task = field(1)?;
@@ -780,7 +891,7 @@ impl Model {
             if let Some(b) = &mut md.lint.baseline {
                 resolve_str(b);
             }
-            for sd in &mut md.source_dirs {
+            for sd in md.source_dirs.iter_mut().chain(md.jvm_source_dirs.iter_mut()) {
                 resolve_str(&mut sd.path);
             }
             for dm in &mut md.detekt {
@@ -808,6 +919,62 @@ impl Model {
         let have = portable::jdk_release(self.jdk.as_deref()?)?;
         jdk_differs(Some(want), self.jdk.as_deref()?).then(|| (want.to_string(), have))
     }
+
+    /// The `failed` records by module: each project path, in order, with the (what, why) of its
+    /// records, `what` without the path (`debugRuntimeClasspath`, `compileClasspath: g:n:v`,
+    /// `greenlightModel` for a module whose task wrote nothing); and apart, those of the build as
+    /// a whole (`Gradle`, `java.base`).
+    pub fn failed_by_module(&self) -> FailedByModule<'_> {
+        let mut modules: Vec<(&str, Vec<(&str, &str)>)> = Vec::new();
+        let mut build = Vec::new();
+        for (what, why) in &self.failed {
+            if !what.starts_with(':') {
+                build.push((what.as_str(), why.as_str()));
+                continue;
+            }
+            let (path, rest) = what.split_once(' ').unwrap_or((what.as_str(), ""));
+            match modules.iter_mut().find(|(p, _)| *p == path) {
+                Some((_, list)) => list.push((rest, why.as_str())),
+                None => modules.push((path, vec![(rest, why.as_str())])),
+            }
+        }
+        modules.sort_by(|a, b| a.0.cmp(b.0));
+        FailedByModule { modules, build }
+    }
+
+    /// The project paths of the modules with `failed` records, in order.
+    pub fn incomplete_modules(&self) -> Vec<&str> {
+        self.failed_by_module().modules.into_iter().map(|(p, _)| p).collect()
+    }
+}
+
+/// [`Model::failed_by_module`].
+#[derive(Debug, Default, PartialEq)]
+pub struct FailedByModule<'a> {
+    /// Each module's project path and the (what, why) of its `failed` records.
+    pub modules: Vec<(&'a str, Vec<(&'a str, &'a str)>)>,
+    /// The `failed` records of the build as a whole.
+    pub build: Vec<(&'a str, &'a str)>,
+}
+
+/// `names` joined by commas, the first `cap` of them: ":a, :b, :c and 4 more".
+pub fn some_names(names: &[&str], cap: usize) -> String {
+    let shown = names.iter().take(cap).copied().collect::<Vec<_>>().join(", ");
+    if names.len() > cap { format!("{shown} and {} more", names.len() - cap) } else { shown }
+}
+
+/// One `failed` record's why, short: its first message and its root cause, when it has causes
+/// (`model` records the chain as "A; caused by: B; caused by: C").
+pub fn brief_why(why: &str) -> String {
+    match (why.split_once("; caused by: "), why.rsplit_once("; caused by: ")) {
+        (Some((first, _)), Some((_, root))) if why.matches("; caused by: ").count() > 1 => {
+            format!("{} … caused by: {}", gradle::shorten(first, 120), gradle::shorten(root, 120))
+        }
+        _ => gradle::shorten(why, 200),
+    }
+}
+
+impl Model {
 
     /// The model file's text, its paths under this process's Gradle user home, Android SDK and
     /// JDK written with placeholders.
@@ -853,6 +1020,9 @@ impl Model {
             if let Some(k) = &m.kind {
                 out.push_str(&format!("kind\t{k}\n"));
             }
+            if let Some(v) = &m.agp {
+                out.push_str(&format!("agp\t{v}\n"));
+            }
             if m.min_sdk.is_some() || m.target_sdk.is_some() || m.compile_sdk.is_some() {
                 let min = m.min_sdk.map(|n| n.to_string()).unwrap_or_default();
                 let target = m.target_sdk.map(|n| n.to_string()).unwrap_or_default();
@@ -881,6 +1051,15 @@ impl Model {
             }
             for (name, ids) in &m.classpaths {
                 out.push_str(&format!("classpath\t{name}\t{}\n", write_ids(ids)));
+            }
+            for (name, deps) in &m.classpath_projects {
+                out.push_str(&format!("classpath-projects\t{name}\t{}\n", deps.join(" ")));
+            }
+            if let Some(ns) = &m.namespace {
+                out.push_str(&format!("namespace\t{ns}\n"));
+            }
+            if let Some(what) = &m.codegen {
+                out.push_str(&format!("codegen\t{}\n", what.join(" ")));
             }
             for (name, ids) in &m.manifests {
                 out.push_str(&format!("manifest-set\t{name}\t{}\n", write_ids(ids)));
@@ -949,6 +1128,9 @@ impl Model {
             }
             for sd in &m.source_dirs {
                 out.push_str(&format!("src-dir\t{}\t{}\t{}\n", sd.set, sd.kind, rel_or_port(&sd.path)));
+            }
+            for sd in &m.jvm_source_dirs {
+                out.push_str(&format!("jvm-src-dir\t{}\t{}\t{}\n", sd.set, sd.kind, rel_or_port(&sd.path)));
             }
             for dm in &m.detekt {
                 for c in &dm.config {
@@ -1310,6 +1492,59 @@ pub fn staleness(model: &Model, now: &key::Snapshot) -> Staleness {
     Staleness::Modules { files, dirs: dirs.into_iter().collect() }
 }
 
+/// What a run took of `.greenlight/model` before its engine was made ([`attach_for_run`]), and
+/// what it is to warn of about it once it knows which rules are on.
+#[derive(Debug, Default)]
+pub struct ForRun {
+    /// A model file is on disk (read, or found out of date or unreadable).
+    pub model_file: bool,
+    /// No classpath was given (`--classpath` or greenlight.toml): the run's libraries are the
+    /// model's, if it has any.
+    pub from_model: bool,
+    /// About the model and its libraries: absent, unreadable, out of date, incomplete.
+    pub warnings: Vec<String>,
+}
+
+impl ForRun {
+    /// What to warn of when a rule on needs types: what is wrong with the libraries, when they
+    /// are the model's.
+    pub fn types_warnings(self) -> Vec<String> {
+        if self.from_model {
+            self.warnings
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+/// [`read_for`], and what a run takes of it before its engine is made: the model, and with types
+/// on and no classpath given, its classpath too, so that every check is configured with the
+/// libraries the run reads (#209: a check that keeps `RuleConfig::classpath` from `configure` saw
+/// none in a run with a model and no `--classpath`, while the lint hand-off gave its ids to
+/// greenlight). Every command that makes an engine of the project's configuration (`check`,
+/// `baseline`, `parity`, `rules --lint-handoff`) goes through here, and the engine is not given
+/// libraries after it is made (`Engine::run` checks that in a debug build).
+///
+/// The warnings wait for the caller, which shows them once it knows a rule on needs types: with
+/// no model file, that there is none (in a Gradle build with no classpath given), as
+/// [`apply`] warns.
+pub fn attach_for_run(cfg: &mut Config) -> ForRun {
+    let from_model = !cfg.classpath_given && cfg.classpath.is_empty();
+    let Some((classpath, model, warnings)) = read_for(cfg) else {
+        let warnings = if from_model { read(&cfg.root).2 } else { Vec::new() };
+        return ForRun { model_file: false, from_model, warnings };
+    };
+    if cfg.model.is_none() {
+        cfg.model = model;
+    }
+    // `--no-types` reads no library: `Engine::new` would drop it, and count it as dropped (which
+    // turns off the checks that read it outside the second pass).
+    if let (true, true, Some(classpath)) = (from_model, cfg.types_enabled, classpath) {
+        cfg.classpath = classpath;
+    }
+    ForRun { model_file: true, from_model, warnings }
+}
+
 /// What `check` does about the model on disk, by `cfg.stale_model` (see
 /// [`crate::config::StaleModel`]): what it read, `None` when there is no model file. A model out
 /// of date for some modules only is kept, and those modules' directories put in
@@ -1463,7 +1698,13 @@ fn read_staleness(root: &Path, libraries: Option<&Path>) -> (Read, Option<Stalen
     // `greenlight model` exited 1 for it: making it again changes nothing until the build is fixed.
     let failed = model.failed.len();
     if failed > 0 {
-        missing.push(format!("Gradle could not resolve {failed} {} when it was made", if failed == 1 { "thing" } else { "things" }));
+        let modules = model.incomplete_modules();
+        let at = match modules.len() {
+            0 => String::new(),
+            1..=5 => format!(" for {}", some_names(&modules, 5)),
+            n => format!(" for {n} modules ({})", some_names(&modules, 5)),
+        };
+        missing.push(format!("Gradle could not resolve {failed} {}{at} when it was made", if failed == 1 { "thing" } else { "things" }));
     }
     let mut fix = match libraries {
         Some(dir) => format!("make the bundle again: `greenlight model --bundle {}`", dir.display()),
@@ -1472,7 +1713,7 @@ fn read_staleness(root: &Path, libraries: Option<&Path>) -> (Read, Option<Stalen
     if failed > 0 {
         fix = format!("fix the build's dependencies or repositories, then {fix}");
         for (what, why) in model.failed.iter().take(3) {
-            fix.push_str(&format!("\n  {what}: {}", gradle::shorten(why, 200)));
+            fix.push_str(&format!("\n  {what}: {}", brief_why(why)));
         }
         if failed > 3 {
             fix.push_str(&format!("\n  … and {} more (the `failed` lines of {MODEL_FILE})", failed - 3));
@@ -1513,7 +1754,7 @@ fn is_gradle_build(root: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn sample() -> Model {
@@ -1923,8 +2164,8 @@ classpath\tdebugCompileClasspath\t1
         assert!(parsed.source_dir_for_file("app/custom-res2/values/strings.xml").is_none());
     }
 
-    /// Minimal uncompressed ZIP builder for testing `lint_jar_registries`.
-    fn make_stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    /// Minimal uncompressed ZIP builder for testing `lint_jar_registries` (and `lintjars`).
+    pub(crate) fn make_stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = Vec::new();
         let mut cd = Vec::new();
         for &(name, data) in entries {
@@ -2070,6 +2311,56 @@ classpath\tdebugCompileClasspath\t1
         assert_eq!(parsed.modules[2].desugaring, None);
     }
 
+    #[test]
+    fn the_agp_record_round_trips() {
+        let module = |path: &str, agp: Option<&str>| Module { path: path.into(), dir: path.trim_start_matches(':').into(), kind: Some("app".into()), agp: agp.map(str::to_string), ..Module::default() };
+        let m = Model {
+            key: "00112233445566778899aabbccddeeff".into(),
+            modules: vec![module(":app", Some("9.3.2")), module(":beta", Some("9.6.0-alpha02")), module(":plain", None)],
+            ..Model::default()
+        };
+        let homes = portable::Homes::none();
+        let text = m.write_with(&homes);
+        assert!(text.contains("module\t:app\tapp\nkind\tapp\nagp\t9.3.2\n"), "{text}");
+        assert_eq!(text.matches("agp\t").count(), 2, "{text}");
+        let parsed = Model::parse_with(&text, &homes).unwrap();
+        assert_eq!(parsed.modules, m.modules);
+        // A model written before the record says nothing; an `agp` record outside a module is bad.
+        let old = "greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nmodule\t:app\tapp\nkind\tapp\n";
+        assert_eq!(Model::parse(old).unwrap().modules[0].agp, None);
+        assert!(Model::parse("greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nagp\t9.3.2\n").is_err());
+    }
+
+    #[test]
+    fn the_class_lookup_records_round_trip() {
+        let m = Model {
+            key: "00112233445566778899aabbccddeeff".into(),
+            modules: vec![
+                Module {
+                    path: ":app".into(),
+                    dir: "app".into(),
+                    kind: Some("app".into()),
+                    classpath_projects: vec![("debugCompileClasspath".into(), vec![":core".into(), ":lib".into()]), ("releaseCompileClasspath".into(), Vec::new())],
+                    namespace: Some("com.example.app".into()),
+                    codegen: Some(vec!["kapt".into(), "viewBinding".into()]),
+                    ..Module::default()
+                },
+                Module { path: ":lib".into(), dir: "lib".into(), codegen: Some(Vec::new()), ..Module::default() },
+                Module { path: ":old".into(), dir: "old".into(), ..Module::default() },
+            ],
+            ..Model::default()
+        };
+        let homes = portable::Homes::none();
+        let text = m.write_with(&homes);
+        assert!(text.contains("classpath-projects\tdebugCompileClasspath\t:core :lib\n"), "{text}");
+        assert!(text.contains("classpath-projects\treleaseCompileClasspath\t\n") || text.contains("classpath-projects\treleaseCompileClasspath\n"), "{text}");
+        assert_eq!(Model::parse_with(&text, &homes).unwrap().modules, m.modules);
+        // A model written before the records says nothing of them.
+        let old = "greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nmodule\t:app\tapp\nkind\tapp\n";
+        let app = &Model::parse(old).unwrap().modules[0];
+        assert_eq!((app.classpath_projects.len(), &app.namespace, &app.codegen), (0, &None, &None));
+    }
+
     /// A build of five modules: `:app` depends on `:lib`, `:lib:impl` is under `:lib`, `:tests`
     /// depends on `:app` through its tests only, `:other` on nothing.
     fn stale_project(tag: &str) -> (PathBuf, Model) {
@@ -2116,6 +2407,63 @@ classpath\tdebugCompileClasspath\t1
         std::fs::create_dir_all(dir.join(".greenlight")).unwrap();
         std::fs::write(dir.join(MODEL_FILE), model.write()).unwrap();
         (dir, model)
+    }
+
+    #[test]
+    fn a_run_takes_the_models_classpath_before_its_engine_is_made() {
+        use crate::config::StaleModel;
+        let (dir, mut model) = stale_project("for-run");
+        let jar = dir.join("lib.jar");
+        std::fs::write(&jar, b"").unwrap();
+        model.artifacts = vec![Artifact { coordinates: "g:lib:1".into(), path: jar.clone() }, Artifact { coordinates: "g:gone:1".into(), path: dir.join("gone.jar") }];
+        std::fs::write(dir.join(MODEL_FILE), model.write()).unwrap();
+        let given = dir.join("given.jar");
+        // (classpath given, types on, stale policy)
+        let run = |classpath: bool, types: bool, policy: StaleModel| {
+            let mut cfg = Config::new(dir.clone());
+            cfg.stale_model = policy;
+            cfg.types_enabled = types;
+            if classpath {
+                cfg.classpath = vec![given.clone()];
+                cfg.classpath_given = true;
+            }
+            let r = attach_for_run(&mut cfg);
+            (r, cfg)
+        };
+        // The model's libraries that are on disk; the one gone is warned of once types are needed.
+        let (r, cfg) = run(false, true, StaleModel::Hold);
+        assert!(r.model_file && r.from_model && cfg.model.is_some());
+        assert_eq!(cfg.classpath, [jar.clone()]);
+        let warnings = r.types_warnings();
+        assert!(warnings.len() == 1 && warnings[0].contains("1 of its 2 libraries are not on disk"), "{warnings:?}");
+        // A classpath given wins, and nothing is said about the model's libraries.
+        let (r, cfg) = run(true, true, StaleModel::Hold);
+        assert!(r.model_file && !r.from_model && cfg.model.is_some());
+        assert_eq!(cfg.classpath, [given.clone()]);
+        assert!(r.types_warnings().is_empty());
+        // `--no-types`: the model, no libraries (none to drop either).
+        let (_, cfg) = run(false, false, StaleModel::Hold);
+        assert!(cfg.model.is_some() && cfg.classpath.is_empty());
+        // Out of date for some modules: kept, libraries and all.
+        std::fs::write(dir.join("lib/build.gradle.kts"), "plugins { id(\"x\") }\n").unwrap();
+        let (_, cfg) = run(false, true, StaleModel::Hold);
+        assert!(cfg.model.is_some() && cfg.classpath == [jar.clone()] && !cfg.stale_modules.is_empty());
+        // Dropped: no model, no libraries, and a warning for when types are needed.
+        let (r, cfg) = run(false, true, StaleModel::Drop);
+        assert!(cfg.model.is_none() && cfg.classpath.is_empty());
+        assert!(r.types_warnings()[0].contains("is out of date"));
+        // Out of date as a whole: not read, for `settle` to fail the run or warn.
+        std::fs::write(dir.join("gradle/libs.versions.toml"), "[versions]\nx = \"2\"\n").unwrap();
+        let (_, cfg) = run(false, true, StaleModel::Hold);
+        assert!(cfg.model.is_none() && cfg.classpath.is_empty() && cfg.stale.is_some());
+        // No model file: nothing taken; with no classpath given, the warning `apply` gives.
+        std::fs::remove_file(dir.join(MODEL_FILE)).unwrap();
+        let (r, cfg) = run(false, true, StaleModel::Hold);
+        assert!(!r.model_file && cfg.model.is_none() && cfg.classpath.is_empty());
+        assert_eq!(r.types_warnings(), ["no .greenlight/model: library types are unknown; run `greenlight model` (or pass --classpath)"]);
+        let (r, cfg) = run(true, true, StaleModel::Hold);
+        assert!(r.types_warnings().is_empty() && cfg.classpath == [given]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -2258,7 +2606,7 @@ classpath\tdebugCompileClasspath\t1
         let (why, warnings) = incomplete(&model, None);
         assert_eq!(
             why.as_deref(),
-            Some(".greenlight/model is incomplete (Gradle could not resolve 1 thing when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :lib debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0.")
+            Some(".greenlight/model is incomplete (Gradle could not resolve 1 thing for :lib when it was made): fix the build's dependencies or repositories, then run `greenlight model`\n  :lib debugCompileClasspath: org.example:absent:1.0: Could not find org.example:absent:1.0.")
         );
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("some library types are unknown; fix the build's dependencies"), "{}", warnings[0]);
@@ -2274,7 +2622,7 @@ classpath\tdebugCompileClasspath\t1
         model.artifacts = vec![Artifact { coordinates: "g:lib:1".into(), path: dir.join("gone.jar") }];
         let bundle = dir.join("no-bundle");
         let why = incomplete(&model, Some(&bundle)).0.unwrap();
-        assert!(why.starts_with(&format!(".greenlight/model is incomplete (its library bundle {} does not exist; 1 of its 1 libraries are not in the library bundle {}; Gradle could not resolve 5 things when it was made): fix the build's dependencies or repositories, then make the bundle again: `greenlight model --bundle {}`\n  Gradle: failed", bundle.display(), bundle.display(), bundle.display())), "{why}");
+        assert!(why.starts_with(&format!(".greenlight/model is incomplete (its library bundle {} does not exist; 1 of its 1 libraries are not in the library bundle {}; Gradle could not resolve 5 things for :a, :b, :c when it was made): fix the build's dependencies or repositories, then make the bundle again: `greenlight model --bundle {}`\n  Gradle: failed", bundle.display(), bundle.display(), bundle.display())), "{why}");
         assert!(why.contains("\n  java.base: no jmods") && why.contains(&format!("\n  :a x: {}…\n", "y".repeat(200))) && !why.contains(":b x"), "{why}");
         assert!(why.ends_with("\n  … and 2 more (the `failed` lines of .greenlight/model)"), "{why}");
         // `--require-model` fails on it.
@@ -2282,6 +2630,45 @@ classpath\tdebugCompileClasspath\t1
         cfg.require_model = true;
         read_for(&mut cfg);
         assert!(cfg.model_incomplete.is_some_and(|w| w.contains("Gradle could not resolve 5 things")));
+        // Past five modules, a count.
+        model.failed = (0..7).map(|i| (format!(":m{i} debugRuntimeClasspath"), "boom".to_string())).collect();
+        model.artifacts.clear();
+        let why = incomplete(&model, None).0.unwrap();
+        assert!(why.contains("(Gradle could not resolve 7 things for 7 modules (:m0, :m1, :m2, :m3, :m4 and 2 more) when it was made)"), "{why}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn failed_records_are_grouped_by_module() {
+        let model = Model {
+            failed: vec![
+                (":app debugCompileClasspath: g:absent:1".into(), "Could not find g:absent:1.".into()),
+                (":b:lib debugRuntimeClasspath".into(), "Could not resolve all dependencies; caused by: Problems writing to Binary store in /t/gradle1.bin (exist: true); caused by: java.lang.IllegalStateException: Edge has no target nodes.".into()),
+                ("Gradle".into(), "failed (exit status: 1) before every module was read".into()),
+                (":app releaseCompileClasspath".into(), "boom".into()),
+                (":b:gone greenlightModel".into(), "the task did not run".into()),
+                ("java.base".into(), "no jmods".into()),
+                (":bare".into(), "x".into()),
+            ],
+            ..Model::default()
+        };
+        let by = model.failed_by_module();
+        assert_eq!(
+            by.modules,
+            vec![
+                (":app", vec![("debugCompileClasspath: g:absent:1", "Could not find g:absent:1."), ("releaseCompileClasspath", "boom")]),
+                (":b:gone", vec![("greenlightModel", "the task did not run")]),
+                (":b:lib", vec![("debugRuntimeClasspath", model.failed[1].1.as_str())]),
+                (":bare", vec![("", "x")]),
+            ]
+        );
+        assert_eq!(by.build, vec![("Gradle", "failed (exit status: 1) before every module was read"), ("java.base", "no jmods")]);
+        assert_eq!(model.incomplete_modules(), [":app", ":b:gone", ":b:lib", ":bare"]);
+        assert_eq!(Model::default().failed_by_module(), FailedByModule::default());
+        assert_eq!(some_names(&[":a", ":b", ":c"], 2), ":a, :b and 1 more");
+        assert_eq!(some_names(&[":a", ":b"], 2), ":a, :b");
+        // A chain is told by its first message and its root cause.
+        assert_eq!(brief_why(&model.failed[1].1), "Could not resolve all dependencies … caused by: java.lang.IllegalStateException: Edge has no target nodes.");
+        assert_eq!(brief_why("a; caused by: b"), "a; caused by: b");
     }
 }

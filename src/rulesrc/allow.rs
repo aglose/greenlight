@@ -156,6 +156,13 @@ pub enum HostClass {
     KaCallInfo,
     /// `KaVariableAccessCall`: what `KaCallInfo.successfulVariableAccessCall()` gives (nullable).
     KaVariableAccessCall,
+    /// `KaFunctionCall<*>`: what `KaCallInfo.singleFunctionCallOrNull()` gives (nullable).
+    KaFunctionCall,
+    /// `KaFunctionSymbol`: a function call's `symbol` (not a `KaNamedSymbol`: no `name`).
+    KaFunctionSymbol,
+    /// `KaVariableSignature<KaValueParameterSymbol>`: a value of a function call's
+    /// `argumentMapping`.
+    KaVariableSignature,
 }
 
 /// Which generations a row exists in.
@@ -498,6 +505,12 @@ pub trait Host {
     /// `mainReference.resolveToSymbol()` of the name expression `node` of the file
     /// (`types::Types::reference_symbol`); `None` when the evaluator has no resolver.
     fn reference_symbol(&mut self, _node: PsiId) -> Option<super::types::KaSym> {
+        None
+    }
+    /// The function call `resolveToCall()` of the element `node` of the file stands for
+    /// (`types::Types::function_call`), its argument expressions as elements: `Err` (why) where
+    /// greenlight is not certain of it; `None` when the evaluator has no resolver.
+    fn function_call(&mut self, _node: PsiId) -> Option<Result<super::types::KaFnCall<PsiId>, String>> {
         None
     }
     /// An analysis session starts (`analyze`): its id.

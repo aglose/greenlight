@@ -277,6 +277,14 @@ pub trait LintCheck: Send + Sync {
         false
     }
     fn sem_file(&self, _cx: &mut lint::types::Typed, _out: &mut Sink) {}
+    /// Whether `sem_prepare` should be called before the second pass.
+    fn wants_sem_prepare(&self) -> bool {
+        false
+    }
+    /// Once before the second pass, when it runs: the facts this check noted in pass one, as
+    /// `(tag, a, b, c, n)`, in no particular order; so that the second pass can work out only
+    /// what those facts ask about.
+    fn sem_prepare(&self, _facts: &mut dyn Iterator<Item = (u16, &[u8], &[u8], &[u8], u64)>) {}
     /// Whether `sem_node` / `sem_file` should also run on Kotlin scripts (`*.kts`, `*.gradle.kts`).
     fn wants_scripts(&self) -> bool {
         false

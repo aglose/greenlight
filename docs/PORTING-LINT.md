@@ -67,6 +67,10 @@ In `configure(&mut self, cfg: &RuleConfig)`, once before any file:
     cfg.invalid(key, why)       an option's value is invalid: the run fails, as detekt's does
     cfg.regex(key, default)     a pattern option compiled as java.util.regex does (None + error if not)
     cfg.values_with_reason(key, default)   detekt's valuesWithReason: [(value, Option<reason>)]
+    cfg.classpath               the run's libraries: `--classpath`, else `.greenlight/model`'s
+                                (empty with `--no-types`). A check may keep it: every command
+                                gives it before the checks are configured (`model::attach_for_run`)
+                                and never after; `Engine::run` asserts that in a debug build.
 
 The SDK levels come from `--min-sdk` / `--target-sdk` (or `[lint] min-sdk` / `target-sdk` in
 `greenlight.toml`), else from the root `AndroidManifest.xml`'s `<uses-sdk>` (lint's command-line
@@ -428,7 +432,9 @@ unknown (`None`, or `Err(Why)` from the resolver). Report only on what is certai
 covers: a callee the resolver cannot name; a declaration in Java source; an annotation whose
 class does not resolve where it is written; a supertype that is missing, so that an overridden
 method's annotations cannot be listed; a property (its accessors' annotations are not read); a
-package that a `package-info.java` of the project annotates; an annotation reached only through
+package that a `package-info.java` of the project annotates (anywhere in the tree, one in a path
+`exclude` names too: lint still reads it; the lint hand-off keeps the typed checks with lint when
+it does not count such a file as Java); an annotation reached only through
 another annotation's class beyond the first level (lint goes on there only when no detector
 that is on found anything, which depends on the run). Do not fill a gap from syntax.
 

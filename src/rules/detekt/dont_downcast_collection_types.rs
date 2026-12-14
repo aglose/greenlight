@@ -48,8 +48,21 @@ impl KtRule for Rule {
         let f = cx.f;
         let Some(lhs) = f.tree.first_child(n) else { return };
         let Some(tr) = f.tree.child(n, K::TypeReference) else { return };
-        let Ty::Class { fq: left_fq, .. } = cx.flow_type(lhs).ty else { return };
         let Some(right_fq) = cx.class_fq_of_ref(tr) else { return };
+        if !matches!(
+            right_fq.as_str(),
+            "kotlin.collections.MutableList"
+                | "java.util.ArrayList"
+                | "kotlin.collections.MutableSet"
+                | "java.util.LinkedHashSet"
+                | "java.util.HashSet"
+                | "kotlin.collections.MutableMap"
+                | "java.util.LinkedHashMap"
+                | "java.util.HashMap"
+        ) {
+            return;
+        }
+        let Ty::Class { fq: left_fq, .. } = cx.flow_type(lhs).ty else { return };
         if !is_forbidden_downcast(&left_fq, &right_fq) {
             return;
         }

@@ -34,7 +34,6 @@
 //!
 //! Measured: compose-rules 0.6.8 reports the same as 0.6.10 on the fixture.
 
-use crate::kotlin::KtWorkspace;
 use crate::rules::prelude::*;
 use crate::rules::psi;
 use crate::sem::fx::FxMap;
@@ -113,18 +112,17 @@ impl DeclAnns {
         let fs = &cx.w.files[id.0 as usize];
         let mut out: FxMap<u32, Vec<Box<str>>> = FxMap::default();
         if fs.src.contains(&b'@') {
-            let mut ws = KtWorkspace::default();
-            ws.parse(&fs.src);
-            let f = KtFile::new("", &fs.src, &ws.lexed, &ws.tree);
-            for (i, d) in fs.decls.iter().enumerate() {
-                if d.node >= f.tree.len() {
-                    continue;
+            cx.w.with_file(id.0, cx.fs.file, cx.f, |f| {
+                for (i, d) in fs.decls.iter().enumerate() {
+                    if d.node >= f.tree.len() {
+                        continue;
+                    }
+                    let names: Vec<Box<str>> = f.annotations(d.node).filter_map(|a| f.tree.child(a, K::TypeReference)).map(|t| f.text_str(t).into()).collect();
+                    if !names.is_empty() {
+                        out.insert(i as u32, names);
+                    }
                 }
-                let names: Vec<Box<str>> = f.annotations(d.node).filter_map(|a| f.tree.child(a, K::TypeReference)).map(|t| f.text_str(t).into()).collect();
-                if !names.is_empty() {
-                    out.insert(i as u32, names);
-                }
-            }
+            });
         }
         let rc = Rc::new(out);
         self.files.insert(id.0, rc.clone());
@@ -729,7 +727,7 @@ impl KtRule for Rule {
 
     fn sem_file(&self, cx: &mut Sem, out: &mut Sink) {
         let f = cx.f;
-        if !f.src.windows(10).any(|w| w == b"Composable") {
+        if !f.utf8.map_or_else(|| crate::classpath::contains(f.src, b"Composable"), |s| s.contains("Composable")) {
             return;
         }
         let mut anns = DeclAnns::default();

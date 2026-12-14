@@ -611,12 +611,11 @@ pub type DeclId = (u32, u32);
 pub struct World {
     pub files: Vec<FileStub>,
     by_file: FxMap<u32, u32>,
-    /// Classes, objects and typealiases by qualified name. A name declared more than once (an
-    /// `expect` with its `actual`s, a class per build variant, a class per Kotlin Multiplatform
-    /// target) is in `ambiguous` instead, with each declaration: which one a use means depends on
-    /// the source set (`classifier_from`).
+    /// Classes, objects and typealiases by qualified name. A unique declaration is stored directly
+    /// as `(file_idx, decl_idx)`; a name declared more than once is stored with `file_idx == u32::MAX`
+    /// and `decl_idx` indexing into `ambiguous_lists` so every lookup hits one hash table.
     classifiers: FxMap<Box<str>, DeclId>,
-    ambiguous: FxMap<Box<str>, Vec<DeclId>>,
+    ambiguous_lists: Vec<Vec<DeclId>>,
     /// Top-level functions and properties, by package, then by name.
     top: FxMap<Box<str>, FxMap<Box<str>, Vec<DeclId>>>,
     /// Every package with a declaration, and every prefix of one.
@@ -631,6 +630,15 @@ pub struct World {
     sigs: Vec<Vec<std::sync::OnceLock<std::sync::Arc<super::Sig>>>>,
     /// See `nothing_names`.
     nothing: std::sync::OnceLock<NothingNames>,
+    /// Names in `DEFAULT_IMPORTS` whose library callables return `Nothing` (e.g. `TODO`, `error`),
+    /// cached once per `World` so `lib_may_be_nothing` avoids querying all 10 default packages per identifier.
+    default_nothing: std::sync::OnceLock<FxSet<Box<str>>>,
+    /// Retained Pass-1 syntax trees indexed by `FileStub::file`, so Pass-2 checks reading
+    /// annotations from another project file never need to re-lex or re-parse it.
+    pub(crate) parsed: Vec<Option<crate::engine::ParsedKt>>,
+    /// Cross-worker L2 shared semantic caches (linearizations, library/project members, defaults),
+    /// backed by sharded `RwLock`s so worker threads never recompute the same class/package data.
+    pub(super) shared: super::SemShared,
 }
 
 /// The names of the project's declarations whose type may be `Nothing` (or `Nothing?`), made
@@ -660,7 +668,22 @@ impl World {
     pub fn build(mut files: Vec<FileStub>, cp: Classpath, has_cp: bool) -> World {
         // File order decides nothing below, but keep the table the same from run to run.
         files.sort_by_key(|f| f.file);
-        let mut w = World { files, by_file: FxMap::default(), classifiers: FxMap::default(), ambiguous: FxMap::default(), top: FxMap::default(), packages: FxSet::default(), cp, has_cp, default_names: FxSet::default(), sigs: Vec::new(), nothing: std::sync::OnceLock::new() };
+        let mut w = World {
+            files,
+            by_file: FxMap::default(),
+            classifiers: FxMap::default(),
+            ambiguous_lists: Vec::new(),
+            top: FxMap::default(),
+            packages: FxSet::default(),
+            cp,
+            has_cp,
+            default_names: FxSet::default(),
+            sigs: Vec::new(),
+            nothing: std::sync::OnceLock::new(),
+            default_nothing: std::sync::OnceLock::new(),
+            parsed: Vec::new(),
+            shared: super::SemShared::default(),
+        };
         for (fi, f) in w.files.iter().enumerate() {
             w.by_file.insert(f.file, fi as u32);
             if f.script {
@@ -675,13 +698,19 @@ impl World {
             for (di, d) in f.decls.iter().enumerate() {
                 let id = (fi as u32, di as u32);
                 if d.kind.is_classifier() {
-                    if let Some(all) = w.ambiguous.get_mut(&d.fq) {
-                        all.push(id);
-                        continue;
-                    }
-                    if let Some(first) = w.classifiers.insert(d.fq.clone(), id) {
-                        w.classifiers.remove(&d.fq);
-                        w.ambiguous.insert(d.fq.clone(), vec![first, id]);
+                    match w.classifiers.get_mut(&d.fq) {
+                        Some(slot) if slot.0 == u32::MAX => {
+                            w.ambiguous_lists[slot.1 as usize].push(id);
+                        }
+                        Some(slot) => {
+                            let first = *slot;
+                            let idx = w.ambiguous_lists.len() as u32;
+                            w.ambiguous_lists.push(vec![first, id]);
+                            *slot = (u32::MAX, idx);
+                        }
+                        None => {
+                            w.classifiers.insert(d.fq.clone(), id);
+                        }
                     }
                 } else if d.parent == NONE && matches!(d.kind, DeclKind::Fun | DeclKind::Prop) {
                     w.top.entry(f.package.clone()).or_default().entry(d.name.clone()).or_default().push(id);
@@ -722,13 +751,15 @@ impl World {
     }
 
     /// A project class, object or typealias by qualified name, if exactly one is declared.
+    #[inline]
     pub fn classifier(&self, fq: &str) -> Option<DeclId> {
-        self.classifiers.get(fq).copied()
+        self.classifiers.get(fq).copied().filter(|id| id.0 != u32::MAX)
     }
 
     /// Whether the project declares this name more than once.
+    #[inline]
     pub fn is_ambiguous(&self, fq: &str) -> bool {
-        self.ambiguous.contains_key(fq)
+        self.classifiers.get(fq).is_some_and(|id| id.0 == u32::MAX)
     }
 
     /// The project class, object or typealias `fq` as the file `from` (an index into `files`)
@@ -736,11 +767,13 @@ impl World {
     /// declaration in `from` itself, else the only one in `from`'s source set directory, else the
     /// only one in a source set of the same name (`androidMain` of another module); none when
     /// that does not settle it, as without a file.
+    #[inline]
     pub fn classifier_from(&self, fq: &str, from: Option<u32>) -> Option<DeclId> {
-        if let Some(&id) = self.classifiers.get(fq) {
+        let id = *self.classifiers.get(fq)?;
+        if id.0 != u32::MAX {
             return Some(id);
         }
-        let all = self.ambiguous.get(fq)?;
+        let all = &self.ambiguous_lists[id.1 as usize];
         let from = from?;
         if let Some(&id) = all.iter().find(|d| d.0 == from) {
             return Some(id);
@@ -756,10 +789,12 @@ impl World {
                 _ => None,
             }
         };
-        let name = |s: &str| s.rsplit('/').next().unwrap_or("").to_string();
+        fn set_name(s: &str) -> &str {
+            s.rsplit('/').next().unwrap_or("")
+        }
         only(&|s: &str| s == set).or_else(|| {
-            let mine = name(set);
-            only(&|s: &str| !s.is_empty() && name(s) == mine)
+            let mine = set_name(set);
+            only(&|s: &str| !s.is_empty() && set_name(s) == mine)
         })
     }
 
@@ -773,6 +808,23 @@ impl World {
 
     pub fn has_package(&self, package: &str) -> bool {
         self.packages.contains(package) || self.cp.has_package(package)
+    }
+
+    /// Runs `op` with a `KtFile` for project file index `fi`, reusing the cached Pass-1 parse tree
+    /// when available and falling back to re-parsing `fs.src` otherwise.
+    pub fn with_file<R>(&self, fi: u32, cur_file: u32, cur_f: &KtFile, op: impl FnOnce(&KtFile) -> R) -> R {
+        let fs = &self.files[fi as usize];
+        if fs.file == cur_file {
+            return op(cur_f);
+        }
+        if let Some(pk) = self.parsed.get(fs.file as usize).and_then(|p| p.as_ref()) {
+            let f = KtFile::new("", &fs.src, &pk.lexed, &pk.tree);
+            return op(&f);
+        }
+        let mut ws = crate::kotlin::KtWorkspace::default();
+        ws.parse(&fs.src);
+        let f = KtFile::new("", &fs.src, &ws.lexed, &ws.tree);
+        op(&f)
     }
 
     /// See `NothingNames`. A declaration of another file without a declared type is typed by
@@ -809,6 +861,28 @@ impl World {
         })
     }
 
+    /// Names declared in `DEFAULT_IMPORTS` whose library callables may return `Nothing`, cached once.
+    fn default_nothing_names(&self) -> &FxSet<Box<str>> {
+        self.default_nothing.get_or_init(|| {
+            let mut out = FxSet::default();
+            if !self.has_cp {
+                return out;
+            }
+            let is_nothing = |t: &Ty| match t {
+                Ty::Class { fq, args, .. } => &**fq == "kotlin.Nothing" || ((fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines.SuspendFunction")) && args.last().is_some_and(|a| ty::is_class(&a.ty, "kotlin.Nothing"))),
+                _ => false,
+            };
+            for p in crate::rules::android::DEFAULT_IMPORTS {
+                for name in self.cp.names_in(p) {
+                    if self.cp.callables(p, &name).iter().any(|c| is_nothing(&c.ret)) {
+                        out.insert(name);
+                    }
+                }
+            }
+            out
+        })
+    }
+
     /// Whether a top-level function or property of the libraries that a file can call by this
     /// name may be of type `Nothing`: in the default imports' packages, the file's own, those it
     /// imports with `*`, and what it imports by this name. (Members of library classes are not
@@ -817,14 +891,14 @@ impl World {
         if !self.has_cp {
             return false;
         }
+        if self.default_nothing_names().contains(name) {
+            return true;
+        }
         let is_nothing = |t: &Ty| match t {
             Ty::Class { fq, args, .. } => &**fq == "kotlin.Nothing" || ((fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines.SuspendFunction")) && args.last().is_some_and(|a| ty::is_class(&a.ty, "kotlin.Nothing"))),
             _ => false,
         };
-        let has = |package: &str, n: &str| self.cp.callables(package, n).iter().any(|c| is_nothing(&c.ret));
-        if self.default_import_may_have(name) && crate::rules::android::DEFAULT_IMPORTS.iter().any(|p| has(p, name)) {
-            return true;
-        }
+        let has = |package: &str, n: &str| self.cp.has_package(package) && self.cp.callables(package, n).iter().any(|c| is_nothing(&c.ret));
         if has(&fs.package, name) {
             return true;
         }

@@ -37,7 +37,7 @@ use crate::sem::stub::{flag, DeclId, DeclKind, World, NONE};
 use crate::sem::ty::{self, subst, Env, Ty};
 use crate::sem::{Cls, Ctx, Sem, Sig, SigKind, Why};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 /// Where an annotation around a declaration is written (lint's `AnnotationOrigin`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -154,7 +154,16 @@ pub struct Shared {
     /// The packages the project's `package-info.java` files annotate (`java_packages`).
     java_packages: OnceLock<Vec<Box<str>>>,
     /// The project's names within reach of some annotations, by the annotations (joined).
-    project_names: Mutex<Vec<(String, Arc<ProjectNames>)>>,
+    project_names: RwLock<FxMap<Box<str>, Arc<ProjectNames>>>,
+    /// Cached opt-in marker reachability and resolved markers for `androidx_annotation_experimental`.
+    pub(crate) opt_in_reach: OnceLock<Arc<super::androidx_annotation_experimental::OptInReach>>,
+    pub(crate) opt_in_reach_init: Mutex<()>,
+    pub(crate) opt_in_markers: RwLock<FxMap<Box<str>, Option<Arc<super::androidx_annotation_experimental::MarkerInfo>>>>,
+    pub(crate) opt_in_class_markers: RwLock<FxMap<Box<str>, Arc<[Arc<super::androidx_annotation_experimental::MarkerInfo>]>>>,
+    /// Whether any project class has a `Fragment` lifecycle root for `FragmentLiveDataObserve` etc.
+    pub(crate) has_fragment_obs_roots: OnceLock<bool>,
+    /// Whether `androidx.lifecycle.ViewModel` is on the classpath or in the project.
+    pub(crate) has_view_model: OnceLock<bool>,
     /// In lint's command-line layout: what the root `AndroidManifest.xml` holds (lint's merged
     /// manifest there), read once. `None`: no such file.
     cli_manifest: OnceLock<Option<Arc<super::permission::GradleManifest>>>,
@@ -167,18 +176,49 @@ pub struct Shared {
 
 /// The names of the project's declarations that may be within reach of some annotations.
 #[derive(Default)]
-struct ProjectNames {
+pub(crate) struct ProjectNames {
     /// Any name may be.
-    all: bool,
-    names: crate::sem::fx::FxSet<Box<str>>,
+    pub(crate) all: bool,
+    pub(crate) names: crate::sem::fx::FxSet<Box<str>>,
+    /// Project file indices (`World::files` index) that mention any annotation or belong to an
+    /// annotated library package.
+    pub(crate) files: crate::sem::fx::FxSet<u32>,
 }
 
-fn mentions(src: &[u8], words: &[Vec<u8>]) -> bool {
-    words.iter().any(|w| cp::contains(src, w))
+fn mentions_any(src: &[u8], words: &[Vec<u8>]) -> bool {
+    if words.len() <= 2 {
+        return words.iter().any(|w| cp::contains(src, w));
+    }
+    let mut table = [false; 256];
+    let mut min_len = usize::MAX;
+    for w in words {
+        if !w.is_empty() {
+            table[w[0] as usize] = true;
+            min_len = min_len.min(w.len());
+        }
+    }
+    if min_len == usize::MAX || src.len() < min_len {
+        return false;
+    }
+    let limit = src.len() - min_len + 1;
+    let mut i = 0;
+    while i < limit {
+        let b = src[i];
+        if table[b as usize] {
+            let rest = &src[i..];
+            for w in words {
+                if !w.is_empty() && w[0] == b && rest.starts_with(w) {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// See `Typed::may_be_annotated`: the project's side.
-fn project_names(world: &World, wanted: &[&str], lib_packages: &[Box<str>], java_packages: &[Box<str>]) -> ProjectNames {
+pub(crate) fn project_names(world: &World, wanted: &[&str], lib_packages: &[Box<str>], java_packages: &[Box<str>]) -> ProjectNames {
     let mut out = ProjectNames { all: !java_packages.is_empty(), ..Default::default() };
     if out.all {
         return out;
@@ -186,6 +226,8 @@ fn project_names(world: &World, wanted: &[&str], lib_packages: &[Box<str>], java
     // A file can put a declaration within reach only by naming the annotation: as it is
     // called, or as an alias the project gives it (an import's alias is in the same file).
     let mut words: Vec<Vec<u8>> = wanted.iter().map(|w| w.rsplit('.').next().unwrap_or(w).as_bytes().to_vec()).filter(|w| !w.is_empty()).collect();
+    words.sort_unstable();
+    words.dedup();
     let mut mentioning = vec![false; world.files.len()];
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
     loop {
@@ -195,7 +237,9 @@ fn project_names(world: &World, wanted: &[&str], lib_packages: &[Box<str>], java
                 let words = &words;
                 s.spawn(move || {
                     for (f, flag) in files.iter().zip(flags) {
-                        *flag = *flag || mentions(&f.src, words);
+                        if !*flag {
+                            *flag = mentions_any(&f.src, words);
+                        }
                     }
                 });
             }
@@ -213,8 +257,9 @@ fn project_names(world: &World, wanted: &[&str], lib_packages: &[Box<str>], java
             break;
         }
     }
-    for (f, m) in world.files.iter().zip(&mentioning) {
+    for (fi, (f, m)) in world.files.iter().zip(&mentioning).enumerate() {
         if *m || lib_packages.iter().any(|p| *p == f.package) {
+            out.files.insert(fi as u32);
             out.names.extend(f.decls.iter().filter(|d| !d.name.is_empty()).map(|d| d.name.clone()));
         }
     }
@@ -229,10 +274,139 @@ impl Shared {
             private_api: OnceLock::new(),
             sources: OnceLock::new(),
             java_packages: OnceLock::new(),
-            project_names: Mutex::new(Vec::new()),
+            project_names: RwLock::default(),
+            opt_in_reach: OnceLock::new(),
+            opt_in_reach_init: Mutex::new(()),
+            opt_in_markers: RwLock::default(),
+            opt_in_class_markers: RwLock::default(),
+            has_fragment_obs_roots: OnceLock::new(),
+            has_view_model: OnceLock::new(),
             cli_manifest: OnceLock::new(),
             gradle_manifests: Mutex::new(FxMap::default()),
             main_manifests: Mutex::new(FxMap::default()),
+        }
+    }
+
+    /// Populates `java_packages` from the `package-info.java` paths already discovered during
+    /// Pass 1's full parallel directory walk, avoiding a second serial walk in Pass 2.
+    pub fn set_java_packages_from_files(&self, root: &std::path::Path, files: Vec<String>) {
+        let _ = self.java_packages.set(parse_package_infos(root, files).into_iter().map(|(_, p)| p).collect());
+    }
+
+    /// Precomputes `project_names` for all `sets` in a single parallel pass over `world.files`
+    /// using a first-byte dispatch table, avoiding 20+ full-codebase scans on worker threads.
+    pub fn prefetch_project_names(&self, world: &World, sets: &[&[&str]], cfg: &Config) {
+        let mut unique: Vec<(Box<str>, &[&str])> = Vec::new();
+        let existing = self.project_names.read().unwrap_or_else(|e| e.into_inner());
+        for &wanted in sets {
+            if wanted.is_empty() {
+                continue;
+            }
+            let joined: Box<str> = wanted.join("\0").into();
+            if !existing.contains_key(&joined) && !unique.iter().any(|(k, _)| *k == joined) {
+                unique.push((joined, wanted));
+            }
+        }
+        drop(existing);
+        if unique.is_empty() {
+            return;
+        }
+        let java_pkgs = self.java_packages(cfg);
+        if !java_pkgs.is_empty() {
+            let all_true = Arc::new(ProjectNames { all: true, names: Default::default(), files: Default::default() });
+            let mut w = self.project_names.write().unwrap_or_else(|e| e.into_inner());
+            for (joined, _) in unique {
+                w.entry(joined).or_insert_with(|| all_true.clone());
+            }
+            return;
+        }
+        // Process in chunks of up to 128 sets using a u128 bitmask per file.
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+        for chunk in unique.chunks(128) {
+            let count = chunk.len();
+            // Build first-byte dispatch table: byte -> Vec<(bitmask, word_bytes)>.
+            let mut word_masks: FxMap<&[u8], u128> = FxMap::default();
+            for (si, (_, wanted)) in chunk.iter().enumerate() {
+                let bit = 1u128 << si;
+                for &w in *wanted {
+                    let simple = w.rsplit('.').next().unwrap_or(w).as_bytes();
+                    if !simple.is_empty() {
+                        *word_masks.entry(simple).or_insert(0) |= bit;
+                    }
+                }
+            }
+            let mut by_first: [Vec<(u128, &[u8])>; 256] = std::array::from_fn(|_| Vec::new());
+            let mut has_first = [false; 256];
+            for (&word, &mask) in &word_masks {
+                let b = word[0] as usize;
+                has_first[b] = true;
+                by_first[b].push((mask, word));
+            }
+            let all_bits = if count == 128 { u128::MAX } else { (1u128 << count) - 1 };
+            let mut file_masks = vec![0u128; world.files.len()];
+            let files_per_chunk = world.files.len().div_ceil(threads).max(1);
+            std::thread::scope(|s| {
+                for (files, masks) in world.files.chunks(files_per_chunk).zip(file_masks.chunks_mut(files_per_chunk)) {
+                    let (by_first, has_first) = (&by_first, &has_first);
+                    s.spawn(move || {
+                        for (f, out_mask) in files.iter().zip(masks) {
+                            let src = &f.src;
+                            let len = src.len();
+                            let mut mask = 0u128;
+                            let mut i = 0usize;
+                            while i < len {
+                                let b = src[i] as usize;
+                                if has_first[b] {
+                                    let rest = &src[i..];
+                                    for &(wmask, word) in &by_first[b] {
+                                        if (mask & wmask) != wmask && rest.len() >= word.len() && rest.starts_with(word) {
+                                            mask |= wmask;
+                                            if mask == all_bits {
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if mask == all_bits {
+                                        break;
+                                    }
+                                }
+                                i += 1;
+                            }
+                            *out_mask = mask;
+                        }
+                    });
+                }
+            });
+            // Check whether any matched file defines a typealias (rare): run the exact fixpoint
+            // loop ONLY for sets that actually hit a typealias-declaring file.
+            let mut needs_fixpoint = 0u128;
+            for (f, &mask) in world.files.iter().zip(&file_masks) {
+                if mask != 0 && f.decls.iter().any(|d| d.kind == DeclKind::TypeAlias && !d.name.is_empty()) {
+                    needs_fixpoint |= mask;
+                }
+            }
+            let mut built: Vec<(Box<str>, Arc<ProjectNames>)> = Vec::with_capacity(count);
+            for (si, (joined, wanted)) in chunk.iter().enumerate() {
+                let lib = world.cp.annotated_names(wanted);
+                let pn = if (needs_fixpoint >> si) & 1 != 0 {
+                    project_names(world, wanted, &lib.packages, java_pkgs)
+                } else {
+                    let bit = 1u128 << si;
+                    let mut out = ProjectNames::default();
+                    for (f, &mask) in world.files.iter().zip(&file_masks) {
+                        if (mask & bit) != 0 || lib.packages.iter().any(|p| *p == f.package) {
+                            out.files.insert(f.file);
+                            out.names.extend(f.decls.iter().filter(|d| !d.name.is_empty()).map(|d| d.name.clone()));
+                        }
+                    }
+                    out
+                };
+                built.push((joined.clone(), Arc::new(pn)));
+            }
+            let mut w = self.project_names.write().unwrap_or_else(|e| e.into_inner());
+            for (joined, pn) in built {
+                w.entry(joined).or_insert(pn);
+            }
         }
     }
 
@@ -247,6 +421,21 @@ impl Shared {
     fn java_packages(&self, cfg: &Config) -> &[Box<str>] {
         self.java_packages.get_or_init(|| annotated_package_infos(&cfg.root).into_iter().map(|(_, package)| package).collect())
     }
+}
+
+fn parse_package_infos(root: &std::path::Path, files: Vec<String>) -> Vec<(String, Box<str>)> {
+    let mut out = Vec::new();
+    for rel in files {
+        let Ok(text) = std::fs::read(root.join(&rel)) else { continue };
+        if !text.contains(&b'@') {
+            continue;
+        }
+        // `package a.b;` after its annotations.
+        let text = String::from_utf8_lossy(&text);
+        let package = text.lines().map(str::trim).find_map(|l| l.strip_prefix("package ")).map(|l| l.trim_end_matches(';').trim().to_string());
+        out.push((rel, package.unwrap_or_default().into()));
+    }
+    out
 }
 
 /// The project's `package-info.java` files that annotate their package: each one's path
@@ -268,18 +457,15 @@ pub fn annotated_package_infos(root: &std::path::Path) -> Vec<(String, Box<str>)
         }
         true
     });
-    let mut out = Vec::new();
-    for rel in files {
-        let Ok(text) = std::fs::read(root.join(&rel)) else { continue };
-        if !text.contains(&b'@') {
-            continue;
-        }
-        // `package a.b;` after its annotations.
-        let text = String::from_utf8_lossy(&text);
-        let package = text.lines().map(str::trim).find_map(|l| l.strip_prefix("package ")).map(|l| l.trim_end_matches(';').trim().to_string());
-        out.push((rel, package.unwrap_or_default().into()));
-    }
-    out
+    parse_package_infos(root, files)
+}
+
+struct ReachEntry {
+    key: usize,
+    lib: Arc<cp::AnnotatedNames>,
+    project: Arc<ProjectNames>,
+    any: bool,
+    any_upper: bool,
 }
 
 /// What a worker keeps from file to file.
@@ -297,7 +483,7 @@ pub struct Cache {
     written_anns: FxMap<DeclId, Rc<Vec<Arc<Ann>>>>,
     /// The names within reach of some annotations, by the list asked with (its address: the
     /// lists are constants of the checks).
-    reach: Vec<(usize, Arc<cp::AnnotatedNames>, Arc<ProjectNames>)>,
+    reach: Vec<ReachEntry>,
 }
 
 pub struct Typed<'s, 'a> {
@@ -312,6 +498,10 @@ pub struct Typed<'s, 'a> {
     manifest: std::cell::OnceCell<Option<Arc<super::permission::GradleManifest>>>,
     /// The file's imports, read once (`imports`).
     imports: Option<Vec<crate::rules::android::Import<'a>>>,
+    /// Per-file cache of `composable::in_composition` keyed by enclosing lambda/anonymous-fun node.
+    pub(crate) in_comp: FxMap<u32, Option<bool>>,
+    /// Per-file cache of `callees_of(sem, call)` so multiple rules checking the same call reuse it.
+    callees_cache: FxMap<u32, Result<Rc<[Callee]>, Why>>,
 }
 
 /// A type's class, for telling overloads apart. `None`: a type parameter, or not known.
@@ -445,8 +635,13 @@ fn file_anns(world: &World, fi: u32) -> FileAnns {
         return out;
     }
     let mut ws = KtWorkspace::default();
-    ws.parse(&fs.src);
-    let f = KtFile::new("", &fs.src, &ws.lexed, &ws.tree);
+    let f = match world.parsed.get(fs.file as usize).and_then(|p| p.as_ref()) {
+        Some(pk) => KtFile::new("", &fs.src, &pk.lexed, &pk.tree),
+        None => {
+            ws.parse(&fs.src);
+            KtFile::new("", &fs.src, &ws.lexed, &ws.tree)
+        }
+    };
     let tree = f.tree;
     if let Some(list) = tree.child(0, K::FileAnnotationList) {
         out.file = tree.descendants(list).filter(|&n| tree.k(n) == K::AnnotationEntry).map(|n| src_ann(&f, n)).collect();
@@ -551,7 +746,18 @@ pub fn callees_of(sem: &mut Sem, call: u32) -> Result<Vec<Callee>, Why> {
 impl<'s, 'a> Typed<'s, 'a> {
     pub fn new(sem: &'s mut Sem<'a>, shared: &'a Shared, cfg: &'a Config, cache: &'s mut Cache) -> Typed<'s, 'a> {
         let f = sem.f;
-        Typed { sem, f, shared, cfg, cache, test_source: None, manifest: std::cell::OnceCell::new(), imports: None }
+        Typed {
+            sem,
+            f,
+            shared,
+            cfg,
+            cache,
+            test_source: None,
+            manifest: std::cell::OnceCell::new(),
+            imports: None,
+            in_comp: FxMap::default(),
+            callees_cache: FxMap::default(),
+        }
     }
 
     /// The file's imports (`android::imports`), read the first time a check asks.
@@ -560,9 +766,20 @@ impl<'s, 'a> Typed<'s, 'a> {
         self.imports.get_or_insert_with(|| crate::rules::android::imports(f).collect())
     }
 
-    /// `android::imported`, from `imports`.
+    /// `android::imported` (O(1) hash lookup via `KtFile::import_index`).
+    #[inline]
     pub fn imported(&mut self, simple: &[u8]) -> Option<&'a [u8]> {
-        self.imports().iter().find(|i| !i.star && i.local_name() == simple).map(|i| i.path)
+        crate::rules::android::imported(self.f, simple)
+    }
+
+    #[inline]
+    pub(crate) fn shared(&self) -> &'a Shared {
+        self.shared
+    }
+
+    #[inline]
+    pub(crate) fn java_packages(&self) -> &'a [Box<str>] {
+        self.shared.java_packages(self.cfg)
     }
 
     /// The annotations written on the project declaration `id`, as `make` resolves them, made
@@ -644,7 +861,60 @@ impl<'s, 'a> Typed<'s, 'a> {
     /// lint's restricted reflection API database (`private-apis.txt` from `tools.lint-checks.jar`).
     pub fn private_api(&self) -> Option<&'a cp::PrivateApiDb> {
         let (shared, cfg) = (self.shared, self.cfg);
-        shared.private_api.get_or_init(|| cp::PrivateApiDb::for_classpath(&cfg.classpath)).as_deref()
+        shared.private_api.get_or_init(|| cp::PrivateApiDb::for_classpath_cached(&cfg.classpath, cfg.lib_cache.as_deref())).as_deref()
+    }
+
+    fn reach_index(&mut self, wanted: &'static [&'static str]) -> usize {
+        let key = wanted.as_ptr() as usize;
+        if let Some(at) = self.cache.reach.iter().position(|e| e.key == key) {
+            return at;
+        }
+        let world = self.sem.w;
+        let lib = world.cp.annotated_names(wanted);
+        let joined: Box<str> = wanted.join("\0").into();
+        let (shared, cfg) = (self.shared, self.cfg);
+        let cached = shared.project_names.read().unwrap_or_else(|e| e.into_inner()).get(&joined).cloned();
+        let project = if let Some(p) = cached {
+            p
+        } else {
+            let t = std::time::Instant::now();
+            let p = Arc::new(project_names(world, wanted, &lib.packages, shared.java_packages(cfg)));
+            if std::env::var_os("GREENLIGHT_TIMING").is_some() {
+                eprintln!(
+                    "timing: names within reach of {}: {} in the libraries ({}, {} packages), {} in the project{} ({:.1} ms)",
+                    wanted.join(", "),
+                    lib.names.len(),
+                    if lib.complete { "complete" } else { "not complete: every name may be" },
+                    lib.packages.len(),
+                    p.names.len(),
+                    if p.all { ", where every name may be" } else { "" },
+                    t.elapsed().as_secs_f64() * 1e3
+                );
+            }
+            shared.project_names.write().unwrap_or_else(|e| e.into_inner()).entry(joined).or_insert(p).clone()
+        };
+        let any = !lib.complete || !lib.names.is_empty() || project.all || !project.names.is_empty();
+        let any_upper = !lib.complete
+            || project.all
+            || lib.names.iter().any(|n| n.as_bytes().first().is_some_and(|b| b.is_ascii_uppercase()))
+            || project.names.iter().any(|n| n.as_bytes().first().is_some_and(|b| b.is_ascii_uppercase()));
+        self.cache.reach.push(ReachEntry { key, lib, project, any, any_upper });
+        self.cache.reach.len() - 1
+    }
+
+    /// Whether ANY declaration in the project or libraries may be within reach of `wanted`.
+    /// `false` lets a check skip nodes without resolving types or manifests at all.
+    #[inline]
+    pub fn any_may_be_annotated(&mut self, wanted: &'static [&'static str]) -> bool {
+        let at = self.reach_index(wanted);
+        self.cache.reach[at].any
+    }
+
+    /// Whether any uppercase-starting declaration (e.g. a class) may be within reach of `wanted`.
+    #[inline]
+    pub fn any_upper_may_be_annotated(&mut self, wanted: &'static [&'static str]) -> bool {
+        let at = self.reach_index(wanted);
+        self.cache.reach[at].any_upper
     }
 
     /// Whether a declaration called `name` may be within reach of one of the annotations
@@ -653,45 +923,31 @@ impl<'s, 'a> Typed<'s, 'a> {
     /// without having it resolved. It answers for the declaration's own name: a use under
     /// another (an import's alias, `invoke` called as a value) is not what is asked. An
     /// annotation reached only through another annotation's class is not followed.
+    #[inline]
     pub fn may_be_annotated(&mut self, name: &str, wanted: &'static [&'static str]) -> bool {
-        let key = wanted.as_ptr() as usize;
-        let at = match self.cache.reach.iter().position(|(k, _, _)| *k == key) {
-            Some(at) => at,
-            None => {
-                let world = self.sem.w;
-                let lib = world.cp.annotated_names(wanted);
-                let joined = wanted.join("\0");
-                let (shared, cfg) = (self.shared, self.cfg);
-                let mut known = shared.project_names.lock().unwrap_or_else(|e| e.into_inner());
-                let project = match known.iter().find(|(k, _)| *k == joined) {
-                    Some((_, p)) => p.clone(),
-                    None => {
-                        let t = std::time::Instant::now();
-                        let p = Arc::new(project_names(world, wanted, &lib.packages, shared.java_packages(cfg)));
-                        // `GREENLIGHT_TIMING=1`: what the shortcut has to go on.
-                        if std::env::var_os("GREENLIGHT_TIMING").is_some() {
-                            eprintln!("timing: names within reach of {}: {} in the libraries ({}, {} packages), {} in the project{} ({:.1} ms)", wanted.join(", "), lib.names.len(), if lib.complete { "complete" } else { "not complete: every name may be" }, lib.packages.len(), p.names.len(), if p.all { ", where every name may be" } else { "" }, t.elapsed().as_secs_f64() * 1e3);
-                        }
-                        known.push((joined, p.clone()));
-                        p
-                    }
-                };
-                drop(known);
-                self.cache.reach.push((key, lib, project));
-                self.cache.reach.len() - 1
-            }
-        };
-        let (_, lib, project) = &self.cache.reach[at];
-        project.all || lib.may_have(name) || project.names.contains(name)
+        let at = self.reach_index(wanted);
+        let e = &self.cache.reach[at];
+        e.project.all || e.lib.may_have(name) || e.project.names.contains(name)
     }
 
     // --- callees --------------------------------------------------------------------------
+
+    /// Cached slice of declarations a call can mean (`callees`), avoiding repeated resolution and
+    /// `Vec` allocations when multiple checks inspect the same call.
+    pub fn callees_rc(&mut self, call: u32) -> Result<Rc<[Callee]>, Why> {
+        if let Some(hit) = self.callees_cache.get(&call) {
+            return hit.clone();
+        }
+        let res = callees_of(self.sem, call).map(Rc::<[Callee]>::from);
+        self.callees_cache.insert(call, res.clone());
+        res
+    }
 
     /// The declarations a call can mean, without those another of them overrides. More than
     /// one: overloads the resolver does not choose between; a check reports only what holds
     /// for all of them.
     pub fn callees(&mut self, call: u32) -> Result<Vec<Callee>, Why> {
-        callees_of(self.sem, call)
+        self.callees_rc(call).map(|rc| rc.to_vec())
     }
 
     /// The Java getter a qualified read `recv.name` calls (Kotlin's synthetic property), given
@@ -713,9 +969,9 @@ impl<'s, 'a> Typed<'s, 'a> {
     /// What holds for every declaration a call can mean: `ask` answers for one (`None`:
     /// unknown), and the answers must be equal.
     pub fn for_all_callees<X: PartialEq>(&mut self, call: u32, mut ask: impl FnMut(&mut Self, &Callee) -> Option<X>) -> Option<X> {
-        let callees = self.callees(call).ok()?;
+        let callees = self.callees_rc(call).ok()?;
         let mut out: Option<X> = None;
-        for c in &callees {
+        for c in callees.iter() {
             let x = ask(self, c)?;
             match &out {
                 None => out = Some(x),
@@ -1250,7 +1506,7 @@ impl<'s, 'a> Typed<'s, 'a> {
             out.push(Rc::new(self.package_group(&package)?));
             Some(Rc::new(out))
         })();
-        self.cache.classes.insert(key, found.clone());
+        self.cache.classes.insert(key.into_owned().into_boxed_str(), found.clone());
         found
     }
 

@@ -24,7 +24,7 @@
 //! by its name inside it; and whatever the resolver does not know (in the fixtures: a call of
 //! `TooltipScope.obtainAnchorBounds()` on the implicit receiver of a `TooltipScope.` extension).
 
-use super::composable::in_composition;
+use super::composable::{in_composition, may_be_in_composition};
 use super::types::Typed;
 use crate::rules::prelude::*;
 use crate::sem::infer::Val;
@@ -240,6 +240,9 @@ impl LintCheck for Check {
     }
 
     fn sem_node(&self, cx: &mut Typed, n: u32, out: &mut Sink) {
+        if !cx.any_may_be_annotated(NAMES) || !may_be_in_composition(cx.f, n) {
+            return;
+        }
         match cx.f.tree.k(n) {
             K::Call => self.call(cx, n, out),
             K::NameRef => self.name_ref(cx, n, out),

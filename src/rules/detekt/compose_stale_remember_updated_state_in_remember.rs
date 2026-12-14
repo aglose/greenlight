@@ -711,7 +711,7 @@ impl KtRule for Rule {
 
     fn sem_file(&self, cx: &mut Sem, out: &mut Sink) {
         let f = cx.f;
-        if !f.src.windows(20).any(|w| w == b"rememberUpdatedState") {
+        if !f.utf8.map_or_else(|| crate::classpath::contains(f.src, b"rememberUpdatedState"), |s| s.contains("rememberUpdatedState")) {
             return;
         }
         let mut w = Walk { scopes: Vec::new(), depth: 0, out };

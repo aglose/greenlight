@@ -228,13 +228,17 @@ impl Homes {
     /// machine's (a file that is gone), else as written (a placeholder known to neither).
     pub fn resolve(&self, field: &str, writer: &Homes, exists: impl Fn(&Path) -> bool) -> PathBuf {
         let here = self.expand_known(field);
+        let Some(there) = placeholder(field).and_then(|_| writer.expand_known(field)) else {
+            return here.unwrap_or_else(|| PathBuf::from(field));
+        };
+        if here.as_deref() == Some(there.as_path()) {
+            return there;
+        }
         if let Some(p) = here.as_deref().filter(|p| exists(p)) {
             return p.to_path_buf();
         }
-        if placeholder(field).is_some() {
-            if let Some(there) = writer.expand_known(field).filter(|p| exists(p)) {
-                return there;
-            }
+        if exists(&there) {
+            return there;
         }
         here.unwrap_or_else(|| PathBuf::from(field))
     }

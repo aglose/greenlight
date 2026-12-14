@@ -48,6 +48,24 @@ pub fn leaf_at(f: &KtFile, off: u32) -> Option<Leaf> {
 /// The first leaf of the line of a node or leaf that starts at byte `start` (where the leaf that
 /// ends there, if any, is the one before it): `firstLeafOnLineOrSelf`.
 pub fn first_leaf_on_line(f: &KtFile, start: u32) -> u32 {
+    // Fast path via precomputed line starts: if there is no newline before `start`, or the
+    // immediately preceding `\n` lies inside a comment-free whitespace gap before `start`,
+    // avoid leaf-by-leaf binary searches.
+    let ls = &f.lexed.line_starts;
+    let line_idx = ls.partition_point(|&off| off <= start).saturating_sub(1);
+    let phys_start = ls[line_idx];
+    if phys_start == 0 {
+        return 0;
+    }
+    let nl = phys_start - 1;
+    let toks = &f.lexed.toks;
+    let t = toks.partition_point(|x| x.start < phys_start);
+    if t < toks.len() && toks[t].start <= start {
+        let gap_s = if t == 0 { 0 } else { toks[t - 1].end };
+        if gap_s <= nl && leaves::comments_in(f, gap_s, toks[t].start).is_empty() {
+            return gap_s;
+        }
+    }
     let mut cur = match leaf_at(f, start) {
         Some(l) => prev_leaf(f, l),
         None => last_leaf_before(f, start),
@@ -87,6 +105,21 @@ fn last_leaf_before(f: &KtFile, off: u32) -> Option<Leaf> {
 /// Where the line's leaves end: the start of the first leaf at or after `from` that holds a line
 /// break (`lastLeafOnLineOrNull`), the end of the file when there is none.
 pub fn line_end_from(f: &KtFile, from: u32) -> u32 {
+    let ls = &f.lexed.line_starts;
+    let next_idx = ls.partition_point(|&off| off <= from);
+    if next_idx == ls.len() {
+        return f.src.len() as u32;
+    }
+    let nl = ls[next_idx] - 1;
+    let toks = &f.lexed.toks;
+    let t = toks.partition_point(|x| x.start <= nl);
+    let gap_s = if t == 0 { 0 } else { toks[t - 1].end };
+    if gap_s <= nl && gap_s >= from {
+        let gap_e = if t < toks.len() { toks[t].start } else { f.src.len() as u32 };
+        if leaves::comments_in(f, gap_s, gap_e).is_empty() {
+            return gap_s;
+        }
+    }
     let mut cur = leaf_at(f, from);
     while let Some(l) = cur {
         if has_nl(f, l) {
@@ -123,24 +156,20 @@ pub fn on_line_of_leaf(f: &KtFile, l: Leaf) -> Line {
 /// `dropTrailingEolComment`: the leaves up to the first end-of-line comment, or to the white space
 /// without a line break before it.
 pub fn drop_trailing_eol_comment(f: &KtFile, line: Line) -> Line {
-    let mut cur = leaf_at(f, line.start);
-    while let Some(l) = cur {
-        if l.start(f) >= line.end {
-            break;
-        }
-        if let Leaf::Comment(c) = l {
-            if f.lexed.comments[c as usize].kind == CommentKind::Line {
-                return Line { start: line.start, end: l.start(f) };
-            }
-        }
-        if l.is_ws() && !has_nl(f, l) {
-            if let Some(Leaf::Comment(c)) = next_leaf(f, l) {
-                if f.lexed.comments[c as usize].kind == CommentKind::Line {
-                    return Line { start: line.start, end: l.start(f) };
+    if line.start >= line.end {
+        return line;
+    }
+    let cs = &f.lexed.comments;
+    for c in leaves::comments_in(f, line.start, line.end.saturating_add(1)) {
+        let cm = cs[c as usize];
+        if cm.kind == CommentKind::Line {
+            if let Some(p) = prev_leaf(f, Leaf::Comment(c)) {
+                if p.start(f) >= line.start && p.is_ws() && !has_nl(f, p) {
+                    return Line { start: line.start, end: p.start(f) };
                 }
             }
+            return Line { start: line.start, end: cm.start };
         }
-        cur = next_leaf(f, l);
     }
     line
 }

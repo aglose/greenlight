@@ -37,7 +37,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 const MAGIC: &[u8; 8] = b"dittoapi";
 /// Changes with the layout of the file or with what is worked out for it.
-const FORMAT: u64 = 1;
+const FORMAT: u64 = 3;
 /// The fixed fields before the key.
 const HEADER: usize = 64;
 const BUCKETS: usize = 256;
@@ -618,14 +618,29 @@ fn compile(xml: &str, key: &[u8]) -> Option<Vec<u8>> {
     // Each class: the hash of its name, its record, its table of members.
     let mut records: Vec<(u64, Vec<u8>, Vec<u8>)> = Vec::with_capacity(n);
     let mut packages: Vec<u64> = Vec::new();
+    let mut root_pkgs: Vec<u64> = Vec::new();
+    let mut class_first_bytes = [0u64; 4];
+    let mut class_simple_bloom = [0u64; 128];
     for i in 0..n {
         let (name, since, deprecated, removed, class_sdks) = {
             let k = &c.p.classes[i];
             (normalized(&k.name), k.since, k.deprecated, k.removed, k.sdks)
         };
-        if let Some((package, _)) = c.p.classes[i].name.rsplit_once('/') {
+        let raw_name = c.p.classes[i].name.as_str();
+        if let Some((package, _)) = raw_name.rsplit_once('/') {
             packages.push(hash(normalized(package).as_bytes()));
+            let root = package.split('/').next().unwrap_or(package);
+            root_pkgs.push(hash(root.as_bytes()));
+        } else {
+            root_pkgs.push(hash(b""));
         }
+        let simple = raw_name.rsplit(['/', '$']).next().unwrap_or(raw_name).as_bytes();
+        if let Some(&b0) = simple.first() {
+            class_first_bytes[(b0 >> 6) as usize] |= 1u64 << (b0 & 63);
+        }
+        let sh = hash(simple);
+        let bit = (sh & 8191) as usize;
+        class_simple_bloom[bit >> 6] |= 1u64 << (bit & 63);
         let mut out = Vec::new();
         put_s(&mut out, &name);
         put_u(&mut out, since as u64);
@@ -667,8 +682,11 @@ fn compile(xml: &str, key: &[u8]) -> Option<Vec<u8>> {
     records.sort();
     packages.sort_unstable();
     packages.dedup();
+    root_pkgs.sort_unstable();
+    root_pkgs.dedup();
 
-    // What is read first: the extension SDKs, the `sdks` strings, the packages.
+    // What is read first: the extension SDKs, the `sdks` strings, the packages, root packages,
+    // and compact class simple-name filters (1 KB total so warm loads stay tiny).
     let mut meta = Vec::new();
     put_u(&mut meta, c.p.sdks.len() as u64);
     for s in &c.p.sdks {
@@ -684,6 +702,16 @@ fn compile(xml: &str, key: &[u8]) -> Option<Vec<u8>> {
     put_u(&mut meta, packages.len() as u64);
     for h in &packages {
         meta.extend_from_slice(&h.to_le_bytes());
+    }
+    put_u(&mut meta, root_pkgs.len() as u64);
+    for h in &root_pkgs {
+        meta.extend_from_slice(&h.to_le_bytes());
+    }
+    for w in &class_first_bytes {
+        meta.extend_from_slice(&w.to_le_bytes());
+    }
+    for w in &class_simple_bloom {
+        meta.extend_from_slice(&w.to_le_bytes());
     }
 
     // The index, in buckets by the first byte of the hash; the records follow.
@@ -787,6 +815,9 @@ struct Open {
     sdks: Vec<ExtensionSdk>,
     sdk_strings: Vec<Arc<str>>,
     packages: Vec<u64>,
+    root_pkgs: Vec<u64>,
+    class_first_bytes: [u64; 4],
+    class_simple_bloom: [u64; 128],
     /// Where each bucket's entries start (in entries), and each bucket's checksum.
     starts: Vec<u32>,
     sums: Vec<u64>,
@@ -825,13 +856,29 @@ impl Open {
         }
         let count = r.len();
         let sdk_strings = (0..count).map(|_| Arc::from(r.s())).collect();
-        let count = r.u() as usize;
-        let raw = meta.get(r.at..r.at.checked_add(count.checked_mul(8)?)?)?;
-        r.at += raw.len();
+        let read_u64s = |r: &mut Rd<'_>| -> Option<Vec<u64>> {
+            let count = r.u() as usize;
+            let raw = meta.get(r.at..r.at.checked_add(count.checked_mul(8)?)?)?;
+            r.at += raw.len();
+            Some(raw.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect())
+        };
+        let packages = read_u64s(&mut r)?;
+        let root_pkgs = read_u64s(&mut r)?;
+        let mut class_first_bytes = [0u64; 4];
+        let raw_fb = meta.get(r.at..r.at.checked_add(4 * 8)?)?;
+        r.at += raw_fb.len();
+        for (dst, c) in class_first_bytes.iter_mut().zip(raw_fb.chunks_exact(8)) {
+            *dst = u64::from_le_bytes(c.try_into().unwrap());
+        }
+        let mut class_simple_bloom = [0u64; 128];
+        let raw_bl = meta.get(r.at..r.at.checked_add(128 * 8)?)?;
+        r.at += raw_bl.len();
+        for (dst, c) in class_simple_bloom.iter_mut().zip(raw_bl.chunks_exact(8)) {
+            *dst = u64::from_le_bytes(c.try_into().unwrap());
+        }
         if !r.ok() {
             return None;
         }
-        let packages = raw.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
         let tables = &first[key.len() + meta_len..];
         let starts: Vec<u32> = (0..=BUCKETS).map(|i| u32_at(tables, i * 4)).collect();
         let sums = (0..BUCKETS).map(|i| u64_at(tables, (BUCKETS + 1) * 4 + i * 8)).collect();
@@ -843,6 +890,9 @@ impl Open {
             sdks,
             sdk_strings,
             packages,
+            root_pkgs,
+            class_first_bytes,
+            class_simple_bloom,
             starts,
             sums,
             index_at: HEADER + first_len,
@@ -971,11 +1021,11 @@ pub struct ApiDb {
     compiled: std::sync::atomic::AtomicBool,
 }
 
-/// A file's size and the time it was last written.
+/// A file's size and the time it was last written (whole seconds so tar/cache restores keep it).
 fn stamp(path: &Path) -> Option<String> {
     let m = std::fs::metadata(path).ok()?;
     let t = m.modified().ok()?.duration_since(std::time::SystemTime::UNIX_EPOCH).ok()?;
-    Some(format!("{} {}.{:09}", m.len(), t.as_secs(), t.subsec_nanos()))
+    Some(format!("{} {}", m.len(), t.as_secs()))
 }
 
 impl ApiDb {
@@ -1067,6 +1117,31 @@ impl ApiDb {
     /// Whether the database has classes directly in `package`.
     pub fn has_package(&self, package: &str) -> bool {
         self.open().is_some_and(|o| o.packages.binary_search(&hash(normalized(package).as_bytes())).is_ok())
+    }
+
+    /// Whether the database has any class whose top-level package segment matches `fq`'s (e.g.
+    /// `"android"`, `"java"`, `"javax"`, `"dalvik"`, `"org"`). Fast O(log 8) pre-filter.
+    #[inline]
+    pub fn has_root_package(&self, fq: &str) -> bool {
+        let root = match fq.split_once('.') {
+            Some((r, _)) => r,
+            None => "",
+        };
+        self.open().is_some_and(|o| o.root_pkgs.binary_search(&hash(root.as_bytes())).is_ok())
+    }
+
+    /// Whether the database may contain any class (top-level or nested) with this simple name.
+    /// Zero false negatives; rejects non-matching first bytes and bloom misses in O(1).
+    #[inline]
+    pub fn has_class_simple(&self, simple: &str) -> bool {
+        let Some(o) = self.open() else { return false };
+        let bytes = simple.as_bytes();
+        let Some(&b0) = bytes.first() else { return false };
+        if (o.class_first_bytes[(b0 >> 6) as usize] & (1u64 << (b0 & 63))) == 0 {
+            return false;
+        }
+        let bit = (hash(bytes) & 8191) as usize;
+        (o.class_simple_bloom[bit >> 6] & (1u64 << (bit & 63))) != 0
     }
 
     /// The extension SDKs the file declares.

@@ -10,7 +10,7 @@
 //! the question that was asked.
 
 use super::store::{self, Loaded, R, W};
-use super::{function_class, hash, parallel, slashed, threads, Ann, AnnotatedNames, ByName, Callable, Class, ClassAnns, Failure, Jars, RawMember, Stats, TopAnns, Totals, Ty, TypeAlias, MEMO_SHARDS};
+use super::{function_class, hash, parallel, slashed, threads, Ann, AnnotatedNames, ByName, Callable, Class, ClassAnns, Failure, Jars, RawMember, Stats, StdlibFunNames, TopAnns, Totals, Ty, TypeAlias, MEMO_SHARDS};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -55,6 +55,7 @@ pub struct Classpath {
     package_anns: RwLock<ByName<Arc<[Ann]>>>,
     /// By the annotations asked for, joined. Held while one is made: it is made once.
     annotated_names: Mutex<ByName<Arc<AnnotatedNames>>>,
+    stdlib_funs: OnceLock<Arc<StdlibFunNames>>,
     no_callables: Arc<[Callable]>,
     serial: AtomicBool,
     stat_cached: AtomicU64,
@@ -77,11 +78,12 @@ fn key2(kind: u8, a: &str, b: &str) -> Vec<u8> {
     k
 }
 
-/// A file's size and the time it was last written, as text; `None` if it cannot be asked.
+/// A file's size and the time it was last written (whole seconds, so tar-based CI caches like
+/// `actions/cache` that truncate sub-second mtime stay warm), as text; `None` if it cannot be asked.
 fn stamp(path: &Path) -> Option<String> {
     let m = std::fs::metadata(path).ok()?;
     let t = m.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?;
-    Some(format!("{} {}.{:09}", m.len(), t.as_secs(), t.subsec_nanos()))
+    Some(format!("{} {}", m.len(), t.as_secs()))
 }
 
 /// The layout of the kept file's answers; raised when a change to the program alters what an
@@ -147,6 +149,52 @@ fn sweep(dir: &Path, keep: &Path) {
     }
 }
 
+/// FNV-1a hash of `s` with `.` replaced by `/`, avoiding a heap allocation for typical names.
+#[inline]
+fn hash_slashed(s: &str) -> u64 {
+    let bytes = s.as_bytes();
+    if bytes.len() <= 256 {
+        let mut buf = [0u8; 256];
+        for (dst, &b) in buf[..bytes.len()].iter_mut().zip(bytes) {
+            *dst = if b == b'.' { b'/' } else { b };
+        }
+        hash(&buf[..bytes.len()])
+    } else {
+        hash(&slashed(s))
+    }
+}
+
+/// Whether the kept file says for certain that no archive has the class `fq`.
+fn no_such_class_in(l: &Loaded, fq: &str) -> bool {
+    let bytes = fq.as_bytes();
+    if bytes.len() <= 256 {
+        let mut buf = [0u8; 256];
+        let name = &mut buf[..bytes.len()];
+        for (dst, &b) in name.iter_mut().zip(bytes) {
+            *dst = if b == b'.' { b'/' } else { b };
+        }
+        loop {
+            if l.may_have_class(hash(name)) != Some(false) {
+                return false;
+            }
+            match name.iter().rposition(|&b| b == b'/') {
+                Some(last) => name[last] = b'$',
+                None => return true,
+            }
+        }
+    }
+    let mut name = slashed(fq);
+    loop {
+        if l.may_have_class(hash(&name)) != Some(false) {
+            return false;
+        }
+        match name.iter().rposition(|&b| b == b'/') {
+            Some(last) => name[last] = b'$',
+            None => return true,
+        }
+    }
+}
+
 impl Classpath {
     /// The archives, with nothing kept between runs. See `Jars::open`.
     pub fn open(entries: &[PathBuf]) -> Classpath {
@@ -170,6 +218,7 @@ impl Classpath {
             top_anns: RwLock::default(),
             package_anns: RwLock::default(),
             annotated_names: Mutex::default(),
+            stdlib_funs: OnceLock::new(),
             no_callables: Arc::from(Vec::new()),
             serial: AtomicBool::new(false),
             stat_cached: AtomicU64::new(0),
@@ -246,17 +295,7 @@ impl Classpath {
         if self.builtin_names.contains(fq) || function_class(fq).is_some() {
             return false;
         }
-        // The names `Jars::load_class` tries: `a/b/C/D`, `a/b/C$D`, `a/b$C$D`...
-        let mut name = slashed(fq);
-        loop {
-            if l.may_have_class(hash(&name)) != Some(false) {
-                return false;
-            }
-            match name.iter().rposition(|&b| b == b'/') {
-                Some(last) => name[last] = b'$',
-                None => return true,
-            }
-        }
+        no_such_class_in(l, fq)
     }
 
     /// See `Jars::class`.
@@ -367,7 +406,7 @@ impl Classpath {
     /// See `Jars::has_package`.
     pub fn has_package(&self, package: &str) -> bool {
         match &self.loaded {
-            Some(l) => l.has_package(hash(&slashed(package))),
+            Some(l) => l.has_package(hash_slashed(package)),
             None => self.jars().has_package(package),
         }
     }
@@ -540,8 +579,8 @@ impl Classpath {
             AnnotatedNames::default()
         } else {
             self.timed(|| {
-                let key = key1(b'N', &memo);
-                let kept = self.kept(&key, |r| AnnotatedNames { complete: r.u() == 1, names: r.names(), packages: r.names(), ..Default::default() });
+                let key = key1(b'o', &memo);
+                let kept = self.kept(&key, |r| AnnotatedNames { complete: r.u() == 1, names: r.names(), packages: r.names(), classes: r.names(), owners: r.names(), ..Default::default() });
                 if let Some(found) = kept {
                     return found;
                 }
@@ -550,6 +589,8 @@ impl Classpath {
                 w.u(found.complete as u64);
                 w.names(&found.names);
                 w.names(&found.packages);
+                w.names(&found.classes);
+                w.names(&found.owners);
                 self.record(key, w.finish());
                 found
             })
@@ -572,8 +613,8 @@ impl Classpath {
             if known.contains_key(&*memo) || missing.iter().any(|(m, _, _)| m == &memo) {
                 continue;
             }
-            let key = key1(b'N', &memo);
-            let kept = self.timed(|| self.kept(&key, |r| AnnotatedNames { complete: r.u() == 1, names: r.names(), packages: r.names(), ..Default::default() }));
+            let key = key1(b'o', &memo);
+            let kept = self.timed(|| self.kept(&key, |r| AnnotatedNames { complete: r.u() == 1, names: r.names(), packages: r.names(), classes: r.names(), owners: r.names(), ..Default::default() }));
             if let Some(found) = kept {
                 known.insert(memo.into(), Arc::new(found));
             } else {
@@ -590,9 +631,43 @@ impl Classpath {
             w.u(found.complete as u64);
             w.names(&found.names);
             w.names(&found.packages);
+            w.names(&found.classes);
+            w.names(&found.owners);
             self.record(key, w.finish());
             known.insert(memo.into(), Arc::new(found));
         }
+    }
+
+    /// Function names declared in `kotlin`, `kotlin.*` and `kotlinx.coroutines.*` whose return
+    /// type is not concrete `Unit`/`Nothing` (and those matching default `returnValueTypes`).
+    pub fn stdlib_fun_names(&self) -> Arc<StdlibFunNames> {
+        self.stdlib_funs
+            .get_or_init(|| {
+                if self.file.is_none() {
+                    let (all, def) = self.jars().stdlib_fun_names();
+                    return Arc::new(StdlibFunNames {
+                        all: all.into_iter().collect(),
+                        default_ret: def.into_iter().collect(),
+                    });
+                }
+                let (all, def) = self.timed(|| {
+                    let key = key1(b'I', "stdlib_funs");
+                    if let Some(pair) = self.kept(&key, |r| (r.names(), r.names())) {
+                        return pair;
+                    }
+                    let (all, def) = self.jars().stdlib_fun_names();
+                    let mut w = W::new();
+                    w.names(&all);
+                    w.names(&def);
+                    self.record(key, w.finish());
+                    (all, def)
+                });
+                Arc::new(StdlibFunNames {
+                    all: all.into_iter().collect(),
+                    default_ret: def.into_iter().collect(),
+                })
+            })
+            .clone()
     }
 
     /// See `Jars::typealias`.

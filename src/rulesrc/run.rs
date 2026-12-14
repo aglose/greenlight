@@ -512,7 +512,7 @@ impl KtRule for SourceRule {
         if self.typed {
             return;
         }
-        let view = psi::view_for(f, self.gen);
+        let view = out.get_psi_view(f, self.gen);
         // A file with syntax errors is not run: greenlight's recovery differs from the compiler's.
         // `check` says so (`Session::notes`).
         if view.has_errors() {
@@ -545,7 +545,7 @@ impl KtRule for SourceRule {
             return;
         }
         let f = cx.f;
-        let view = psi::view_for(f, self.gen);
+        let view = out.get_psi_view(f, self.gen);
         if view.has_errors() {
             self.session.record_syntax_skipped(f.path);
             return;

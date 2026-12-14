@@ -118,7 +118,18 @@ impl KtRule for Rule {
 
         let r_ty = cx.type_of_ref(right);
         let r_can_be_null = match &r_ty {
-            Ty::Class { null, .. } | Ty::Param { null, .. } => *null != Null::NotNull,
+            Ty::Class { fq, null, .. } => {
+                if &**fq == "kotlin.Any" && (*null != Null::NotNull || f.text(left) != b"null") {
+                    return;
+                }
+                *null != Null::NotNull
+            }
+            Ty::Param { null, .. } => {
+                if *null != Null::NotNull || f.text(left) != b"null" {
+                    return;
+                }
+                false
+            }
             Ty::Unknown => return,
         };
 

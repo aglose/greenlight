@@ -124,6 +124,24 @@ pub trait VisitorHost {
     fn call_override(&mut self, m: VisitMethod, node: PsiId) -> Res<bool>;
     /// One step of the budget per element visited.
     fn tick(&mut self) -> Res<()>;
+    /// Fast pre-check: whether `m` or any visitor method reached from `m` through
+    /// `Default::Delegate` has a reachable override. Returning `false` lets `accept` skip the
+    /// virtual dispatch chain and walk children directly.
+    fn chain_may_override(&self, _m: VisitMethod) -> bool {
+        true
+    }
+}
+
+/// Whether the default delegation chain starting at `m` ends in `Default::AcceptChildren`.
+fn default_accepts_children(gen: ApiGen, mut m: VisitMethod) -> bool {
+    let tbl = table(gen);
+    loop {
+        match tbl[m.0 as usize].default {
+            Default::AcceptChildren => return true,
+            Default::Nothing => return false,
+            Default::Delegate(d) => m = VisitMethod(d),
+        }
+    }
 }
 
 /// The visitor method `node.accept(visitor)` calls.
@@ -134,7 +152,21 @@ pub fn accept_method(view: &PsiView, gen: ApiGen, node: PsiId) -> VisitMethod {
 /// `node.accept(visitor)`.
 pub fn accept(view: &PsiView, gen: ApiGen, node: PsiId, host: &mut dyn VisitorHost) -> Res<()> {
     host.tick()?;
-    dispatch(view, gen, accept_method(view, gen, node), node, host)?;
+    let m = accept_method(view, gen, node);
+    if !host.chain_may_override(m)
+        && !(gen == ApiGen::V2 && view.class(node).name() == "KtContextReceiverList")
+        && !(gen == ApiGen::V2 && info(gen, m).name == "visitBinaryExpression")
+    {
+        if default_accepts_children(gen, m) {
+            let mut c = view.first_child(node);
+            while let Some(k) = c {
+                accept(view, gen, k, host)?;
+                c = view.next_sibling(k);
+            }
+        }
+        return Ok(());
+    }
+    dispatch(view, gen, m, node, host)?;
     // 2.x `KtContextReceiverList.accept` is `visitContextParameterList(this, d) ?:
     // visitContextReceiverList(this, d)` (bytecode); a `KtVisitorVoid` returns null, so both run.
     if gen == ApiGen::V2 && view.class(node).name() == "KtContextReceiverList" {

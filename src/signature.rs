@@ -376,7 +376,7 @@ pub fn all_of_findings(run: &Run, root: &Path, wanted: &dyn Fn(usize, &Finding) 
         } else {
             ws.parse_script(&buf);
         }
-        let kf = KtFile { path: &sf.rel, src: &buf, lexed: &ws.lexed, tree: &ws.tree, root: "", script: !is_kt, imports: Default::default() };
+        let kf = KtFile::with_root(&sf.rel, &buf, &ws.lexed, &ws.tree, "", !is_kt);
         for i in idx {
             let (mut n, mut leaf) = (run.findings[i].node, run.findings[i].sig);
             if n == u32::MAX {

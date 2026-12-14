@@ -78,20 +78,6 @@ fn is_array_primitive_type(t: &Ty) -> bool {
     }
 }
 
-/// The type references detekt's `visitNamedDeclaration` looks in: a callable declaration's
-/// `typeReference` and `receiverTypeReference`.
-fn declared_types(f: &KtFile, d: u32) -> Vec<u32> {
-    let refs = || f.tree.children(d).filter(|&c| f.tree.k(c) == K::TypeReference);
-    match f.tree.k(d) {
-        // Before the parameters, the receiver; after them, the result.
-        K::Fun => refs().collect(),
-        // Before the name, the receiver; after it, the type.
-        K::Property => refs().collect(),
-        K::ValueParameter | K::DestructuringEntry => refs().take(1).collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// Whether `d` is a `vararg` parameter of a named function or of a constructor (on an anonymous
 /// function's parameter the modifier does not make an array).
 fn is_vararg(f: &KtFile, d: u32) -> bool {
@@ -104,11 +90,6 @@ fn is_vararg(f: &KtFile, d: u32) -> bool {
         K::PrimaryConstructor | K::SecondaryConstructor => true,
         _ => false,
     }
-}
-
-/// Every type reference in the subtree of `tr`, itself first (`collectDescendantsOfType`).
-fn type_refs_within(f: &KtFile, tr: u32) -> Vec<u32> {
-    (tr..f.tree.end[tr as usize]).filter(|&n| f.tree.k(n) == K::TypeReference).collect()
 }
 
 /// What a call's result says: an array of a primitive, something else, or not known.
@@ -378,15 +359,59 @@ impl KtRule for Rule {
             return;
         }
         let vararg = is_vararg(f, n);
-        for tr in declared_types(f, n) {
-            for r in type_refs_within(f, tr) {
+        let max_refs = match f.tree.k(n) {
+            K::Fun | K::Property => usize::MAX,
+            K::ValueParameter | K::DestructuringEntry => 1,
+            _ => 0,
+        };
+        if max_refs == 0 {
+            return;
+        }
+        let mut seen = 0usize;
+        for tr in f.tree.children(n) {
+            if f.tree.k(tr) != K::TypeReference {
+                continue;
+            }
+            seen += 1;
+            let end = f.tree.end[tr as usize];
+            for r in tr..end {
+                if f.tree.k(r) != K::TypeReference {
+                    continue;
+                }
+                // A function type `(A) -> B` or `((A) -> B)?` is never `kotlin.Array` or a primitive.
+                let inner = f.tree.child(r, K::NullableType).unwrap_or(r);
+                if f.tree.child(inner, K::UserType).is_none() {
+                    continue;
+                }
+                let is_vararg_top = vararg && r == tr;
+                if is_vararg_top && inner == r {
+                    // Non-nullable vararg parameter: only nullable primitives (`vararg a: Int?`) match,
+                    // unless it's a typealias to a nullable primitive (check only if non-primitive name).
+                    let ut = f.tree.child(r, K::UserType).unwrap();
+                    if f.tree.child(ut, K::UserType).is_none()
+                        && f.tree.child(ut, K::TypeArgumentList).is_none()
+                        && matches!(
+                            f.text(ut),
+                            b"Int" | b"Long" | b"Boolean" | b"Float" | b"Double" | b"Byte" | b"Short" | b"Char" | b"String" | b"Unit" | b"Any"
+                        )
+                    {
+                        continue;
+                    }
+                }
                 let t = cx.type_of_ref(r);
                 // A vararg parameter's own type reference has the parameter's type: `IntArray`
                 // for `Int`, `Array<out E>` for any other `E`, so a primitive only when nullable.
-                let hit = if vararg && r == tr { is_primitive(&t) && matches!(t, Ty::Class { null: Null::Nullable, .. }) } else { is_array_primitive_type(&t) };
+                let hit = if is_vararg_top {
+                    is_primitive(&t) && matches!(t, Ty::Class { null: Null::Nullable, .. })
+                } else {
+                    is_array_primitive_type(&t)
+                };
                 if hit {
                     out.node(f, r, MESSAGE);
                 }
+            }
+            if seen >= max_refs {
+                break;
             }
         }
     }

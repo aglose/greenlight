@@ -112,19 +112,58 @@ struct KeyFile {
 /// names. Also the build-logic directories.
 fn read(root: &Path) -> (Vec<KeyFile>, Vec<String>) {
     let (files, logic) = collect(root);
-    let mut out = Vec::with_capacity(files.len());
+    let items: Vec<(String, PathBuf)> = files.into_iter().collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8).min(items.len());
     let mut named: HashSet<Vec<u8>> = HashSet::new();
     let mut computed = false;
-    for (name, path) in files {
-        let mut text = std::fs::read(&path).unwrap_or_default();
+    let process = |(name, path): &(String, PathBuf), local_named: &mut HashSet<Vec<u8>>| -> (KeyFile, bool) {
+        let mut text = std::fs::read(path).unwrap_or_default();
         text.retain(|&b| b != b'\r');
-        let file = name.rsplit('/').next().unwrap_or(&name);
-        if is_script(file) || is_source(file) {
-            computed |= script_references(&text, &mut named);
-        }
+        let file = name.rsplit('/').next().unwrap_or(name);
+        let c = if is_script(file) || is_source(file) { script_references(&text, local_named) } else { false };
         let cross = matches!(file, "build.gradle.kts" | "build.gradle") && configures_others(&text);
-        out.push(KeyFile { hash: hash_text(file, &text), cross, name, path });
-    }
+        (KeyFile { hash: hash_text(file, &text), cross, name: name.clone(), path: path.clone() }, c)
+    };
+    let mut out = if threads <= 1 || items.len() < 16 {
+        let mut v = Vec::with_capacity(items.len());
+        for item in &items {
+            let (kf, c) = process(item, &mut named);
+            computed |= c;
+            v.push(kf);
+        }
+        v
+    } else {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let parts: Vec<(Vec<(usize, KeyFile)>, HashSet<Vec<u8>>, bool)> = std::thread::scope(|s| {
+            let workers: Vec<_> = (0..threads)
+                .map(|_| {
+                    s.spawn(|| {
+                        let mut done = Vec::new();
+                        let mut local_named = HashSet::new();
+                        let mut local_computed = false;
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(item) = items.get(i) else {
+                                return (done, local_named, local_computed);
+                            };
+                            let (kf, c) = process(item, &mut local_named);
+                            local_computed |= c;
+                            done.push((i, kf));
+                        }
+                    })
+                })
+                .collect();
+            workers.into_iter().map(|w| w.join().unwrap()).collect()
+        });
+        let mut indexed = Vec::with_capacity(items.len());
+        for (done, local_named, local_computed) in parts {
+            indexed.extend(done);
+            named.extend(local_named);
+            computed |= local_computed;
+        }
+        indexed.sort_unstable_by_key(|&(i, _)| i);
+        indexed.into_iter().map(|(_, kf)| kf).collect()
+    };
     if !computed {
         // A script plugin nothing names is not applied. One under build logic's `src` is a
         // precompiled plugin, applied by its id.

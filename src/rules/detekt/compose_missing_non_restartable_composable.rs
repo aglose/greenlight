@@ -36,7 +36,6 @@
 //! reads it with `valueOrNull`; the rule's logic is otherwise the same.
 
 use crate::classpath as cp;
-use crate::kotlin::KtWorkspace;
 use crate::rules::prelude::*;
 use crate::sem::infer::{Qual, Val};
 use crate::sem::stub::{flag, DeclId, DeclKind};
@@ -130,16 +129,12 @@ fn written_fun(f: &KtFile, fun: u32) -> Option<Written> {
 fn written_decl(cx: &Sem, id: DeclId) -> Option<Written> {
     let fs = &cx.w.files[id.0 as usize];
     let node = fs.decls[id.1 as usize].node;
-    if fs.file == cx.fs.file {
-        return written_fun(cx.f, node);
-    }
-    let mut ws = KtWorkspace::default();
-    ws.parse(&fs.src);
-    let f = KtFile::new("", &fs.src, &ws.lexed, &ws.tree);
-    if node >= f.tree.len() {
-        return None;
-    }
-    written_fun(&f, node)
+    cx.w.with_file(id.0, cx.fs.file, cx.f, |f| {
+        if node >= f.tree.len() {
+            return None;
+        }
+        written_fun(f, node)
+    })
 }
 
 /// The member of a library class, or the top-level callable of a library package, a signature
@@ -301,17 +296,12 @@ fn class_annotations(cx: &mut Sem, fq: &str) -> Option<Vec<String>> {
         Cls::Proj(id) => {
             let fs = &cx.w.files[id.0 as usize];
             let node = fs.decls[id.1 as usize].node;
-            let names: Vec<String> = if fs.file == cx.fs.file {
-                written_annotations(cx.f, node).into_iter().map(|(n, _)| n).collect()
-            } else {
-                let mut ws = KtWorkspace::default();
-                ws.parse(&fs.src);
-                let f = KtFile::new("", &fs.src, &ws.lexed, &ws.tree);
+            let names: Vec<String> = cx.w.with_file(id.0, cx.fs.file, cx.f, |f| {
                 if node >= f.tree.len() {
                     return None;
                 }
-                written_annotations(&f, node).into_iter().map(|(n, _)| n).collect()
-            };
+                Some(written_annotations(f, node).into_iter().map(|(n, _)| n).collect())
+            })?;
             // An annotation class's own annotations are written outside its scope.
             let mut ctx = cx.decl_ctx(id, false);
             ctx.tparams.clear();

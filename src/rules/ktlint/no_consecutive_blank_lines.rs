@@ -75,11 +75,36 @@ fn visit_gap(f: &KtFile, t: u32, from: u32, to: u32, out: &mut dyn FnMut(Site)) 
         first = false;
         match l {
             Leaf::Ws(s, e) => {
+                let b = text(f, s, e);
+                let mut breaks = [0usize; 3];
+                let mut count = 0usize;
+                for (i, &c) in b.iter().enumerate() {
+                    if c == b'\n' {
+                        breaks[count] = i;
+                        count += 1;
+                        if count == 3 {
+                            break;
+                        }
+                    }
+                }
+                if count < 2 {
+                    return;
+                }
                 if was_first && first_child_at_file_start(f) {
                     return;
                 }
+                let eof = at_eof && e == to;
                 let between = e == to && !at_eof && between_class_and_primary_constructor(f, t);
-                check(f, s, e, at_eof && e == to, between, out);
+                if !(count > 2 || eof || between) {
+                    return;
+                }
+                let off = if between {
+                    let p = breaks[1];
+                    if p > 0 && b[p - 1] == b'\r' { p - 1 } else { p }
+                } else {
+                    breaks[1] + 1
+                };
+                out(Site { s, e, off: s + off as u32, keep_blank_line: !eof && !between });
             }
             Leaf::Comment(c) => {
                 let cm = f.lexed.comments[c as usize];
@@ -92,16 +117,24 @@ fn visit_gap(f: &KtFile, t: u32, from: u32, to: u32, out: &mut dyn FnMut(Site)) 
     });
 }
 
-/// The offsets just after each line break of `s..e`, as many as `n`.
+/// Checks white space `s..e` for needless blank lines using stack-only newline counting.
 fn check(f: &KtFile, s: u32, e: u32, eof: bool, between: bool, out: &mut dyn FnMut(Site)) {
     let b = text(f, s, e);
-    let breaks: Vec<usize> = b.iter().enumerate().filter(|(_, &c)| c == b'\n').map(|(i, _)| i).take(3).collect();
-    let count = breaks.len();
+    let mut breaks = [0usize; 3];
+    let mut count = 0usize;
+    for (i, &c) in b.iter().enumerate() {
+        if c == b'\n' {
+            breaks[count] = i;
+            count += 1;
+            if count == 3 {
+                break;
+            }
+        }
+    }
     if count < 2 || !(count > 2 || eof || between) {
         return;
     }
     let off = if between {
-        // The end of the first blank line's text (before its `\r\n` or `\n`).
         let p = breaks[1];
         if p > 0 && b[p - 1] == b'\r' { p - 1 } else { p }
     } else {

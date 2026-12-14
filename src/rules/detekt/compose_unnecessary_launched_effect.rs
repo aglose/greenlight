@@ -213,13 +213,18 @@ fn compute_known(cx: &Sem) -> Known {
             }
         }
         if file.src.windows(8).any(|x| x == b"context(") {
-            if file.script {
-                ws.parse_script(&file.src);
+            if let Some(pk) = w.parsed.get(file.file as usize).and_then(|p| p.as_ref()) {
+                let f = KtFile::new("", &file.src, &pk.lexed, &pk.tree);
+                collect_context_names(&f, &mut context_props, &mut context_funs);
             } else {
-                ws.parse(&file.src);
+                if file.script {
+                    ws.parse_script(&file.src);
+                } else {
+                    ws.parse(&file.src);
+                }
+                let f = KtFile::new("", &file.src, &ws.lexed, &ws.tree);
+                collect_context_names(&f, &mut context_props, &mut context_funs);
             }
-            let f = KtFile::new("", &file.src, &ws.lexed, &ws.tree);
-            collect_context_names(&f, &mut context_props, &mut context_funs);
         }
     }
     Known { keyed_side_effect: keyed, context_props, context_funs, suspend_names }

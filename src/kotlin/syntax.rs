@@ -297,25 +297,38 @@ pub struct KtFile<'a> {
     /// Path relative to the project root, with `/` separators.
     pub path: &'a str,
     pub src: &'a [u8],
+    /// `src` validated as UTF-8 once up front so `text_str` slices in O(1) instead of re-validating.
+    pub utf8: Option<&'a str>,
     pub lexed: &'a Lexed,
     pub tree: &'a Tree,
     /// The project root, absolute (`path` is relative to it); empty when not known.
     pub root: &'a str,
     /// A Kotlin script (`.kts`): its statements are the file's top level.
     pub script: bool,
-    /// The file's import directives, read the first time something asks (`import_table`).
-    pub imports: std::sync::OnceLock<Vec<crate::rules::android::ImportSpan>>,
+    /// The file's import directives and name index, read the first time something asks.
+    pub imports: std::sync::OnceLock<crate::rules::android::ImportTable>,
 }
 
 impl<'a> KtFile<'a> {
     /// A file of a project whose root is not known, not a script.
     pub fn new(path: &'a str, src: &'a [u8], lexed: &'a Lexed, tree: &'a Tree) -> KtFile<'a> {
-        KtFile { path, src, lexed, tree, root: "", script: false, imports: Default::default() }
+        Self::with_root(path, src, lexed, tree, "", false)
+    }
+
+    pub fn with_root(path: &'a str, src: &'a [u8], lexed: &'a Lexed, tree: &'a Tree, root: &'a str, script: bool) -> KtFile<'a> {
+        KtFile { path, src, utf8: std::str::from_utf8(src).ok(), lexed, tree, root, script, imports: Default::default() }
+    }
+
+    /// The file's import table and name index (`android::imports` / `android::imported`).
+    #[inline]
+    pub fn import_index(&self) -> &crate::rules::android::ImportTable {
+        self.imports.get_or_init(|| crate::rules::android::read_imports(self))
     }
 
     /// The file's imports (`android::imports`), read once: checks ask for them at every node.
+    #[inline]
     pub fn import_table(&self) -> &[crate::rules::android::ImportSpan] {
-        self.imports.get_or_init(|| crate::rules::android::read_imports(self))
+        &self.import_index().spans
     }
 
     /// The file's absolute path, if the root is known.
@@ -349,6 +362,7 @@ impl<'a> KtFile<'a> {
     }
 
     /// Byte range of a node in the source.
+    #[inline]
     pub fn span(&self, n: u32) -> (u32, u32) {
         let (s, e) = (self.tree.tok_start[n as usize], self.tree.tok_end[n as usize]);
         if e <= s {
@@ -358,13 +372,21 @@ impl<'a> KtFile<'a> {
         (self.tok(s).start, self.tok(e - 1).end)
     }
 
+    #[inline]
     pub fn text(&self, n: u32) -> &'a [u8] {
         let (s, e) = self.span(n);
         &self.src[s as usize..e as usize]
     }
 
+    #[inline]
     pub fn text_str(&self, n: u32) -> &'a str {
-        std::str::from_utf8(self.text(n)).unwrap_or("")
+        let (s, e) = self.span(n);
+        if let Some(u) = self.utf8 {
+            if let Some(sub) = u.get(s as usize..e as usize) {
+                return sub;
+            }
+        }
+        std::str::from_utf8(&self.src[s as usize..e as usize]).unwrap_or("")
     }
 
     #[inline]

@@ -47,6 +47,36 @@ pub use apidb::{ApiDb, ApiInfo, ApiVersion, ExtensionSdk};
 pub use cached::Classpath;
 pub use private_api::{PrivateApiDb, Restriction};
 
+/// Function names declared in `kotlin`, `kotlin.*` and `kotlinx.coroutines.*` whose return type
+/// is not concrete `Unit` or `Nothing`, split into all such names and those whose return type
+/// may match detekt's default `IgnoredReturnValue` `returnValueTypes` (or is a type parameter).
+#[derive(Default)]
+pub struct StdlibFunNames {
+    pub all: crate::sem::fx::FxSet<Box<str>>,
+    pub default_ret: crate::sem::fx::FxSet<Box<str>>,
+}
+
+fn is_default_return_value_type(ty: &Ty) -> bool {
+    match ty {
+        Ty::Class { fq, null, .. } => {
+            if *null == Null::Platform {
+                return false;
+            }
+            fq.starts_with("kotlin.Function")
+                || fq.starts_with("kotlin.coroutines.SuspendFunction")
+                || &**fq == "kotlin.sequences.Sequence"
+                || (fq.starts_with("kotlinx.coroutines.flow.") && fq.ends_with("Flow"))
+                || (fq.starts_with("java.util.stream.") && fq.ends_with("Stream"))
+        }
+        // A type parameter or unknown type may instantiate to a matching return type.
+        Ty::Param { .. } | Ty::Unknown => true,
+    }
+}
+
+fn is_non_unit_ret(ty: &Ty) -> bool {
+    !matches!(ty, Ty::Class { fq, .. } if matches!(&**fq, "kotlin.Unit" | "kotlin.Nothing"))
+}
+
 use classfile::ClassFile;
 use kotlin_metadata::{DeclKind, JvmSig, Part};
 use std::collections::{HashMap, HashSet};
@@ -465,6 +495,10 @@ struct Archive {
     module_map: OnceLock<ByName<Vec<Box<str>>>>,
     /// The `.kotlin_builtins` entries, with the package each is for.
     builtins: Vec<(Box<str>, u32)>,
+    /// Per-`.class` entry summary `(zip_offset, 256-bit bloom of L...; simple names)` recorded
+    /// during the first `annotated_names_batch` scan (`[0; 4]` when no annotation attributes exist,
+    /// `[u64::MAX; 4]` when unreadable/malformed) so follow-up scans skip non-matching classes.
+    ann_blooms: OnceLock<Box<[(u32, [u64; 4])]>>,
 }
 
 /// What reading an archive's directory found.
@@ -629,7 +663,7 @@ fn scan(path: &Path, zip: Zip, prefix: &'static [u8]) -> Scan {
     }
     dirs.sort_unstable();
     dirs.dedup();
-    let archive = Archive { path: path.to_path_buf(), zip, prefix, modules, module_map: OnceLock::new(), builtins };
+    let archive = Archive { path: path.to_path_buf(), zip, prefix, modules, module_map: OnceLock::new(), builtins, ann_blooms: OnceLock::new() };
     Scan { archive, classes, dirs, classes_jar: None }
 }
 
@@ -643,7 +677,7 @@ fn open_archive(path: &PathBuf) -> Option<Scan> {
         // The classes are in a jar inside; only where it is, for now.
         let classes_jar = zip.entries().find(|(_, name)| *name == b"classes.jar").map(|(at, _)| at);
         let archive =
-            Archive { path: path.clone(), zip, prefix: b"", modules: Vec::new(), module_map: OnceLock::new(), builtins: Vec::new() };
+            Archive { path: path.clone(), zip, prefix: b"", modules: Vec::new(), module_map: OnceLock::new(), builtins: Vec::new(), ann_blooms: OnceLock::new() };
         return Some(Scan { archive, classes: Vec::new(), dirs: Vec::new(), classes_jar: Some(classes_jar?) });
     }
     let prefix: &'static [u8] = if ext.eq_ignore_ascii_case("jmod") { b"classes/" } else { b"" };
@@ -850,6 +884,42 @@ impl Jars {
         let bytes = archive.zip.read(at, &mut inflated);
         self.stat_inflated.fetch_add(inflated, Ordering::Relaxed);
         bytes
+    }
+
+    fn read_into<'a>(&self, archive: &Archive, at: u32, scratch: &'a mut zip::ZipScratch) -> Res<&'a [u8]> {
+        let mut inflated = 0;
+        let bytes = archive.zip.read_into(at, scratch, &mut inflated);
+        self.stat_inflated.fetch_add(inflated, Ordering::Relaxed);
+        bytes
+    }
+
+    fn read_until_slice<'a, F: FnMut(&[u8]) -> usize>(
+        &self,
+        archive: &Archive,
+        at: u32,
+        whole: &'a [u8],
+        scratch: &'a mut zip::ZipScratch,
+        first_check: usize,
+        on_progress: F,
+    ) -> Res<(&'a [u8], bool)> {
+        let mut inflated = 0;
+        let res = archive.zip.read_until_from_slice(at, whole, scratch, &mut inflated, first_check, on_progress);
+        self.stat_inflated.fetch_add(inflated, Ordering::Relaxed);
+        res
+    }
+
+    fn read_until<'a, F: FnMut(&[u8]) -> usize>(
+        &self,
+        archive: &Archive,
+        at: u32,
+        scratch: &'a mut zip::ZipScratch,
+        first_check: usize,
+        on_progress: F,
+    ) -> Res<(&'a [u8], bool)> {
+        let mut inflated = 0;
+        let res = archive.zip.read_until(at, scratch, &mut inflated, first_check, on_progress);
+        self.stat_inflated.fetch_add(inflated, Ordering::Relaxed);
+        res
     }
 
     /// Decodes the bytes of a class file.
@@ -1404,6 +1474,115 @@ impl Jars {
             }
         }
         Ok(())
+    }
+
+    /// Function names declared in `kotlin`, `kotlin.*` and `kotlinx.coroutines.*` whose return
+    /// type is not concrete `Unit`/`Nothing`, used by `IgnoredReturnValue` to skip unrelated calls.
+    pub(crate) fn stdlib_fun_names(&self) -> (Vec<Box<str>>, Vec<Box<str>>) {
+        let mut all: crate::sem::fx::FxSet<Box<str>> = crate::sem::fx::FxSet::default();
+        let mut def: crate::sem::fx::FxSet<Box<str>> = crate::sem::fx::FxSet::default();
+        // Synthetic function classes (`kotlin.FunctionN`) declare `invoke` returning `R`.
+        all.insert("invoke".into());
+        def.insert("invoke".into());
+        let mut record = |c: &Callable| {
+            if c.kind != CallableKind::Fun || !is_non_unit_ret(&c.ret) {
+                return;
+            }
+            if is_default_return_value_type(&c.ret) {
+                def.insert(c.name.clone());
+            }
+            all.insert(c.name.clone());
+        };
+
+        // Builtins (`.kotlin_builtins` for `kotlin`, `kotlin.collections`, etc.).
+        let mut builtin_classes: Vec<String> = Vec::new();
+        for bf in &self.builtins {
+            if bf.package.as_ref() != "kotlin" && !bf.package.starts_with("kotlin.") && !bf.package.starts_with("kotlinx.coroutines.") && bf.package.as_ref() != "kotlinx.coroutines" {
+                continue;
+            }
+            if let Some(b) = self.builtin_data(bf) {
+                for name in b.classes.keys() {
+                    let fq = if bf.package.is_empty() { name.to_string() } else { format!("{}.{name}", bf.package) };
+                    builtin_classes.push(fq);
+                }
+            }
+        }
+        for fq in &builtin_classes {
+            if let Some(c) = self.class(fq) {
+                for m in &c.members {
+                    record(m);
+                }
+            }
+        }
+
+        // Packages and classes under `kotlin/` and `kotlinx/coroutines/`.
+        let mut pkgs: Vec<String> = Vec::new();
+        let mut classes: Vec<String> = Vec::new();
+        for layer in self.layers() {
+            for archive in &layer.archives {
+                for (_, raw_name) in archive.zip.entries() {
+                    let Some(name) = raw_name.strip_prefix(archive.prefix) else { continue };
+                    let Some(stem) = name.strip_suffix(b".class") else { continue };
+                    if !(stem.starts_with(b"kotlin/") || stem.starts_with(b"kotlinx/coroutines/")) {
+                        continue;
+                    }
+                    let Ok(s) = std::str::from_utf8(stem) else { continue };
+                    if let Some((dir, _)) = s.rsplit_once('/') {
+                        pkgs.push(dir.replace('/', "."));
+                    }
+                    // Skip anonymous/synthetic class files (`Foo$1`, `Foo$$inlined`, `$DefaultImpls`, `$WhenMappings`).
+                    let skip = s.contains("$$")
+                        || s.ends_with("$DefaultImpls")
+                        || s.ends_with("$WhenMappings")
+                        || s.split('$').skip(1).any(|seg| seg.bytes().next().is_some_and(|b| b.is_ascii_digit()));
+                    if !skip {
+                        classes.push(s.replace(['/', '$'], "."));
+                    }
+                }
+            }
+        }
+        pkgs.sort_unstable();
+        pkgs.dedup();
+        classes.sort_unstable();
+        classes.dedup();
+        for pkg in &pkgs {
+            for (name, bits) in self.package_names(pkg) {
+                if bits & cached::NAME_CALLABLE != 0 {
+                    for c in self.callables(pkg, &name).iter() {
+                        record(c);
+                    }
+                }
+            }
+        }
+        let prev_serial = self.serial.swap(true, Ordering::Relaxed);
+        let class_chunks: Vec<&[String]> = classes.chunks(64).collect();
+        let per_chunk = parallel(&class_chunks, threads(), |chunk| {
+            let mut a: Vec<Box<str>> = Vec::new();
+            let mut d: Vec<Box<str>> = Vec::new();
+            for fq in *chunk {
+                if let Some(c) = self.class(fq) {
+                    for m in &c.members {
+                        if m.kind == CallableKind::Fun && is_non_unit_ret(&m.ret) {
+                            if is_default_return_value_type(&m.ret) {
+                                d.push(m.name.clone());
+                            }
+                            a.push(m.name.clone());
+                        }
+                    }
+                }
+            }
+            (a, d)
+        });
+        self.serial.store(prev_serial, Ordering::Relaxed);
+        for (a, d) in per_chunk {
+            all.extend(a);
+            def.extend(d);
+        }
+        let mut all_v: Vec<Box<str>> = all.into_iter().collect();
+        let mut def_v: Vec<Box<str>> = def.into_iter().collect();
+        all_v.sort_unstable();
+        def_v.sort_unstable();
+        (all_v, def_v)
     }
 }
 

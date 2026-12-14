@@ -218,10 +218,20 @@ fn prefetch_annotated_names_matches_individual_and_inflates_once() {
     for (s, exp) in sets.iter().zip(&expected) {
         assert_eq!(*batch.annotated_names(s), **exp, "batch result differed for {s:?}");
     }
-    // Single-pass batch should inflate far less than 4 independent full-archive passes.
+    // Single-pass batch should inflate no more than sequential bloom-filtered passes on one
+    // `Classpath`, and far less than 4 independent cold archive passes.
+    let mut indep_inflated = 0u64;
+    for (i, s) in sets.iter().enumerate() {
+        let d = std::env::temp_dir().join(format!("greenlight-test-{}-names-indep-{i}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let c = Classpath::open_cached(std::slice::from_ref(&jar), Some(&d));
+        let _ = c.annotated_names(s);
+        indep_inflated += c.stats().bytes_inflated;
+        let _ = std::fs::remove_dir_all(&d);
+    }
     assert!(
-        batch_inflated * 2 < sep_inflated,
-        "expected batch inflation ({batch_inflated}) to be much less than separate ({sep_inflated})"
+        batch_inflated <= sep_inflated && batch_inflated * 2 < indep_inflated,
+        "expected batch inflation ({batch_inflated}) <= bloom-filtered sequential ({sep_inflated}) and << 4 independent cold passes ({indep_inflated})"
     );
     assert!(batch.save());
     let warm = Classpath::open_cached(std::slice::from_ref(&jar), Some(&dir_batch));

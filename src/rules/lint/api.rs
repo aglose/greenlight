@@ -597,8 +597,7 @@ fn target_annotation(cx: &mut Cx, n: u32) -> Result<Option<u32>, ()> {
         if tree.k(a) == K::Annotated && tree.children(a).any(|d| tree.k(d) == K::AnnotationEntry && target_kind(f, d) != Kind::None) {
             return Err(());
         }
-        let entries: Vec<u32> = f.annotations(a).collect();
-        for e in entries {
+        for e in f.annotations(a) {
             if let Some(l) = annotation_level(cx, e)? {
                 return Ok(Some(l));
             }
@@ -606,8 +605,7 @@ fn target_annotation(cx: &mut Cx, n: u32) -> Result<Option<u32>, ()> {
         p = tree.parent_of(a);
     }
     if let Some(list) = tree.child(0, K::FileAnnotationList) {
-        let entries: Vec<u32> = tree.children(list).filter(|&d| tree.k(d) == K::AnnotationEntry).collect();
-        for e in entries {
+        for e in tree.children(list).filter(|&d| tree.k(d) == K::AnnotationEntry) {
             if let Some(l) = annotation_level(cx, e)? {
                 return Ok(Some(l));
             }
@@ -2050,10 +2048,18 @@ fn check_new_api_callee(api: &ApiDb, callee: &Callee, guard_min: u32) -> Option<
 
 fn check_new_api_call(cx: &mut Typed, api: &ApiDb, call: u32, out: &mut Sink) {
     let f = cx.f;
-    let Some((guard_min, guard_max)) = effective_bounds_at(f, call) else { return };
-    let Some(Some((since, owner, target))) = cx.for_all_callees(call, |_, callee| check_new_api_callee(api, callee, guard_min)) else {
+    if cx.sem.call_cannot_be_api(call, api) {
+        return;
+    }
+    // Check the callee against `ApiDb` with baseline min=1 before computing enclosing version guards
+    // (`effective_bounds_at` walks ancestors/preceding exits and is only needed on `since > 1` hits).
+    let Some(Some((since, owner, target))) = cx.for_all_callees(call, |_, callee| check_new_api_callee(api, callee, 1)) else {
         return;
     };
+    let Some((guard_min, guard_max)) = effective_bounds_at(f, call) else { return };
+    if since <= guard_min {
+        return;
+    }
     let max_bytes = guard_max.map(|u| u.to_string()).unwrap_or_default();
     out.fact(
         NEW_API_FACT,
@@ -2080,6 +2086,14 @@ fn check_inlined_api_field(cx: &mut Typed, api: &ApiDb, node: u32, out: &mut Sin
         return;
     }
     let recv_text = f.text_str(recv).trim();
+    let recv_simple = recv_text.rsplit('.').next().unwrap_or(recv_text).trim_matches('`');
+    if !api.has_class_simple(recv_simple) && cx.imported(recv_simple.as_bytes()).is_none() && cx.sem.w.classifier(recv_text).is_none() {
+        // Only a project typealias with a different simple name could still resolve to an ApiDb class.
+        let is_local_alias = cx.sem.fs.decls.iter().any(|d| d.kind == crate::sem::stub::DeclKind::TypeAlias && &*d.name == recv_simple);
+        if !is_local_alias {
+            return;
+        }
+    }
     let owner = if cx.sem.class(recv_text).is_some() {
         recv_text.to_string()
     } else if tree.k(recv) == K::NameRef {
@@ -2143,9 +2157,46 @@ fn nio_call_location_node(f: &KtFile, call: u32) -> u32 {
 }
 
 fn check_nio_desugaring_call(cx: &mut Typed, call: u32, min_sdk: u32, out: &mut Sink) {
+    if min_sdk >= 26 {
+        return;
+    }
     let f = cx.f;
-    let Some(effective_min) = effective_min_at(f, call, min_sdk) else { return };
-    if effective_min >= 26 {
+    let Some(callee) = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef) else {
+        return;
+    };
+    let cname = f.text_str(callee).trim_matches('`');
+    // Fast pre-filter: only the `java.nio.*` methods/classes handled below can ever report.
+    let may_be_nio = matches!(
+        cname,
+        "newWatchService"
+            | "getUserPrincipalLookupService"
+            | "getPosixFilePermissions"
+            | "setPosixFilePermissions"
+            | "createLink"
+            | "createSymbolicLink"
+            | "lookupPrincipalByName"
+            | "lookupPrincipalByGroupName"
+            | "fromString"
+            | "asFileAttribute"
+            | "open"
+            | "size"
+            | "truncate"
+            | "force"
+            | "lock"
+            | "tryLock"
+            | "read"
+            | "write"
+            | "close"
+            | "isOpen"
+            | "toString"
+            | "AsynchronousFileChannel"
+            | "UserPrincipalLookupService"
+            | "PosixFilePermissions"
+    ) || (cname == "copy" && {
+        let s = f.text(call);
+        crate::classpath::contains(s, b"ATOMIC_MOVE") || crate::classpath::contains(s, b"COPY_ATTRIBUTES")
+    });
+    if !may_be_nio {
         return;
     }
     let Some(Some((owner, method_name))) = cx.for_all_callees(call, |_, callee| {
@@ -2157,6 +2208,10 @@ fn check_nio_desugaring_call(cx: &mut Typed, call: u32, min_sdk: u32, out: &mut 
     }) else {
         return;
     };
+    let Some(effective_min) = effective_min_at(f, call, min_sdk) else { return };
+    if effective_min >= 26 {
+        return;
+    }
 
     let loc_node = nio_call_location_node(f, call);
     let loc_off = f.span(loc_node).0;

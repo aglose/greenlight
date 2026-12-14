@@ -89,7 +89,7 @@ impl CompositeEnv {
     fn collect_constants_and_enums(&mut self, src: &[u8], file: &str) {
         let mut ws = KtWorkspace::default();
         parse_source(&mut ws, src, file);
-        let f = KtFile { path: file, src, lexed: &ws.lexed, tree: &ws.tree, root: "", script: file.ends_with(".kts"), imports: Default::default() };
+        let f = KtFile::with_root(file, src, &ws.lexed, &ws.tree, "", file.ends_with(".kts"));
         let tree = f.tree;
 
         // Top-level / companion string & string-list `val` constants.
@@ -175,7 +175,7 @@ impl CompositeEnv {
     fn collect_helpers(&mut self, src: &[u8], file: &str, root: &Path) {
         let mut ws = KtWorkspace::default();
         parse_source(&mut ws, src, file);
-        let f = KtFile { path: file, src, lexed: &ws.lexed, tree: &ws.tree, root: "", script: file.ends_with(".kts"), imports: Default::default() };
+        let f = KtFile::with_root(file, src, &ws.lexed, &ws.tree, "", file.ends_with(".kts"));
         let tree = f.tree;
 
         for n in 0..tree.len() {
@@ -242,7 +242,7 @@ impl CompositeEnv {
         let src = text.as_bytes();
         let mut ws = KtWorkspace::default();
         parse_source(&mut ws, src, file);
-        let f = KtFile { path: file, src, lexed: &ws.lexed, tree: &ws.tree, root: "", script: file.ends_with(".kts"), imports: Default::default() };
+        let f = KtFile::with_root(file, src, &ws.lexed, &ws.tree, "", file.ends_with(".kts"));
         let tree = f.tree;
 
         // Collect local `val` bindings in this file (e.g. `val isAppA = target.rootProject.name == "app-a"`

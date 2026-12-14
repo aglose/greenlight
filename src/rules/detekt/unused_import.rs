@@ -243,7 +243,7 @@ fn sig_may_be(cx: &mut Sem, sig: &Sig, name: &str, path: &str) -> bool {
 
 /// Whether the named reference `n` may count for the import `path` named `name`: it may resolve
 /// to `path`, or to something with no qualified name, or nothing can be said.
-fn may_count(cx: &mut Sem, n: u32, name: &str, path: &str) -> bool {
+fn may_count(cx: &mut Sem, n: u32, name: &str, path: &str, unqual_ok: &mut Option<bool>) -> bool {
     let f = cx.f;
     let Some(p) = f.tree.parent_of(n) else { return true };
     match f.tree.k(p) {
@@ -252,7 +252,7 @@ fn may_count(cx: &mut Sem, n: u32, name: &str, path: &str) -> bool {
         // `::name`: not looked into.
         K::CallableRef => return true,
         K::UserType => return type_may_count(cx, n, p, name, path),
-        K::Call if f.tree.first_child(p) == Some(n) => return call_may_count(cx, p, name, path),
+        K::Call if f.tree.first_child(p) == Some(n) => return call_may_count(cx, p, name, path, unqual_ok),
         K::DotQualified | K::SafeQualified => {
             if let Some(recv) = f.tree.first_child(p).filter(|&c| c != n) {
                 return selector_may_count(cx, recv, name, path);
@@ -352,7 +352,28 @@ fn selector_may_count(cx: &mut Sem, recv: u32, name: &str, path: &str) -> bool {
 }
 
 /// `name(…)`: whether the callee may count for the import `path`.
-fn call_may_count(cx: &mut Sem, call: u32, name: &str, path: &str) -> bool {
+fn call_may_count(cx: &mut Sem, call: u32, name: &str, path: &str, unqual_ok: &mut Option<bool>) -> bool {
+    if cx.call_receiver(call).is_none() {
+        let guaranteed = *unqual_ok.get_or_insert_with(|| {
+            let Some((funs, cls)) = cx.unqualified_file_level(name) else { return true };
+            if !funs.is_empty() {
+                funs.iter().all(|s| sig_may_be(cx, s, name, path))
+            } else if let Some(fq) = cls {
+                // Concrete class/object/enum constructor always produces `SigKind::Ctor` (or Err),
+                // which `sig_may_be` unconditionally accepts; fall back for interfaces/typealiases.
+                match cx.class(&fq) {
+                    Some(Cls::Proj(id)) => !matches!(cx.w.decl(id).kind, DeclKind::Interface | DeclKind::TypeAlias),
+                    Some(Cls::Lib(l)) => l.kind != ClassKind::Interface,
+                    None => false,
+                }
+            } else {
+                true
+            }
+        });
+        if guaranteed {
+            return true;
+        }
+    }
     let Ok(cands) = cx.call_cands_rc(call) else { return true };
     if cands.is_empty() {
         return true;
@@ -552,8 +573,9 @@ impl KtRule for Rule {
             // alias of any import of the same declaration.
             let mut used = false;
             if !has_dup_path {
+                let mut unqual_ok = None;
                 for &r in type_refs[id].iter().chain(named[id].iter()) {
-                    if may_count(cx, r, names[id], &imp.path) {
+                    if may_count(cx, r, names[id], &imp.path, &mut unqual_ok) {
                         used = true;
                         break;
                     }
@@ -568,8 +590,9 @@ impl KtRule for Rule {
                         used = true;
                         break;
                     }
+                    let mut unqual_ok = None;
                     for &r in type_refs[oid].iter().chain(named[oid].iter()) {
-                        if may_count(cx, r, names[oid], &imp.path) {
+                        if may_count(cx, r, names[oid], &imp.path, &mut unqual_ok) {
                             used = true;
                             break;
                         }

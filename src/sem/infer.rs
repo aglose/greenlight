@@ -144,13 +144,13 @@ impl<'a> Sem<'a> {
 
     /// The extensions named `name` the file's imports and package bring, and whether that is
     /// all an extension of that name can be here.
-    fn exts(&mut self, name: &[u8]) -> (Rc<Vec<Arc<Sig>>>, bool) {
+    fn exts(&mut self, name: &[u8]) -> (Arc<Vec<Arc<Sig>>>, bool) {
         self.exts_but(name, false)
     }
 
     /// `exts`; with `inner_elsewhere`, the caller looks for the extensions declared inside
     /// classes and functions itself (`member_exts`).
-    fn exts_but(&mut self, name: &[u8], inner_elsewhere: bool) -> (Rc<Vec<Arc<Sig>>>, bool) {
+    fn exts_but(&mut self, name: &[u8], inner_elsewhere: bool) -> (Arc<Vec<Arc<Sig>>>, bool) {
         let n = name_str(name);
         let sc = self.scan_scopes(self.fs, n);
         let mut known = !(sc.unknown_explicit || sc.unknown_star);
@@ -1743,6 +1743,286 @@ impl<'a> Sem<'a> {
             Some(all) => Some(all.clone()),
             None => Some(cands),
         }
+    }
+
+    /// Whether resolving `call` (whose callee is a `K::NameRef`) could produce a non-builtin
+    /// `operator fun invoke` candidate (`sig.name == "invoke"` and `sig.flags & FN_INVOKE == 0`).
+    /// Used by annotation-reach checks to skip full overload resolution and argument typing on
+    /// calls whose written name is not marked.
+    pub(crate) fn call_may_be_invoke(&mut self, call: u32) -> bool {
+        if let Some(hit) = self.cands.get(&call) {
+            return hit.as_ref().is_ok_and(|cands| cands.iter().any(|c| &*c.sig.name == "invoke" && c.sig.flags & flag::FN_INVOKE == 0));
+        }
+        let f = self.f;
+        let Some(callee) = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef) else {
+            return false;
+        };
+        let name = f.text(callee);
+        let n = name_str(name);
+        match self.call_receiver(call) {
+            None => {
+                let mut cur = self.cursor(call);
+                while let Some(l) = self.next_level(&mut cur, name) {
+                    match l {
+                        Level::Locals(ls) => {
+                            for loc in &ls {
+                                match *loc {
+                                    Local::Fun(_) | Local::Class(_) | Local::Field => {}
+                                    v => {
+                                        let t = self.local_type(v);
+                                        if !matches!(ty::fn_parts(&t), Some((None, _, _))) || matches!(t, Ty::Class { null: Null::Nullable, .. }) {
+                                            return true;
+                                        }
+                                    }
+                                }
+                            }
+                            return false;
+                        }
+                        Level::Unknown(_) => return false,
+                        Level::Recv(r) => {
+                            let (mems, nodes, complete) = self.recv_members(&r, name);
+                            if !nodes.is_empty() {
+                                return false;
+                            }
+                            if mems.iter().any(|m| m.sig.kind == SigKind::Prop || m.sig.recv.is_some()) {
+                                return true;
+                            }
+                            if !complete {
+                                return false;
+                            }
+                        }
+                        Level::File => return false,
+                    }
+                }
+                false
+            }
+            Some(recv) => {
+                let t = match self.qualifier(recv) {
+                    Qual::Unknown(_) | Qual::Package(_) => return false,
+                    Qual::Class(c) => match self.object_type(&c) {
+                        Ty::Unknown => return false,
+                        t => t,
+                    },
+                    Qual::Value => match self.type_of(recv) {
+                        Ty::Unknown => return false,
+                        t => t,
+                    },
+                };
+                let (mems, _) = self.members(&t, n);
+                mems.iter().any(|m| m.sig.kind == SigKind::Prop)
+            }
+        }
+    }
+
+    /// Whether `call` is guaranteed NOT to resolve to an Android SDK member method or constructor
+    /// listed in `api` (matching `check_new_api_callee`). Skips `receiver_exts`, `narrow`, and
+    /// argument type inference for the ~98% of calls that target project, Kotlin, Compose, or
+    /// third-party library declarations.
+    pub(crate) fn call_cannot_be_api(&mut self, call: u32, api: &cp::ApiDb) -> bool {
+        if self.cands.get(&call).is_some() {
+            return false;
+        }
+        let f = self.f;
+        let Some(callee) = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef) else {
+            return true;
+        };
+        let name = f.text(callee);
+        let n = name_str(name);
+        match self.call_receiver(call) {
+            None => {
+                let mut cur = self.cursor(call);
+                while let Some(l) = self.next_level(&mut cur, name) {
+                    match l {
+                        Level::Locals(ls) => {
+                            return ls.iter().all(|loc| matches!(loc, Local::Fun(_) | Local::Class(_) | Local::Field));
+                        }
+                        Level::Unknown(_) => return true,
+                        Level::Recv(r) => {
+                            let (mems, nodes, complete) = self.recv_members(&r, name);
+                            if !nodes.is_empty() {
+                                return true;
+                            }
+                            if mems.iter().any(|m| m.sig.decl.is_none() && (m.sig.kind == SigKind::Prop || api.has_root_package(&m.sig.owner))) {
+                                return false;
+                            }
+                            if !complete {
+                                return true;
+                            }
+                            if let Ty::Class { fq, .. } = &r.ty {
+                                if api.has_root_package(fq) && self.static_value(fq, n).is_some() {
+                                    return false;
+                                }
+                            }
+                        }
+                        Level::File => {
+                            let sc = self.scan_scopes(self.fs, n);
+                            if sc.unknown_explicit {
+                                return true;
+                            }
+                            for lvl in 0..4 {
+                                if lvl == 2 && sc.unknown_star {
+                                    return true;
+                                }
+                                if sc.levels[lvl].iter().any(|s| s.kind == SigKind::Prop && s.recv.is_none()) {
+                                    return true;
+                                }
+                                if let Some(c) = &sc.classes[lvl] {
+                                    if api.has_root_package(c)
+                                        || self.classifier(c).is_some_and(|id| self.w.decl(id).kind == DeclKind::TypeAlias)
+                                        || (self.class(c).is_none() && self.w.has_cp && self.w.cp.typealias(c).is_some())
+                                    {
+                                        return false;
+                                    }
+                                    return true;
+                                }
+                                if sc.levels[lvl].iter().any(|s| s.kind == SigKind::Fun && s.recv.is_none()) {
+                                    return true;
+                                }
+                            }
+                            return true;
+                        }
+                    }
+                }
+                true
+            }
+            Some(recv) => {
+                let t = match self.qualifier(recv) {
+                    Qual::Unknown(_) => return true,
+                    Qual::Package(p) => return !api.has_package(&p),
+                    Qual::Class(c) => {
+                        if api.has_root_package(&c) {
+                            return false;
+                        }
+                        match self.object_type(&c) {
+                            Ty::Unknown => return true,
+                            t => t,
+                        }
+                    }
+                    Qual::Value => match self.type_of(recv) {
+                        Ty::Unknown => return true,
+                        t => t,
+                    },
+                };
+                let (mems, complete) = self.members(&t, n);
+                if !complete {
+                    return true;
+                }
+                !mems.iter().any(|m| m.sig.kind == SigKind::Prop || (m.sig.decl.is_none() && api.has_root_package(&m.sig.owner)))
+            }
+        }
+    }
+
+    /// Whether a lambda passed to `call` is guaranteed to bind to a Kotlin function type
+    /// (`kotlin.Function*` / `kotlin.coroutines.*`), never a SAM interface, allowing
+    /// `sam_interface_for_lambda` to skip full overload resolution and argument type inference.
+    pub(crate) fn call_lambda_cannot_be_sam(&mut self, call: u32, is_trailing: bool, named_arg: Option<&str>, pos_idx: Option<usize>) -> bool {
+        if self.cands.get(&call).is_some() {
+            return false;
+        }
+        let is_kt_fn = |ty: &Ty| matches!(ty, Ty::Class { fq, .. } if fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines."));
+        let sig_ok = |s: &Sig| -> bool {
+            if s.kind == SigKind::Ctor {
+                return false;
+            }
+            if is_trailing {
+                s.params.last().is_some_and(|p| is_kt_fn(&p.ty))
+            } else if let Some(aname) = named_arg {
+                s.params.iter().find(|p| &*p.name == aname).is_some_and(|p| is_kt_fn(&p.ty))
+            } else if let Some(idx) = pos_idx {
+                s.params.get(idx).is_some_and(|p| is_kt_fn(&p.ty))
+            } else {
+                false
+            }
+        };
+        let f = self.f;
+        let Some(callee) = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef) else {
+            return true;
+        };
+        let name = f.text(callee);
+        let n = name_str(name);
+        match self.call_receiver(call) {
+            None => {
+                let mut checked_exts = false;
+                let mut cur = self.cursor(call);
+                while let Some(l) = self.next_level(&mut cur, name) {
+                    match l {
+                        Level::Locals(_) => return false,
+                        Level::Unknown(_) => return true,
+                        Level::Recv(r) => {
+                            let (mems, nodes, complete) = self.recv_members(&r, name);
+                            if !nodes.is_empty() || !complete || !mems.is_empty() {
+                                return false;
+                            }
+                            if let Ty::Class { fq, .. } = &r.ty {
+                                if self.static_value(fq, n).is_some() {
+                                    return false;
+                                }
+                            }
+                            if !checked_exts {
+                                checked_exts = true;
+                                let (exts, known) = self.exts(name);
+                                if !known || !exts.iter().filter(|e| e.kind == SigKind::Fun).all(|e| sig_ok(e)) {
+                                    return false;
+                                }
+                            }
+                        }
+                        Level::File => {
+                            let Some((funs, None)) = self.unqualified_file_level(n) else {
+                                return false;
+                            };
+                            return !funs.is_empty() && funs.iter().all(|s| sig_ok(s));
+                        }
+                    }
+                }
+                false
+            }
+            Some(recv) => match self.qualifier(recv) {
+                Qual::Unknown(_) => true,
+                Qual::Package(_) | Qual::Class(_) => false,
+                Qual::Value => {
+                    let t = self.type_of(recv);
+                    if matches!(t, Ty::Unknown) {
+                        return true;
+                    }
+                    let (mems, complete) = self.members(&t, n);
+                    if !complete {
+                        return true;
+                    }
+                    if mems.iter().any(|m| m.sig.kind == SigKind::Prop) {
+                        return false;
+                    }
+                    if !mems.iter().all(|m| m.sig.flags & flag::STATIC != 0 || m.sig.recv.is_some() || sig_ok(&m.sig)) {
+                        return false;
+                    }
+                    let (exts, known) = self.exts(name);
+                    known && exts.iter().filter(|e| e.kind == SigKind::Fun).all(|e| sig_ok(e))
+                }
+            },
+        }
+    }
+
+    /// What `unqualified_cands`'s `Level::File` finds for `name`: `None` if `Level::File` would
+    /// error (`unknown_explicit`, `unknown_star`, top-level `Prop`) or find nothing; otherwise
+    /// `(funs, class_fq)` at the first non-empty scope level (0..4).
+    pub(crate) fn unqualified_file_level(&mut self, name: &str) -> Option<(Vec<Arc<Sig>>, Option<Box<str>>)> {
+        let sc = self.scan_scopes(self.fs, name);
+        if sc.unknown_explicit {
+            return None;
+        }
+        for lvl in 0..4 {
+            if lvl == 2 && sc.unknown_star {
+                return None;
+            }
+            if sc.levels[lvl].iter().any(|s| s.kind == SigKind::Prop && s.recv.is_none()) {
+                return None;
+            }
+            let funs: Vec<Arc<Sig>> = sc.levels[lvl].iter().filter(|s| s.kind == SigKind::Fun && s.recv.is_none()).cloned().collect();
+            let cls = sc.classes[lvl].clone();
+            if !funs.is_empty() || cls.is_some() {
+                return Some((funs, cls));
+            }
+        }
+        None
     }
 
     fn unqualified_cands(&mut self, call: u32, name: &[u8], shape: &ArgShape, out: &mut Vec<Cand>) -> Result<(), Why> {

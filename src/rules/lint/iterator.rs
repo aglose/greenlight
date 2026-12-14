@@ -52,19 +52,19 @@ impl LintCheck for Check {
         if cx.is_test_source() {
             return;
         }
-        let Some(min_sdk) = effective_min_sdk(cx, self.min_sdk, self.min_sdk_known) else { return };
-        if min_sdk >= 26 {
-            return;
-        }
         let f = cx.f;
-        let Some(method_b) = psi::callee_name(f, call) else { return };
-        let Ok(method) = std::str::from_utf8(method_b) else { return };
+        let Some(callee_node) = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef) else { return };
+        let method = f.text_str(callee_node);
         if !matches!(method, "add" | "spliterator" | "stream" | "parallelStream") {
             return;
         }
         let Some(raw_recv) = cx.sem.call_receiver(call) else { return };
         let recv = psi::deparenthesize(f, raw_recv);
         if f.tree.k(recv) != K::NameRef {
+            return;
+        }
+        let Some(min_sdk) = effective_min_sdk(cx, self.min_sdk, self.min_sdk_known) else { return };
+        if min_sdk >= 26 {
             return;
         }
 

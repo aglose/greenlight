@@ -330,7 +330,7 @@ fn dotted_lint_list(f: &KtFile, n: u32, consts: &HashMap<String, Vec<String>>) -
 fn read_script(src: &[u8], dir: &str, file: &str) -> Script {
     let mut ws = KtWorkspace::default();
     ws.parse_script(src);
-    let f = KtFile { path: file, src, lexed: &ws.lexed, tree: &ws.tree, root: "", script: true, imports: Default::default() };
+    let f = KtFile::with_root(file, src, &ws.lexed, &ws.tree, "", true);
     let tree = f.tree;
     let mut s = Script { opts: LintOptions::default(), deps: Vec::new(), warnings: Vec::new() };
     let in_call = |n: u32, name: &[u8]| {
@@ -414,7 +414,7 @@ pub(crate) fn read_convention_lint_options(
     } else {
         ws.parse(src);
     }
-    let f = KtFile { path: file, src, lexed: &ws.lexed, tree: &ws.tree, root: "", script: file.ends_with(".kts"), imports: Default::default() };
+    let f = KtFile::with_root(file, src, &ws.lexed, &ws.tree, "", file.ends_with(".kts"));
     let tree = f.tree;
     // Collect simple `val FOO = setOf("A", "B")` / `listOf(...)` string-list constants in the file.
     let mut const_lists: HashMap<String, Vec<String>> = extra_consts.clone();

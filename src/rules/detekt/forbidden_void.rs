@@ -283,19 +283,52 @@ impl KtRule for Rule {
 
     fn sem_file(&self, cx: &mut Sem, out: &mut Sink) {
         let f = cx.f;
+        let tree = f.tree;
         let mut locals = None;
-        // Which names of this file stand for `Void`: itself, an import's other name for it, a
-        // typealias. Asked once per name.
-        let mut means_void: HashMap<Vec<&str>, bool> = HashMap::new();
-        for n in 0..f.tree.len() {
-            if f.tree.k(n) != K::TypeReference {
+        // Single-segment names cached without Vec allocation (99% of TypeReferences).
+        let mut simple_void: crate::sem::fx::FxMap<&str, bool> = crate::sem::fx::FxMap::default();
+        // Multi-segment names (rare).
+        let mut qual_void: HashMap<Vec<&str>, bool> = HashMap::new();
+        for n in 0..tree.len() {
+            if tree.k(n) != K::TypeReference {
                 continue;
             }
             let Written::Name(user) = written(f, n) else { continue };
             // A type with arguments is not `Void`.
+            if tree.child(user, K::TypeArgumentList).is_some() {
+                continue;
+            }
+            if tree.child(user, K::UserType).is_none() {
+                let Some(nr) = tree.child(user, K::NameRef) else { continue };
+                let raw = f.text_str(nr);
+                let u = unquote(raw);
+                let candidate = if u == "Void" {
+                    true
+                } else if matches!(
+                    u,
+                    "String" | "Int" | "Long" | "Boolean" | "Unit" | "Any" | "Float" | "Double" | "Byte" | "Short" | "Char" | "Nothing"
+                ) && imported(f, u.as_bytes()).is_none()
+                    && !cx.fs.decls.iter().any(|d| d.kind == crate::sem::stub::DeclKind::TypeAlias && &*d.name == u)
+                {
+                    false
+                } else {
+                    *simple_void.entry(raw).or_insert_with(|| {
+                        let ctx = Ctx { fs: cx.fs, classes: Vec::new(), tparams: Vec::new() };
+                        matches!(cx.resolve_text(raw, &ctx), Ty::Class { fq, .. } if &*fq == VOID)
+                    })
+                };
+                if !candidate {
+                    continue;
+                }
+                let locals = locals.get_or_insert_with(|| local_classifiers(f));
+                if self.is_reported(cx, n, &[raw], locals) {
+                    out.node(f, n, "'Void' should be replaced with 'Unit'.".to_string());
+                }
+                continue;
+            }
             let Some((names, 0)) = name_of(f, user) else { continue };
             let candidate = names.last().is_some_and(|l| unquote(l) == "Void")
-                || *means_void.entry(names.clone()).or_insert_with(|| {
+                || *qual_void.entry(names.clone()).or_insert_with(|| {
                     let ctx = Ctx { fs: cx.fs, classes: Vec::new(), tparams: Vec::new() };
                     matches!(cx.resolve_text(&names.join("."), &ctx), Ty::Class { fq, .. } if &*fq == VOID)
                 });

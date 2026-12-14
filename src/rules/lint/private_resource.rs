@@ -12,13 +12,14 @@
 //! and omits it from `public.txt` (and no other dependency exposes it as public).
 //! Stays silent when `.greenlight/model` is absent (matching CLI lint's `ResourceVisibilityLookup.NONE`).
 
-use crate::classpath::inflate::inflate;
+use crate::classpath::zip::{Store, Zip};
 use crate::engine::FileKind;
 use crate::project::core;
 use crate::rules::prelude::*;
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use crate::sem::fx::{FxMap, FxSet};
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Arc;
 
 pub const IMPLEMENTED: bool = true;
 
@@ -219,11 +220,11 @@ impl LintCheck for Check {
         }
 
         // Build per-module resource visibility lookups from AAR `public.txt` / `R.txt`.
+        let loads = Loads::preload(model, p.modules);
         let mut vis_by_module: Vec<Option<ModuleVisibility>> = Vec::with_capacity(p.modules.len());
         let mut any_private = false;
-        let mut loads = Loads::default();
         for dir in p.modules {
-            let v = model.find_module(dir).and_then(|mm| ModuleVisibility::load(model, mm, &mut loads));
+            let v = model.find_module(dir).and_then(|mm| ModuleVisibility::load(model, mm, &loads));
             if v.as_ref().is_some_and(|mv| !mv.is_empty()) {
                 any_private = true;
             }
@@ -233,8 +234,37 @@ impl LintCheck for Check {
             return;
         }
 
+        // Fast global filter: hash of every `(ty_idx, name)` that is private in at least one
+        // library on any module's classpath. Any reference not in this set cannot be private in
+        // any module, avoiding per-library lookups and unnecessary `local_defs` construction.
+        let mut global_private: FxSet<u64> = FxSet::default();
+        let mut seen_pairs: FxSet<(usize, usize)> = FxSet::default();
+        for vis in vis_by_module.iter().flatten() {
+            for lib in &vis.libs {
+                let (Some(public), Some(all)) = (&lib.public, &lib.all) else { continue };
+                let pair = (Arc::as_ptr(all) as usize, Arc::as_ptr(public) as usize);
+                if !seen_pairs.insert(pair) {
+                    continue;
+                }
+                for (ty_idx, names) in all.0.iter().enumerate() {
+                    if names.is_empty() {
+                        continue;
+                    }
+                    let pub_names = &public.0[ty_idx];
+                    for name in names {
+                        if !pub_names.contains(name) {
+                            global_private.insert(res_key(ty_idx, name));
+                        }
+                    }
+                }
+            }
+        }
+        if global_private.is_empty() {
+            return;
+        }
+
         // Per-module manifest package names (to avoid classifying own-module `import pkg.R` as foreign).
-        let mut mod_pkgs: HashMap<u32, HashSet<Vec<u8>>> = HashMap::new();
+        let mut mod_pkgs: FxMap<u32, HashSet<Vec<u8>>> = FxMap::default();
         for fact in p.own(MANIFEST_PKG) {
             if !p.in_test_sources(fact.file) {
                 mod_pkgs.entry(p.module(fact.file)).or_default().insert(p.s(fact.a).to_vec());
@@ -242,8 +272,15 @@ impl LintCheck for Check {
         }
 
         // Resources defined in each module (local RES_DEF + value overrides) to match `referencedInMain`.
-        let mut local_defs: HashMap<u32, HashSet<(String, String)>> = HashMap::new();
+        // Only resources that could possibly hit `global_private` ever need to be recorded.
+        let mut local_defs: FxMap<u32, FxSet<(usize, Box<str>)>> = FxMap::default();
         for def in p.core(core::RES_DEF) {
+            let Some(ty_idx) = res_type_idx(p.s(def.a)) else { continue };
+            let raw_field = field_name(p.s(def.b));
+            let name = String::from_utf8_lossy(&raw_field);
+            if !global_private.contains(&res_key(ty_idx, &name)) {
+                continue;
+            }
             if p.in_test_sources(def.file) {
                 continue;
             }
@@ -251,17 +288,15 @@ impl LintCheck for Check {
             if m == u32::MAX {
                 continue;
             }
-            let ty = p.str(def.a).to_string();
-            let name = String::from_utf8_lossy(&field_name(p.s(def.b))).into_owned();
-            local_defs.entry(m).or_default().insert((ty, name));
+            local_defs.entry(m).or_default().insert((ty_idx, name.into_owned().into_boxed_str()));
         }
 
         // Whether module `m` (with `itself`), or a module it depends on, directly or through
         // others, defines the resource.
-        let defined_in = |m: u32, itself: bool, ty: &str, name: &str| -> bool {
-            let key = (ty.to_string(), name.to_string());
+        let defined_in = |m: u32, itself: bool, ty_idx: usize, name: &str| -> bool {
             let mut stack: Vec<u32> = if itself { vec![m] } else { p.module_info.get(m as usize).map(|mi| mi.dependencies.clone()).unwrap_or_default() };
-            let mut seen = HashSet::new();
+            let mut seen = FxSet::default();
+            let key: (usize, Box<str>) = (ty_idx, name.into());
             while let Some(cur) = stack.pop() {
                 if !seen.insert(cur) {
                     continue;
@@ -275,35 +310,44 @@ impl LintCheck for Check {
             }
             false
         };
-        let defined_in_module_or_deps = |m: u32, ty: &str, name: &str| defined_in(m, true, ty, name);
+        let defined_in_module_or_deps = |m: u32, ty_idx: usize, name: &str| defined_in(m, true, ty_idx, name);
         // `Project.getResourceVisibility`: the module's lookup is made of every library it depends
         // on, and the Android library modules it depends on are among them, with every resource
         // they define public (they declare none private). So what such a module defines is no
         // module's private resource (measured with AGP 9.3.2: a layout's reference to a library's
         // private resource that a dependency module also defines is not reported).
-        let public_in_deps = |m: u32, ty: &str, name: &str| defined_in(m, false, ty, name);
+        let public_in_deps = |m: u32, ty_idx: usize, name: &str| defined_in(m, false, ty_idx, name);
 
         // Deliberate `tools:override="true"` value declarations in each module.
-        let mut deliberate_overrides: HashMap<u32, HashSet<(String, String)>> = HashMap::new();
+        let mut deliberate_overrides: FxMap<u32, FxSet<(usize, Box<str>)>> = FxMap::default();
         for fact in p.own(XML_VALUE_OVERRIDE) {
-            if !p.in_test_sources(fact.file) && !p.s(fact.c).is_empty() {
+            if !p.s(fact.c).is_empty() && !p.in_test_sources(fact.file) {
+                let Some(ty_idx) = res_type_idx(p.s(fact.a)) else { continue };
+                let name = p.str(fact.b);
+                if !global_private.contains(&res_key(ty_idx, name)) {
+                    continue;
+                }
                 let m = p.module(fact.file);
                 if m != u32::MAX {
                     deliberate_overrides
                         .entry(m)
                         .or_default()
-                        .insert((p.str(fact.a).to_string(), p.str(fact.b).to_string()));
+                        .insert((ty_idx, name.into()));
                 }
             }
         }
-        let is_deliberate_override = |m: u32, ty: &str, name: &str| -> bool {
+        let is_deliberate_override = |m: u32, ty_idx: usize, name: &str| -> bool {
+            if deliberate_overrides.is_empty() {
+                return false;
+            }
             let mut stack = vec![m];
-            let mut seen = HashSet::new();
+            let mut seen = FxSet::default();
+            let key: (usize, Box<str>) = (ty_idx, name.into());
             while let Some(cur) = stack.pop() {
                 if !seen.insert(cur) {
                     continue;
                 }
-                if deliberate_overrides.get(&cur).is_some_and(|s| s.contains(&(ty.to_string(), name.to_string()))) {
+                if deliberate_overrides.get(&cur).is_some_and(|s| s.contains(&key)) {
                     return true;
                 }
                 if let Some(mi) = p.module_info.get(cur as usize) {
@@ -315,15 +359,19 @@ impl LintCheck for Check {
 
         // 1. XML attribute references.
         for fact in p.own(XML_ATTR_REF) {
+            let (ty, raw_name) = (p.str(fact.a), p.str(fact.b));
+            let Some(ty_idx) = res_type_idx(ty.as_bytes()) else { continue };
+            let fname_cow = field_name_str(raw_name);
+            if !global_private.contains(&res_key(ty_idx, &fname_cow)) {
+                continue;
+            }
             if p.in_test_sources(fact.file) || out.suppressed_at(&PRIVATE_RESOURCE, fact) {
                 continue;
             }
             let m = p.module(fact.file);
             let Some(Some(vis)) = vis_by_module.get(m as usize) else { continue };
-            let (ty, raw_name) = (p.str(fact.a), p.str(fact.b));
-            let fname = String::from_utf8_lossy(&field_name(raw_name.as_bytes())).into_owned();
-            if let Some(lib) = vis.private_in(ty, &fname) {
-                if is_deliberate_override(m, ty, &fname) || public_in_deps(m, ty, &fname) {
+            if let Some(lib) = vis.private_in(ty_idx, &fname_cow) {
+                if is_deliberate_override(m, ty_idx, &fname_cow) || public_in_deps(m, ty_idx, &fname_cow) {
                     continue;
                 }
                 let (line, col) = ((fact.n >> 32) as u32, fact.n as u32);
@@ -333,13 +381,20 @@ impl LintCheck for Check {
 
         // 2. XML `<resources>` value overrides.
         for fact in p.own(XML_VALUE_OVERRIDE) {
-            if p.in_test_sources(fact.file) || !p.s(fact.c).is_empty() || out.suppressed_at(&PRIVATE_RESOURCE, fact) {
+            if !p.s(fact.c).is_empty() {
+                continue;
+            }
+            let (ty, name) = (p.str(fact.a), p.str(fact.b));
+            let Some(ty_idx) = res_type_idx(ty.as_bytes()) else { continue };
+            if !global_private.contains(&res_key(ty_idx, name)) {
+                continue;
+            }
+            if p.in_test_sources(fact.file) || out.suppressed_at(&PRIVATE_RESOURCE, fact) {
                 continue;
             }
             let m = p.module(fact.file);
             let Some(Some(vis)) = vis_by_module.get(m as usize) else { continue };
-            let (ty, name) = (p.str(fact.a), p.str(fact.b));
-            if let Some(lib) = vis.private_in(ty, name).filter(|_| !public_in_deps(m, ty, name)) {
+            if let Some(lib) = vis.private_in(ty_idx, name).filter(|_| !public_in_deps(m, ty_idx, name)) {
                 let (line, col) = ((fact.n >> 32) as u32, fact.n as u32);
                 out.report_at(&PRIVATE_RESOURCE, fact.file, line, col, override_msg(ty, name, lib));
             }
@@ -347,15 +402,19 @@ impl LintCheck for Check {
 
         // 3. XML `<style>`/`<array>`/`<plurals>` item text references.
         for fact in p.own(XML_TEXT_REF) {
+            let (ty, raw_name) = (p.str(fact.a), p.str(fact.b));
+            let Some(ty_idx) = res_type_idx(ty.as_bytes()) else { continue };
+            let fname_cow = field_name_str(raw_name);
+            if !global_private.contains(&res_key(ty_idx, &fname_cow)) {
+                continue;
+            }
             if p.in_test_sources(fact.file) || out.suppressed_at(&PRIVATE_RESOURCE, fact) {
                 continue;
             }
             let m = p.module(fact.file);
             let Some(Some(vis)) = vis_by_module.get(m as usize) else { continue };
-            let (ty, raw_name) = (p.str(fact.a), p.str(fact.b));
-            let fname = String::from_utf8_lossy(&field_name(raw_name.as_bytes())).into_owned();
-            if let Some(lib) = vis.private_in(ty, &fname) {
-                if is_deliberate_override(m, ty, &fname) || public_in_deps(m, ty, &fname) {
+            if let Some(lib) = vis.private_in(ty_idx, &fname_cow) {
+                if is_deliberate_override(m, ty_idx, &fname_cow) || public_in_deps(m, ty_idx, &fname_cow) {
                     continue;
                 }
                 let (line, col) = ((fact.n >> 32) as u32, fact.n as u32);
@@ -365,24 +424,28 @@ impl LintCheck for Check {
 
         // 4. Kotlin `R.<type>.<name>` references.
         for fact in p.own(KT_REF) {
+            let (ty, name) = (p.str(fact.a), p.str(fact.b));
+            let Some(ty_idx) = res_type_idx(ty.as_bytes()) else { continue };
+            if !global_private.contains(&res_key(ty_idx, name)) {
+                continue;
+            }
             if p.in_test_sources(fact.file) || out.suppressed_at(&PRIVATE_RESOURCE, fact) {
                 continue;
             }
             let m = p.module(fact.file);
             let Some(Some(vis)) = vis_by_module.get(m as usize) else { continue };
-            let (ty, name) = (p.str(fact.a), p.str(fact.b));
-            let Some(lib) = vis.private_in(ty, name) else { continue };
+            let Some(lib) = vis.private_in(ty_idx, name) else { continue };
             let r_pkg = p.s(fact.c);
             let is_foreign = !r_pkg.is_empty()
                 && !mod_pkgs.values().any(|pkgs| pkgs.contains(r_pkg));
-            if !is_foreign && defined_in_module_or_deps(m, ty, name) {
+            if !is_foreign && defined_in_module_or_deps(m, ty_idx, name) {
                 continue;
             }
             // `filterIncident` (lint run by the Android Gradle plugin, module by module): the main
             // project, or one of the modules it depends on, defining the resource drops it
             // (`referencedInMain`, `LOCAL_DEPENDENCIES`). The main project is the module, or each
             // one that checks it as a dependency (`checkDependencies`): reported if one would.
-            if p.main_modules(fact.file).into_iter().all(|main| defined_in_module_or_deps(main, ty, name)) {
+            if p.main_modules(fact.file).into_iter().all(|main| defined_in_module_or_deps(main, ty_idx, name)) {
                 continue;
             }
             out.report(&PRIVATE_RESOURCE, fact, usage_msg(ty, name, lib));
@@ -391,9 +454,6 @@ impl LintCheck for Check {
         // 5. File-based resource overrides (`beforeCheckFile`): unqualified `res/<folder>/<name>.xml` or bitmap.
         for (idx, sf) in p.files.iter().enumerate() {
             let file_idx = idx as u32;
-            if p.in_test_sources(file_idx) {
-                continue;
-            }
             let eligible = match sf.kind {
                 FileKind::Xml(k) => !matches!(k, XmlKind::Manifest | XmlKind::Values),
                 FileKind::Asset => is_bitmap_file(&sf.rel),
@@ -402,18 +462,25 @@ impl LintCheck for Check {
             if !eligible {
                 continue;
             }
-            let m = p.module(file_idx);
-            let Some(Some(vis)) = vis_by_module.get(m as usize) else { continue };
             let Some((folder, file_name)) = res_folder_and_name(&sf.rel) else { continue };
             if folder.contains('-') || folder == "values" {
                 continue;
             }
             let Some(ty) = folder_resource_type(folder) else { continue };
+            let Some(ty_idx) = res_type_idx(ty.as_bytes()) else { continue };
             let base = lint_base_name(file_name);
-            let fname = String::from_utf8_lossy(&field_name(base.as_bytes())).into_owned();
-            if let Some(lib) = vis.private_in(ty, &fname).filter(|_| !public_in_deps(m, ty, &fname)) {
+            let fname_cow = field_name_str(base);
+            if !global_private.contains(&res_key(ty_idx, &fname_cow)) {
+                continue;
+            }
+            if p.in_test_sources(file_idx) {
+                continue;
+            }
+            let m = p.module(file_idx);
+            let Some(Some(vis)) = vis_by_module.get(m as usize) else { continue };
+            if let Some(lib) = vis.private_in(ty_idx, &fname_cow).filter(|_| !public_in_deps(m, ty_idx, &fname_cow)) {
                 if !out.ignored_at_file(&PRIVATE_RESOURCE, file_idx) {
-                    out.report_file(&PRIVATE_RESOURCE, file_idx, override_msg(ty, &fname, lib));
+                    out.report_file(&PRIVATE_RESOURCE, file_idx, override_msg(ty, &fname_cow, lib));
                 }
             }
         }
@@ -469,58 +536,77 @@ fn folder_resource_type(folder: &str) -> Option<&'static str> {
     })
 }
 
+fn res_type_idx(t: &[u8]) -> Option<usize> {
+    Some(match t {
+        b"anim" => 0,
+        b"animator" => 1,
+        b"array" => 2,
+        b"attr" => 3,
+        b"bool" => 4,
+        b"color" => 5,
+        b"dimen" => 6,
+        b"drawable" => 7,
+        b"font" => 8,
+        b"fraction" => 9,
+        b"id" => 10,
+        b"integer" => 11,
+        b"interpolator" => 12,
+        b"layout" => 13,
+        b"menu" => 14,
+        b"mipmap" => 15,
+        b"navigation" => 16,
+        b"plurals" => 17,
+        b"raw" => 18,
+        b"string" => 19,
+        b"style" => 20,
+        b"styleable" => 21,
+        b"transition" => 22,
+        b"xml" => 23,
+        _ => return None,
+    })
+}
+
 fn is_resource_type(t: &[u8]) -> bool {
-    matches!(
-        t,
-        b"anim"
-            | b"animator"
-            | b"array"
-            | b"attr"
-            | b"bool"
-            | b"color"
-            | b"dimen"
-            | b"drawable"
-            | b"font"
-            | b"fraction"
-            | b"id"
-            | b"integer"
-            | b"interpolator"
-            | b"layout"
-            | b"menu"
-            | b"mipmap"
-            | b"navigation"
-            | b"plurals"
-            | b"raw"
-            | b"string"
-            | b"style"
-            | b"styleable"
-            | b"transition"
-            | b"xml"
-    )
+    res_type_idx(t).is_some()
 }
 
 fn is_r_class_type(t: &[u8]) -> bool {
     is_resource_type(t)
 }
 
-// --- AAR ResourceVisibilityLookup (public.txt + R.txt) ----------------------------------------
-
-/// `(type, name)` pairs as a two-level map so lookups borrow `&str` instead of allocating a
-/// `(String, String)` key per probe.
-type ResSet = HashMap<String, HashSet<String>>;
-
-fn res_has(set: &ResSet, ty: &str, name: &str) -> bool {
-    set.get(ty).is_some_and(|names| names.contains(name))
+#[inline]
+fn res_key(ty_idx: usize, name: &str) -> u64 {
+    (ty_idx as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ crate::rules::name_hash(name.as_bytes())
 }
 
-fn res_insert(set: &mut ResSet, ty: &str, name: String) {
-    match set.get_mut(ty) {
-        Some(names) => {
-            names.insert(name);
-        }
-        None => {
-            set.insert(ty.to_string(), HashSet::from([name]));
-        }
+fn field_name_str(s: &str) -> std::borrow::Cow<'_, str> {
+    if !s.as_bytes().iter().any(|&b| b == b'.' || b == b'-' || b == b':') {
+        std::borrow::Cow::Borrowed(s)
+    } else {
+        std::borrow::Cow::Owned(String::from_utf8_lossy(&field_name(s.as_bytes())).into_owned())
+    }
+}
+
+// --- AAR ResourceVisibilityLookup (public.txt + R.txt) ----------------------------------------
+
+/// `(type, name)` pairs indexed by the 24 fixed Android resource types with `FxSet` buckets.
+struct ResSet([FxSet<Box<str>>; 24]);
+
+impl Default for ResSet {
+    fn default() -> Self {
+        Self(std::array::from_fn(|_| FxSet::default()))
+    }
+}
+
+impl ResSet {
+    #[inline]
+    fn has(&self, ty_idx: usize, name: &str) -> bool {
+        self.0[ty_idx].contains(name)
+    }
+
+    #[inline]
+    fn insert(&mut self, ty_idx: usize, name: Box<str>) {
+        self.0[ty_idx].insert(name);
     }
 }
 
@@ -528,9 +614,9 @@ fn res_insert(set: &mut ResSet, ty: &str, name: String) {
 struct LibVisibility {
     coordinates: String,
     /// `None` if `public.txt` does not exist (all library resources are public).
-    public: Option<ResSet>,
+    public: Option<Arc<ResSet>>,
     /// `None` if `R.txt` does not exist.
-    all: Option<ResSet>,
+    all: Option<Arc<ResSet>>,
 }
 
 impl LibVisibility {
@@ -538,60 +624,146 @@ impl LibVisibility {
         self.public.is_none()
     }
 
-    fn is_known(&self, ty: &str, name: &str) -> bool {
-        self.all.as_ref().is_some_and(|a| res_has(a, ty, name))
+    #[inline]
+    fn is_known(&self, ty_idx: usize, name: &str) -> bool {
+        self.all.as_ref().is_some_and(|a| a.has(ty_idx, name))
     }
 
-    fn is_public(&self, ty: &str, name: &str) -> bool {
-        self.is_known(ty, name)
-            && self
-                .public
-                .as_ref()
-                .is_none_or(|p| res_has(p, ty, name))
-    }
-
+    #[cfg(test)]
     fn is_private(&self, ty: &str, name: &str) -> bool {
-        let Some(public) = &self.public else {
-            return false;
-        };
-        // Without `R.txt` we cannot know which resources belong to this library; never claim
-        // arbitrary resources are private to it.
-        let Some(all) = &self.all else {
-            return false;
-        };
-        if !res_has(all, ty, name) {
-            return false;
-        }
-        !res_has(public, ty, name)
+        let Some(ty_idx) = res_type_idx(ty.as_bytes()) else { return false };
+        let (Some(public), Some(all)) = (&self.public, &self.all) else { return false };
+        all.has(ty_idx, name) && !public.has(ty_idx, name)
     }
 }
 
 struct ModuleVisibility {
-    libs: Vec<Rc<LibVisibility>>,
+    libs: Vec<LibVisibility>,
 }
 
-/// What `load_lib_visibility` and `load_dir_visibility` found, by what they were asked: most
-/// libraries are on many modules' classpaths, and each archive or folder is read once.
+/// Preloaded `public.txt` / `R.txt` sets across all unique AARs and manifest directories,
+/// indexed directly by `model.artifacts` / `model.lib_manifests` slot (O(1), zero `PathBuf` hashing).
 #[derive(Default)]
 struct Loads {
-    libs: HashMap<(String, PathBuf), Option<Rc<LibVisibility>>>,
-    dirs: HashMap<(String, PathBuf), Option<Rc<LibVisibility>>>,
+    libs: Vec<Option<LibVisibility>>,
+    dirs: Vec<Option<LibVisibility>>,
 }
 
 impl Loads {
-    fn lib(&mut self, coords: &str, path: &Path) -> Option<Rc<LibVisibility>> {
-        self.libs.entry((coords.to_string(), path.to_path_buf())).or_insert_with(|| load_lib_visibility(coords, path).map(Rc::new)).clone()
+    fn preload(model: &crate::model::Model, modules: &[String]) -> Loads {
+        let mut need_lib = vec![false; model.artifacts.len()];
+        let mut need_dir = vec![false; model.lib_manifests.len()];
+        for dir in modules {
+            let Some(mm) = model.find_module(dir) else { continue };
+            for (cfg, ids) in &mm.classpaths {
+                if cfg.to_ascii_lowercase().contains("test") {
+                    continue;
+                }
+                for &idx in ids {
+                    if let Some(slot) = need_lib.get_mut(idx) {
+                        *slot = true;
+                    }
+                }
+            }
+            for (cfg, ids) in &mm.manifests {
+                if cfg.to_ascii_lowercase().contains("test") {
+                    continue;
+                }
+                for &idx in ids {
+                    if let Some(slot) = need_dir.get_mut(idx) {
+                        *slot = true;
+                    }
+                }
+            }
+        }
+        let lib_idxs: Vec<usize> = need_lib.iter().enumerate().filter_map(|(i, &b)| b.then_some(i)).collect();
+        let dir_idxs: Vec<usize> = need_dir.iter().enumerate().filter_map(|(i, &b)| b.then_some(i)).collect();
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+
+        let mut libs: Vec<Option<LibVisibility>> = vec![None; model.artifacts.len()];
+        if !lib_idxs.is_empty() {
+            let t = threads.min(lib_idxs.len());
+            let loaded: Vec<(usize, Option<LibVisibility>)> = if t <= 1 || lib_idxs.len() < 8 {
+                lib_idxs.iter().map(|&idx| {
+                    let art = &model.artifacts[idx];
+                    (idx, load_lib_visibility(&art.coordinates, &art.path))
+                }).collect()
+            } else {
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                std::thread::scope(|s| {
+                    let mut hs = Vec::with_capacity(t);
+                    for _ in 0..t {
+                        let (next, lib_idxs) = (&next, &lib_idxs);
+                        hs.push(s.spawn(move || {
+                            let mut local = Vec::new();
+                            loop {
+                                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(&idx) = lib_idxs.get(i) else { return local };
+                                let art = &model.artifacts[idx];
+                                local.push((idx, load_lib_visibility(&art.coordinates, &art.path)));
+                            }
+                        }));
+                    }
+                    hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+                })
+            };
+            for (idx, lv) in loaded {
+                libs[idx] = lv;
+            }
+        }
+
+        let mut dirs: Vec<Option<LibVisibility>> = vec![None; model.lib_manifests.len()];
+        if !dir_idxs.is_empty() {
+            let t = threads.min(dir_idxs.len());
+            let loaded: Vec<(usize, Option<LibVisibility>)> = if t <= 1 || dir_idxs.len() < 8 {
+                dir_idxs.iter().map(|&idx| {
+                    let art = &model.lib_manifests[idx];
+                    let lv = art.path.parent().and_then(|p| load_dir_visibility(&art.coordinates, p));
+                    (idx, lv)
+                }).collect()
+            } else {
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                std::thread::scope(|s| {
+                    let mut hs = Vec::with_capacity(t);
+                    for _ in 0..t {
+                        let (next, dir_idxs) = (&next, &dir_idxs);
+                        hs.push(s.spawn(move || {
+                            let mut local = Vec::new();
+                            loop {
+                                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(&idx) = dir_idxs.get(i) else { return local };
+                                let art = &model.lib_manifests[idx];
+                                let lv = art.path.parent().and_then(|p| load_dir_visibility(&art.coordinates, p));
+                                local.push((idx, lv));
+                            }
+                        }));
+                    }
+                    hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+                })
+            };
+            for (idx, lv) in loaded {
+                dirs[idx] = lv;
+            }
+        }
+
+        Loads { libs, dirs }
     }
 
-    fn dir(&mut self, coords: &str, dir: &Path) -> Option<Rc<LibVisibility>> {
-        self.dirs.entry((coords.to_string(), dir.to_path_buf())).or_insert_with(|| load_dir_visibility(coords, dir).map(Rc::new)).clone()
+    #[inline]
+    fn lib(&self, idx: usize) -> Option<&LibVisibility> {
+        self.libs.get(idx).and_then(|v| v.as_ref())
+    }
+
+    #[inline]
+    fn dir(&self, idx: usize) -> Option<&LibVisibility> {
+        self.dirs.get(idx).and_then(|v| v.as_ref())
     }
 }
 
 impl ModuleVisibility {
-    fn load(model: &crate::model::Model, mm: &crate::model::Module, loads: &mut Loads) -> Option<ModuleVisibility> {
-        let mut libs = Vec::new();
-        let mut seen_coords: HashSet<&str> = HashSet::new();
+    fn load(model: &crate::model::Model, mm: &crate::model::Module, loads: &Loads) -> Option<ModuleVisibility> {
+        let mut libs: Vec<LibVisibility> = Vec::new();
+        let mut seen_coords: FxSet<&str> = FxSet::default();
 
         // 1. Check artifacts on main compile classpaths (`.aar` zip archives or unpacked `classes.jar`).
         for (cfg, ids) in &mm.classpaths {
@@ -603,8 +775,8 @@ impl ModuleVisibility {
                 if !art.coordinates.is_empty() && !seen_coords.insert(art.coordinates.as_str()) {
                     continue;
                 }
-                if let Some(lv) = loads.lib(&art.coordinates, &art.path) {
-                    libs.push(lv);
+                if let Some(lv) = loads.lib(idx) {
+                    libs.push(lv.clone());
                 }
             }
         }
@@ -617,18 +789,16 @@ impl ModuleVisibility {
             }
             for &idx in ids {
                 let Some(art) = model.lib_manifests.get(idx) else { continue };
-                if let Some(dir) = art.path.parent() {
-                    if let Some(lv) = loads.dir(&art.coordinates, dir) {
-                        if let Some(existing) = libs.iter_mut().find(|l| l.coordinates == art.coordinates) {
-                            if existing.public.is_none() && lv.public.is_some() {
-                                Rc::make_mut(existing).public = lv.public.clone();
-                            }
-                            if existing.all.is_none() && lv.all.is_some() {
-                                Rc::make_mut(existing).all = lv.all.clone();
-                            }
-                        } else {
-                            libs.push(lv);
+                if let Some(lv) = loads.dir(idx) {
+                    if let Some(existing) = libs.iter_mut().find(|l| l.coordinates == art.coordinates) {
+                        if existing.public.is_none() && lv.public.is_some() {
+                            existing.public = lv.public.clone();
                         }
+                        if existing.all.is_none() && lv.all.is_some() {
+                            existing.all = lv.all.clone();
+                        }
+                    } else {
+                        libs.push(lv.clone());
                     }
                 }
             }
@@ -642,39 +812,33 @@ impl ModuleVisibility {
     }
 
     /// Mirrors `ResourceVisibilityLookup.create(List)` (`LibraryResourceVisibility` for 1 lib,
-    /// `MultipleLibraryResourceVisibility` for >1 libs).
-    fn private_in(&self, ty: &str, name: &str) -> Option<&str> {
-        if ty == "id" || self.libs.is_empty() {
+    /// `MultipleLibraryResourceVisibility` for >1 libs), in a single pass over `self.libs`.
+    fn private_in(&self, ty_idx: usize, name: &str) -> Option<&str> {
+        if ty_idx == 10 || self.libs.is_empty() {
             return None;
         }
-        if self.libs.len() == 1 {
-            let l = &self.libs[0];
-            if l.is_private(ty, name) {
-                return Some(if l.coordinates.is_empty() { "the library" } else { l.coordinates.as_str() });
-            }
-            return None;
-        }
-        // MultipleLibraryResourceVisibility: if any library marks it public, it is NOT private.
-        if self.libs.iter().any(|l| l.is_public(ty, name)) {
-            return None;
-        }
-        if !self.libs.iter().any(|l| l.is_known(ty, name)) {
-            return None;
-        }
+        let mut first_private: Option<&str> = None;
         for l in &self.libs {
-            if l.is_private(ty, name) {
-                return Some(if l.coordinates.is_empty() { "the library" } else { l.coordinates.as_str() });
+            if l.is_known(ty_idx, name) {
+                // If any library knows this resource and exposes it as public (or has no
+                // `public.txt`), `MultipleLibraryResourceVisibility` treats it as public.
+                if l.public.as_ref().is_none_or(|p| p.has(ty_idx, name)) {
+                    return None;
+                }
+                if first_private.is_none() {
+                    first_private = Some(if l.coordinates.is_empty() { "the library" } else { l.coordinates.as_str() });
+                }
             }
         }
-        None
+        first_private
     }
 }
 
 fn load_lib_visibility(coords: &str, path: &Path) -> Option<LibVisibility> {
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("aar")) && path.is_file() {
         let (public_bytes, r_bytes) = read_aar_visibility_entries(path)?;
-        let public = public_bytes.as_deref().map(parse_public_txt);
-        let all = r_bytes.as_deref().map(parse_r_txt);
+        let public = public_bytes.as_deref().map(|b| Arc::new(parse_public_txt(b)));
+        let all = r_bytes.as_deref().map(|b| Arc::new(parse_r_txt(b)));
         if public.is_none() && all.is_none() {
             return None;
         }
@@ -692,8 +856,8 @@ fn load_lib_visibility(coords: &str, path: &Path) -> Option<LibVisibility> {
 fn load_dir_visibility(coords: &str, dir: &Path) -> Option<LibVisibility> {
     let pub_path = dir.join("public.txt");
     let r_path = dir.join("R.txt");
-    let public = if pub_path.is_file() { std::fs::read(&pub_path).ok().map(|b| parse_public_txt(&b)) } else { None };
-    let all = if r_path.is_file() { std::fs::read(&r_path).ok().map(|b| parse_r_txt(&b)) } else { None };
+    let public = if pub_path.is_file() { std::fs::read(&pub_path).ok().map(|b| Arc::new(parse_public_txt(&b))) } else { None };
+    let all = if r_path.is_file() { std::fs::read(&r_path).ok().map(|b| Arc::new(parse_r_txt(&b))) } else { None };
     if public.is_none() && all.is_none() {
         return None;
     }
@@ -703,17 +867,21 @@ fn load_dir_visibility(coords: &str, dir: &Path) -> Option<LibVisibility> {
 /// Parse `public.txt` (`ResourceVisibilityLookup$LibraryResourceVisibility.computeVisibilityMap`):
 /// each line is `<type> <name>` (with `.` replaced by `_`).
 fn parse_public_txt(bytes: &[u8]) -> ResSet {
-    let mut set = ResSet::new();
+    let mut set = ResSet::default();
     let text = String::from_utf8_lossy(bytes);
     for line in text.lines() {
         let Some((ty, rest)) = line.split_once(' ') else { continue };
-        if ty.is_empty() || !is_resource_type(ty.as_bytes()) {
+        let Some(ty_idx) = res_type_idx(ty.as_bytes()) else { continue };
+        let trimmed = rest.trim_end_matches('\r');
+        if trimmed.is_empty() {
             continue;
         }
-        let name = rest.trim_end_matches('\r').replace('.', "_");
-        if !name.is_empty() {
-            res_insert(&mut set, ty, name);
-        }
+        let name: Box<str> = if trimmed.as_bytes().contains(&b'.') {
+            trimmed.replace('.', "_").into_boxed_str()
+        } else {
+            Box::from(trimmed)
+        };
+        set.insert(ty_idx, name);
     }
     set
 }
@@ -721,103 +889,45 @@ fn parse_public_txt(bytes: &[u8]) -> ResSet {
 /// Parse `R.txt` (`ResourceVisibilityLookup.readSymbolFile`):
 /// lines starting with `int <type> <name> ...` (skipping `int[] styleable ...`).
 fn parse_r_txt(bytes: &[u8]) -> ResSet {
-    let mut set = ResSet::new();
+    let mut set = ResSet::default();
     let text = String::from_utf8_lossy(bytes);
     for line in text.lines() {
         let Some(rest) = line.strip_prefix("int ") else { continue };
         let Some((ty, rest)) = rest.split_once(' ') else { continue };
-        if !is_resource_type(ty.as_bytes()) {
-            continue;
-        }
+        let Some(ty_idx) = res_type_idx(ty.as_bytes()) else { continue };
         let name = rest.split(' ').next().unwrap_or("").trim_end_matches('\r');
         if !name.is_empty() {
-            res_insert(&mut set, ty, name.to_string());
+            set.insert(ty_idx, Box::from(name));
         }
     }
     set
 }
 
-/// Minimal zero-dependency ZIP reader for `public.txt` and `R.txt` inside an `.aar` archive,
-/// reusing `crate::classpath::inflate::inflate` for deflated entries.
+/// Reads only `public.txt` and `R.txt` from an `.aar` archive via its ZIP central directory
+/// (without reading the entire `.aar` file into memory).
 fn read_aar_visibility_entries(path: &Path) -> Option<(Option<Vec<u8>>, Option<Vec<u8>>)> {
-    let data = std::fs::read(path).ok()?;
-    let eocd = find_eocd(&data)?;
-    let cd_size = u32::from_le_bytes(data[eocd + 12..eocd + 16].try_into().ok()?) as usize;
-    let cd_off = u32::from_le_bytes(data[eocd + 16..eocd + 20].try_into().ok()?) as usize;
-    if cd_off.checked_add(cd_size)? > data.len() {
-        return None;
-    }
-    let mut public_txt = None;
-    let mut r_txt = None;
-    let mut at = cd_off;
-    let cd_end = cd_off + cd_size;
-    while at + 46 <= cd_end && &data[at..at + 4] == b"PK\x01\x02" {
-        let method = u16::from_le_bytes(data[at + 10..at + 12].try_into().ok()?);
-        let comp_size = u32::from_le_bytes(data[at + 20..at + 24].try_into().ok()?) as usize;
-        let uncomp_size = u32::from_le_bytes(data[at + 24..at + 28].try_into().ok()?) as usize;
-        let name_len = u16::from_le_bytes(data[at + 28..at + 30].try_into().ok()?) as usize;
-        let extra_len = u16::from_le_bytes(data[at + 30..at + 32].try_into().ok()?) as usize;
-        let comment_len = u16::from_le_bytes(data[at + 32..at + 34].try_into().ok()?) as usize;
-        let local_off = u32::from_le_bytes(data[at + 42..at + 46].try_into().ok()?) as usize;
-        let name_end = at + 46 + name_len;
-        if name_end > cd_end {
-            break;
-        }
-        let name = &data[at + 46..name_end];
-        if name == b"public.txt" || name == b"R.txt" {
-            if let Some(content) = extract_zip_entry(&data, local_off, method, comp_size, uncomp_size) {
-                if name == b"public.txt" {
-                    public_txt = Some(content);
-                } else {
-                    r_txt = Some(content);
-                }
-                if public_txt.is_some() && r_txt.is_some() {
-                    break;
-                }
+    let file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let zip = Zip::open(Store::File(file, len)).ok()?;
+    let mut pub_at = None;
+    let mut r_at = None;
+    for (at, name) in zip.entries() {
+        if name == b"public.txt" {
+            pub_at = Some(at);
+            if r_at.is_some() {
+                break;
+            }
+        } else if name == b"R.txt" {
+            r_at = Some(at);
+            if pub_at.is_some() {
+                break;
             }
         }
-        at = name_end + extra_len + comment_len;
     }
+    let mut inflated = 0u64;
+    let public_txt = pub_at.and_then(|at| zip.read(at, &mut inflated).ok());
+    let r_txt = r_at.and_then(|at| zip.read(at, &mut inflated).ok());
     Some((public_txt, r_txt))
-}
-
-fn find_eocd(data: &[u8]) -> Option<usize> {
-    if data.len() < 22 {
-        return None;
-    }
-    let min_pos = data.len().saturating_sub(22 + 65_535);
-    for i in (min_pos..=data.len() - 22).rev() {
-        if &data[i..i + 4] == b"PK\x05\x06" {
-            let comment_len = u16::from_le_bytes([data[i + 20], data[i + 21]]) as usize;
-            if i + 22 + comment_len == data.len() {
-                return Some(i);
-            }
-        }
-    }
-    None
-}
-
-fn extract_zip_entry(data: &[u8], local_off: usize, method: u16, comp_size: usize, uncomp_size: usize) -> Option<Vec<u8>> {
-    if local_off + 30 > data.len() || &data[local_off..local_off + 4] != b"PK\x03\x04" {
-        return None;
-    }
-    let name_len = u16::from_le_bytes([data[local_off + 26], data[local_off + 27]]) as usize;
-    let extra_len = u16::from_le_bytes([data[local_off + 28], data[local_off + 29]]) as usize;
-    let start = local_off + 30 + name_len + extra_len;
-    let end = start.checked_add(comp_size)?;
-    let raw = data.get(start..end)?;
-    match method {
-        0 => Some(raw.to_vec()),
-        8 => {
-            let mut out = vec![0u8; uncomp_size];
-            if inflate(raw, &mut out).ok()? == uncomp_size {
-                Some(out)
-            } else {
-                None
-            }
-        }
-        _ => None,
-    }
 }
 
 #[cfg(test)]

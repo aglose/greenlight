@@ -52,7 +52,10 @@ fn is_factory_method(f: &KtFile, n: u32, name: &str) -> bool {
 }
 
 /// The annotation entries of a modifier list, those inside `@[…]` included: their short names.
-fn annotated_with_any(f: &KtFile, n: u32, names: &[String]) -> bool {
+fn annotated_with_any(f: &KtFile, n: u32, names: &[Box<str>]) -> bool {
+    if names.is_empty() {
+        return false;
+    }
     let tree = f.tree;
     let Some(list) = tree.child(n, K::ModifierList) else { return false };
     let entry_name = |e: u32| {
@@ -62,10 +65,10 @@ fn annotated_with_any(f: &KtFile, n: u32, names: &[String]) -> bool {
             .map(|r| f.text_str(r))
     };
     tree.children(list).any(|c| match tree.k(c) {
-        K::AnnotationEntry => entry_name(c).is_some_and(|x| names.iter().any(|s| s == x)),
+        K::AnnotationEntry => entry_name(c).is_some_and(|x| names.iter().any(|s| s.as_ref() == x)),
         K::Annotation => tree
             .children(c)
-            .any(|e| tree.k(e) == K::AnnotationEntry && entry_name(e).is_some_and(|x| names.iter().any(|s| s == x))),
+            .any(|e| tree.k(e) == K::AnnotationEntry && entry_name(e).is_some_and(|x| names.iter().any(|s| s.as_ref() == x))),
         _ => false,
     })
 }
@@ -87,17 +90,12 @@ impl KtRule for Rule {
         if f.has_modifier(n, Soft::Override) || is_factory_method(f, n, name) {
             return;
         }
-        // `ktlint_function_naming_ignore_when_annotated_with`: a comma-separated list of names, as
-        // written (ktlint does not lower-case them). Absent, nothing is ignored. Set to `unset`,
-        // ktlint reads it as the name `unset` (functions annotated `@unset` are ignored).
-        let names: Vec<String> = match super::props(out).props.raw("ktlint_function_naming_ignore_when_annotated_with") {
-            None => Vec::new(),
-            Some(v) => v.split(',').map(|s| s.trim().to_string()).collect(),
-        };
-        if annotated_with_any(f, n, &names) {
+        // `ktlint_function_naming_ignore_when_annotated_with`: pre-parsed once per `.editorconfig`.
+        let ec = super::props(out);
+        if annotated_with_any(f, n, ec.fn_naming_ignore_anns()) {
             return;
         }
-        if regexes()[1].matches(name) && import_paths(f, |path, _| TEST_LIBRARIES.iter().any(|l| path.starts_with(l))) {
+        if regexes()[1].matches(name) && TEST_LIBRARIES.iter().any(|l| imports_from(f, l)) {
             return;
         }
         out.ktlint(off, "Function name should start with a lowercase letter (except factory methods) and use camel case");

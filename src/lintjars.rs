@@ -54,9 +54,17 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "timber",
 ];
 
+/// The ids of the issues of `LIBRARY_CHECKS`, cached for the process.
+pub(crate) fn library_issue_ids_ref() -> &'static HashSet<&'static str> {
+    static IDS: std::sync::OnceLock<HashSet<&'static str>> = std::sync::OnceLock::new();
+    IDS.get_or_init(|| {
+        crate::rules::lint::modules().into_iter().filter(|(m, _, _)| LIBRARY_CHECKS.contains(m)).flat_map(|(_, issues, _)| issues.iter().map(|i| i.id)).collect()
+    })
+}
+
 /// The ids of the issues of `LIBRARY_CHECKS`.
 pub fn library_issue_ids() -> HashSet<&'static str> {
-    crate::rules::lint::modules().into_iter().filter(|(m, _, _)| LIBRARY_CHECKS.contains(m)).flat_map(|(_, issues, _)| issues.iter().map(|i| i.id)).collect()
+    library_issue_ids_ref().clone()
 }
 
 /// What a lint check jar holds, as read (see `classpath::lint_jar_ids`).
@@ -316,7 +324,13 @@ pub fn gate(cfg: &Config, files: &[SourceFile], metas: &[&'static RuleMeta], fin
     if !model.modules.iter().any(|m| m.lint_jars.is_some()) {
         return findings;
     }
-    let library = library_issue_ids();
+    let library = library_issue_ids_ref();
+    if !findings.iter().any(|f| {
+        let meta = metas[f.rule as usize];
+        meta.origin == Origin::Lint && library.contains(meta.id)
+    }) {
+        return findings;
+    }
     let mut jars = Jars::default();
     // Per (module, issue): whether one of the module's lint.jars has the issue.
     let mut has: HashMap<(*const Module, &'static str), bool> = HashMap::new();

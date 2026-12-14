@@ -297,16 +297,109 @@ pub struct ImportSpan {
     star: bool,
 }
 
+/// Cached imports of a file: the ordered spans plus O(1) hash indices for `imported`,
+/// `resolves_to`, `has_import`, and `imports_from`.
+pub struct ImportTable {
+    pub(crate) spans: Vec<ImportSpan>,
+    /// `name_hash(local_name)` -> first matching index in `spans`, or `u32::MAX` on hash collision.
+    by_name: crate::sem::fx::FxMap<u64, u32>,
+    /// Byte spans of star-import paths (`import a.b.*` -> `a.b`).
+    stars: Vec<(u32, u32)>,
+    /// Byte spans of paths hidden by an aliased import (`import a.Foo as Bar` -> `a.Foo`).
+    aliased_paths: Vec<(u32, u32)>,
+}
+
 /// The file's import directives, read from its tree (`KtFile::import_table` keeps them).
-pub fn read_imports(f: &KtFile) -> Vec<ImportSpan> {
+pub fn read_imports(f: &KtFile) -> ImportTable {
     let base = f.src.as_ptr() as usize;
     let at = |s: &[u8]| {
         let start = s.as_ptr() as usize - base;
         (start as u32, (start + s.len()) as u32)
     };
-    imports_uncached(f)
-        .map(|i| ImportSpan { node: i.node, path: at(i.path), alias: i.alias.map(at), star: i.star })
-        .collect()
+    let mut spans: Vec<ImportSpan> = Vec::new();
+    let mut by_name: crate::sem::fx::FxMap<u64, u32> = crate::sem::fx::FxMap::default();
+    let mut stars: Vec<(u32, u32)> = Vec::new();
+    let mut aliased_paths: Vec<(u32, u32)> = Vec::new();
+    for i in imports_uncached(f) {
+        let idx = spans.len() as u32;
+        let path_span = at(i.path);
+        if i.star {
+            stars.push(path_span);
+        } else {
+            if i.alias.is_some() {
+                aliased_paths.push(path_span);
+            }
+            let h = crate::rules::name_hash(i.local_name());
+            match by_name.entry(h) {
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    e.insert(idx);
+                }
+                std::collections::hash_map::Entry::Occupied(mut e) => {
+                    // Only mark collision if a DIFFERENT local name shares the same 64-bit hash;
+                    // duplicate imports of the same local name keep the first one (matching `find`).
+                    let prev = *e.get();
+                    if prev != u32::MAX {
+                        let ps = spans[prev as usize];
+                        let prev_local = match ps.alias {
+                            Some((a, b)) => &f.src[a as usize..b as usize],
+                            None => {
+                                let p = &f.src[ps.path.0 as usize..ps.path.1 as usize];
+                                match p.iter().rposition(|&b| b == b'.') {
+                                    Some(k) => &p[k + 1..],
+                                    None => p,
+                                }
+                            }
+                        };
+                        if prev_local != i.local_name() {
+                            *e.get_mut() = u32::MAX;
+                        }
+                    }
+                }
+            }
+        }
+        spans.push(ImportSpan { node: i.node, path: path_span, alias: i.alias.map(at), star: i.star });
+    }
+    ImportTable { spans, by_name, stars, aliased_paths }
+}
+
+impl ImportTable {
+    #[inline]
+    pub(crate) fn lookup<'a>(&self, src: &'a [u8], simple: &[u8]) -> Option<&'a [u8]> {
+        let &idx = self.by_name.get(&crate::rules::name_hash(simple))?;
+        if idx != u32::MAX {
+            let s = self.spans[idx as usize];
+            let local = match s.alias {
+                Some((a, b)) => &src[a as usize..b as usize],
+                None => {
+                    let p = &src[s.path.0 as usize..s.path.1 as usize];
+                    match p.iter().rposition(|&b| b == b'.') {
+                        Some(k) => &p[k + 1..],
+                        None => p,
+                    }
+                }
+            };
+            return (local == simple).then(|| &src[s.path.0 as usize..s.path.1 as usize]);
+        }
+        for s in &self.spans {
+            if s.star {
+                continue;
+            }
+            let local = match s.alias {
+                Some((a, b)) => &src[a as usize..b as usize],
+                None => {
+                    let p = &src[s.path.0 as usize..s.path.1 as usize];
+                    match p.iter().rposition(|&b| b == b'.') {
+                        Some(k) => &p[k + 1..],
+                        None => p,
+                    }
+                }
+            };
+            if local == simple {
+                return Some(&src[s.path.0 as usize..s.path.1 as usize]);
+            }
+        }
+        None
+    }
 }
 
 fn imports_uncached<'a, 'f>(f: &'f KtFile<'a>) -> impl Iterator<Item = Import<'a>> + 'f {
@@ -350,8 +443,9 @@ fn imports_uncached<'a, 'f>(f: &'f KtFile<'a>) -> impl Iterator<Item = Import<'a
 }
 
 /// The fully qualified name an unqualified name stands for, going by the file's explicit imports.
+#[inline]
 pub fn imported<'a>(f: &KtFile<'a>, simple: &[u8]) -> Option<&'a [u8]> {
-    imports(f).find(|i| !i.star && i.local_name() == simple).map(|i| i.path)
+    f.import_index().lookup(f.src, simple)
 }
 
 /// The packages every Kotlin file imports with `*` on the JVM (`JvmPlatformAnalyzerServices`):
@@ -412,33 +506,34 @@ fn split_fq(fq: &[u8]) -> (&[u8], &[u8]) {
 /// `import a.*`). greenlight cannot know what other packages declare, so a star import of another
 /// package, or the file's package, is taken not to declare the name.
 fn resolves_to(f: &KtFile, simple: &[u8], fq: &str, as_type: bool) -> bool {
-    let fq = fq.as_bytes();
-    let (pkg, last) = split_fq(fq);
-    let mut star = false;
-    let mut hidden = false;
-    for i in imports(f) {
-        if i.star {
-            star |= i.path == pkg;
-        } else if i.local_name() == simple {
-            return i.path == fq;
-        } else if i.alias.is_some() && i.path == fq {
-            hidden = true;
-        }
+    let fq_bytes = fq.as_bytes();
+    let (pkg, last) = split_fq(fq_bytes);
+    let table = f.import_index();
+    let src = f.src;
+    if let Some(path) = table.lookup(src, simple) {
+        return path == fq_bytes;
     }
-    if simple != last || hidden {
+    if simple != last {
+        return false;
+    }
+    if !table.aliased_paths.is_empty()
+        && table.aliased_paths.iter().any(|&(a, b)| &src[a as usize..b as usize] == fq_bytes)
+    {
         return false;
     }
     if package_name(f) == pkg {
         return true;
     }
-    let simple_str = std::str::from_utf8(simple).unwrap_or("");
     if as_type {
         // A built-in name is the built-in, whatever a star import brings.
-        if let Some(&(_, p)) = BUILTIN_CLASSIFIERS.iter().find(|(n, _)| *n == simple_str) {
-            return p.as_bytes() == pkg;
+        if let Ok(simple_str) = std::str::from_utf8(simple) {
+            if let Some(&(_, p)) = BUILTIN_CLASSIFIERS.iter().find(|(n, _)| *n == simple_str) {
+                return p.as_bytes() == pkg;
+            }
         }
     }
-    star || DEFAULT_IMPORTS.iter().any(|d| d.as_bytes() == pkg)
+    table.stars.iter().any(|&(a, b)| &src[a as usize..b as usize] == pkg)
+        || DEFAULT_IMPORTS.iter().any(|d| d.as_bytes() == pkg)
 }
 
 /// Whether the unqualified name `simple`, used in this file as a function, a property or a
@@ -459,13 +554,30 @@ pub fn refers_to_type(f: &KtFile, simple: &[u8], fq: &str) -> bool {
 /// package, or (for a declaration in one of `DEFAULT_IMPORTS`) without importing it at all.
 pub fn has_import(f: &KtFile, fq: &str) -> bool {
     let fqb = fq.as_bytes();
-    let (pkg, _) = split_fq(fqb);
-    imports(f).any(|i| if i.star { i.path == pkg } else { i.path == fqb }) || DEFAULT_IMPORTS.iter().any(|d| d.as_bytes() == pkg)
+    let (pkg, last) = split_fq(fqb);
+    let table = f.import_index();
+    let src = f.src;
+    if table.lookup(src, last) == Some(fqb) {
+        return true;
+    }
+    if !table.aliased_paths.is_empty()
+        && table.aliased_paths.iter().any(|&(a, b)| &src[a as usize..b as usize] == fqb)
+    {
+        return true;
+    }
+    // Fallback if two non-star imports had the same local name `last` (rare: shadowed earlier).
+    if table.spans.iter().any(|s| !s.star && &src[s.path.0 as usize..s.path.1 as usize] == fqb) {
+        return true;
+    }
+    table.stars.iter().any(|&(a, b)| &src[a as usize..b as usize] == pkg)
+        || DEFAULT_IMPORTS.iter().any(|d| d.as_bytes() == pkg)
 }
 
 /// Whether any import of the file starts with this package prefix (`androidx.compose.`).
 pub fn imports_from(f: &KtFile, prefix: &str) -> bool {
-    imports(f).any(|i| i.path.starts_with(prefix.as_bytes()))
+    let pb = prefix.as_bytes();
+    let src = f.src;
+    f.import_table().iter().any(|s| src[s.path.0 as usize..s.path.1 as usize].starts_with(pb))
 }
 
 // --- the shared facts -------------------------------------------------------------------------

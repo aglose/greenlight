@@ -938,6 +938,24 @@ impl<'a> ClassFile<'a> {
         Ok((superclass, interfaces))
     }
 
+    /// The raw names of every field and method in the file, without decoding any attributes.
+    pub(crate) fn member_names(&self) -> Res<Vec<&'a [u8]>> {
+        let mut out = Vec::new();
+        let mut c = Cur { d: self.data, p: self.members };
+        for _ in 0..2 {
+            let n = c.u2()? as usize;
+            out.reserve(n);
+            for _ in 0..n {
+                c.take(2)?;
+                let name = self.utf8(c.u2()?)?;
+                c.take(2)?;
+                c.attributes(|_, _| Ok(()))?;
+                out.push(name);
+            }
+        }
+        Ok(out)
+    }
+
     /// Every field, then every method, in the file's order, with its annotations.
     pub(crate) fn annotated_members(&self) -> Res<Vec<Annotated<'a>>> {
         let mut out = Vec::new();

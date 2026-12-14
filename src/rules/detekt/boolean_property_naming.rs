@@ -22,6 +22,8 @@ use crate::rules::psi;
 use crate::sem::ty::Ty;
 use crate::sem::{Local, Sem};
 
+mod inference;
+
 pub const IMPLEMENTED: bool = true;
 
 pub static META: RuleMeta = RuleMeta {
@@ -87,8 +89,12 @@ impl KtRule for Rule {
         if f.has_modifier(decl, Soft::Const) || f.has_modifier(decl, Soft::Override) || pattern.contains_match(&name) {
             return;
         }
-        let ty = match property_type(cx, decl) {
-            Ty::Unknown if has_unresolved_enclosing_super(cx, decl) => cx.with_unresolved_supers_ignored(|lenient| property_type(lenient, decl)),
+        let resolve = |s: &mut Sem| match property_type(s, decl) {
+            Ty::Unknown if inference::inferred_boolean(s, decl) => crate::sem::ty::cls("kotlin.Boolean"),
+            t => t,
+        };
+        let ty = match resolve(cx) {
+            Ty::Unknown if has_unresolved_enclosing_super(cx, decl) => cx.with_unresolved_supers_ignored(resolve),
             t => t,
         };
         match ty {
@@ -136,7 +142,10 @@ pub(crate) fn property_type(cx: &mut Sem, decl: u32) -> Ty {
             None => Ty::Unknown,
         };
     }
-    // A getter whose type is the type of its expression.
+    getter_expression(f, decl).map_or(Ty::Unknown, |e| cx.type_of(e))
+}
+
+fn getter_expression(f: &KtFile, decl: u32) -> Option<u32> {
     let getter = f.tree.children(decl).find(|&a| {
         if f.tree.k(a) != K::PropertyAccessor {
             return false;
@@ -147,10 +156,7 @@ pub(crate) fn property_type(cx: &mut Sem, decl: u32) -> Ty {
         };
         f.tok(kw).soft() == Soft::Get && f.own_token(a, T::Eq).is_some()
     });
-    match getter.and_then(|a| psi::body_expression(f, a)) {
-        Some(e) => cx.type_of(e),
-        None => Ty::Unknown,
-    }
+    getter.and_then(|a| psi::body_expression(f, a))
 }
 
 const COMPOSE: &str = "androidx.compose.runtime";
@@ -710,6 +716,207 @@ class ShadowedMembers(val source: Source) : MissingBase() {
             vec![
                 ("Controls.kt".to_string(), 10, 9, msg("named")),
                 ("Controls.kt".to_string(), 11, 9, msg("explicit")),
+            ]
+        );
+    }
+
+    // Expected locations and messages from detekt full analysis with the absent imports unresolved.
+    #[test]
+    fn missing_imports_in_branches_and_inferred_calls() {
+        let example = r#"package sample
+
+import absent.lib.decide
+import absent.lib.Choice
+import absent.lib.Unknown
+
+class Test(val obj: Unknown, val isSet: Boolean?, val text: String?) {
+    val missing = obj.call()
+    val fallback = obj.call() ?: false
+    val fallback2 = isSet ?: obj.call()
+    val mixed = text ?: false
+    val definite = if (true) true else obj.call()
+    val common = when (1) { 0 -> true; 1 -> false; else -> obj.decide() }
+    val other = when(1) { 0 -> obj?.field?.decide() ?: false; else -> null }
+    val selected = if (true) obj.call() else { val result = obj.call(); result }
+    val neg = if (true) "text" else obj.call()
+}
+
+class Api : Unknown() {
+    fun check(v: Choice) = when (v) {
+        is Foo -> evaluate(v)
+        is Bar -> evaluate(v)
+        else -> false
+    }
+    private fun evaluate(v: Foo): Boolean = false
+    private fun evaluate(v: Bar): Boolean = true
+}
+
+class Other(val api: Api) : Unknown() {
+    val ready = api.check(Choice.FIRST)
+    val loaded by lazy { api.check(Choice.SECOND) }
+}
+"#;
+        let Some(got) = run_on_files(
+            "boolean_property_naming::missing_imports_in_branches_and_inferred_calls",
+            &[("Example.kt", example)],
+        ) else {
+            return;
+        };
+        assert_eq!(
+            got,
+            vec![
+                ("Example.kt".to_string(), 9, 9, msg("fallback")),
+                ("Example.kt".to_string(), 10, 9, msg("fallback2")),
+                ("Example.kt".to_string(), 12, 9, msg("definite")),
+                ("Example.kt".to_string(), 13, 9, msg("common")),
+                ("Example.kt".to_string(), 14, 9, msg("other")),
+                ("Example.kt".to_string(), 30, 9, msg("ready")),
+                ("Example.kt".to_string(), 31, 9, msg("loaded")),
+            ]
+        );
+    }
+
+    #[test]
+    fn generic_conversion_and_local_branch_result() {
+        let store = r#"package sample
+
+import unknown.Key
+import unknown.Parent
+import unknown.Remote
+
+class Cache : Parent {
+    override fun read(key: Key) = decode(key.defaultValue) { it.toBoolean() }
+    private fun <T> decode(default: T, convert: (String) -> T): T = default
+}
+
+class Container<out T>(val content: T?)
+
+class Client(private val cache: Cache, private val remote: Remote?) {
+    fun consume(value: Any?) = Unit
+    fun fetch(key: Key): Container<Boolean> {
+        val store = this.remote
+        val answer = if (store == null) {
+            cache.read(key)
+        } else {
+            val result = store.read(key)
+            consume(result)
+            result
+        }
+        return Container(answer)
+    }
+}
+"#;
+        let Some(got) = run_on_files(
+            "boolean_property_naming::generic_conversion_and_local_branch_result",
+            &[("Store.kt", store)],
+        ) else {
+            return;
+        };
+        assert_eq!(
+            got,
+            vec![
+                ("Store.kt".to_string(), 18, 13, msg("answer")),
+            ]
+        );
+    }
+
+    #[test]
+    fn inferred_map_values_across_files() {
+        let catalog = r#"package sample
+
+class Catalog(csv: String) {
+    val flags = csv.split(",").map { entry -> Pair(entry, true) }.toMap()
+    val labels = csv.split(",").map { entry -> Pair(entry, "x") }.toMap()
+}
+"#;
+        let selection = r#"package sample
+
+class Selection(catalog: Catalog) {
+    val picked = catalog.flags["first"]
+    val label = catalog.labels["first"]
+    val mixed = catalog.labels["first"] ?: false
+}
+"#;
+        let Some(got) = run_on_files(
+            "boolean_property_naming::inferred_map_values_across_files",
+            &[("Catalog.kt", catalog), ("Selection.kt", selection)],
+        ) else {
+            return;
+        };
+        assert_eq!(
+            got,
+            vec![
+                ("Selection.kt".to_string(), 4, 9, msg("picked")),
+            ]
+        );
+    }
+
+    #[test]
+    fn imported_extensions_and_composition_locals() {
+        let runtime = r#"package androidx.compose.runtime
+
+class ProvidableCompositionLocal<T>(val current: T)
+"#;
+        let library = r#"package library
+
+import androidx.compose.runtime.ProvidableCompositionLocal
+import absent.lib.Item
+
+val LocalFlag: ProvidableCompositionLocal<Boolean?> = ProvidableCompositionLocal(null)
+val LocalText: ProvidableCompositionLocal<String?> = ProvidableCompositionLocal(null)
+val Item.marked: Boolean? get() = false
+"#;
+        let screen = r#"package sample
+
+import library.LocalFlag
+import library.LocalText
+import library.marked
+import absent.lib.Item
+
+fun render(item: Item) {
+    missingScope {
+        val chosen = LocalFlag.current ?: true
+        val caption = LocalText.current ?: false
+    }
+    val selected = item.marked ?: return
+}
+
+class Text(val current: String)
+fun renderText(LocalFlag: Text) {
+    val title = LocalFlag.current
+}
+
+class Different(val marked: String?)
+fun other(a: Different, b: String, c: OtherType) {
+    val different = a.marked
+    val wrong = b.marked
+    val unresolved = c.marked
+    val other = nonexistent.marked
+}
+
+class Conflicting {
+    fun read(s: String): String = s
+    fun read(n: Int): Boolean = true
+}
+fun conflict(c: Conflicting) {
+    val ambiguous = c.read(missing)
+}
+"#;
+        let Some(got) = run_on_files(
+            "boolean_property_naming::imported_extensions_and_composition_locals",
+            &[("Runtime.kt", runtime), ("Library.kt", library), ("Screen.kt", screen)],
+        ) else {
+            return;
+        };
+        assert_eq!(
+            got,
+            vec![
+                ("Library.kt".to_string(), 8, 10, msg("marked")),
+                ("Screen.kt".to_string(), 10, 13, msg("chosen")),
+                ("Screen.kt".to_string(), 13, 9, msg("selected")),
+                ("Screen.kt".to_string(), 24, 9, msg("wrong")),
+                ("Screen.kt".to_string(), 25, 9, msg("unresolved")),
+                ("Screen.kt".to_string(), 26, 9, msg("other")),
             ]
         );
     }

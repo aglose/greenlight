@@ -38,10 +38,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: perf-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   bench:
     # On a pull request only with the `perf` label, not as a draft, and on `labeled` only when the
@@ -51,6 +47,9 @@ jobs:
       (contains(github.event.pull_request.labels.*.name, 'perf') &&
        !github.event.pull_request.draft &&
        (github.event.action != 'labeled' || github.event.label.name == 'perf'))
+    concurrency:
+      group: perf-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -63,6 +62,9 @@ jobs:
           # Tags (the nightly's BASE) and the history merge-base needs.
           fetch-depth: 0
 
+      - name: Test benchmark guards
+        run: python3 -m unittest discover -s bench/synth
+
       - name: Resolve BASE and HEAD
         id: refs
         env:
@@ -73,7 +75,7 @@ jobs:
           PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
-          latest_tag() { git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1; }
+          latest_tag() { git tag --sort=-v:refname | awk '/^v[0-9]+[.][0-9]+[.][0-9]+$/ && !found {print; found=1}'; }
           case "$EVENT" in
             pull_request)
               head=$PR_HEAD
@@ -95,10 +97,15 @@ jobs:
               ;;
           esac
           [ -n "$base" ] || { echo "::error::no BASE ref (no release tag?)"; exit 1; }
-          git rev-parse --verify --quiet "$base^{commit}" >/dev/null || git fetch --no-tags origin "$base"
-          git rev-parse --verify --quiet "$head^{commit}" >/dev/null || git fetch --no-tags origin "$head"
-          base_sha=$(git rev-parse "$base^{commit}")
-          head_sha=$(git rev-parse "$head^{commit}")
+          resolve() {
+            git rev-parse --verify --quiet --end-of-options "$1^{commit}" ||
+              git rev-parse --verify --quiet --end-of-options "refs/remotes/origin/$1^{commit}" ||
+              { git fetch --no-tags origin -- "$1" && git rev-parse --verify 'FETCH_HEAD^{commit}'; }
+          }
+          base_sha=$(resolve "$base")
+          head_sha=$(resolve "$head")
+          toolchain=$({ rustc -Vv; echo "$ImageOS-$ImageVersion"; } | sha256sum | cut -d' ' -f1)
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
           {
             echo "base_sha=$base_sha"
             echo "head_sha=$head_sha"
@@ -115,13 +122,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: perf-bin/${{ steps.refs.outputs.base_sha }}
-          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.base_sha }}
+          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.toolchain }}-${{ steps.refs.outputs.base_sha }}
       - name: Cached HEAD binary
         id: head-bin
         uses: actions/cache/restore@v6
         with:
           path: perf-bin/${{ steps.refs.outputs.head_sha }}
-          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.head_sha }}
+          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.toolchain }}-${{ steps.refs.outputs.head_sha }}
 
       - name: Build BASE and HEAD (release profile)
         env:
@@ -130,17 +137,24 @@ jobs:
           CARGO_INCREMENTAL: 0
         run: |
           set -euo pipefail
-          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+          build() {
+            local sha=$1
+            local src="$RUNNER_TEMP/src-$sha" target="$RUNNER_TEMP/target-$sha"
             if [ -x "perf-bin/$sha/greenlight" ]; then
               echo "greenlight $sha: cached"
-              continue
+              return 0
             fi
-            src="$RUNNER_TEMP/src-$sha"
-            [ -d "$src" ] || git worktree add --detach "$src" "$sha"
-            CARGO_TARGET_DIR="$RUNNER_TEMP/target" cargo build --release --locked --bin greenlight --manifest-path "$src/Cargo.toml"
+            git worktree add --detach "$src" "$sha"
+            CARGO_TARGET_DIR="$target" cargo build --release --locked --bin greenlight --manifest-path "$src/Cargo.toml"
             mkdir -p "perf-bin/$sha"
-            cp "$RUNNER_TEMP/target/release/greenlight" "perf-bin/$sha/greenlight"
-          done
+            cp "$target/release/greenlight" "perf-bin/$sha/greenlight"
+          }
+          build "$BASE_SHA" &
+          base_pid=$!
+          if [ "$HEAD_SHA" != "$BASE_SHA" ]; then
+            build "$HEAD_SHA"
+          fi
+          wait "$base_pid"
           "perf-bin/$BASE_SHA/greenlight" version
           "perf-bin/$HEAD_SHA/greenlight" version
       # Saved right away, so that a run that then fails the gate still keeps them.
@@ -149,13 +163,13 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: perf-bin/${{ steps.refs.outputs.base_sha }}
-          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.base_sha }}
+          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.toolchain }}-${{ steps.refs.outputs.base_sha }}
       - name: Save HEAD binary
         if: steps.head-bin.outputs.cache-hit != 'true' && steps.refs.outputs.head_sha != steps.refs.outputs.base_sha
         uses: actions/cache/save@v6
         with:
           path: perf-bin/${{ steps.refs.outputs.head_sha }}
-          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.head_sha }}
+          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.toolchain }}-${{ steps.refs.outputs.head_sha }}
 
       # The libraries the generated model points at, as the CI test job has them: the JDK's
       # java.base.jmod, android.jar of platform 35, and the checksummed Kotlin/AndroidX/Compose jars.
@@ -182,7 +196,7 @@ jobs:
       - name: Generate the synthetic project
         run: |
           set -euo pipefail
-          python3 bench/synth/gen.py --out "$RUNNER_TEMP/synth" --modules "$MODULES" --seed 1 --libs target/ci-libs
+          python3 bench/synth/gen.py --strict --out "$RUNNER_TEMP/synth" --modules "$MODULES" --seed 1 --libs target/ci-libs
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps({k: d[k] for k in ("modules","files","generated_source_lines","hand_written_kotlin_lines","model","notes","seconds")}, indent=1))' "$RUNNER_TEMP/synth/.synth/summary.json"
 
       - name: Benchmark
@@ -194,12 +208,12 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p perf-results
+          status=0
           python3 bench/synth/run.py \
             --base "perf-bin/$BASE_SHA/greenlight" --head "perf-bin/$HEAD_SHA/greenlight" \
             --project "$RUNNER_TEMP/synth" --rounds "$ROUNDS" --budget-seconds 900 \
             --out "$RUNNER_TEMP/bench" --markdown perf-results/perf.md --json perf-results/perf.json \
-            --base-label "$BASE_LABEL" --head-label "$HEAD_LABEL"
-          status=$?
+            --base-label "$BASE_LABEL" --head-label "$HEAD_LABEL" || status=$?
           if [ -f perf-results/perf.md ]; then cat perf-results/perf.md >> "$GITHUB_STEP_SUMMARY"; fi
           exit $status
 

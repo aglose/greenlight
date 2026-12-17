@@ -12,7 +12,7 @@ export ANDROID_HOME=~/Library/Android/sdk          # needs platforms/android-35
 tools/ci/lint-classpath.sh                         # also runs tools/ci/classpath.sh
 
 # 2. The project (~25 s, ~370 MB; never commit it)
-python3 bench/synth/gen.py --out /tmp/synth-400    # --modules 400 --seed 1 are the defaults
+python3 bench/synth/gen.py --strict --out /tmp/synth-400    # --modules 400 --seed 1 are the defaults
 
 # 3. Two release builds, e.g. main and your branch
 git worktree add /tmp/gl-base origin/main && (cd /tmp/gl-base && cargo build --release --bin greenlight)
@@ -24,7 +24,7 @@ python3 bench/synth/run.py --base /tmp/gl-base/target/release/greenlight \
 ```
 
 `--rounds` (default 10), `--warmup` (1), `--scenarios full,no-types,...`, `--threshold` (0.05),
-`--budget-seconds` (stop adding rounds after this long, never under `--min-rounds` 5),
+`--budget-seconds` (includes warmup and confirmation rounds, with a 180-second limit per invocation),
 `--threads N` and `--json FILE` are the useful knobs. With BASE = HEAD (the same binary twice),
 every ratio should land within a few percent of 1.000 and the run should pass: a quick check of the
 machine's noise.
@@ -71,7 +71,7 @@ baseline run. The templates themselves are clean under the shipped configuration
 `.greenlight/model` is written without Gradle: modules, kinds, SDK levels, project and test
 dependencies, `classpath-projects`, `codegen ksp`/`kapt`, source sets, detekt settings,
 `boot` = `$ANDROID_HOME/platforms/android-35/android.jar`, `jdk` = `$JAVA_HOME/jmods/java.base.jmod`,
-and as artifacts the jars `tools/ci/classpath.sh` and `tools/ci/lint-classpath.sh` fetch (Kotlin
+and a pinned subset of the jars `tools/ci/classpath.sh` and `tools/ci/lint-classpath.sh` fetch (Kotlin
 stdlib, coroutines, AndroidX core/lifecycle/activity/fragment/navigation/work, Compose
 runtime/ui/foundation/material3, ...) with the AARs' manifests extracted to `.synth/`. Dagger,
 Hilt, Room, Moshi, Retrofit, OkHttp, javax.inject, JUnit, MockK and Turbine are not fetched: the
@@ -107,22 +107,23 @@ count of the JSON report. Each binary has its own library cache (`GREENLIGHT_CAC
 
 - the median of its same-round HEAD/BASE wall ratios is above 1 + threshold (5%);
 - the 25th percentile of those ratios is above 1 + threshold/2;
-- the best-of ratio (HEAD's fastest run over BASE's fastest run) is above 1 + threshold/2;
 - the median slowdown is over 20 ms.
 
-Pairing within a round cancels drift of the machine (as `bench/paired.sh` does). The p25
-condition needs three rounds in four to be slower by more than 2.5%, which a real shift produces
-and a few noisy rounds on a shared runner do not. Contention only ever adds time, so the two
-fastest runs are the least-disturbed comparison, and a regression moves them too. The absolute
-floor keeps sub-second scenarios from failing on scheduler jitter. A scenario that trips all four
-gets `--confirm-rounds` (6) more rounds of its own and is judged again over all its rounds, so
-one bad stretch of a runner does not fail the job; a real regression stays over the line.
+The runner interpolates quartiles and averages the middle two ratios for even sample sizes.
+The best-of ratio is diagnostic because the fastest runs can come from different rounds.
+Suspected regressions get up to six confirmation rounds within the budget. The final verdict
+uses all paired measurements. A budget that prevents completing the smaller of `--min-rounds`
+(default 5) and `--rounds` fails the run.
 
-**Guards.** Any finding in a file under a `build/` directory fails the run, as does HEAD exiting
-2 or crashing. Finding counts that differ between BASE and HEAD are reported loudly (with the
-rules that moved) but fail only with `PERF_FAIL_ON_FINDINGS_DELTA=1`: a PR that changes a rule
-changes counts on purpose. A scenario BASE cannot run (an option an older release lacks) is
-reported and left out of the gate.
+**Guards.** HEAD must run every selected scenario and produce no findings under `build/`.
+BASE findings there are reported for comparison. BASE must run `full` and `no-types` when
+selected. Older binaries may lack optional flags, but at least one comparison must succeed.
+Inconsistent counts across rounds fail the run. Differences between binaries are reported
+per rule, even when totals match, and fail only with `PERF_FAIL_ON_FINDINGS_DELTA=1`.
+
+CI uses `gen.py --strict` to require a complete model and git setup. The application classpath
+is pinned in `APP_LIBRARIES` in `gen.py`. Update it deliberately when changing the workload.
+Run `python3 -m unittest discover -s bench/synth` to test the generator and gate.
 
 Exit status: 0 pass, 1 regression or failed guard, 2 setup error. The markdown goes to the job
 summary; the JSON (raw runs and per-scenario medians, absolute and relative) is uploaded as an

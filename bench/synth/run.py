@@ -16,20 +16,13 @@ the exit status and the findings of the JSON report.
 A scenario REGRESSES when, over the measured rounds,
   - the median of its same-round wall ratios exceeds 1 + threshold (default 5%), and
   - the 25th percentile of those ratios exceeds 1 + floor (default threshold / 2), and
-  - the best-of ratio (HEAD's fastest run over BASE's fastest run) exceeds 1 + floor, and
   - the median absolute slowdown is more than --min-abs-ms (default 20 ms).
-The median alone moves past 5% when a few rounds of a noisy runner land the wrong way; the p25
-condition asks that three rounds in four are slower by more than half the threshold, which a
-shift of the whole distribution does and scattered noise does not; the best-of ratio compares
-the two binaries' least-disturbed runs, which contention only ever slows. The absolute floor
-keeps short scenarios from failing on a few milliseconds of scheduler jitter. A scenario that
-fails all four gets --confirm-rounds (default 6) more rounds of its own and is judged again over
-all of its rounds, so one unlucky stretch of a shared runner does not fail the job.
+The best-of ratio is diagnostic only. Suspected regressions get up to --confirm-rounds
+additional paired measurements within the time budget.
 
 Correctness guards, checked on every run:
-  - no finding may be in a file under a `build/` directory (exit 1 if any is);
-  - HEAD must not crash or exit 2 in any scenario (exit 1); a scenario BASE cannot run (a flag it
-    lacks) is reported and left out of the gate;
+  - HEAD must produce no findings under build/ and must run every selected scenario.
+  - BASE must run full and no-types when selected. At least one comparison must succeed.
   - the finding counts of BASE and HEAD should be equal: a difference is reported loudly, with the
     rules whose counts moved, and fails the run only with PERF_FAIL_ON_FINDINGS_DELTA=1 (a PR that
     changes rules changes counts on purpose).
@@ -48,6 +41,7 @@ import platform
 import random
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -78,13 +72,11 @@ def die(msg, code=2):
 
 
 def pct(values, p):
-    """Nearest-rank percentile, as bench/paired.sh computes it."""
+    """Linear interpolation between adjacent order statistics."""
     v = sorted(values)
-    if not v:
-        return float("nan")
-    i = int(p * len(v) + 0.5)
-    i = min(max(i, 1), len(v))
-    return v[i - 1]
+    pos = p * (len(v) - 1)
+    i = int(pos)
+    return v[i] + (pos - i) * (v[min(i + 1, len(v) - 1)] - v[i])
 
 
 class Side:
@@ -96,19 +88,38 @@ class Side:
         self.version = None
 
 
-def run_measured(argv, env, cwd):
+def run_measured(argv, env, cwd, timeout=180):
     """Run argv; return (wall seconds, user+sys seconds, user, sys, peak RSS bytes, exit code, stdout, stderr)."""
     out_f = tempfile.TemporaryFile()
     err_f = tempfile.TemporaryFile()
     t0 = time.perf_counter()
     p = subprocess.Popen(argv, stdout=out_f, stderr=err_f, env=env, cwd=cwd)
-    _, status, ru = os.wait4(p.pid, 0)
+    # Keep wait4 for per-child CPU and RSS. Python retries it after the alarm handler returns.
+    timed_out = False
+
+    def expire(signum, frame):
+        nonlocal timed_out
+        try:
+            os.kill(p.pid, signal.SIGKILL)
+            timed_out = True
+        except ProcessLookupError:
+            pass
+
+    previous = signal.signal(signal.SIGALRM, expire)
+    signal.setitimer(signal.ITIMER_REAL, timeout)
+    try:
+        _, status, ru = os.wait4(p.pid, 0)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
     wall = time.perf_counter() - t0
     p.returncode = os.waitstatus_to_exitcode(status) if hasattr(os, "waitstatus_to_exitcode") else (status >> 8)
     out_f.seek(0)
     err_f.seek(0)
     stdout = out_f.read().decode("utf-8", "replace")
     stderr = err_f.read().decode("utf-8", "replace")
+    if timed_out:
+        stderr += " timed out after %.1fs" % timeout
     out_f.close()
     err_f.close()
     rss = ru.ru_maxrss if sys.platform == "darwin" else ru.ru_maxrss * 1024
@@ -119,7 +130,9 @@ def set_key(project, key):
     path = os.path.join(project, ".greenlight", "model")
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    new = re.sub(r"^key\t.*$", "key\t" + key, text, count=1, flags=re.M)
+    new, count = re.subn(r"^key\t.*$", "key\t" + key, text, flags=re.M)
+    if count != 1:
+        die("missing key line in " + path)
     if new != text:
         with open(path, "w", encoding="utf-8") as f:
             f.write(new)
@@ -197,20 +210,20 @@ def summarize(name, rows, failed, rule_counts, a, floor):
         cpu_ratios = [v["head"]["cpu"] / v["base"]["cpu"] for v in pairs if v["base"]["cpu"] > 0]
         abs_ms = statistics.median((v["head"]["wall"] - v["base"]["wall"]) * 1000 for v in pairs)
         min_ratio = min(v["head"]["wall"] for v in pairs) / min(v["base"]["wall"] for v in pairs)
-        entry.update({"ratio_p25": pct(ratios, 0.25), "ratio_median": pct(ratios, 0.5), "ratio_p75": pct(ratios, 0.75),
-                      "min_ratio": min_ratio, "cpu_ratio_median": pct(cpu_ratios, 0.5) if cpu_ratios else None,
+        entry.update({"ratio_p25": pct(ratios, 0.25), "ratio_median": statistics.median(ratios), "ratio_p75": pct(ratios, 0.75),
+                      "min_ratio": min_ratio, "cpu_ratio_median": statistics.median(cpu_ratios) if cpu_ratios else None,
                       "delta_ms_median": abs_ms, "ratios": ratios})
-        reg = (entry["ratio_median"] > 1 + a.threshold and entry["ratio_p25"] > 1 + floor and min_ratio > 1 + floor
+        reg = (entry["ratio_median"] > 1 + a.threshold and entry["ratio_p25"] > 1 + floor
                and abs_ms > a.min_abs_ms)
-        better = (entry["ratio_median"] < 1 - a.threshold and entry["ratio_p75"] < 1 - floor and min_ratio < 1 - floor
+        better = (entry["ratio_median"] < 1 - a.threshold and entry["ratio_p75"] < 1 - floor
                   and -abs_ms > a.min_abs_ms)
         entry["verdict"] = "REGRESSION" if reg else ("faster" if better else "ok")
     else:
         entry["verdict"] = "n/a"
     bf = entry.get("base", {}).get("findings")
     hf = entry.get("head", {}).get("findings")
-    if bf and hf and bf != hf:
-        rb, rh = rule_counts.get((name, "base"), Counter()), rule_counts.get((name, "head"), Counter())
+    rb, rh = rule_counts.get((name, "base"), Counter()), rule_counts.get((name, "head"), Counter())
+    if bf and hf and (bf != hf or rb != rh):
         entry["findings_delta"] = {k: rh.get(k, 0) - rb.get(k, 0) for k in sorted(set(rb) | set(rh)) if rh.get(k, 0) != rb.get(k, 0)}
     return entry
 
@@ -221,7 +234,7 @@ def main():
     ap.add_argument("--head", required=True, help="the HEAD greenlight binary")
     ap.add_argument("--project", required=True, help="a project bench/synth/gen.py wrote")
     ap.add_argument("--rounds", type=int, default=10, help="measured rounds (default 10)")
-    ap.add_argument("--min-rounds", type=int, default=5, help="rounds always run, whatever --budget-seconds says (default 5)")
+    ap.add_argument("--min-rounds", type=int, default=5, help="minimum measured rounds needed to pass within the budget (default 5)")
     ap.add_argument("--warmup", type=int, default=1, help="rounds run first and discarded (default 1)")
     ap.add_argument("--budget-seconds", type=float, default=0, help="stop adding rounds past this many seconds (0: no budget)")
     ap.add_argument("--threshold", type=float, default=float(os.environ.get("PERF_THRESHOLD", "0.05")),
@@ -240,6 +253,8 @@ def main():
     ap.add_argument("--seed", type=int, default=1, help="seed of the per-round scenario order shuffle")
     a = ap.parse_args()
 
+    if a.rounds < 1 or a.min_rounds < 1 or min(a.confirm_rounds, a.warmup, a.budget_seconds) < 0:
+        die("invalid round count or budget")
     floor = a.floor if a.floor is not None else a.threshold / 2
     project = os.path.abspath(a.project)
     if not os.path.isfile(os.path.join(project, ".greenlight", "model")):
@@ -248,6 +263,8 @@ def main():
     for n in names:
         if n not in SCENARIOS:
             die("unknown scenario %r (known: %s)" % (n, ", ".join(SCENARIOS)))
+    if not names or len(names) != len(set(names)):
+        die("select at least one scenario and list each only once")
     if "changed" in names and not os.path.isdir(os.path.join(project, ".git")):
         print("run.py: %s is not a git repository: skipping the `changed` scenario" % project, file=sys.stderr)
         names.remove("changed")
@@ -261,9 +278,9 @@ def main():
     for s in sides:
         if not os.access(s.binary, os.X_OK):
             die("%s is not an executable" % s.binary)
-        p = subprocess.run([s.binary, "version"], capture_output=True, text=True)
+        p = subprocess.run([s.binary, "version"], capture_output=True, text=True, timeout=180)
         s.version = (p.stdout or p.stderr).strip()
-        p = subprocess.run([s.binary, "model", project, "--print-key"], capture_output=True, text=True)
+        p = subprocess.run([s.binary, "model", project, "--print-key"], capture_output=True, text=True, timeout=180)
         key = p.stdout.strip().splitlines()[-1] if p.returncode == 0 and p.stdout.strip() else ""
         if not re.fullmatch(r"[0-9a-f]{32}", key):
             die("%s model --print-key failed: %s" % (s.binary, (p.stderr or p.stdout).strip()))
@@ -280,11 +297,13 @@ def main():
                 g.write(os.path.join(project, line.strip()) + "\n")
     ctx["baseline"] = os.path.join(out, "baseline.txt")
     set_key(project, sides[0].key)
-    p = subprocess.run([sides[0].binary, "baseline", project, "--baseline", ctx["baseline"], "--quiet"],
-                       capture_output=True, text=True, env=dict(env, GREENLIGHT_CACHE_DIR=sides[0].cache))
-    if p.returncode != 0 and "baseline" in names:
-        print("run.py: BASE could not write the baseline (%s): skipping the `baseline` scenario" % p.stderr.strip()[:300], file=sys.stderr)
-        names.remove("baseline")
+    if "baseline" in names:
+        with tempfile.TemporaryDirectory(dir=out) as cache:
+            p = subprocess.run([sides[0].binary, "baseline", project, "--baseline", ctx["baseline"], "--quiet"],
+                               capture_output=True, text=True, timeout=180, env=dict(env, GREENLIGHT_CACHE_DIR=cache))
+        if p.returncode != 0:
+            print("run.py: skipping baseline: " + p.stderr.strip()[:300], file=sys.stderr)
+            names.remove("baseline")
 
     print("run.py: %s = %s" % (a.base_label, sides[0].version), file=sys.stderr)
     print("run.py: %s = %s" % (a.head_label, sides[1].version), file=sys.stderr)
@@ -296,9 +315,16 @@ def main():
     rule_counts = {}  # (scenario, side) -> Counter of the first measured run
     build_hits = []
     rng = random.Random(a.seed)
-    t_start = time.time()
+    t_start = time.monotonic()
+    deadline = t_start + a.budget_seconds if a.budget_seconds else float("inf")
+    unstable = set()
+
+    # Even --no-types reads model metadata (source sets and lint options). Keep it fresh
+    # for both binaries, but avoid rereading the whole model on adjacent runs of one side.
+    active_key = sides[0].key
 
     def run_round(rnd, scenarios, warm):
+        nonlocal active_key
         order = list(scenarios)
         rng.shuffle(order)
         for name in order:
@@ -306,15 +332,20 @@ def main():
             for s in pair:
                 if (name, s.label) in failed:
                     continue
-                if not same_key:
+                if time.monotonic() >= deadline:
+                    return False
+                if active_key != s.key:
                     set_key(project, s.key)
+                    active_key = s.key
                 report = os.path.join(out, "report-%s-%s.json" % (name, s.label))
                 if os.path.exists(report):
                     os.remove(report)
                 argv = [s.binary] + scenario_argv(name, s, project, ctx, report)
                 if a.threads:
                     argv += ["--threads", str(a.threads)]
-                wall, cpu, ut, st, rss, code, stdout, stderr = run_measured(argv, dict(env, GREENLIGHT_CACHE_DIR=s.cache), project)
+                timeout = max(0.01, min(180, deadline - time.monotonic()))
+                wall, cpu, ut, st, rss, code, stdout, stderr = run_measured(
+                    argv, dict(env, GREENLIGHT_CACHE_DIR=s.cache), project, timeout)
                 ok = code in (0, 1)
                 count, bad, rules = read_findings(name, report, stdout, project) if ok else (None, [], Counter())
                 if ok and count is None:
@@ -326,24 +357,31 @@ def main():
                 if bad:
                     build_hits.append((name, s.label, bad[:5]))
                 if not warm:
-                    rule_counts.setdefault((name, s.label), rules)
+                    if name == "fix-dry-run":
+                        rules["fixed files"] = count
+                    if rule_counts.setdefault((name, s.label), rules) != rules:
+                        unstable.add(name + "/" + s.label)
                 rows.append({"round": rnd, "warmup": warm, "scenario": name, "side": s.label, "wall": wall, "cpu": cpu,
                              "user": ut, "sys": st, "rss": rss, "exit": code, "findings": count})
 
+        return True
+
     measured = 0
     rnd = 0
+    elapsed = 0
     while measured < a.rounds:
+        # Avoid starting an optional round unlikely to fit. The process timeout remains
+        # the hard bound if an individual invocation stalls.
+        if measured >= a.min_rounds and time.monotonic() + elapsed / rnd >= deadline:
+            break
         warm = rnd < a.warmup
-        run_round(rnd, names, warm)
+        if not run_round(rnd, names, warm):
+            break
         if not warm:
             measured += 1
         rnd += 1
-        elapsed = time.time() - t_start
+        elapsed = time.monotonic() - t_start
         print("run.py: round %d%s done, %.0fs elapsed" % (rnd, " (warmup)" if warm else "", elapsed), file=sys.stderr)
-        if a.budget_seconds and not warm and measured >= a.min_rounds and elapsed > a.budget_seconds:
-            print("run.py: past the %.0fs budget after %d measured rounds: stopping" % (a.budget_seconds, measured), file=sys.stderr)
-            break
-
     # A scenario that fails the gate gets --confirm-rounds more rounds of its own, and is judged
     # again over all of its rounds: one unlucky stretch of a shared runner does not fail a PR.
     summary = [summarize(n, rows, failed, rule_counts, a, floor) for n in names]
@@ -351,8 +389,13 @@ def main():
     confirmed = 0
     if suspects and a.confirm_rounds > 0:
         print("run.py: %s over the threshold: %d confirmation rounds" % (", ".join(suspects), a.confirm_rounds), file=sys.stderr)
+        estimate = sum(e[side]["wall_median"] for e in summary if e["scenario"] in suspects
+                       for side in ("base", "head"))
         for _ in range(a.confirm_rounds):
-            run_round(rnd, suspects, False)
+            if time.monotonic() + estimate >= deadline:
+                break
+            if not run_round(rnd, suspects, False):
+                break
             rnd += 1
             confirmed += 1
         summary = [summarize(n, rows, failed, rule_counts, a, floor) for n in names]
@@ -366,12 +409,23 @@ def main():
     fail_on_delta = os.environ.get("PERF_FAIL_ON_FINDINGS_DELTA", "") not in ("", "0", "false")
     status = 0
     reasons = []
+    if measured < min(a.rounds, a.min_rounds) or not any(e["rounds"] for e in summary):
+        status = 1
+        reasons.append("insufficient complete benchmark rounds")
+    required_failed = sorted(set(base_failed) & {"full", "no-types"})
+    if required_failed:
+        status = 1
+        reasons.append("BASE failed in: " + ", ".join(required_failed))
+    if unstable:
+        status = 1
+        reasons.append("inconsistent rule counts across rounds in: " + ", ".join(sorted(unstable)))
     if regressions:
         status = 1
         reasons.append("wall-time regression in: " + ", ".join(regressions))
-    if build_hits:
+    head_hits = [hit for hit in build_hits if hit[1] == "head"]
+    if head_hits:
         status = 1
-        reasons.append("findings under build/: " + "; ".join("%s/%s %s" % (n, s, ", ".join(b)) for n, s, b in build_hits[:5]))
+        reasons.append("findings under build/: " + "; ".join("%s/%s %s" % (n, s, ", ".join(b)) for n, s, b in head_hits[:5]))
     if head_failed:
         status = 1
         reasons.append("HEAD failed in: " + ", ".join(head_failed))
@@ -388,7 +442,7 @@ def main():
     meta = {"base": {"label": a.base_label, "version": sides[0].version, "binary": sides[0].binary},
             "head": {"label": a.head_label, "version": sides[1].version, "binary": sides[1].binary},
             "same_model_key": same_key, "threshold": a.threshold, "floor": floor, "min_abs_ms": a.min_abs_ms,
-            "measured_rounds": measured, "confirmation_rounds": confirmed, "warmup": a.warmup, "seconds": round(time.time() - t_start, 1),
+            "measured_rounds": measured, "confirmation_rounds": confirmed, "warmup": a.warmup, "seconds": round(time.monotonic() - t_start, 1),
             "machine": {"platform": platform.platform(), "machine": platform.machine(), "cpus": os.cpu_count(),
                         "python": platform.python_version()},
             "project": {k: synth.get(k) for k in ("modules", "seed", "hand_written_files", "generated_source_files",
@@ -409,7 +463,7 @@ def main():
         print("run.py: WARNING: %s: finding counts differ, %s %s vs %s %s: %s" % (d[0], a.base_label, d[1], a.head_label, d[2],
               ", ".join("%s %+d" % kv for kv in d[3].items())), file=sys.stderr)
     for n in base_failed:
-        print("run.py: note: %s could not run `%s` (left out of the gate): %s" % (a.base_label, n, failed[(n, "base")][:300]), file=sys.stderr)
+        print("run.py: note: %s could not run `%s`: %s" % (a.base_label, n, failed[(n, "base")][:300]), file=sys.stderr)
     for r in reasons:
         print("run.py: FAIL: " + r, file=sys.stderr)
     sys.exit(status)
@@ -458,9 +512,8 @@ def markdown(res, a):
             e["scenario"], fmt_s(b.get("wall_median")), fmt_s(h.get("wall_median")), ratio, best, cpu,
             fmt_mb(b.get("rss_max")), fmt_mb(h.get("rss_max")), fb, fh, v))
     lines.append("")
-    lines.append("A scenario regresses when its median same-round wall ratio exceeds %.3f, and its p25 and best-of ratio (fastest HEAD run "
-                 "over fastest BASE run) exceed %.3f, and the median slowdown is over %.0f ms; one that does gets more rounds and is "
-                 "judged again on all of them. Walls are medians; CPU is user + system; RSS is the largest peak seen."
+    lines.append("A regression requires a median paired wall ratio above %.3f, a p25 above %.3f and a median slowdown over %.0f ms. "
+                 "The best-of ratio is informational. CPU includes user and system time. RSS is the largest peak seen."
                  % (1 + m["threshold"], 1 + m["floor"], m["min_abs_ms"]))
     deltas = [e for e in res["scenarios"] if "findings_delta" in e]
     if deltas:
@@ -471,7 +524,7 @@ def markdown(res, a):
         lines.append("")
         lines.append("Expected when the PR changes rules; otherwise a correctness bug. Set `PERF_FAIL_ON_FINDINGS_DELTA=1` to fail on it.")
     if res["build_findings"]:
-        lines += ["", "### ✗ Findings under build/", ""]
+        lines += ["", "### Findings under build/ (only HEAD fails the guard)", ""]
         for n, s, b in res["build_findings"][:10]:
             lines.append("- `%s` (%s): %s" % (n, s, ", ".join("`%s`" % x for x in b)))
     errs = [(k, v) for k, v in res["failed"].items()]

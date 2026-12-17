@@ -341,14 +341,13 @@ def plan(n, seed):
     mods.append(app)
     bench = Module(":benchmark", "benchmark", "benchmark")
     mods.append(bench)
-    n_core = max(len(CORE_FIXED), round(n * 0.09))
+    # Reserve the app, benchmark, two feature pairs, a testing module and a domain/data pair.
+    n_core = min(n - 9, max(len(CORE_FIXED), round(n * 0.09)))
     n_feat = max(3, round(n * 0.25))
+    while 2 * n_feat + max(1, n_feat // 4) > n - n_core - 4:
+        n_feat -= 1
     n_testing = max(1, n_feat // 4)
     rest = n - 2 - n_core - 2 * n_feat - n_testing
-    if rest < 2:
-        n_feat = max(3, (n - 2 - n_core - 4) // 2 - 1)
-        n_testing = max(1, n_feat // 4)
-        rest = n - 2 - n_core - 2 * n_feat - n_testing
     n_domain = rest // 2
     n_data = rest - n_domain
 
@@ -5556,7 +5555,7 @@ zipStorePath=wrapper/dists
 ''', "config")
     out.text("gradlew", "#!/bin/sh\n# Not a real wrapper: this synthetic project is never built.\necho 'synthetic project: no Gradle here' >&2\nexit 1\n", "config")
     os.chmod(os.path.join(out.root, "gradlew"), 0o755)
-    out.text(".gitignore", "build/\n.gradle/\n.kotlin/\nlocal.properties\n.idea/\n*.iml\n", "config")
+    out.text(".gitignore", "build/\n.synth/\n.gradle/\n.kotlin/\nlocal.properties\n.idea/\n*.iml\n", "config")
     out.text(".editorconfig", '''root = true
 
 [*]
@@ -5991,22 +5990,54 @@ class JvmLibraryConventionPlugin : Plugin<Project> {
 # .greenlight/model
 # --------------------------------------------------------------------------------------------
 
-def read_fetch_lists():
-    """(group, artifact, version, ext) of every jar tools/ci/*.sh fetch, in their order."""
-    out = []
-    for script in ("classpath.sh", "lint-classpath.sh"):
-        path = os.path.join(REPO, "tools", "ci", script)
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                t = line.split()
-                if not t or t[0] != "fetch":
-                    continue
-                args = [a for a in t[1:] if not a.startswith('"$')]
-                if len(args) >= 3:
-                    out.append((args[0], args[1], args[2], args[3] if len(args) > 3 else "jar"))
-    return out
+# Pin the application workload independently of changes to the lint fixture classpath.
+# Each entry names a file supplied by tools/ci/{lint-,}classpath.sh.
+APP_LIBRARIES = [
+    ("org.jetbrains.kotlin", "kotlin-stdlib", "2.4.21", "jar"),
+    ("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.9.0", "jar"),
+    ("androidx.annotation", "annotation-jvm", "1.9.1", "jar"),
+    ("androidx.annotation", "annotation-experimental", "1.5.1", "aar"),
+    ("com.google.errorprone", "error_prone_annotations", "2.36.0", "jar"),
+    ("org.jetbrains", "annotations", "26.0.1", "jar"),
+    ("org.jspecify", "jspecify", "1.0.0", "jar"),
+    ("com.google.guava", "listenablefuture", "1.0", "jar"),
+    ("androidx.collection", "collection-jvm", "1.6.0", "jar"),
+    ("androidx.arch.core", "core-common", "2.2.0", "jar"),
+    ("androidx.core", "core", "1.19.1", "aar"),
+    ("androidx.savedstate", "savedstate-android", "1.4.0", "aar"),
+    ("androidx.navigationevent", "navigationevent-android", "1.0.0", "aar"),
+    ("androidx.startup", "startup-runtime", "1.2.0", "aar"),
+    ("androidx.lifecycle", "lifecycle-common-jvm", "2.11.0", "jar"),
+    ("androidx.lifecycle", "lifecycle-livedata-core", "2.11.0", "aar"),
+    ("androidx.lifecycle", "lifecycle-runtime-android", "2.11.0", "aar"),
+    ("androidx.lifecycle", "lifecycle-viewmodel-android", "2.11.0", "aar"),
+    ("androidx.lifecycle", "lifecycle-viewmodel-savedstate-android", "2.11.0", "aar"),
+    ("androidx.lifecycle", "lifecycle-runtime-compose-android", "2.11.0", "aar"),
+    ("androidx.lifecycle", "lifecycle-viewmodel-compose-android", "2.11.0", "aar"),
+    ("androidx.activity", "activity", "1.13.0", "aar"),
+    ("androidx.activity", "activity-compose", "1.13.0", "aar"),
+    ("androidx.fragment", "fragment", "1.9.1", "aar"),
+    ("androidx.appcompat", "appcompat", "1.7.1", "aar"),
+    ("androidx.navigation", "navigation-common-android", "2.9.6", "aar"),
+    ("androidx.navigation", "navigation-runtime-android", "2.9.6", "aar"),
+    ("androidx.work", "work-runtime", "2.12.0", "aar"),
+    ("androidx.recyclerview", "recyclerview", "1.4.0", "aar"),
+    ("androidx.compose.runtime", "runtime-android", "1.13.0", "aar"),
+    ("androidx.compose.runtime", "runtime-annotation-android", "1.13.0", "aar"),
+    ("androidx.compose.runtime", "runtime-saveable-android", "1.13.0", "aar"),
+    ("androidx.compose.runtime", "runtime-retain-android", "1.13.0", "aar"),
+    ("androidx.compose.ui", "ui-unit-android", "1.13.0", "aar"),
+    ("androidx.compose.ui", "ui-geometry-android", "1.13.0", "aar"),
+    ("androidx.compose.ui", "ui-graphics-android", "1.13.0", "aar"),
+    ("androidx.compose.ui", "ui-text-android", "1.13.0", "aar"),
+    ("androidx.compose.ui", "ui-android", "1.13.0", "aar"),
+    ("androidx.compose.animation", "animation-core-android", "1.13.0", "aar"),
+    ("androidx.compose.animation", "animation-android", "1.13.0", "aar"),
+    ("androidx.compose.foundation", "foundation-layout-android", "1.13.0", "aar"),
+    ("androidx.compose.foundation", "foundation-android", "1.13.0", "aar"),
+    ("androidx.compose.material", "material-android", "1.12.1", "aar"),
+    ("androidx.compose.material3", "material3-android", "1.5.0", "aar"),
+]
 
 
 def find_jdk():
@@ -6093,7 +6124,7 @@ def gen_model(mods, out, libs_dir, android_home):
         notes.append("no JDK with jmods/java.base.jmod (set JAVA_HOME): java.* types are unknown to the typed pass")
     artifacts = []
     missing = []
-    for group, art, ver, ext in read_fetch_lists():
+    for group, art, ver, ext in APP_LIBRARIES:
         path = os.path.join(libs_dir, "%s-%s.%s" % (art, ver, ext)) if libs_dir else None
         if path and os.path.exists(path):
             artifacts.append(("%s:%s:%s" % (group, art, ver), os.path.abspath(path)))
@@ -6116,11 +6147,8 @@ def gen_model(mods, out, libs_dir, android_home):
         notes.append("no platforms/android-%d/android.jar under --android-home: android.* types are unknown" % COMPILE_SDK)
     idx = {c: i for i, (c, _) in enumerate(artifacts)}
     jvm_ids = [i for c, i in idx.items() if c.split(":")[1] in ("kotlin-stdlib", "kotlinx-coroutines-core-jvm", "annotations", "jspecify")]
-    compose_names = ("runtime", "ui", "foundation", "material", "animation", "activity-compose", "lifecycle-runtime-compose",
-                     "lifecycle-viewmodel-compose")
-    android_ids = [i for c, i in idx.items() if not c.startswith("androidx.media3") and
-                   not any(c.split(":")[1].startswith(n) for n in compose_names)]
-    compose_ids = [i for c, i in idx.items() if not c.startswith("androidx.media3")]
+    compose_ids = list(idx.values())
+    android_ids = [i for c, i in idx.items() if not c.startswith("androidx.compose.") and "-compose" not in c.split(":")[1]]
     all_manifest_ids = list(range(len(manifests)))
     for m in mods:
         lines.append("module\t%s\t%s" % (m.gpath, m.dir))
@@ -6204,6 +6232,7 @@ def main():
                     help="Android SDK with platforms/android-%d/android.jar (default: $ANDROID_HOME)" % COMPILE_SDK)
     ap.add_argument("--libs", default=os.environ.get("GREENLIGHT_CI_JARS") or os.path.join(REPO, "target", "ci-libs"),
                     help="where tools/ci/classpath.sh and lint-classpath.sh put the jars (default: target/ci-libs)")
+    ap.add_argument("--strict", action="store_true", help="require the complete classpath and git setup")
     ap.add_argument("--no-git", action="store_true", help="do not make the project a git repository (the `changed` scenario needs one)")
     ap.add_argument("--no-build-dirs", action="store_true", help="skip the build/ output (faster; the bench should keep it)")
     ap.add_argument("--force", action="store_true", help="replace --out if it exists")
@@ -6287,6 +6316,8 @@ def main():
             git_ok = True
         except (OSError, subprocess.CalledProcessError) as e:
             notes.append("git setup failed: %s" % e)
+    if a.strict and not git_ok:
+        notes.append("strict generation requires a git repository")
     t_end = time.time()
 
     hand = {k: v for k, v in out.files.items() if not k.startswith("generated:") and k != "build-intermediates"}
@@ -6315,6 +6346,8 @@ def main():
           % (summary["generated_source_files"], summary["generated_source_lines"], summary["build_intermediate_files"]), file=sys.stderr)
     for n in notes:
         print("gen.py: note: " + n, file=sys.stderr)
+    if a.strict and notes:
+        sys.exit(2)
     print(json.dumps(summary["seconds"]))
 
 

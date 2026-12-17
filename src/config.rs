@@ -237,6 +237,10 @@ pub struct Config {
     pub last_run: bool,
     /// If set, only these rule ids run.
     pub only: Vec<String>,
+    /// Not a setting: when not empty, the rules not named here are off, and those named are on
+    /// only as the configuration has them (`lint.xml`, `[lint] disable`, the Gradle `lint { }`
+    /// options), unlike `only`, which turns them on whatever it says. `fix --lint` runs with it.
+    pub restrict: Vec<String>,
     /// If set, only rules of these rule sets run (those the configuration turns on).
     pub only_sets: Vec<String>,
     /// `[detekt] rule-sources`: the project's detekt rule modules (Gradle module directories or
@@ -319,6 +323,7 @@ impl Config {
             stale: None,
             last_run: false,
             only: Vec::new(),
+            restrict: Vec::new(),
             only_sets: Vec::new(),
             rule_sources: Vec::new(),
             require_rule_sources: false,
@@ -566,6 +571,7 @@ impl Config {
         c.lint_gradle = false;
         c.ktlint_enabled = false;
         c.only = self.only.clone();
+        c.restrict = self.restrict.clone();
         c.only_sets = self.only_sets.clone();
         c.threads = self.threads;
         c.classpath = self.classpath.clone();
@@ -876,6 +882,10 @@ impl Config {
             if !st.active {
                 return st;
             }
+        }
+        if !self.restrict.is_empty() && !self.restrict.iter().any(|o| o == meta.id) {
+            st.active = false;
+            return st;
         }
         if !self.only_sets.is_empty() && !self.only_sets.iter().any(|s| place == Some(s.as_str())) {
             st.active = false;

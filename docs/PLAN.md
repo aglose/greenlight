@@ -20,7 +20,11 @@ this plan was written; 971 rules are ported: 591 lint, 278 detekt, 102 ktlint):
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,
   #117, and #134 which added `standard:indent` and `standard:wrapping`); all 19 remaining standard
-  rules are report-only or no-ops in ktlint 1.8.0 itself.
+  rules are report-only or no-ops in ktlint 1.8.0 itself. `greenlight fix --lint` applies lint's
+  safe quick fixes as `lint --apply-suggestions` writes them (`src/lintfix.rs`, a port of
+  `LintFixPerformer`): `DisableBaselineAlignment` so far, 10 byte-exact fixtures against lint 9.6
+  (`tests/fixtures/lint-fix`); the other ~26 detectors with `autoFix()` fixes are to come. detekt
+  2.0.0-alpha.7 has no auto-correct to port: no rule of its CLI implements `AutoCorrectable`.
 - **detekt**: 10 entries unported — only the 1 remaining Layer-7 compiler diagnostic (`Deprecation`)
   and the 9 compose-rules placeholders (which detekt runs only in full analysis mode). 101 of 102
   detekt type rules are ported (58 through #72, 42 feasible `#41`–`#44` type rules across #121,
@@ -961,7 +965,7 @@ the resolver, since nothing in them depends on it.
 | #20 source-decidable lint | Track W |
 | #21 lint DSL options, severity gate | Track W (`<option>` done in `#120`); convention-plugin model dump remains |
 | #22 ktlint | Track K steps 1 to 5 (check mode complete) |
-| #23 autofix | Track K step 6 (`80/101` standard ktlint fixers done `#68`–`#117`) |
+| #23 autofix | Track K step 6 (`82/101` standard ktlint fixers done `#68`–`#134`); lint safe quick fixes started (`fix --lint`: `DisableBaselineAlignment`); detekt has none to port; SARIF `fixes` waits on more lint fixes |
 | #24 per-file-set detekt config | Track W; done (round 3) |
 | #25 baseline import | Track W |
 | #26 Detector and Rule shaped API | Track T, last item; done (`#113`, closed) |

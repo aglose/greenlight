@@ -123,6 +123,7 @@ cargo build --release
 ./target/release/greenlight explain NewApi                    # one rule: origin, rule set, default, needs types
 ./target/release/greenlight check PROJECT_DIR --no-types      # syntax only: no type rules, no libraries read
 ./target/release/greenlight fix PROJECT_DIR --dry-run         # files ktlint's fixers would change; exit 1 if any
+./target/release/greenlight fix --lint PROJECT_DIR            # lint's safe quick fixes, as lint --apply-suggestions writes them
 ./target/release/greenlight --version                         # greenlight 0.1.0 (<commit> <target>)
 ```
 

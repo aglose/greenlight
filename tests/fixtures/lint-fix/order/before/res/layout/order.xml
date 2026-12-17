@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- mid-list: before orientation -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- id first, then the layout attributes, then the rest -->
+    <LinearLayout
+        android:id="@+id/row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="#fff"
+        android:padding="4dp">
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- after the last attribute -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- a space before the > -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" >
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- the > on a line of its own -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        >
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- style first, app and tools after -->
+    <LinearLayout
+        style="@style/Row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:layout_constraintTop_toTopOf="parent"
+        tools:background="#000">
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- before the tools attributes -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" tools:visibility="visible" tools:context=".Main">
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- attributes out of the usual order -->
+    <LinearLayout android:padding="2dp" android:layout_height="wrap_content" android:layout_width="match_parent" android:alpha="1">
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    </LinearLayout>
+</FrameLayout>

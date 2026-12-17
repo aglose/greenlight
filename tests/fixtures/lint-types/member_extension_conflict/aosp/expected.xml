@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;aosp&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="aosp"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`remove` is defined both as a member in class `kotlin.collections.MutableSet` and an extension in package `kotlin.collections`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  set.remove(&quot;hi&quot;) // Member"
+        errorLine2="  ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/kc/Explicit.kt"
+            line="8"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`bar` is defined both as a member in class `test.pkg.Foo` and an extension in package `another.pkg`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  foo.bar() // Member"
+        errorLine2="  ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Foo.kt"
+            line="11"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`bar` is defined both as a member in class `test.pkg.Foo` and an extension in package `another.pkg`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  (foo as Foo?)?.bar() // Member"
+        errorLine2="  ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Foo.kt"
+            line="13"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`removeMiddle` is defined both as a member in class `my.cool.lib.MyList` and an extension in package `my.cool.lib`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  l.removeMiddle() // WARNING"
+        errorLine2="  ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/my/cool/lib/test.kt"
+            line="5"
+            column="3"/>
+    </issue>
+
+</issues>

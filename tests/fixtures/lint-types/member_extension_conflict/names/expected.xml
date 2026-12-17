@@ -1,0 +1,352 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;names&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="names"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`toString` is defined both as a member in class `a.D` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  d.toString()"
+        errorLine2="  ~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="22"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`hashCode` is defined both as a member in class `a.D` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  d.hashCode()"
+        errorLine2="  ~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="23"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`equals` is defined both as a member in class `a.D` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  d.equals(d)"
+        errorLine2="  ~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="24"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`copy` is defined both as a member in class `a.D` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  d.copy(1)"
+        errorLine2="  ~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="25"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`component1` is defined both as a member in class `a.D` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  d.component1()"
+        errorLine2="  ~~~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="26"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`nf` is defined both as a member in class `a.Outer.Nested` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  n.nf()"
+        errorLine2="  ~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="27"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`inf` is defined both as a member in class `a.Outer.Inn` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  i.inf()"
+        errorLine2="  ~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="28"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`cf` is defined both as a member in class `a.Outer.Named` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  Outer.cf()"
+        errorLine2="  ~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="29"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`cf` is defined both as a member in class `a.Outer.Named` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  Outer.Named.cf()"
+        errorLine2="  ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="30"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`cf` is defined both as a member in class `a.Outer.Named` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  a.Outer.cf()"
+        errorLine2="  ~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="31"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`ef` is defined both as a member in class `a.En` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  e.ef()"
+        errorLine2="  ~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="32"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`ef` is defined both as a member in class `a.En` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  En.A.ef()"
+        errorLine2="  ~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="33"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`compareTo` is defined both as a member in class `a.En` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  e.compareTo(En.B)"
+        errorLine2="  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="34"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`of` is defined both as a member in class `a.O` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  O.of()"
+        errorLine2="  ~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="35"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`of` is defined both as a member in class `a.O` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  a.O.of()"
+        errorLine2="  ~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="36"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`toString` is defined both as a member in class `a.DO` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  DO.toString()"
+        errorLine2="  ~~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="37"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`hashCode` is defined both as a member in class `a.DO` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  DO.hashCode()"
+        errorLine2="  ~~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="38"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`toString` is defined both as a member in class `a.V` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  v.toString()"
+        errorLine2="  ~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="39"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`hashCode` is defined both as a member in class `a.V` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  v.hashCode()"
+        errorLine2="  ~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="40"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`toString` is defined both as a member in class `kotlin.Any` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  ii.toString()"
+        errorLine2="  ~~~~~~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="41"
+            column="3"/>
+    </issue>
+
+    <issue
+        id="MemberExtensionConflict"
+        severity="Warning"
+        message="`m` is defined both as a member in class `a.Q` and an extension in package `b`. The defined behavior for this is to use the member, but since the extension is explicitly imported into this file, there&apos;s a chance that this was not expected. (One common way this happens is for members to be added to a class after code was already written to use an extension)."
+        category="Correctness"
+        priority="5"
+        summary="Conflict applicable candidates of member and extension"
+        explanation="When both member and extension declarations are applicable, the resolution takes the member. This also implies that, if an extension existed first, but then a member is added later, the same call-site may end up with different call resolutions depending on target environment. This results in a potential runtime exception if the generated binary (library or app) targets earlier environment (i.e., without the new member, but only extension). More concrete example is found at: https://issuetracker.google.com/issues/350432371"
+        errorLine1="  q.m(&quot;s&quot;)"
+        errorLine2="  ~~~~~~~~">
+        <location
+            file="src/b/Use.kt"
+            line="42"
+            column="3"/>
+    </issue>
+
+</issues>

@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.2.2 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools:desugar_jdk_libs:1.2.2&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="22"
+            column="27"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.2.3 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools:desugar_jdk_libs:1.2.3&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="c35/build.gradle.kts"
+            line="22"
+            column="27"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.1.5 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools:desugar_jdk_libs:1.1.5&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="c36/build.gradle.kts"
+            line="22"
+            column="27"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version prefix infimum version for &quot;1&quot; does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools:desugar_jdk_libs:1.+&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="dynamic/build.gradle.kts"
+            line="22"
+            column="27"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version prefix infimum version for &quot;1.1&quot; does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools:desugar_jdk_libs:1.1.+&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="dynamic2/build.gradle.kts"
+            line="22"
+            column="27"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.0.10 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    implementation(&quot;com.android.tools:desugar_jdk_libs:1.0.10&quot;)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="impl/build.gradle.kts"
+            line="19"
+            column="20"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.2.3 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(group = &quot;com.android.tools&quot;, name = &quot;desugar_jdk_libs&quot;, version = &quot;1.2.3&quot;)"
+        errorLine2="                                                                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="named/build.gradle.kts"
+            line="22"
+            column="83"/>
+    </issue>
+
+
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.2.3 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    implementation(platform(&quot;com.android.tools:desugar_jdk_libs:1.2.3&quot;))"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="plat/build.gradle.kts"
+            line="19"
+            column="29"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.1.9 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools&quot;, &quot;desugar_jdk_libs&quot;, &quot;1.1.9&quot;)"
+        errorLine2="                                                                   ~~~~~~~">
+        <location
+            file="positional/build.gradle.kts"
+            line="22"
+            column="68"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.2.3 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools:desugar_jdk_libs:1.2.3&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="release/build.gradle.kts"
+            line="24"
+            column="27"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.2.3 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools:desugar_jdk_libs:1.2.3!!&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="strict/build.gradle.kts"
+            line="22"
+            column="27"/>
+    </issue>
+
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.2.3 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    coreLibraryDesugaring(&quot;com.android.tools:desugar_jdk_libs:1.2.3&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="two/build.gradle.kts"
+            line="22"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="CoreLibDesugaringV1"
+        severity="Error"
+        message="Core library desugaring runtime library version 1.2.2 does not support `compileSdk=35` or later; please upgrade to version 2.1.5"
+        category="Correctness"
+        priority="4"
+        summary="Android 15 requires `desugar_jdk_libs` 2.+"
+        explanation="Core library desugaring with `compileSdk` 35 or later (Android 15) requires using version 2.+ of the core library desugaring libraries. The code may compile successfully, but can crash at runtime."
+        errorLine1="    testImplementation(&quot;com.android.tools:desugar_jdk_libs:1.2.2@jar&quot;)"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="two/build.gradle.kts"
+            line="23"
+            column="24"/>
+    </issue>
+
+
+
+</issues>

@@ -2100,6 +2100,8 @@ impl Engine {
                 .map(|file| match project.module(file) {
                     _ if !any_android => true,
                     u32::MAX => true,
+                    // The build's version catalogs: lint reads them in one project's run, which the check names.
+                    _ if is_version_catalog(&view[file as usize].rel) => true,
                     m => android.get(m as usize).copied().unwrap_or(true),
                 })
                 .collect();
@@ -2422,11 +2424,19 @@ fn res_dir_counts(above: &str) -> bool {
     !above.split('/').any(|seg| seg == "assets" || seg == "resources")
 }
 
+/// A Gradle version catalog lint reads: `gradle/*.versions.toml` at the root.
+pub(crate) fn is_version_catalog(rel: &str) -> bool {
+    rel.strip_prefix("gradle/").is_some_and(|name| name.ends_with(".versions.toml") && !name.contains('/'))
+}
+
 /// A file lint reads as text that is neither Kotlin nor XML: the build's `.properties` files at
-/// the root, and what may be a ProGuard file (outside resource folders). The checks decide which
-/// of them lint actually analyses.
+/// the root, its version catalogs (`gradle/*.versions.toml`), and what may be a ProGuard file
+/// (outside resource folders). The checks decide which of them lint actually analyses.
 fn is_text_file(rel: &str, name: &str) -> bool {
     if matches!(rel, "local.properties" | "gradle.properties" | "gradle/wrapper/gradle-wrapper.properties") {
+        return true;
+    }
+    if is_version_catalog(rel) {
         return true;
     }
     let proguard = name == "proguard.cfg" || name.ends_with(".pro") || name.ends_with(".txt") || name.ends_with(".cfg");
@@ -3571,6 +3581,13 @@ const NOINSPECTION: &[u8] = b"noinspection ";
 /// (`Context.containsCommentSuppress`); most don't, and then nothing needs its lines read.
 fn has_noinspection(src: &[u8]) -> bool {
     crate::classpath::contains(src, NOINSPECTION)
+}
+
+/// Whether lint's `noinspection` comment silences `meta` for an element at byte `start` of a file
+/// lint reads as plain text (a version catalog: `Context.isSuppressedWithComment(startOffset,
+/// issue)`). The caller asks only when the file holds `noinspection ` at all.
+pub(crate) fn text_comment_suppressed(src: &[u8], start: usize, meta: &RuleMeta) -> bool {
+    noinspection_directive(src, start).is_some_and(|dir| lint_names(meta, |id| crate::xml::directive_names(dir, id)) || crate::xml::directive_names(dir, "all"))
 }
 
 /// `Context.getSuppressionDirective`: the text after `noinspection ` that governs an element

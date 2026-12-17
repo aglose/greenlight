@@ -267,9 +267,12 @@ impl<'a> Project<'a> {
                 continue;
             }
             if let Some(d) = self.module_of_project_path(self.str(f.b), &remaps) {
-                let deps = &mut info[m as usize].dependencies;
-                if d != m && !deps.contains(&d) {
-                    deps.push(d);
+                let mi = &mut info[m as usize];
+                if d != m && !mi.dependencies.contains(&d) {
+                    mi.dependencies.push(d);
+                }
+                if d != m {
+                    mi.script_dependencies.push((d, self.str(f.a).to_string()));
                 }
             }
         }
@@ -709,6 +712,10 @@ pub struct ModuleInfo {
     /// The modules it depends on (`project(":x")`, `projects.x`), as indices into `modules`, in
     /// the order the build script names them.
     pub dependencies: Vec<u32>,
+    /// What its build script declares on other modules: the module, and the configuration
+    /// (`implementation`, `api`, `testImplementation`, …), in the order the script names them.
+    /// From the script only, not the model.
+    pub script_dependencies: Vec<(u32, String)>,
     pub min_sdk: Option<u32>,
     pub target_sdk: Option<u32>,
     pub compile_sdk: Option<u32>,
@@ -965,6 +972,119 @@ fn source_set_rank(inner: &str) -> u8 {
 /// Paths compared one component at a time (`a/b` < `a-x/b`, unlike byte order).
 fn cmp_components(a: &str, b: &str) -> std::cmp::Ordering {
     a.split('/').cmp(b.split('/'))
+}
+
+/// The project whose lint run reads the build's version catalogs (`gradle/*.versions.toml`):
+/// lint's `isDesignatedGradleRootHolder` (lint 9.6). `Project.getTomlFiles` is empty in every
+/// other project's run.
+#[derive(Debug, PartialEq)]
+pub(crate) enum CatalogHolder {
+    /// The project in this directory (relative to the root, `""` for the root itself): the one
+    /// the settings script includes first, else the first direct subdirectory with a build script.
+    Dir(String),
+    /// Every application project: the settings include nothing lint finds and no direct
+    /// subdirectory of the root has a build script.
+    Apps,
+    /// greenlight cannot tell which (two settings scripts, a project directory set in a way it
+    /// cannot evaluate).
+    Unknown,
+}
+
+/// `isDesignatedGradleRootHolder` for the build at `root`: the Gradle path of the first project
+/// the settings script includes (`findFirstIncludedModulePath`), mapped to its directory; with
+/// none, the first direct subdirectory of the root, by path, holding `build.gradle`,
+/// `build.gradle.kts` or `build.gradle.dcl`; with none, any application project.
+pub(crate) fn catalog_holder(root: &std::path::Path, model: Option<&crate::model::Model>) -> CatalogHolder {
+    // lint takes the first of the root's files named so, in the order the file system lists them.
+    let settings: Vec<String> = ["settings.gradle", "settings.gradle.kts"]
+        .iter()
+        .map(|n| root.join(n))
+        .filter(|p| p.is_file())
+        .filter_map(|p| std::fs::read(p).ok())
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .collect();
+    if settings.len() > 1 {
+        return CatalogHolder::Unknown;
+    }
+    if let Some(path) = settings.first().and_then(|s| first_included_module_path(s)) {
+        return match included_project_dir(&path, &settings[0], model) {
+            Some(dir) => CatalogHolder::Dir(dir),
+            None => CatalogHolder::Unknown,
+        };
+    }
+    let Ok(listing) = std::fs::read_dir(root) else { return CatalogHolder::Apps };
+    let mut names: Vec<String> = listing.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    // `File.compareTo`: the paths' strings, in UTF-16 order.
+    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    for name in names {
+        let dir = root.join(&name);
+        if ["build.gradle", "build.gradle.kts", "build.gradle.dcl"].iter().any(|b| dir.join(b).exists()) {
+            // lint names the directory whether or not it is a project. Without a settings script
+            // the root is the build's only project; with one that says which it includes, only
+            // those are. A directory that is none is nobody's: no run reads the catalogs.
+            let project = match settings.first() {
+                None => false,
+                Some(s) => settings_project_dirs(s).is_none_or(|dirs| dirs.contains(&name)),
+            };
+            return if project { CatalogHolder::Dir(name) } else { CatalogHolder::Unknown };
+        }
+    }
+    CatalogHolder::Apps
+}
+
+/// lint's `findFirstIncludedModulePath(settings)`: the path the first match of
+/// `^\s*include\s*\(?\s*(('(:[^']+)')|("(:[^"]+)"))` (multi-line) quotes, colon included; `None`
+/// when nothing matches or the path has a `$`.
+pub(crate) fn first_included_module_path(settings: &str) -> Option<String> {
+    // Java's `\s` (no Unicode classes): space, tab, the line ends, vertical tab, form feed.
+    let ws = |c: char| matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r');
+    let at = |start: usize| -> Option<String> {
+        let mut rest = settings[start..].trim_start_matches(ws).strip_prefix("include")?.trim_start_matches(ws);
+        rest = rest.strip_prefix('(').unwrap_or(rest).trim_start_matches(ws);
+        let quote = rest.chars().next().filter(|&q| q == '\'' || q == '"')?;
+        let body = rest[1..].strip_prefix(':')?;
+        let end = body.find(quote)?;
+        (end > 0).then(|| format!(":{}", &body[..end]))
+    };
+    let mut line_start = true;
+    for (i, c) in settings.char_indices() {
+        if line_start {
+            if let Some(path) = at(i) {
+                return (!path.contains('$')).then_some(path);
+            }
+        }
+        // Java's line ends, which `^` follows in multi-line mode.
+        line_start = matches!(c, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}');
+    }
+    None
+}
+
+/// The directory (relative to the root, `""` for the root) of the project at Gradle path `path`
+/// (`:core:ui`): the model's, else a literal `projectDir` remap of the settings script, else the
+/// path's own (`core/ui`). `None` when the script sets a project directory greenlight cannot
+/// evaluate, or the project lies outside the root.
+fn included_project_dir(path: &str, settings: &str, model: Option<&crate::model::Model>) -> Option<String> {
+    if let Some(m) = model.and_then(|m| m.modules.iter().find(|m| m.path == path)) {
+        return match m.dir.as_str() {
+            "." | "" => Some(String::new()),
+            d if d.starts_with('/') || d.starts_with("..") => None,
+            d => Some(d.trim_end_matches('/').to_string()),
+        };
+    }
+    let segments: Vec<&str> = path[1..].split(':').collect();
+    if segments.iter().any(|s| s.is_empty() || s.chars().any(|c| c.is_whitespace() || c == '/' || c == '\\')) {
+        return None;
+    }
+    let colon = |p: &str| if p.starts_with(':') { p.to_string() } else { format!(":{p}") };
+    let remaps: Vec<(String, String)> = project_dir_remaps(settings).into_iter().map(|(p, d)| (colon(&p), d)).collect();
+    if let Some((_, dir)) = remaps.iter().find(|(p, _)| p == path) {
+        return (!dir.starts_with('/') && !dir.starts_with("..")).then(|| dir.clone());
+    }
+    // Any other `projectDir`, or a remapped parent (whose directory the child's follows).
+    if settings.lines().filter(|l| l.contains("projectDir")).count() != remaps.len() || remaps.iter().any(|(p, _)| path.starts_with(&format!("{p}:"))) {
+        return None;
+    }
+    Some(segments.join("/"))
 }
 
 /// The index of the deepest module directory that is a prefix of a path.
@@ -1241,6 +1361,55 @@ impl ProjectSink<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_include_is_lints() {
+        let first = |s: &str| first_included_module_path(s);
+        assert_eq!(first("include(\":core\", \":app\")\n").as_deref(), Some(":core"));
+        assert_eq!(first("rootProject.name = \"x\"\n  include ':a:b'\ninclude(\":c\")").as_deref(), Some(":a:b"));
+        assert_eq!(first("include(\n    \":app\"\n)").as_deref(), Some(":app"));
+        // Only at a line's start, a path with its colon, the first match only.
+        assert_eq!(first("// include(\":x\")\nfoo; include(\":y\")\ninclude(\"app\")\ninclude(\":z\")").as_deref(), Some(":z"));
+        assert_eq!(first("includeBuild(\":b\")\n"), None);
+        assert_eq!(first("include(\":\")\n"), None);
+        assert_eq!(first("include(\":$name\")\ninclude(\":app\")\n"), None);
+        // A block comment does not hide it from the regex.
+        assert_eq!(first("/*\ninclude(\":old\")\n*/\ninclude(\":app\")\n").as_deref(), Some(":old"));
+    }
+
+    #[test]
+    fn the_catalog_holder_is_lints() {
+        let root = std::env::temp_dir().join(format!("greenlight-catalog-holder-{}", std::process::id()));
+        let write = |rel: &str, text: &str| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        let holder = || catalog_holder(&root, None);
+        let _ = std::fs::remove_dir_all(&root);
+        write("build.gradle.kts", "");
+        write("src/main/AndroidManifest.xml", "");
+        assert_eq!(holder(), CatalogHolder::Apps);
+        write("tools/build.gradle", "");
+        write("b/build.gradle.dcl", "");
+        write("a/README", "");
+        // `b` is first, but no project: there is no settings script.
+        assert_eq!(holder(), CatalogHolder::Unknown);
+        // Without a path lint takes (no colon), the listing decides.
+        write("settings.gradle.kts", "include(\"b\", \"tools\")\n");
+        assert_eq!(holder(), CatalogHolder::Dir("b".into()));
+        write("settings.gradle.kts", "include(\"tools\")\n");
+        assert_eq!(holder(), CatalogHolder::Unknown);
+        write("settings.gradle.kts", "include(\":core:ui\", \":app\")\n");
+        assert_eq!(holder(), CatalogHolder::Dir("core/ui".into()));
+        write("settings.gradle.kts", "include(\":ui\")\nproject(\":ui\").projectDir = file(\"lib/ui\")\n");
+        assert_eq!(holder(), CatalogHolder::Dir("lib/ui".into()));
+        write("settings.gradle.kts", "include(\":ui\")\nproject(':ui').projectDir = file('lib/ui')\n");
+        assert_eq!(holder(), CatalogHolder::Unknown);
+        write("settings.gradle", "include ':app'\n");
+        assert_eq!(holder(), CatalogHolder::Unknown);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn lint_visits_folders_by_name() {

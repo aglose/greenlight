@@ -55,6 +55,7 @@ rules! {
     collapsible_if_statements,
     complex_condition,
     complex_interface,
+    deprecation,
     compose_composable_annotation_naming,
     compose_composable_naming,
     compose_composable_nesting_depth,

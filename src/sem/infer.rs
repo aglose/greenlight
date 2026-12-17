@@ -160,6 +160,12 @@ impl<'a> Sem<'a> {
         (sc.exts.clone(), known)
     }
 
+    /// Whether the extension `sig` may apply to a receiver of type `t`: `ext_applies` does not
+    /// rule it out.
+    pub(super) fn ext_may_apply(&mut self, sig: &Sig, t: &Ty) -> bool {
+        !matches!(self.ext_applies(sig, t), Tri::No)
+    }
+
     fn ext_applies(&mut self, sig: &Sig, t: &Ty) -> Tri<Env> {
         let Some(recv) = &sig.recv else { return Tri::No };
         match recv {

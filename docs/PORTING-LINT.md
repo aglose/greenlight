@@ -489,6 +489,19 @@ on any finding lint does not have, at another column or with another message, or
 misses than `missed.txt` allows. It needs `GREENLIGHT_TEST_LINT_CLASSPATH`: a file listing the
 `android.jar` of the platform the reports were made against, kotlin-stdlib and the cases' jars.
 
+An issue with `platforms = JDK_SET` (the checks of lint checks: `UElementAsPsi`, the
+`LintImpl*` issues) runs only on a module that is not an Android one, which lint's command line
+on a directory never makes. `tools/lint/oracle-jdk.sh DIR ISSUES [CLASSPATH.txt]` runs it on a
+project descriptor instead (`--project`, one JVM library module of the fixture's
+`src/main/kotlin` and `src/test/kotlin`), and a `build.gradle.kts` beside it (which greenlight
+reads to learn the module applies `com.android.lint`) does not stop it. The fixtures of
+`lint-types/u_element_as_psi` were made with it, with UAST's and the IntelliJ core's jars
+(`uast-32.6.0-alpha02.jar`, `intellij-core-32.6.0-alpha02.jar`, in
+`tools/ci/lint-classpath.sh`) as the classpath. A case of several modules (`catalog_module`) is
+recorded on a copy of its lint module, the paths of its `expected.xml` then given the module's
+directory; a case's files outside `src/main/kotlin` and `src/test/kotlin` (`source_roots`) are
+ones the descriptor leaves out, as a Gradle lint run does.
+
 Write the fixture before the check: lint's answer on forty shapes of a statement tells more
 than its source does. (CheckResult: a `when` branch's block is not a block to UAST, so only its
 last expression counts; a lambda passed to `Thread { }` is unused but one passed to

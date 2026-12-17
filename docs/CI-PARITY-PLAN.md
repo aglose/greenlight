@@ -174,14 +174,16 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `MemberExtensionConflict` (`member_extension_conflict`, off by default; ported after #144) | 17 | 242 | 194 | 48 | Calls `r.f(…)` where a member and an extension of one package certainly both apply (`Sem::member_ext_conflict`); silent when a project extension of the name is in another Gradle module or source set (`gradle_units`, from a real `:app:lintDebug`). Real projects, flattened to lint's command-line layout with the same classpath for both tools: HomeSafe 19 of 36, Element X 0 of 7 (all property reads), 0 extra on either. |
    | `Immutable` (`immutable`, #45, partial) | 6 | 214 | 201 | 13 | Error Prone's `@Immutable` (resolved; other annotations of that name stay silent): non-final fields, field types that are certainly mutable (arrays, Kotlin's collections and `Any`, project and library classes that are not marked safe, open type parameters), and classes that implement an `@Immutable` interface without the annotation. Delegated properties, anonymous classes, containers of known immutable types and fields inherited from unannotated superclasses are left to lint. |
 
-   The remaining **46** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
+   `UElementAsPsi` (`u_element_as_psi`) was ported afterwards: it is on by default in lint 9.6 (not off, as first triaged), and a `JDK_SET` issue, so it runs only in custom-lint-check modules (a JVM module applying `com.android.lint`). Its 11 fixture cases (`tools/lint/oracle-jdk.sh`) hold 208 lint findings, of which greenlight makes 183 and leaves 25; on slack-lints' `slack-lint-checks` (lint 9.6 run on its sources with lint-api's classpath) it makes 31 of lint's 48 and on compose-lints' `compose-lint-checks` none of 4 (all `UParameter.name`), with no extra finding in either. `docs/KNOWN-GAPS.md` lists what it leaves.
+
+   The remaining **45** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 
    | Blocker | Count | Checks |
    |---|---|---|
    | Network or external data (Maven, Play SDK Index, Google Play policy dates, `assetlinks.json`) | 14 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `BomWithoutPlatform`, `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `GradleDependency`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
    | AGP build state or build-script-only checks | 8 | `FragmentGradleConfiguration`, `GlobalOptionInConsumerRules`, `GradleDeprecatedConfiguration`, `GradlePluginVersion`, `LifecycleAnnotationProcessorWithJava8`, `MipmapIcons`, `R8GradualApi`, `TestManifestGradleConfiguration` |
    | Java sources only (out of scope per `AGENTS.md`) | 6 | `FindViewByIdCast`, `KotlinPropertyAccess`, `LambdaLast`, `LintImplUseKotlin`, `NoHardKeywords`, `NotificationTrampoline` |
-   | Off-by-default lint-9.6-only type checks, not attempted | 3 | `GuardedBy` (deferred: needs lock-set analysis over resolved Kotlin properties and accessors), `ReflectionAnnotation`, `UElementAsPsi` (lint-implementation code only) |
+   | Off-by-default lint-9.6-only type checks, not attempted | 2 | `GuardedBy` (deferred: needs lock-set analysis over resolved Kotlin properties and accessors), `ReflectionAnnotation` |
    | Compiled bytecode or library jars only | 4 | `Aligned16KB`, `BadPeriodicWorkRequestEnqueue`, `InvalidPackage`, `TrulyRandom` |
    | IDE-only or lint's own history | 3 | `DevModeObsolete`, `EditedTargetSdkVersion`, `GradleIdeError` |
    | Groovy build scripts only | 3 | `AccidentalOctal`, `GradleGetter`, `NotInterpolated` |
@@ -192,7 +194,7 @@ Remaining work to reach real parity on `callisto`/`home`:
 
    `GlobalOptionInConsumerRules` stays unported after an assessment against lint 9.6 (AGP 9.6.0-alpha02). It reads the `proguard.txt` of resolved external AARs only: AGP itself fails the build for a global option in a module's own consumer rules. Under `./gradlew lint` lint reports a library at its literal declaration in the build script when there is one. Every other copy is at the AAR's `proguard.txt` in the Gradle transform cache (an absolute path with a hash, no line), one per analysed compile classpath, or at a version catalog entry. Only the literal-declaration subset could be exact, which misses most findings of a catalog-based project.
 
-   Possibly worth a later look: the off-by-default type checks `ReflectionAnnotation` and `UElementAsPsi` above.
+   Possibly worth a later look: the off-by-default `ReflectionAnnotation` above (it reports only where `androidx.annotation.keep.UsesReflectionTo*` is on the classpath, which no released androidx artifact ships yet).
 
    On the detekt side nothing is left unported: the last rule, `Deprecation` (off by default), is ported as the certain subset of the compiler's `DEPRECATION` (calls and type references of project declarations and Java libraries; 209 of 275 findings on its fixture, 0 extra). What it leaves to detekt, Kotlin libraries' deprecations and properties first, is in `docs/KNOWN-GAPS.md`.
 3. **Run a real `./gradlew lint` parity comparison on one composite with `.greenlight/model` (after B0):**

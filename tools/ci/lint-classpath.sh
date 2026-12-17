@@ -3,7 +3,7 @@
 # Android SDK platform 35's android.jar (with data/ beside it), kotlin-stdlib-2.4.21.jar and
 # kotlinx-coroutines-core-jvm-1.9.0.jar (from classpath.sh), and the checksummed annotation jars
 # and AndroidX / Compose libraries listed in lint-classpath.sha256 (an .aar is read as its
-# classes.jar).
+# classes.jar), and UAST with the IntelliJ core for the checks of lint checks.
 #
 #   tools/ci/lint-classpath.sh [-o LISTFILE]   prints the list file's path on its last line
 set -eu
@@ -126,6 +126,9 @@ fetch "$gmaven" androidx.media3 media3-container 1.11.0 aar
 fetch "$gmaven" androidx.media3 media3-decoder 1.11.0 aar
 fetch "$gmaven" androidx.media3 media3-datasource 1.11.0 aar
 fetch "$gmaven" androidx.media3 media3-database 1.11.0 aar
+# UAST and the IntelliJ core lint-api 32.6.0-alpha02 compiles against: what UElementAsPsi checks.
+fetch "$gmaven" com.android.tools.external.org-jetbrains uast 32.6.0-alpha02
+fetch "$gmaven" com.android.tools.external.com-intellij intellij-core 32.6.0-alpha02
 
 android_home=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 if [ -z "$android_home" ] && [ -d /usr/local/lib/android/sdk ]; then
@@ -194,6 +197,8 @@ mkdir -p "$(dirname "$list")"
   echo "$dir/media3-decoder-1.11.0.aar"
   echo "$dir/media3-datasource-1.11.0.aar"
   echo "$dir/media3-database-1.11.0.aar"
+  echo "$dir/uast-32.6.0-alpha02.jar"
+  echo "$dir/intellij-core-32.6.0-alpha02.jar"
 } > "$list"
 say "wrote $list"
 echo "$list"

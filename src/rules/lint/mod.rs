@@ -8,6 +8,7 @@ use crate::rules::{LintCheck, Registry, RuleMeta};
 pub mod composable;
 #[allow(dead_code)]
 pub(super) mod dataflow;
+mod resource_scope;
 pub mod types;
 
 macro_rules! checks {
@@ -168,6 +169,7 @@ checks! {
     high_sensor_sampling_rate,
     icon,
     ignore_without_reason,
+    immutable,
     implicit_uri_grant,
     include,
     indentation,

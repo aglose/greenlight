@@ -2475,36 +2475,28 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
         let Some(fix) = crate::lintfix::fix_for(meta.id) else { continue };
         by_file.entry(run.files[f.file as usize].rel.as_str()).or_default().push((f.line, f.col, fix));
     }
-    // Each file on its own, on every core: read and fixed first, every file, then the fixed ones
-    // written, as far as the first that could not be read (the files are taken in path order, and
-    // what is printed is in that order, whatever thread did what).
+    // Prepare edits in parallel, then write in path order so errors leave later files untouched.
     let by_file: Vec<(&str, Vec<(u32, u32, &crate::lintfix::Fix)>)> = by_file.into_iter().collect();
     let threads = engine.cfg.threads;
     let threads = if threads > 0 { threads } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) };
-    let fixed: Vec<Result<Option<crate::lintfix::Fixed>, String>> = parallel_map(&by_file, threads, |_, (rel, at)| {
+    let fixed: Vec<Result<Option<crate::lintfix::Fixed>, String>> = parallel_map(&by_file, threads, |(rel, at)| {
         let path = root.join(rel);
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(crate::lintfix::fix_file(rel, bytes, at))
-    });
-    let unread = fixed.iter().position(|r| r.is_err()).unwrap_or(fixed.len());
-    let written: Vec<Result<(), String>> = if a.dry_run {
-        Vec::new()
-    } else {
-        parallel_map(&fixed[..unread], threads, |i, r| match r {
-            Ok(Some(fixed)) => {
-                let path = root.join(by_file[i].0);
-                std::fs::write(&path, &fixed.output).map_err(|e| format!("{}: {e}", path.display()))
+        let mut fixed = crate::lintfix::fix_file(rel, bytes, at);
+        if a.dry_run {
+            if let Some(f) = &mut fixed {
+                f.output = Vec::new();
             }
-            _ => Ok(()),
-        })
-    };
+        }
+        Ok(fixed)
+    });
     let (mut changed, mut total_edits) = (0usize, 0usize);
     let mut out = String::new();
-    for (i, ((rel, _), fixed)) in by_file.iter().zip(fixed).enumerate() {
+    for ((rel, _), fixed) in by_file.iter().zip(fixed) {
         let path = root.join(rel);
         let Some(fixed) = fixed? else { continue };
-        if let Some(Err(e)) = written.get(i) {
-            return Err(e.clone());
+        if !a.dry_run {
+            std::fs::write(&path, &fixed.output).map_err(|e| format!("{}: {e}", path.display()))?;
         }
         changed += 1;
         total_edits += fixed.edits;
@@ -2530,12 +2522,12 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
     Ok(if a.dry_run && changed > 0 { 1 } else { 0 })
 }
 
-/// `f` of each item (with its index), on up to `threads` threads taking the items in turn; the
+/// `f` of each item, on up to `threads` threads taking the items in turn; the
 /// results in the items' order.
-fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(usize, &T) -> R + Sync) -> Vec<R> {
+fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let threads = threads.min(items.len());
     if threads <= 1 {
-        return items.iter().enumerate().map(|(i, t)| f(i, t)).collect();
+        return items.iter().map(f).collect();
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut results: Vec<Option<R>> = (0..items.len()).map(|_| None).collect();
@@ -2548,7 +2540,7 @@ fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(usize,
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some(t) = items.get(i) else { break };
-                        done.push((i, f(i, t)));
+                        done.push((i, f(t)));
                     }
                     done
                 })

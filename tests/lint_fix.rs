@@ -307,10 +307,11 @@ fn lint_fix_reads_only_what_its_issue_needs() {
     assert!(!all.narrows());
     let all_run = all.run();
     assert!(files(&all_run).iter().any(|f| f.ends_with(".kt")));
+    assert!(files(&all_run).iter().any(|f| f.ends_with("styles.xml")));
     // The fixable issue alone.
     let dba = engine(&["DisableBaselineAlignment"], None);
     let run = dba.run();
-    assert!(!files(&run).iter().any(|f| f.ends_with(".kt") || f.ends_with(".java")), "{:?}", files(&run));
+    assert_eq!(files(&run), ["res/layout/a.xml", "res/layout/b.xml"]);
     let want: Vec<String> = found(&all_run).into_iter().filter(|f| f.contains(" DisableBaselineAlignment ")).collect();
     assert_eq!(want.len(), 2);
     assert_eq!(found(&run), want);
@@ -320,4 +321,19 @@ fn lint_fix_reads_only_what_its_issue_needs() {
     assert_eq!(files(&run), ["res/layout/a.xml"]);
     assert_eq!(found(&run), want[..1]);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn lint_fix_stops_writing_at_the_first_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = project("write-error");
+    let a = dir.join("res/layout/a.xml");
+    std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o444)).unwrap();
+    // Privileged test runners may still have write access.
+    if std::fs::OpenOptions::new().write(true).open(&a).is_err() {
+        assert_eq!(fix(&dir, &["--no-baseline", "--threads", "2"]), 2);
+        assert_eq!(std::fs::read_to_string(dir.join("res/layout/b.xml")).unwrap(), LAYOUT);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }

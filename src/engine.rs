@@ -302,6 +302,8 @@ pub struct Engine {
     check_active: Vec<bool>,
     /// Per lint check: the kinds of XML file it looks at, as bits.
     xml_mask: Vec<u32>,
+    /// XML kinds needed by any active check. Only restrict file discovery for isolated fixes.
+    all_xml_mask: u32,
     elem_map: HashMap<u64, Vec<u16>, IdHash>,
     elem_all: Vec<u16>,
     attr_map: HashMap<u64, Vec<u16>, IdHash>,
@@ -1264,6 +1266,7 @@ impl Engine {
             lint_types: crate::rules::lint::types::Shared::new(gradle_root),
             issue_base,
             check_active,
+            all_xml_mask: xml_mask.iter().fold(0, |mask, bit| mask | bit),
             xml_mask,
             elem_map,
             elem_all,
@@ -1563,6 +1566,7 @@ impl Engine {
                     let take = match kind {
                         FileKind::Java => self.list_java && !self.sources_unread && !self.excluded(rel),
                         FileKind::Kotlin | FileKind::Script => !self.sources_unread && self.wanted(rel),
+                        FileKind::Xml(k) if self.sources_unread => self.all_xml_mask & (1 << k as u32) != 0 && self.wanted(rel),
                         FileKind::Asset | FileKind::Text | FileKind::Blob => want_assets && self.wanted_aux(rel),
                         FileKind::Gradle => self.wanted(rel) || self.want_gradle_meta(rel),
                         _ => self.wanted(rel),
@@ -1833,6 +1837,7 @@ impl Engine {
                 let take = match kind {
                     FileKind::Java => self.list_java && !self.sources_unread && !self.excluded(&rel),
                     FileKind::Kotlin | FileKind::Script => !self.sources_unread && self.wanted(&rel),
+                    FileKind::Xml(k) if self.sources_unread => self.all_xml_mask & (1 << k as u32) != 0 && self.wanted(&rel),
                     FileKind::Asset | FileKind::Text | FileKind::Blob => want_assets && self.wanted_aux(&rel),
                     FileKind::Gradle => self.wanted(&rel) || self.want_gradle_meta(&rel),
                     _ => self.wanted(&rel),

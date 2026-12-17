@@ -985,10 +985,16 @@ fn print_stats(run: &Run, engine: &Engine, setup: std::time::Duration, total: st
             s.lib_inflated as f64 / 1e6,
         );
         if s.lib_kept > 0 || s.lib_saved {
+            let mode = match s.lib_cache_hit {
+                crate::classpath::CacheHit::Local => format!("cache hit (local, {:.1} ms)", s.lib_open_us as f64 / 1e3),
+                crate::classpath::CacheHit::Relocated => format!("cache hit (relocated, {} hashed in {:.1} ms)", s.lib_hashed, s.lib_open_us as f64 / 1e3),
+                crate::classpath::CacheHit::Miss => format!("cache miss ({} hashed in {:.1} ms)", s.lib_hashed, s.lib_open_us as f64 / 1e3),
+            };
             eprintln!(
-                "greenlight: libraries: {} questions answered from the {} answers an earlier run kept; archives {}{}",
+                "greenlight: libraries: {} questions answered from the {} answers an earlier run kept; {}; archives {}{}",
                 s.lib_cached,
                 s.lib_kept,
+                mode,
                 if s.lib_opened { "opened" } else { "not opened" },
                 if s.lib_saved { format!("; kept for the next run in {:.1} ms", s.lib_save_us as f64 / 1e3) } else { String::new() },
             );

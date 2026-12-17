@@ -822,7 +822,11 @@ fn kept_answers_are_the_archives_answers() {
     std::fs::copy(&stdlib, &copy).unwrap();
     let entries = [copy.clone(), java, PathBuf::from("/no/such.jar")];
     let kept = dir.join("kept");
-    let files = || std::fs::read_dir(&kept).map(|d| d.flatten().map(|e| e.path()).collect::<Vec<_>>()).unwrap_or_default();
+    let bin_files = || {
+        std::fs::read_dir(&kept)
+            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "bin")).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
 
     let classes = ["kotlin.String", "kotlin.collections.List", "kotlin.collections.Map.Entry", "java.util.Map.Entry", "java.util.Locale", "kotlin.Function2", "kotlin.text.Regex", "kotlin.text.StringsKt", "kotlin.NoSuch", "no.such.Class", "kotlin.String.Companion", "kotlin.collections.List.NoSuch"];
     let callables = [("kotlin.text", "format"), ("kotlin.text", "noSuch"), ("kotlin.collections", "listOf"), ("kotlin", "arrayOf"), ("kotlin", "lazy"), ("no.such", "thing"), ("kotlin.collections", "ArrayList")];
@@ -841,7 +845,7 @@ fn kept_answers_are_the_archives_answers() {
     assert_eq!(ask(&cold), want);
     assert!(cold.opened() && cold.stats().cached == 0);
     assert!(cold.save());
-    assert_eq!(files().len(), 1);
+    assert_eq!(bin_files().len(), 1);
 
     // The second opens no archive, gives the same answers, and has nothing to add.
     let warm = Classpath::open_cached(&entries, Some(&kept));
@@ -871,7 +875,7 @@ fn kept_answers_are_the_archives_answers() {
     assert!(!again.opened() && !again.save());
 
     // A damaged file is no file: the archives answer, and a good file replaces it.
-    let file = files().pop().unwrap();
+    let file = bin_files().pop().unwrap();
     let mut bytes = std::fs::read(&file).unwrap();
     bytes[100] ^= 0x10;
     std::fs::write(&file, &bytes).unwrap();
@@ -885,7 +889,7 @@ fn kept_answers_are_the_archives_answers() {
 
     // Damage among the class names, the last part of the file: the answers are still good,
     // but that there is no such class must then be asked of the archives.
-    let file = files().pop().unwrap();
+    let file = bin_files().pop().unwrap();
     let mut bytes = std::fs::read(&file).unwrap();
     let at = bytes.len() - 64;
     bytes[at] ^= 0x10;
@@ -901,20 +905,237 @@ fn kept_answers_are_the_archives_answers() {
     assert_eq!(sure.class("kotlin.text.NorThis"), None);
     assert!(!sure.opened());
 
-    // An archive that changed: what was kept of it is not used.
+    // Moving the timestamp only (identical verified bytes): relocatable hit, archives not opened!
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
     std::fs::OpenOptions::new().write(true).open(&copy).unwrap().set_modified(later).unwrap();
-    let changed = Classpath::open_cached(&entries, Some(&kept));
-    assert_eq!(ask(&changed), want);
-    assert!(changed.opened() && changed.stats().cached == 0);
-    assert!(changed.save());
-    assert_eq!(files().len(), 1, "the new file replaces the old one");
+    let touched = Classpath::open_cached(&entries, Some(&kept));
+    assert_eq!(ask(&touched), want);
+    assert!(!touched.opened() && touched.stats().cached > 0 && touched.stats().cache_hit == super::CacheHit::Relocated);
 
-    // Other archives: another file.
+    // Other archives: another content-addressed file.
     let other = Classpath::open_cached(&entries[..2], Some(&kept));
     assert_eq!(ask(&other), want);
     assert!(other.opened() && other.save());
-    assert_eq!(files().len(), 2);
+    assert_eq!(bin_files().len(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Minimal stored ZIP archive containing one or more `(entry_name, bytes)` entries.
+fn write_zip(path: &std::path::Path, entries: &[(&str, &[u8])]) {
+    let mut out: Vec<u8> = Vec::new();
+    let mut cd: Vec<u8> = Vec::new();
+    for &(name, data) in entries {
+        let local_off = out.len() as u32;
+        let nb = name.as_bytes();
+        let len = data.len() as u32;
+        // Local file header
+        out.extend_from_slice(b"PK\x03\x04");
+        out.extend_from_slice(&20u16.to_le_bytes()); // version
+        out.extend_from_slice(&0u16.to_le_bytes()); // flags
+        out.extend_from_slice(&0u16.to_le_bytes()); // stored
+        out.extend_from_slice(&0u16.to_le_bytes()); // time
+        out.extend_from_slice(&0u16.to_le_bytes()); // date
+        out.extend_from_slice(&0u32.to_le_bytes()); // crc (unused for stored)
+        out.extend_from_slice(&len.to_le_bytes()); // compressed
+        out.extend_from_slice(&len.to_le_bytes()); // uncompressed
+        out.extend_from_slice(&(nb.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(nb);
+        out.extend_from_slice(data);
+        // Central directory header
+        cd.extend_from_slice(b"PK\x01\x02");
+        cd.extend_from_slice(&20u16.to_le_bytes());
+        cd.extend_from_slice(&20u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u32.to_le_bytes());
+        cd.extend_from_slice(&len.to_le_bytes());
+        cd.extend_from_slice(&len.to_le_bytes());
+        cd.extend_from_slice(&(nb.len() as u16).to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u32.to_le_bytes());
+        cd.extend_from_slice(&local_off.to_le_bytes());
+        cd.extend_from_slice(nb);
+    }
+    let cd_off = out.len() as u32;
+    let cd_len = cd.len() as u32;
+    out.extend_from_slice(&cd);
+    out.extend_from_slice(b"PK\x05\x06");
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&cd_len.to_le_bytes());
+    out.extend_from_slice(&cd_off.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    std::fs::write(path, out).unwrap();
+}
+
+/// Minimal Java `.class` file for `public class <internal>` with one public static field `<field>:I`
+/// so two equal-size classes can differ only in field name (same byte length!).
+fn minimal_class_bytes(internal: &str, field_name: &str) -> Vec<u8> {
+    let mut b = Vec::new();
+    let utf8 = |b: &mut Vec<u8>, s: &str| {
+        b.push(1);
+        b.extend_from_slice(&(s.len() as u16).to_be_bytes());
+        b.extend_from_slice(s.as_bytes());
+    };
+    b.extend_from_slice(&0xCAFEBABEu32.to_be_bytes());
+    b.extend_from_slice(&0u16.to_be_bytes()); // minor
+    b.extend_from_slice(&52u16.to_be_bytes()); // major (Java 8)
+    b.extend_from_slice(&7u16.to_be_bytes()); // constant_pool_count = 7 (1..=6)
+    // #1 Utf8 internal
+    utf8(&mut b, internal);
+    // #2 Class #1
+    b.push(7);
+    b.extend_from_slice(&1u16.to_be_bytes());
+    // #3 Utf8 java/lang/Object
+    utf8(&mut b, "java/lang/Object");
+    // #4 Class #3
+    b.push(7);
+    b.extend_from_slice(&3u16.to_be_bytes());
+    // #5 Utf8 field_name
+    utf8(&mut b, field_name);
+    // #6 Utf8 I
+    utf8(&mut b, "I");
+    // access_flags: ACC_PUBLIC | ACC_SUPER
+    b.extend_from_slice(&0x0021u16.to_be_bytes());
+    b.extend_from_slice(&2u16.to_be_bytes()); // this_class
+    b.extend_from_slice(&4u16.to_be_bytes()); // super_class
+    b.extend_from_slice(&0u16.to_be_bytes()); // interfaces_count
+    b.extend_from_slice(&1u16.to_be_bytes()); // fields_count = 1
+    b.extend_from_slice(&0x0009u16.to_be_bytes()); // ACC_PUBLIC | ACC_STATIC
+    b.extend_from_slice(&5u16.to_be_bytes()); // name_index
+    b.extend_from_slice(&6u16.to_be_bytes()); // descriptor_index
+    b.extend_from_slice(&0u16.to_be_bytes()); // attributes_count
+    b.extend_from_slice(&0u16.to_be_bytes()); // methods_count
+    b.extend_from_slice(&0u16.to_be_bytes()); // attributes_count
+    b
+}
+
+/// #254 verification: moving an identical library set between roots hits the relocatable cache,
+/// while reordering duplicate classes, equal-size content replacement, removing a dependency, and
+/// truncating the index all miss and match uncached answers exactly.
+#[test]
+fn relocatable_library_cache_verifies_contents_order_and_integrity() {
+    let dir = scratch_dir("relocatable");
+    let root_a = dir.join("runner-a/libs");
+    let root_b = dir.join("runner-b/other/home/libs");
+    let cache = dir.join("cache");
+    std::fs::create_dir_all(&root_a).unwrap();
+    std::fs::create_dir_all(&root_b).unwrap();
+
+    let jar_a1 = root_a.join("first.jar");
+    let jar_a2 = root_a.join("second.jar");
+    let cls_first = minimal_class_bytes("com/example/Dup", "alpha");
+    let cls_second = minimal_class_bytes("com/example/Dup", "bravo");
+    let cls_only2 = minimal_class_bytes("com/example/OnlyTwo", "extra");
+    assert_eq!(cls_first.len(), cls_second.len(), "equal-size class replacement");
+    write_zip(&jar_a1, &[("com/example/Dup.class", &cls_first)]);
+    write_zip(&jar_a2, &[("com/example/Dup.class", &cls_second), ("com/example/OnlyTwo.class", &cls_only2)]);
+
+    // Set mtimes well in the past (>2s) so the non-racy local fast-path can engage.
+    let old_time = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    for p in [&jar_a1, &jar_a2] {
+        std::fs::OpenOptions::new().write(true).open(p).unwrap().set_modified(old_time).unwrap();
+    }
+
+    let entries_a = [jar_a1.clone(), jar_a2.clone()];
+    let field_of = |cp: &Classpath, fq: &str| -> Option<String> {
+        cp.class(fq).and_then(|c| c.members.first().map(|m| m.name.to_string()))
+    };
+
+    // 1. Cold build on Runner A.
+    let cold = Classpath::open_cached(&entries_a, Some(&cache));
+    assert_eq!(field_of(&cold, "com.example.Dup").as_deref(), Some("alpha"));
+    assert_eq!(field_of(&cold, "com.example.OnlyTwo").as_deref(), Some("extra"));
+    assert!(cold.opened() && cold.stats().cache_hit == super::CacheHit::Miss);
+    assert!(cold.save());
+
+    // 2. Ordinary same-root warm run on Runner A: local fast-path, 0 hashed, 0 archives opened.
+    let local_warm = Classpath::open_cached(&entries_a, Some(&cache));
+    assert_eq!(field_of(&local_warm, "com.example.Dup").as_deref(), Some("alpha"));
+    assert_eq!(field_of(&local_warm, "com.example.OnlyTwo").as_deref(), Some("extra"));
+    assert!(!local_warm.opened());
+    assert_eq!(local_warm.stats().cache_hit, super::CacheHit::Local);
+    assert_eq!(local_warm.stats().hashed_archives, 0);
+
+    // 3. Move identical library set to Runner B with shifted timestamps: relocated hit, 0 opens!
+    let jar_b1 = root_b.join("renamed-1.jar");
+    let jar_b2 = root_b.join("renamed-2.jar");
+    std::fs::copy(&jar_a1, &jar_b1).unwrap();
+    std::fs::copy(&jar_a2, &jar_b2).unwrap();
+    let shifted_time = std::time::SystemTime::now() - std::time::Duration::from_secs(30);
+    for p in [&jar_b1, &jar_b2] {
+        std::fs::OpenOptions::new().write(true).open(p).unwrap().set_modified(shifted_time).unwrap();
+    }
+    let entries_b = [jar_b1.clone(), jar_b2.clone()];
+    let relocated = Classpath::open_cached(&entries_b, Some(&cache));
+    assert_eq!(field_of(&relocated, "com.example.Dup").as_deref(), Some("alpha"));
+    assert_eq!(field_of(&relocated, "com.example.OnlyTwo").as_deref(), Some("extra"));
+    assert!(!relocated.opened(), "relocated hit must not open archives");
+    assert_eq!(relocated.stats().cache_hit, super::CacheHit::Relocated);
+    assert_eq!(relocated.stats().hashed_archives, 2);
+
+    // Second run on Runner B takes the cheap local fast-path!
+    let b_warm = Classpath::open_cached(&entries_b, Some(&cache));
+    assert_eq!(field_of(&b_warm, "com.example.Dup").as_deref(), Some("alpha"));
+    assert!(!b_warm.opened());
+    assert_eq!(b_warm.stats().cache_hit, super::CacheHit::Local);
+    assert_eq!(b_warm.stats().hashed_archives, 0);
+
+    // 4. Reorder duplicate classes ([b2, b1]): must miss and see "bravo" first!
+    let reordered_entries = [jar_b2.clone(), jar_b1.clone()];
+    let reordered = Classpath::open_cached(&reordered_entries, Some(&cache));
+    assert_eq!(field_of(&reordered, "com.example.Dup").as_deref(), Some("bravo"));
+    assert!(reordered.opened() && reordered.stats().cache_hit == super::CacheHit::Miss);
+
+    // 5. Equal-size changed content in jar_b1 (with exact same mtime & file length!): must miss!
+    let orig_len = std::fs::metadata(&jar_b1).unwrap().len();
+    let cls_gamma = minimal_class_bytes("com/example/Dup", "gamma");
+    write_zip(&jar_b1, &[("com/example/Dup.class", &cls_gamma)]);
+    assert_eq!(std::fs::metadata(&jar_b1).unwrap().len(), orig_len, "replaced jar must have exact same size");
+    // Even if a runner restores the exact same timestamp, a fresh root without local ptr MUST verify bytes.
+    let root_c = dir.join("runner-c/libs");
+    std::fs::create_dir_all(&root_c).unwrap();
+    let jar_c1 = root_c.join("first.jar");
+    let jar_c2 = root_c.join("second.jar");
+    std::fs::copy(&jar_b1, &jar_c1).unwrap();
+    std::fs::copy(&jar_b2, &jar_c2).unwrap();
+    for p in [&jar_c1, &jar_c2] {
+        std::fs::OpenOptions::new().write(true).open(p).unwrap().set_modified(old_time).unwrap();
+    }
+    let replaced = Classpath::open_cached(&[jar_c1.clone(), jar_c2.clone()], Some(&cache));
+    assert_eq!(field_of(&replaced, "com.example.Dup").as_deref(), Some("gamma"));
+    assert!(replaced.opened() && replaced.stats().cache_hit == super::CacheHit::Miss);
+
+    // 6. Remove a dependency ([jar_a1] only): must miss and not see OnlyTwo!
+    let removed = Classpath::open_cached(std::slice::from_ref(&jar_a1), Some(&cache));
+    assert_eq!(field_of(&removed, "com.example.Dup").as_deref(), Some("alpha"));
+    assert_eq!(field_of(&removed, "com.example.OnlyTwo"), None);
+    assert!(removed.opened() && removed.stats().cache_hit == super::CacheHit::Miss);
+
+    // 7. Truncate the index file: must discard and rebuild cleanly!
+    for entry in std::fs::read_dir(&cache).unwrap().flatten() {
+        let p = entry.path();
+        if p.extension().is_some_and(|e| e == "bin") {
+            let bytes = std::fs::read(&p).unwrap();
+            std::fs::write(&p, &bytes[..bytes.len() / 2]).unwrap();
+        }
+    }
+    let truncated = Classpath::open_cached(&entries_a, Some(&cache));
+    assert_eq!(field_of(&truncated, "com.example.Dup").as_deref(), Some("alpha"));
+    assert!(truncated.opened() && truncated.stats().cache_hit == super::CacheHit::Miss);
+    assert!(truncated.save());
+    let recovered = Classpath::open_cached(&entries_a, Some(&cache));
+    assert_eq!(field_of(&recovered, "com.example.Dup").as_deref(), Some("alpha"));
+    assert!(!recovered.opened() && recovered.stats().cache_hit == super::CacheHit::Local);
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -74,9 +74,11 @@
 // `GreenlightModelTask` via plain serializable values and lazy `Provider`s with static
 // `Transformer`/`Spec` classes so Gradle's configuration cache can store and reuse the task.
 import java.util.function.BiFunction
+import java.util.regex.Pattern
 import org.gradle.api.DefaultTask
 import org.gradle.api.Transformer
 import org.gradle.api.artifacts.ArtifactCollection
+import org.gradle.api.artifacts.FileCollectionDependency
 import org.gradle.api.artifacts.component.ComponentIdentifier
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
@@ -93,8 +95,15 @@ import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 
 class GreenlightUtil {
+    private static final Pattern WS = Pattern.compile("[\t\r\n]+")
+    private static final Pattern TEST_NAME = Pattern.compile("(^test|Test)([A-Z0-9]|\$)")
+
     static String clean(Object s) {
-        String.valueOf(s).replaceAll("[\t\r\n]+", " ").trim()
+        String str = String.valueOf(s)
+        if (str.indexOf('\t') >= 0 || str.indexOf('\r') >= 0 || str.indexOf('\n') >= 0) {
+            str = WS.matcher(str).replaceAll(" ")
+        }
+        str.trim()
     }
 
     /** At most this many characters of an `error` record's message. */
@@ -160,7 +169,7 @@ class GreenlightUtil {
      * (`latest`, `contest`).
      */
     static boolean isTestName(String n) {
-        (n =~ /(^test|Test)([A-Z0-9]|$)/).find()
+        TEST_NAME.matcher(n).find()
     }
 
     static String safeFileName(String projPath) {
@@ -227,13 +236,17 @@ class GreenlightArtifactMapper implements Transformer<List<String>, Set<Resolved
      */
     List<String> lines(ArtifactCollection coll) {
         def out = transform(coll.artifacts)
-        for (Throwable t : coll.failures) {
-            if (GreenlightUtil.isGraphFailure(t)) {
-                continue
-            }
-            def line = GreenlightUtil.line("error", projPath, configName + ": artifacts", GreenlightUtil.causes(t))
-            if (!out.contains(line)) {
-                out.add(line)
+        def failures = coll.failures
+        if (!failures.isEmpty()) {
+            def seenErr = new HashSet<String>()
+            for (Throwable t : failures) {
+                if (GreenlightUtil.isGraphFailure(t)) {
+                    continue
+                }
+                def line = GreenlightUtil.line("error", projPath, configName + ": artifacts", GreenlightUtil.causes(t))
+                if (seenErr.add(line)) {
+                    out.add(line)
+                }
             }
         }
         return out
@@ -281,12 +294,14 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
         }
         def visited = new HashSet<Object>()
         def queue = new ArrayDeque<ResolvedComponentResult>()
+        def hasExternal = false
         visited.add(root.id)
         queue.add(root)
         while (!queue.isEmpty()) {
             def cur = queue.poll()
             for (def d : cur.dependencies) {
                 if (d instanceof UnresolvedDependencyResult) {
+                    hasExternal = true
                     out.add(GreenlightUtil.line("error", projPath, configName + ": " + d.attempted.displayName, GreenlightUtil.causes(d.failure)))
                 } else if (d instanceof ResolvedDependencyResult) {
                     def sel = d.selected
@@ -318,11 +333,16 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
                                     out.add(GreenlightUtil.line("codegen", projPath, "testFixtures"))
                                 }
                             }
+                        } else {
+                            hasExternal = true
                         }
                         queue.add(sel)
                     }
                 }
             }
+        }
+        if (!hasExternal) {
+            out.add(GreenlightPart.NO_EXTERNAL)
         }
         return out
     }
@@ -338,26 +358,58 @@ class GreenlightDepMapper implements Transformer<List<String>, ResolvedComponent
  * Gradle again without the cache), so no caught failure is ever cached.
  */
 class GreenlightPart {
+    static final String NO_EXTERNAL = "__gl_no_external__"
+
     final String projPath
     final String what
+    final boolean hasDepProvider
+    final boolean skipArtifactViewsWhenNoExternal
+    final String emptyHeadLine
     final List<Provider<List<String>>> lines = new ArrayList<>()
 
     GreenlightPart(String projPath, String what) {
-        this.projPath = projPath
-        this.what = what
+        this(projPath, what, false, false, null)
     }
 
-    List<String> read() {
+    GreenlightPart(String projPath, String what, boolean hasDepProvider, boolean skipArtifactViewsWhenNoExternal, String emptyHeadLine) {
+        this.projPath = projPath
+        this.what = what
+        this.hasDepProvider = hasDepProvider
+        this.skipArtifactViewsWhenNoExternal = skipArtifactViewsWhenNoExternal
+        this.emptyHeadLine = emptyHeadLine
+    }
+
+    List<String> read(int[] counters) {
         def out = new ArrayList<String>()
+        def noExternal = false
+        def idx = 0
         for (Provider<List<String>> p : lines) {
+            if (hasDepProvider && idx > 0 && noExternal && skipArtifactViewsWhenNoExternal) {
+                if (idx == 1 && emptyHeadLine != null) {
+                    out.add(emptyHeadLine)
+                }
+                counters[1]++
+                idx++
+                continue
+            }
+            if (!hasDepProvider || idx > 0) {
+                counters[0]++
+            }
             try {
-                out.addAll(p.get())
+                for (String s : p.get()) {
+                    if (NO_EXTERNAL.equals(s)) {
+                        noExternal = true
+                    } else {
+                        out.add(s)
+                    }
+                }
             } catch (Exception e) {
                 def err = GreenlightUtil.line("error", projPath, what, GreenlightUtil.causes(e))
                 if (!out.contains(err)) {
                     out.add(err)
                 }
             }
+            idx++
         }
         return out
     }
@@ -373,6 +425,9 @@ abstract class GreenlightModelTask extends DefaultTask {
     abstract Property<Boolean> getAppendMode()
 
     @Internal
+    abstract Property<String> getProjPath()
+
+    @Internal
     abstract ListProperty<String> getStaticLines()
 
     /** Each configuration's records, apart. */
@@ -386,18 +441,36 @@ abstract class GreenlightModelTask extends DefaultTask {
         def start = System.currentTimeMillis()
         def lines = new ArrayList<String>()
         lines.addAll(getStaticLines().getOrElse([]))
+        // [0] = artifact views queried, [1] = artifact views skipped (no external deps)
+        int[] counters = new int[2]
+        def rawArtifacts = 0
         for (GreenlightPart part : parts) {
-            lines.addAll(part.read())
+            def pl = part.read(counters)
+            for (String s : pl) {
+                if (s.startsWith("artifact\t") || s.startsWith("manifest\t") || s.startsWith("lint-jar\t") || s.startsWith("lint-checks-jar\t")) {
+                    rawArtifacts++
+                }
+            }
+            lines.addAll(pl)
         }
         if (lines.isEmpty()) {
             return
         }
-        lines.add(GreenlightUtil.line("timing", "resolve", start, System.currentTimeMillis()))
+        def end = System.currentTimeMillis()
+        lines.add(GreenlightUtil.line("timing", "resolve", start, end))
+        def pp = getProjPath().getOrNull()
+        if (pp != null) {
+            lines.add(GreenlightUtil.line("timing-detail", pp, start, end, parts.size(), counters[0], rawArtifacts, counters[1]))
+        }
         def target = getOutFile().get()
         if (target.parentFile != null) {
             target.parentFile.mkdirs()
         }
-        def text = lines.join("\n") + "\n"
+        def sb = new StringBuilder(lines.size() * 64)
+        for (String l : lines) {
+            sb.append(l).append('\n')
+        }
+        def text = sb.toString()
         if (getAppendMode().getOrElse(false)) {
             synchronized (GreenlightModelTask.class) {
                 target.append(text, "UTF-8")
@@ -554,7 +627,66 @@ gradle.projectsEvaluated { g ->
     def filesOnly = new GreenlightFilesOnlySpec()
     def fallbackCombiner = new GreenlightFallbackCombiner()
 
+    // Check once whether any project in this build (or an ordinary included library build;
+    // `g.includedBuilds` excludes `pluginManagement { includeBuild("build-logic") }` plugin
+    // builds) declares a FileCollectionDependency (`files(...)` / `fileTree(...)`): when none
+    // does, the per-config `filesOnly` artifactView for `classDir` is guaranteed empty and can be
+    // skipped.
+    def buildHasFileDeps = false
+    try {
+        if (!g.includedBuilds.isEmpty()) {
+            buildHasFileDeps = true
+        }
+    } catch (Throwable ignored) {
+        buildHasFileDeps = true
+    }
+    if (!buildHasFileDeps) {
+        g.allprojects { proj ->
+            if (buildHasFileDeps) { return }
+            try {
+                for (def cfg : proj.configurations) {
+                    def cn = cfg.name
+                    if (cn == "detektPlugins" || cn == "lintChecks" || cn == "lintPublish") {
+                        continue
+                    }
+                    if (cfg.dependencies.any { it instanceof FileCollectionDependency }) {
+                        buildHasFileDeps = true
+                        return
+                    }
+                }
+            } catch (Throwable ignored) {
+                buildHasFileDeps = true
+            }
+        }
+    }
+    // Reuse AGP's bootClasspath across modules sharing the same compileSdk when they request no
+    // optional SDK libraries (`useLibrary`), avoiding hundreds of serial provider evaluations.
+    def bootBySdk = new HashMap<String, List<File>>()
+    def hookTimingLines = new ArrayList<String>()
+
+    // Earlier variant filtering for variant-named Detekt tasks (e.g. `detektFreeRelease`),
+    // keeping shared tasks (`detekt`, `detektMain`, `detektTest`, `detektBuildScripts`, `*Kts`)
+    // and matching variant/test tasks without realizing unselected variants.
+    def detektTaskMatchesScope = { String taskName, boolean isAndroid ->
+        if (taskName == "detekt" || taskName == "detektMain" || taskName == "detektTest"
+                || taskName == "detektBuildScripts" || taskName.contains("Kts")) {
+            return true
+        }
+        if (noTests && isTestConfig(taskName)) {
+            return false
+        }
+        if (!hasScopeFilter || !isAndroid) {
+            return true
+        }
+        if (taskName.startsWith("detekt") && taskName.length() > 6 && Character.isUpperCase(taskName.charAt(6))) {
+            def rest = taskName.substring(6, 7).toLowerCase(Locale.ROOT) + taskName.substring(7)
+            return matchesScope(rest, true)
+        }
+        return true
+    }
+
     g.allprojects { p ->
+        def projHookStart = System.currentTimeMillis()
         def task = p.tasks.findByName("greenlightModel")
         if (!(task instanceof GreenlightModelTask)) { return }
 
@@ -563,6 +695,7 @@ gradle.projectsEvaluated { g ->
             task.enabled = false
             return
         }
+        task.projPath.set(projPath)
         if (outDir != null) {
             task.outFile.set(new File(outDir, GreenlightUtil.safeFileName(projPath)))
             task.appendMode.set(false)
@@ -644,10 +777,12 @@ gradle.projectsEvaluated { g ->
             // The collection schema names every task and its registered type without creating
             // it: `tasks.matching { … }.toList()` would realize every lazily registered task of
             // every project (about 100k on a 270-module Android build), serially, here.
+            // Filter out unselected variant Detekt tasks before calling `getByName` so Gradle
+            // never realizes or configures tasks for filtered-out variants.
             def names = new ArrayList<String>()
             p.tasks.collectionSchema.elements.each { el ->
                 def type = el.publicType?.concreteClass
-                if (type != null && type.name.contains("Detekt") && isDetektTaskName(el.name)) {
+                if (type != null && type.name.contains("Detekt") && isDetektTaskName(el.name) && detektTaskMatchesScope(el.name, isAndroid)) {
                     names.add(el.name)
                 }
             }
@@ -657,19 +792,52 @@ gradle.projectsEvaluated { g ->
         } catch (Throwable ignored) {
             try {
                 detektTasks = p.tasks.matching {
-                    it.class.name.contains("Detekt") && isDetektTaskName(it.name)
+                    it.class.name.contains("Detekt") && isDetektTaskName(it.name) && detektTaskMatchesScope(it.name, isAndroid)
                 }.toList().sort { it.name }
             } catch (Throwable ignored2) {}
         }
 
-        def wanted = new ArrayList(p.configurations).findAll { c ->
-            (c.name == "compileClasspath" || c.name.endsWith("CompileClasspath")) &&
-                c.canBeResolved &&
-                !c.name.toLowerCase().contains("metadata") &&
-                !(attributeOf(c, "org.jetbrains.kotlin.platform.type") in ["js", "wasm", "native", "common"]) &&
-                matchesScope(c.name, isAndroid) &&
-                !(noTests && isTestConfig(c.name))
-        }.sort { it.name }
+        // Single pass over `p.configurations`: classify compile classpaths, runtime classpaths,
+        // codegen processors, and declared plugin/lint configurations without repeated scans.
+        def wanted = new ArrayList()
+        def runtimeWanted = new ArrayList()
+        def codegenFromCfgs = new TreeSet<String>()
+        def skippedConfigs = 0
+        for (def c : new ArrayList(p.configurations)) {
+            def n = c.name
+            def lower = n.toLowerCase(Locale.ROOT)
+            if (!GreenlightUtil.isTestName(n)) {
+                if (n == "kapt" || n == "ksp") {
+                    codegenFromCfgs << n
+                } else if ((n.startsWith("kapt") || n.startsWith("ksp")) && !c.dependencies.isEmpty()) {
+                    codegenFromCfgs << (n.startsWith("kapt") ? "kapt" : "ksp")
+                } else if (lower.endsWith("annotationprocessor") && !c.dependencies.isEmpty()) {
+                    codegenFromCfgs << "annotationProcessor"
+                }
+            }
+            if (!c.canBeResolved || lower.contains("metadata")) {
+                continue
+            }
+            if (n == "compileClasspath" || n.endsWith("CompileClasspath")) {
+                if (attributeOf(c, "org.jetbrains.kotlin.platform.type") in ["js", "wasm", "native", "common"]) {
+                    skippedConfigs++
+                    continue
+                }
+                if (!matchesScope(n, isAndroid) || (noTests && isTestConfig(n))) {
+                    skippedConfigs++
+                    continue
+                }
+                wanted.add(c)
+            } else if (!noManifests && isAndroid && n.endsWith("RuntimeClasspath")) {
+                if (lower.contains("test") || !matchesScope(n, true)) {
+                    skippedConfigs++
+                    continue
+                }
+                runtimeWanted.add(c)
+            }
+        }
+        wanted.sort { it.name }
+        runtimeWanted.sort { it.name }
 
         if (!wanted.isEmpty() || android != null || detektExt != null || !detektTasks.isEmpty()) {
             emit("jdk", System.getProperty("java.home"))
@@ -685,9 +853,10 @@ gradle.projectsEvaluated { g ->
             // The Android Gradle plugin's version, as the plugin applied here says it: `rules
             // --lint-handoff` leaves out the lint ids an older lint does not know. Never fails
             // the export: a module whose version cannot be read has no record.
+            def agpPlugin = null
             try {
-                def agpPlugin = ["com.android.application", "com.android.library", "com.android.dynamic-feature", "com.android.test",
-                                 "com.android.kotlin.multiplatform.library", "com.android.lint"].collect { p.plugins.findPlugin(it) }.find { it != null }
+                agpPlugin = ["com.android.application", "com.android.library", "com.android.dynamic-feature", "com.android.test",
+                             "com.android.kotlin.multiplatform.library", "com.android.lint"].collect { p.plugins.findPlugin(it) }.find { it != null }
                 def agp = null
                 if (agpPlugin != null) {
                     try {
@@ -727,17 +896,7 @@ gradle.projectsEvaluated { g ->
                 ].each { id ->
                     if (p.pluginManager.hasPlugin(id)) { gens << "plugin:" + id }
                 }
-                p.configurations.each { c ->
-                    def n = c.name
-                    if (GreenlightUtil.isTestName(n)) { return }
-                    if (n == "kapt" || n == "ksp") {
-                        gens << n
-                    } else if ((n.startsWith("kapt") || n.startsWith("ksp")) && !c.dependencies.isEmpty()) {
-                        gens << (n.startsWith("kapt") ? "kapt" : "ksp")
-                    } else if (n.toLowerCase(Locale.ROOT).endsWith("annotationprocessor") && !c.dependencies.isEmpty()) {
-                        gens << "annotationProcessor"
-                    }
-                }
+                gens.addAll(codegenFromCfgs)
                 if (android != null) {
                     def features = prop(android, "buildFeatures")
                     ["dataBinding", "viewBinding", "aidl", "renderScript"].each { feature ->
@@ -772,6 +931,7 @@ gradle.projectsEvaluated { g ->
             }
         }
 
+        def compileSdkKey = null
         if (isAndroid && (!wanted.isEmpty() || android != null)) {
             def kind = p.plugins.hasPlugin("com.android.application") ? "app" :
                        p.plugins.hasPlugin("com.android.library") ? "lib" :
@@ -791,6 +951,12 @@ gradle.projectsEvaluated { g ->
                         if (csv != null) {
                             def m = (csv =~ /(\d+)$/)
                             if (m.find()) { compileSdk = m.group(1) }
+                        }
+                    }
+                    if (compileSdk != null) {
+                        def libReqs = prop(android, "libraryRequests")
+                        if (libReqs == null || (libReqs instanceof Collection && libReqs.isEmpty())) {
+                            compileSdkKey = String.valueOf(compileSdk)
                         }
                     }
                     if (minSdk != null || targetSdk != null || compileSdk != null) {
@@ -931,18 +1097,23 @@ gradle.projectsEvaluated { g ->
                 } catch (Throwable ignored) {}
             }
             if (!wanted.isEmpty()) {
-                def boot = null
+                def boot = compileSdkKey != null ? bootBySdk.get(compileSdkKey) : null
                 def why = "no Android extension gave a bootClasspath"
-                try {
-                    boot = components.sdkComponents.bootClasspath.get().collect { it.asFile }
-                } catch (Throwable t) {
-                    why = GreenlightUtil.causes(t)
-                }
                 if (boot == null) {
                     try {
-                        boot = android.bootClasspath.collect { it }
+                        boot = components.sdkComponents.bootClasspath.get().collect { it.asFile }
                     } catch (Throwable t) {
                         why = GreenlightUtil.causes(t)
+                    }
+                    if (boot == null) {
+                        try {
+                            boot = android.bootClasspath.collect { it }
+                        } catch (Throwable t) {
+                            why = GreenlightUtil.causes(t)
+                        }
+                    }
+                    if (boot != null && !boot.isEmpty() && compileSdkKey != null) {
+                        bootBySdk.put(compileSdkKey, boot)
                     }
                 }
                 if (boot == null || boot.isEmpty()) {
@@ -1023,7 +1194,8 @@ gradle.projectsEvaluated { g ->
         wanted.each { c ->
             def n = c.name
             try {
-                def part = new GreenlightPart(projPath, n)
+                def configHead = GreenlightUtil.line("config", projPath, n)
+                def part = new GreenlightPart(projPath, n, true, !buildHasFileDeps, configHead)
                 def depRecord = isTestConfig(n) ? "test-project-dep" : "project-dep"
                 part.lines.add(
                     c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, depRecord, true))
@@ -1035,7 +1207,6 @@ gradle.projectsEvaluated { g ->
                         v.componentFilter(externalOnly)
                     }
                 }
-                def configHead = GreenlightUtil.line("config", projPath, n)
                 if (isAndroid) {
                     def aarJars = makeView("android-classes-jar")
                     def plainJars = makeView("jar")
@@ -1059,7 +1230,8 @@ gradle.projectsEvaluated { g ->
                 }
                 // The build's own files, whatever their type, for a directory among them: the
                 // views above ask for jars. Only file dependencies: nothing to transform.
-                if (!isTestConfig(n)) {
+                // Skipped completely when no project in the build has a FileCollectionDependency.
+                if (buildHasFileDeps && !isTestConfig(n)) {
                     part.lines.add(artifactLines(c, "classDir", n, null) { v ->
                         v.lenient(true)
                         v.componentFilter(filesOnly)
@@ -1098,7 +1270,7 @@ gradle.projectsEvaluated { g ->
                         emit("declared-dep", projPath, cn, "module", "${d.group}:${d.name}:${d.version}")
                     }
                 }
-                if (!noManifests && cn != "detektPlugins" && dc.canBeResolved) {
+                if (!noManifests && cn != "detektPlugins" && dc.canBeResolved && !dc.allDependencies.isEmpty()) {
                     def part = new GreenlightPart(projPath, cn)
                     part.lines.add(
                         artifactLines(dc, "lint-checks-jar", cn, null) { v ->
@@ -1114,22 +1286,16 @@ gradle.projectsEvaluated { g ->
         }
 
         if (!noManifests && isAndroid && !wanted.isEmpty()) {
-            def runtimeWanted = new ArrayList(p.configurations).findAll { c ->
-                c.name.endsWith("RuntimeClasspath") &&
-                    c.canBeResolved &&
-                    !c.name.toLowerCase().contains("metadata") &&
-                    !c.name.toLowerCase().contains("test") &&
-                    matchesScope(c.name, true)
-            }.sort { it.name }
             runtimeWanted.each { c ->
                 def n = c.name
                 try {
-                    def part = new GreenlightPart(projPath, n)
+                    def manifestHead = GreenlightUtil.line("manifest-config", projPath, n)
+                    def part = new GreenlightPart(projPath, n, true, !buildHasFileDeps, manifestHead)
                     part.lines.add(
                         c.incoming.resolutionResult.rootComponent.map(new GreenlightDepMapper(projPath, n, "project-dep"))
                     )
                     part.lines.add(
-                        artifactLines(c, "manifest", n, GreenlightUtil.line("manifest-config", projPath, n)) { v ->
+                        artifactLines(c, "manifest", n, manifestHead) { v ->
                             v.lenient(true)
                             v.attributes { a -> a.attribute(artifactType, "android-manifest") }
                             v.componentFilter(externalOnly)
@@ -1150,17 +1316,21 @@ gradle.projectsEvaluated { g ->
         }
 
         task.staticLines.set(staticOut)
+        def projHookDur = System.currentTimeMillis() - projHookStart
+        hookTimingLines.add(GreenlightUtil.line("project-hook", projPath, projHookDur, wanted.size(), runtimeWanted.size(), skippedConfigs))
     }
 
     if (outDir != null) {
         try {
             outDir.mkdirs()
             synchronized (GreenlightModelTask.class) {
-                new File(outDir, "_timing.txt").append(
-                    GreenlightUtil.line("init", greenlightInitMs) + "\n" +
-                        GreenlightUtil.line("hook", hookStartMs, System.currentTimeMillis()) + "\n",
-                    "UTF-8"
-                )
+                def timingSb = new StringBuilder()
+                timingSb.append(GreenlightUtil.line("init", greenlightInitMs)).append('\n')
+                timingSb.append(GreenlightUtil.line("hook", hookStartMs, System.currentTimeMillis())).append('\n')
+                for (String hl : hookTimingLines) {
+                    timingSb.append(hl).append('\n')
+                }
+                new File(outDir, "_timing.txt").append(timingSb.toString(), "UTF-8")
                 new File(outDir, "_projects.txt").append(expected.collect { GreenlightUtil.clean(it) + "\n" }.join(""), "UTF-8")
             }
         } catch (Throwable ignored) {}

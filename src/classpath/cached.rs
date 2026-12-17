@@ -9,13 +9,28 @@
 //! (`save`). The answers are the same either way: the file holds what the archives said, under
 //! the question that was asked.
 
+use super::sha256;
 use super::store::{self, Loaded, R, W};
 use super::{function_class, hash, parallel, slashed, threads, Ann, AnnotatedNames, ByName, Callable, Class, ClassAnns, Failure, Jars, RawMember, Stats, StdlibFunNames, TopAnns, Totals, Ty, TypeAlias, MEMO_SHARDS};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// How [`Classpath::open_cached`] resolved the on-disk index.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CacheHit {
+    #[default]
+    Miss,
+    /// Matched via the cheap local path-and-stamp fast path without hashing archive bytes.
+    Local,
+    /// Matched via verified SHA-256 content identity (e.g. moved checkout, restored runner cache,
+    /// or shifted timestamps).
+    Relocated,
+}
 
 /// A top-level name is a function or property.
 pub(crate) const NAME_CALLABLE: u8 = 1;
@@ -42,6 +57,8 @@ pub struct Classpath {
     /// Where the answers are kept between runs; `None`: nowhere, and all else below is unused.
     file: Option<PathBuf>,
     key: Vec<u8>,
+    /// Local fast-path pointer written alongside `file` when saved.
+    local_ptr: Option<LocalPtr>,
     loaded: Option<Loaded>,
     builtin_names: HashSet<Box<str>>,
     /// What this run had to ask the archives: the key and the answer, as the file keeps them.
@@ -60,6 +77,9 @@ pub struct Classpath {
     serial: AtomicBool,
     stat_cached: AtomicU64,
     stat_nanos: AtomicU64,
+    stat_cache_hit: CacheHit,
+    stat_hashed: u64,
+    stat_open_nanos: u64,
 }
 
 fn key1(kind: u8, a: &str) -> Vec<u8> {
@@ -78,17 +98,79 @@ fn key2(kind: u8, a: &str, b: &str) -> Vec<u8> {
     k
 }
 
-/// A file's size and the time it was last written (whole seconds, so tar-based CI caches like
-/// `actions/cache` that truncate sub-second mtime stay warm), as text; `None` if it cannot be asked.
-fn stamp(path: &Path) -> Option<String> {
-    let m = std::fs::metadata(path).ok()?;
-    let t = m.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?;
-    Some(format!("{} {}", m.len(), t.as_secs()))
+/// Local filesystem identity of a file, used strictly for the local fast-path and never
+/// trusted across runners or for recently-modified ("racy-clean") files.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct FileStamp {
+    pub len: u64,
+    pub mtime_secs: u64,
+    pub mtime_nanos: u32,
+    pub ino: u64,
+}
+
+impl FileStamp {
+    pub(crate) fn of(path: &Path) -> Option<FileStamp> {
+        let m = std::fs::metadata(path).ok()?;
+        let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        #[cfg(unix)]
+        let ino = std::os::unix::fs::MetadataExt::ino(&m);
+        #[cfg(not(unix))]
+        let ino = 0u64;
+        Some(FileStamp { len: m.len(), mtime_secs: t.as_secs(), mtime_nanos: t.subsec_nanos(), ino })
+    }
+
+    /// True if `mtime` is close enough to (or after) `ref_secs` that a same-tick equal-size
+    /// overwrite could share this stamp. Such files are always verified by content hash.
+    pub(crate) fn is_racy(self, ref_secs: u64) -> bool {
+        self.mtime_secs.saturating_add(2) >= ref_secs
+    }
+
+    fn write_to(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.len.to_le_bytes());
+        out.extend_from_slice(&self.mtime_secs.to_le_bytes());
+        out.extend_from_slice(&self.mtime_nanos.to_le_bytes());
+        out.extend_from_slice(&self.ino.to_le_bytes());
+    }
+
+    fn read_from(b: &[u8], at: &mut usize) -> Option<FileStamp> {
+        if *at + 28 > b.len() {
+            return None;
+        }
+        let len = u64::from_le_bytes(b[*at..*at + 8].try_into().ok()?);
+        let mtime_secs = u64::from_le_bytes(b[*at + 8..*at + 16].try_into().ok()?);
+        let mtime_nanos = u32::from_le_bytes(b[*at + 16..*at + 20].try_into().ok()?);
+        let ino = u64::from_le_bytes(b[*at + 20..*at + 28].try_into().ok()?);
+        *at += 28;
+        Some(FileStamp { len, mtime_secs, mtime_nanos, ino })
+    }
+}
+
+pub(crate) fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Process-wide memo of verified SHA-256 digests for non-racy files so sub-classpaths opened in
+/// the same check (e.g. per-variant `MissingClass` classpaths) never re-hash the same JAR.
+fn digest_memo() -> &'static RwLock<HashMap<(PathBuf, FileStamp), ([u8; 32], u64)>> {
+    static MEMO: OnceLock<RwLock<HashMap<(PathBuf, FileStamp), ([u8; 32], u64)>>> = OnceLock::new();
+    MEMO.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+pub(crate) fn lookup_memo_digest(path: &Path, stamp: FileStamp) -> Option<[u8; 32]> {
+    let guard = digest_memo().read().unwrap_or_else(|e| e.into_inner());
+    let &(digest, recorded_at) = guard.get(&(path.to_path_buf(), stamp))?;
+    (!stamp.is_racy(recorded_at)).then_some(digest)
+}
+
+pub(crate) fn store_memo_digest(path: &Path, stamp: FileStamp, digest: [u8; 32], recorded_at: u64) {
+    if !stamp.is_racy(recorded_at) {
+        digest_memo().write().unwrap_or_else(|e| e.into_inner()).insert((path.to_path_buf(), stamp), (digest, recorded_at));
+    }
 }
 
 /// The layout of the kept file's answers; raised when a change to the program alters what an
 /// answer holds without altering the sources' hash (it never should).
-const STORE_FORMAT: u32 = 1;
+const STORE_FORMAT: u32 = 2;
 
 /// What the files kept between runs must have been written by: the program's version, the
 /// commit and sources it was built from (not the executable's mtime, which every rebuild or
@@ -97,49 +179,279 @@ pub(crate) fn build_id() -> String {
     format!("greenlight {} {} {} fmt{}", env!("CARGO_PKG_VERSION"), env!("GREENLIGHT_GIT_SHA"), env!("GREENLIGHT_SRC_HASH"), STORE_FORMAT)
 }
 
-/// What a kept file must have been written for: this build of the program, and these archives
-/// in this order, each as it is now.
-fn file_key(entries: &[PathBuf]) -> Option<Vec<u8>> {
-    let mut key = format!("{}\n", build_id()).into_bytes();
-    // Asking the file system about several hundred archives one after the other is most of
-    // what a run that reads none of them would spend on them.
-    let stamps = parallel(entries, threads(), |e| stamp(e));
-    for (e, stamp) in entries.iter().zip(&stamps) {
-        key.extend_from_slice(e.as_os_str().as_encoded_bytes());
-        key.push(0);
-        key.extend_from_slice(stamp.as_deref().unwrap_or("missing").as_bytes());
-        key.push(b'\n');
-        // The SDK's external annotations are read with its `android.jar`.
-        if let Some(zip) = super::annotations::sdk_annotations_zip(e) {
-            key.extend_from_slice(self::stamp(&zip).as_deref().unwrap_or("missing").as_bytes());
-            key.push(b'\n');
-        }
+fn archive_kind(path: &Path) -> &'static str {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    if ext.eq_ignore_ascii_case("aar") {
+        "aar"
+    } else if ext.eq_ignore_ascii_case("jmod") {
+        "jmod"
+    } else {
+        "jar"
     }
-    Some(key)
 }
 
-/// The file for a list of archives: named by their paths, so that a new version of an archive
-/// or of the program replaces the file and does not add one.
-fn file_name(entries: &[PathBuf]) -> String {
+struct EntryStat {
+    stamp: Option<FileStamp>,
+    sdk_ann: Option<(PathBuf, Option<FileStamp>)>,
+}
+
+fn stat_entries(entries: &[PathBuf]) -> Vec<EntryStat> {
+    parallel(entries, threads(), |e| {
+        let stamp = FileStamp::of(e);
+        let sdk_ann = super::annotations::sdk_annotations_zip(e).map(|zip| {
+            let zst = FileStamp::of(&zip);
+            (zip, zst)
+        });
+        EntryStat { stamp, sdk_ann }
+    })
+}
+
+fn build_local_key(entries: &[PathBuf], stats: &[EntryStat]) -> Vec<u8> {
+    let mut key = format!("{}\n", build_id()).into_bytes();
+    for (e, st) in entries.iter().zip(stats) {
+        key.extend_from_slice(e.as_os_str().as_encoded_bytes());
+        key.push(0);
+        match st.stamp {
+            Some(s) => {
+                key.push(1);
+                s.write_to(&mut key);
+            }
+            None => key.push(0),
+        }
+        if let Some((zip, zst)) = &st.sdk_ann {
+            key.push(2);
+            key.extend_from_slice(zip.as_os_str().as_encoded_bytes());
+            key.push(0);
+            match zst {
+                Some(s) => {
+                    key.push(1);
+                    s.write_to(&mut key);
+                }
+                None => key.push(0),
+            }
+        }
+        key.push(b'\n');
+    }
+    key
+}
+
+fn local_file_name(entries: &[PathBuf]) -> String {
     let mut paths = Vec::new();
     for e in entries {
         paths.extend_from_slice(e.as_os_str().as_encoded_bytes());
         paths.push(0);
     }
-    format!("libs-{:016x}.bin", hash(&paths))
+    format!("local-{:016x}.idx", hash(&paths))
 }
 
-fn is_file_name(name: &str) -> bool {
+fn content_file_name(content_key: &[u8]) -> String {
+    format!("libs-{:016x}.bin", hash(content_key))
+}
+
+const LOCAL_MAGIC: &[u8; 8] = b"glcloc01";
+
+struct LocalPtr {
+    path: PathBuf,
+    local_key: Vec<u8>,
+    content_name: String,
+    content_key: Vec<u8>,
+    /// Verified `(path, stamp, sha256)` pairs for archives and SDK annotations zips.
+    digests: Vec<(PathBuf, FileStamp, [u8; 32])>,
+    saved_secs: u64,
+}
+
+fn write_u32(out: &mut Vec<u8>, v: u32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+fn read_u32(b: &[u8], at: &mut usize) -> Option<u32> {
+    if *at + 4 > b.len() {
+        return None;
+    }
+    let v = u32::from_le_bytes(b[*at..*at + 4].try_into().ok()?);
+    *at += 4;
+    Some(v)
+}
+
+fn read_bytes<'a>(b: &'a [u8], at: &mut usize) -> Option<&'a [u8]> {
+    let n = read_u32(b, at)? as usize;
+    if *at + n > b.len() {
+        return None;
+    }
+    let slice = &b[*at..*at + n];
+    *at += n;
+    Some(slice)
+}
+
+fn read_local_ptr(path: &Path) -> Option<LocalPtr> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < 24 || &bytes[..8] != LOCAL_MAGIC {
+        return None;
+    }
+    let stored_sum = u64::from_le_bytes(bytes[8..16].try_into().ok()?);
+    if hash(&bytes[16..]) != stored_sum {
+        return None;
+    }
+    let saved_secs = u64::from_le_bytes(bytes[16..24].try_into().ok()?);
+    let mut at = 24usize;
+    let local_key = read_bytes(&bytes, &mut at)?.to_vec();
+    let content_name = std::str::from_utf8(read_bytes(&bytes, &mut at)?).ok()?.to_string();
+    if !is_libs_file_name(&content_name) {
+        return None;
+    }
+    let content_key = read_bytes(&bytes, &mut at)?.to_vec();
+    let n_digests = read_u32(&bytes, &mut at)? as usize;
+    let mut digests = Vec::with_capacity(n_digests.min(1024));
+    for _ in 0..n_digests {
+        let pbytes = read_bytes(&bytes, &mut at)?;
+        // Safety: only written from `OsStr::as_encoded_bytes` on the same platform, validated via checksum.
+        let p = PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(pbytes) });
+        let st = FileStamp::read_from(&bytes, &mut at)?;
+        if at + 32 > bytes.len() {
+            return None;
+        }
+        let mut d = [0u8; 32];
+        d.copy_from_slice(&bytes[at..at + 32]);
+        at += 32;
+        digests.push((p, st, d));
+    }
+    if at != bytes.len() {
+        return None;
+    }
+    Some(LocalPtr { path: path.to_path_buf(), local_key, content_name, content_key, digests, saved_secs })
+}
+
+fn write_local_ptr(ptr: &LocalPtr) -> bool {
+    let mut out = Vec::with_capacity(24 + ptr.local_key.len() + ptr.content_name.len() + ptr.content_key.len() + ptr.digests.len() * 80);
+    out.extend_from_slice(LOCAL_MAGIC);
+    out.extend_from_slice(&[0u8; 8]); // checksum placeholder
+    out.extend_from_slice(&ptr.saved_secs.to_le_bytes());
+    let Ok(lk) = u32::try_from(ptr.local_key.len()) else { return false };
+    write_u32(&mut out, lk);
+    out.extend_from_slice(&ptr.local_key);
+    let Ok(cn) = u32::try_from(ptr.content_name.len()) else { return false };
+    write_u32(&mut out, cn);
+    out.extend_from_slice(ptr.content_name.as_bytes());
+    let Ok(ck) = u32::try_from(ptr.content_key.len()) else { return false };
+    write_u32(&mut out, ck);
+    out.extend_from_slice(&ptr.content_key);
+    let Ok(nd) = u32::try_from(ptr.digests.len()) else { return false };
+    write_u32(&mut out, nd);
+    for (p, st, d) in &ptr.digests {
+        let pb = p.as_os_str().as_encoded_bytes();
+        let Ok(pl) = u32::try_from(pb.len()) else { return false };
+        write_u32(&mut out, pl);
+        out.extend_from_slice(pb);
+        st.write_to(&mut out);
+        out.extend_from_slice(d);
+    }
+    let sum = hash(&out[16..]);
+    out[8..16].copy_from_slice(&sum.to_le_bytes());
+
+    let Some(dir) = ptr.path.parent() else { return false };
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let mut tmp = ptr.path.as_os_str().to_owned();
+    tmp.push(format!(".{}.tmp", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    let ok = File::create(&tmp).and_then(|mut f| f.write_all(&out)).and_then(|_| std::fs::rename(&tmp, &ptr.path));
+    if ok.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    ok.is_ok()
+}
+
+fn is_libs_file_name(name: &str) -> bool {
     name.strip_prefix("libs-").and_then(|n| n.strip_suffix(".bin")).is_some_and(|h| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
+fn is_local_file_name(name: &str) -> bool {
+    name.strip_prefix("local-").and_then(|n| n.strip_suffix(".idx")).is_some_and(|h| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn touch_if_stale(path: &Path) {
+    let stale = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .is_some_and(|age| age > MARK);
+    if stale {
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(path) {
+            let _ = f.set_modified(SystemTime::now());
+        }
+    }
+}
+
+const SINGLE_LOCAL_MAGIC: &[u8; 8] = b"glsfld01";
+
+/// Looks up a single-file verified SHA-256 digest from `local_path` when the file's `(path, stamp)`
+/// is unchanged and non-racy; otherwise computes the SHA-256 from disk and updates `local_path`
+/// (and the in-process memo). Used by `ApiDb` and `PrivateApiDb` for relocatable content caching
+/// with a cheap local fast-path.
+pub(crate) fn single_file_verified_digest(cache_dir: &Path, prefix: &str, file: &Path) -> Option<[u8; 32]> {
+    let stamp = FileStamp::of(file)?;
+    let local_path = cache_dir.join(format!("{prefix}-local-{:016x}.idx", hash(file.as_os_str().as_encoded_bytes())));
+    let file_bytes = file.as_os_str().as_encoded_bytes();
+    if let Ok(raw) = std::fs::read(&local_path) {
+        if raw.len() == 8 + 8 + 8 + 28 + 32 + 4 + file_bytes.len() && &raw[..8] == SINGLE_LOCAL_MAGIC {
+            let stored_sum = u64::from_le_bytes(raw[8..16].try_into().ok()?);
+            if hash(&raw[16..]) == stored_sum {
+                let saved_secs = u64::from_le_bytes(raw[16..24].try_into().ok()?);
+                let mut at = 24usize;
+                if let Some(prev_stamp) = FileStamp::read_from(&raw, &mut at) {
+                    let mut digest = [0u8; 32];
+                    digest.copy_from_slice(&raw[at..at + 32]);
+                    at += 32;
+                    let plen = u32::from_le_bytes(raw[at..at + 4].try_into().ok()?) as usize;
+                    at += 4;
+                    if plen == file_bytes.len() && &raw[at..] == file_bytes && prev_stamp == stamp && !stamp.is_racy(saved_secs) {
+                        return Some(digest);
+                    }
+                }
+            }
+        }
+    }
+    let now = now_secs();
+    let digest = lookup_memo_digest(file, stamp).or_else(|| {
+        let d = sha256::sha256_file(file)?;
+        store_memo_digest(file, stamp, d, now);
+        Some(d)
+    })?;
+    if let Ok(plen) = u32::try_from(file_bytes.len()) {
+        let mut out = Vec::with_capacity(8 + 8 + 8 + 28 + 32 + 4 + file_bytes.len());
+        out.extend_from_slice(SINGLE_LOCAL_MAGIC);
+        out.extend_from_slice(&[0u8; 8]);
+        out.extend_from_slice(&now_secs().to_le_bytes());
+        stamp.write_to(&mut out);
+        out.extend_from_slice(&digest);
+        out.extend_from_slice(&plen.to_le_bytes());
+        out.extend_from_slice(file_bytes);
+        let sum = hash(&out[16..]);
+        out[8..16].copy_from_slice(&sum.to_le_bytes());
+        if std::fs::create_dir_all(cache_dir).is_ok() {
+            let mut tmp = local_path.as_os_str().to_owned();
+            tmp.push(format!(".{}.tmp", std::process::id()));
+            let tmp = PathBuf::from(tmp);
+            if File::create(&tmp).and_then(|mut f| f.write_all(&out)).and_then(|_| std::fs::rename(&tmp, &local_path)).is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
+        }
+    }
+    Some(digest)
+}
+
 /// Removes the files of this kind in `dir` that nothing has used for a long time, `keep` aside.
-fn sweep(dir: &Path, keep: &Path) {
+fn sweep(dir: &Path, keep_bin: &Path, keep_local: Option<&Path>) {
     let Ok(read) = std::fs::read_dir(dir) else { return };
     let now = SystemTime::now();
     for entry in read.flatten() {
         let path = entry.path();
-        if path == keep || !entry.file_name().to_str().is_some_and(is_file_name) {
+        if path == keep_bin || keep_local.is_some_and(|k| path == k) {
+            continue;
+        }
+        let managed = entry.file_name().to_str().is_some_and(|n| is_libs_file_name(n) || is_local_file_name(n));
+        if !managed {
             continue;
         }
         let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age > UNUSED);
@@ -209,6 +521,7 @@ impl Classpath {
             jars: OnceLock::new(),
             file: None,
             key: Vec::new(),
+            local_ptr: None,
             loaded: None,
             builtin_names: HashSet::new(),
             fresh: Mutex::new(Vec::new()),
@@ -223,31 +536,150 @@ impl Classpath {
             serial: AtomicBool::new(false),
             stat_cached: AtomicU64::new(0),
             stat_nanos: AtomicU64::new(0),
+            stat_cache_hit: CacheHit::Miss,
+            stat_hashed: 0,
+            stat_open_nanos: 0,
         }
     }
 
     /// The archives, with what is asked of them kept in a file in `dir` for the next run, and
     /// taken from there if an earlier run left it. Without a `dir` this is `open`.
+    ///
+    /// Ordinary same-root runs hit the cheap local path-and-stamp pointer (`local-*.idx`) without
+    /// reading archive bytes. When paths or timestamps changed (e.g. a classpath moved between CI
+    /// runners or restored from cache), every archive's bytes are verified by SHA-256 (reusing
+    /// locally verified digests for unchanged non-racy files) and matched against the relocatable
+    /// content-addressed index (`libs-*.bin`).
     pub fn open_cached(entries: &[PathBuf], dir: Option<&Path>) -> Classpath {
         let (Some(dir), false) = (dir, entries.is_empty()) else { return Classpath::open(entries) };
-        let Some(key) = file_key(entries) else { return Classpath::open(entries) };
         let start = Instant::now();
         let mut cp = Classpath::closed(entries);
-        let file = dir.join(file_name(entries));
-        cp.loaded = Loaded::open(&file, &key);
-        if let Some(l) = &cp.loaded {
-            cp.builtin_names = std::str::from_utf8(l.builtins()).unwrap_or("").lines().map(Box::from).collect();
-            // So that a file in use is not taken for one left behind.
-            let stale = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok()).is_some_and(|age| age > MARK);
-            if stale {
-                if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&file) {
-                    let _ = f.set_modified(SystemTime::now());
+        let entry_stats = stat_entries(entries);
+        let local_key = build_local_key(entries, &entry_stats);
+        let local_path = dir.join(local_file_name(entries));
+        let prev_local = read_local_ptr(&local_path);
+
+        // 1. Cheap local fast-path: exact local key match, no racy-clean files, valid content store.
+        if let Some(ref ptr) = prev_local {
+            let any_racy = entry_stats.iter().any(|es| {
+                es.stamp.is_some_and(|s| s.is_racy(ptr.saved_secs))
+                    || es.sdk_ann.as_ref().and_then(|(_, s)| *s).is_some_and(|s| s.is_racy(ptr.saved_secs))
+            });
+            if !any_racy && ptr.local_key == local_key {
+                let file = dir.join(&ptr.content_name);
+                if let Some(l) = Loaded::open(&file, &ptr.content_key) {
+                    cp.builtin_names = std::str::from_utf8(l.builtins()).unwrap_or("").lines().map(Box::from).collect();
+                    touch_if_stale(&file);
+                    touch_if_stale(&local_path);
+                    cp.loaded = Some(l);
+                    cp.file = Some(file);
+                    cp.key = ptr.content_key.clone();
+                    cp.local_ptr = prev_local;
+                    cp.stat_cache_hit = CacheHit::Local;
+                    let elapsed = start.elapsed().as_nanos() as u64;
+                    cp.stat_open_nanos = elapsed;
+                    cp.stat_nanos.fetch_add(elapsed, Ordering::Relaxed);
+                    return cp;
                 }
             }
         }
+
+        // 2. Relocatable content-verified path: reuse verified local digests only for unchanged,
+        // non-racy files at the exact same path; SHA-256 hash everything else in parallel.
+        let mut reusable: HashMap<(PathBuf, FileStamp), [u8; 32]> = HashMap::new();
+        if let Some(ref ptr) = prev_local {
+            for (p, st, d) in &ptr.digests {
+                if !st.is_racy(ptr.saved_secs) {
+                    reusable.insert((p.clone(), *st), *d);
+                }
+            }
+        }
+        let now = now_secs();
+        let hashed_count = AtomicU64::new(0);
+        let resolve_digest = |path: &Path, stamp: Option<FileStamp>| -> Option<[u8; 32]> {
+            let st = stamp?;
+            if let Some(&d) = reusable.get(&(path.to_path_buf(), st)) {
+                return Some(d);
+            }
+            if let Some(d) = lookup_memo_digest(path, st) {
+                return Some(d);
+            }
+            let d = sha256::sha256_file(path)?;
+            hashed_count.fetch_add(1, Ordering::Relaxed);
+            store_memo_digest(path, st, d, now);
+            Some(d)
+        };
+        // Schedule largest archives first so `android.jar` and `java.base.jmod` never sit at the
+        // tail end of parallel work stealing.
+        let mut jobs: Vec<usize> = (0..entries.len()).collect();
+        jobs.sort_unstable_by(|&a, &b| {
+            let sa = entry_stats[a].stamp.map_or(0, |s| s.len);
+            let sb = entry_stats[b].stamp.map_or(0, |s| s.len);
+            sb.cmp(&sa)
+        });
+        let hashed_jobs: Vec<(usize, Option<[u8; 32]>, Option<Option<[u8; 32]>>)> = parallel(&jobs, threads(), |&i| {
+            let e = &entries[i];
+            let es = &entry_stats[i];
+            let d = resolve_digest(e, es.stamp);
+            let z = es.sdk_ann.as_ref().map(|(zip, zst)| resolve_digest(zip, *zst));
+            (i, d, z)
+        });
+        let mut resolved: Vec<(Option<[u8; 32]>, Option<Option<[u8; 32]>>)> = vec![(None, None); entries.len()];
+        for (i, d, z) in hashed_jobs {
+            resolved[i] = (d, z);
+        }
+
+        let mut content_key = format!("{}\n", build_id()).into_bytes();
+        let mut digests: Vec<(PathBuf, FileStamp, [u8; 32])> = Vec::with_capacity(entries.len());
+        for (i, (e, es)) in entries.iter().zip(&entry_stats).enumerate() {
+            let (d, z) = &resolved[i];
+            content_key.extend_from_slice(archive_kind(e).as_bytes());
+            content_key.push(b' ');
+            match (d, es.stamp) {
+                (Some(digest), Some(st)) => {
+                    content_key.extend_from_slice(sha256::hex(digest).as_bytes());
+                    digests.push((e.clone(), st, *digest));
+                }
+                _ => content_key.extend_from_slice(b"missing"),
+            }
+            if let (Some((zip, zst)), Some(zd)) = (&es.sdk_ann, z) {
+                content_key.extend_from_slice(b" sdk_ann:");
+                match (zd, zst) {
+                    (Some(digest), Some(st)) => {
+                        content_key.extend_from_slice(sha256::hex(digest).as_bytes());
+                        digests.push((zip.clone(), *st, *digest));
+                    }
+                    _ => content_key.extend_from_slice(b"missing"),
+                }
+            }
+            content_key.push(b'\n');
+        }
+
+        let content_name = content_file_name(&content_key);
+        let file = dir.join(&content_name);
+        let ptr = LocalPtr {
+            path: local_path.clone(),
+            local_key,
+            content_name,
+            content_key: content_key.clone(),
+            digests,
+            saved_secs: now_secs(),
+        };
+        cp.loaded = Loaded::open(&file, &content_key);
+        if let Some(l) = &cp.loaded {
+            cp.builtin_names = std::str::from_utf8(l.builtins()).unwrap_or("").lines().map(Box::from).collect();
+            touch_if_stale(&file);
+            // Record the local fast-path pointer so subsequent runs on this runner skip hashing.
+            let _ = write_local_ptr(&ptr);
+            cp.stat_cache_hit = CacheHit::Relocated;
+        }
         cp.file = Some(file);
-        cp.key = key;
-        cp.stat_nanos.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        cp.key = content_key;
+        cp.local_ptr = Some(ptr);
+        cp.stat_hashed = hashed_count.load(Ordering::Relaxed);
+        let elapsed = start.elapsed().as_nanos() as u64;
+        cp.stat_open_nanos = elapsed;
+        cp.stat_nanos.fetch_add(elapsed, Ordering::Relaxed);
         cp
     }
 
@@ -708,9 +1140,22 @@ impl Classpath {
                 store::write(path, &store::Contents { key: &self.key, packages: store::Packages::Hashes(&index.packages), builtins: builtins.as_bytes(), answers: &answers, classes: &classes })
             }
         };
-        if written && self.loaded.is_none() {
-            if let Some(dir) = path.parent() {
-                sweep(dir, path);
+        if written {
+            if let Some(ptr) = &self.local_ptr {
+                let updated = LocalPtr {
+                    path: ptr.path.clone(),
+                    local_key: ptr.local_key.clone(),
+                    content_name: ptr.content_name.clone(),
+                    content_key: ptr.content_key.clone(),
+                    digests: ptr.digests.clone(),
+                    saved_secs: now_secs(),
+                };
+                let _ = write_local_ptr(&updated);
+            }
+            if self.loaded.is_none() {
+                if let Some(dir) = path.parent() {
+                    sweep(dir, path, self.local_ptr.as_ref().map(|p| p.path.as_path()));
+                }
             }
         }
         written
@@ -723,6 +1168,9 @@ impl Classpath {
             s.decode_nanos = self.stat_nanos.load(Ordering::Relaxed);
             s.cached = self.stat_cached.load(Ordering::Relaxed);
             s.kept = self.loaded.as_ref().map_or(0, |l| l.answer_count() as u64);
+            s.cache_hit = self.stat_cache_hit;
+            s.hashed_archives = self.stat_hashed;
+            s.open_nanos = self.stat_open_nanos;
         }
         s
     }

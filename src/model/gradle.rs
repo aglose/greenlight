@@ -382,7 +382,16 @@ fn generate(a: &Args) -> Result<i32, String> {
     let out_dir = meta_dir.join("model.out");
 
     let build_args = |force_no_cc: bool| -> Vec<String> {
-        let mut args: Vec<String> = vec!["--init-script".into(), script.display().to_string(), TASK.into()];
+        let mut args: Vec<String> = vec!["--init-script".into(), script.display().to_string()];
+        if let Some((old, paths)) = &update {
+            if let Some(tasks) = targeted_stale_tasks(&root, old, paths) {
+                args.extend(tasks);
+            } else {
+                args.push(TASK.into());
+            }
+        } else {
+            args.push(TASK.into());
+        }
         args.push(format!("-Dgreenlight.outDir={}", out_dir.display()));
         if !a.build_types.is_empty() {
             args.push(format!("-Dgreenlight.buildTypes={}", a.build_types.join(",")));
@@ -439,10 +448,18 @@ fn generate(a: &Args) -> Result<i32, String> {
     let mut timing = Timing::read(&out_dir, &raw);
     let (mut model, mut java_home) = read_raw(&raw, &root);
 
-    // If Gradle failed before writing any module and configuration cache wasn't explicitly disabled,
-    // retry once with `--no-configuration-cache` for builds whose own plugins fail CC.
+    // If Gradle failed before writing any module (or exited non-zero after every expected module
+    // wrote cleanly, e.g. a configuration-cache problem reported at the end of the build) and
+    // configuration cache wasn't explicitly disabled, retry once with `--no-configuration-cache`.
     let explicit_no_cc = a.no_configuration_cache || a.gradle.iter().any(|g| g == "--no-configuration-cache");
-    if !status.success() && model.modules.is_empty() && !explicit_no_cc {
+    let mut cc_retry_ms: Option<u64> = None;
+    let should_retry_no_cc = if !status.success() && !explicit_no_cc {
+        model.modules.is_empty() || (model.failed.is_empty() && !has_missing(&model, &out_dir))
+    } else {
+        false
+    };
+    if should_retry_no_cc {
+        cc_retry_ms = Some(t.elapsed().as_millis() as u64);
         if !a.quiet {
             eprintln!("greenlight: Gradle failed; retrying with --no-configuration-cache");
         }
@@ -520,6 +537,10 @@ fn generate(a: &Args) -> Result<i32, String> {
         if let Some(line) = timing.line(launched, ended) {
             eprintln!("greenlight: {line}");
         }
+        let unique_artifacts = model.artifacts.len() + model.lib_manifests.len() + model.lint_jars.len();
+        for detail in timing.details(unique_artifacts, cc_retry_ms) {
+            eprintln!("greenlight: {detail}");
+        }
     }
     if key::staleness_key(&root) != model.key {
         eprintln!("greenlight: warning: build files changed while Gradle ran; `check` will call the model out of date");
@@ -537,6 +558,13 @@ fn generate(a: &Args) -> Result<i32, String> {
 
 /// The `why` of a module whose `greenlightModel` task wrote nothing.
 const MISSING: &str = "the task did not run, or wrote nothing; Gradle's output says why";
+
+/// Whether any expected project in `_projects.txt` is absent from `model`.
+fn has_missing(model: &Model, out_dir: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(out_dir.join("_projects.txt")) else { return false };
+    let have: std::collections::HashSet<&str> = model.modules.iter().map(|m| m.path.as_str()).collect();
+    text.lines().map(str::trim).any(|p| !p.is_empty() && !have.contains(p))
+}
 
 /// A `failed` record for each project the init script expected a module record of
 /// (`_projects.txt` in `out_dir`) that the model lacks. Without the file (a configuration cache
@@ -756,6 +784,64 @@ fn merge(old: Model, new: Model, paths: &[String]) -> Model {
     model
 }
 
+/// Whether every stale module in `paths` is a root-build subproject still present on disk, so
+/// `--only-stale` can pass targeted `<path>:greenlightModel` tasks instead of bare `greenlightModel`
+/// (avoiding scheduling/configuring untouched modules under configure-on-demand).
+fn targeted_stale_tasks(root: &Path, old: &Model, paths: &[String]) -> Option<Vec<String>> {
+    if paths.is_empty() || paths.len() >= old.modules.len() {
+        return None;
+    }
+    let mut tasks = Vec::with_capacity(paths.len());
+    for path in paths {
+        if path == ":" || !path.starts_with(':') {
+            return None;
+        }
+        let m = old.modules.iter().find(|m| m.path == *path)?;
+        if m.dir.is_empty() || m.dir == "." || m.dir.starts_with("..") || Path::new(&m.dir).is_absolute() {
+            return None;
+        }
+        let mod_dir = root.join(&m.dir);
+        if !mod_dir.is_dir() {
+            return None;
+        }
+        // Any intermediate directory with its own `settings.gradle(.kts)` is an included build,
+        // whose projects are addressed through the root build's `greenlightModel` task.
+        let mut cur = mod_dir.as_path();
+        while let Some(rel) = cur.strip_prefix(root).ok().filter(|r| !r.as_os_str().is_empty()) {
+            let _ = rel;
+            if cur.join("settings.gradle.kts").is_file() || cur.join("settings.gradle").is_file() {
+                return None;
+            }
+            let Some(parent) = cur.parent() else { break };
+            cur = parent;
+        }
+        tasks.push(format!("{path}:{TASK}"));
+    }
+    Some(tasks)
+}
+
+/// Per-project resolution detail emitted by `GreenlightModelTask`.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ProjectTiming {
+    path: String,
+    start_ms: u64,
+    end_ms: u64,
+    configs: u64,
+    views: u64,
+    raw_artifacts: u64,
+    skipped_views: u64,
+}
+
+/// Per-project hook detail emitted during `projectsEvaluated`.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ProjectHookTiming {
+    path: String,
+    dur_ms: u64,
+    compile_configs: u64,
+    runtime_configs: u64,
+    skipped_configs: u64,
+}
+
 /// When Gradle's phases ran, as the init script recorded them (epoch milliseconds).
 #[derive(Debug, Default, PartialEq)]
 struct Timing {
@@ -765,6 +851,10 @@ struct Timing {
     hooks: Vec<(u64, u64)>,
     /// Each `greenlightModel` task's run, which resolves its project's classpaths.
     tasks: Vec<(u64, u64)>,
+    /// Per-project task timing and view/artifact counts.
+    projects: Vec<ProjectTiming>,
+    /// Per-project hook configuration timings and filtered-out configuration counts.
+    project_hooks: Vec<ProjectHookTiming>,
 }
 
 impl Timing {
@@ -779,13 +869,25 @@ impl Timing {
                 ("init", 2) => t.init = t.init.into_iter().chain(n(1)).min(),
                 ("hook", 3) => t.hooks.extend(n(1).zip(n(2))),
                 ("timing", 4) if f[1] == "resolve" => t.tasks.extend(n(2).zip(n(3))),
+                ("timing-detail", 8) => {
+                    if let (Some(start_ms), Some(end_ms), Some(configs), Some(views), Some(raw_artifacts), Some(skipped_views)) =
+                        (n(2), n(3), n(4), n(5), n(6), n(7))
+                    {
+                        t.projects.push(ProjectTiming { path: f[1].to_string(), start_ms, end_ms, configs, views, raw_artifacts, skipped_views });
+                    }
+                }
+                ("project-hook", 6) => {
+                    if let (Some(dur_ms), Some(compile_configs), Some(runtime_configs), Some(skipped_configs)) = (n(2), n(3), n(4), n(5)) {
+                        t.project_hooks.push(ProjectHookTiming { path: f[1].to_string(), dur_ms, compile_configs, runtime_configs, skipped_configs });
+                    }
+                }
                 _ => {}
             }
         }
         t
     }
 
-    /// "Gradle: started in 2.1 s, configured in 8.0 s (greenlight's hook 1.2 s), resolved in
+    /// "Gradle started in 2.1 s, configured in 8.0 s (greenlight's hook 1.2 s), resolved in
     /// 5.3 s (48.1 s summed over 272 tasks), finished in 0.6 s": the phases between `launched` and
     /// `ended`. `None` when the tasks recorded nothing.
     fn line(&self, launched: std::time::SystemTime, ended: std::time::SystemTime) -> Option<String> {
@@ -814,6 +916,42 @@ impl Timing {
             self.tasks.len(),
             s(last, ended)
         ))
+    }
+
+    /// Detailed breakdown: expensive projects, duplicated artifact resolution, and time spent
+    /// retrying without the configuration cache.
+    fn details(&self, unique_artifacts: usize, cc_retry_ms: Option<u64>) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(ms) = cc_retry_ms {
+            out.push(format!("configuration-cache fallback: spent {:.1} s before retrying with --no-configuration-cache", ms as f64 / 1e3));
+        }
+        if !self.projects.is_empty() {
+            let total_configs: u64 = self.projects.iter().map(|p| p.configs).sum();
+            let total_views: u64 = self.projects.iter().map(|p| p.views).sum();
+            let skipped_views: u64 = self.projects.iter().map(|p| p.skipped_views).sum();
+            let raw_artifacts: u64 = self.projects.iter().map(|p| p.raw_artifacts).sum();
+            let skipped_configs: u64 = self.project_hooks.iter().map(|h| h.skipped_configs).sum();
+            let dup = if unique_artifacts > 0 { format!(" ({:.1}x across configs)", raw_artifacts as f64 / unique_artifacts as f64) } else { String::new() };
+            let skipped_note = if skipped_views > 0 || skipped_configs > 0 {
+                format!(", skipped {skipped_views} empty views and {skipped_configs} filtered configs")
+            } else {
+                String::new()
+            };
+            out.push(format!(
+                "artifact resolution: {total_views} views across {total_configs} configs, {raw_artifacts} records for {unique_artifacts} unique artifacts{dup}{skipped_note}"
+            ));
+            let mut by_dur: Vec<(&ProjectTiming, u64)> = self.projects.iter().map(|p| (p, p.end_ms.saturating_sub(p.start_ms))).collect();
+            by_dur.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.path.cmp(&b.0.path)));
+            let top: Vec<String> = by_dur
+                .iter()
+                .take(5)
+                .map(|(p, d)| format!("{} {:.1} s ({} configs, {} views)", p.path, *d as f64 / 1e3, p.configs, p.views))
+                .collect();
+            if !top.is_empty() {
+                out.push(format!("slowest projects: {}", top.join(", ")));
+            }
+        }
+        out
     }
 }
 
@@ -1487,6 +1625,69 @@ mod tests {
         let t = super::Timing::read(&dir, raw);
         assert_eq!(t.line(at(1000), at(15500)).unwrap(), "Gradle started in 2.0 s, configured in 7.0 s (greenlight's hook 1.0 s), resolved in 5.0 s (7.0 s summed over 2 tasks), finished in 0.5 s");
         assert_eq!(super::Timing::read(&dir, "").line(at(0), at(1)), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn timing_details_report_expensive_projects_duplication_and_cc_fallback() {
+        let dir = std::env::temp_dir().join(format!("greenlight-timing-details-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("_timing.txt"),
+            "init\t1000\nhook\t2000\t2400\nproject-hook\t:app\t120\t3\t1\t4\nproject-hook\t:core\t40\t2\t1\t2\n",
+        )
+        .unwrap();
+        let raw = "timing\tresolve\t5000\t7500\n\
+                   timing-detail\t:app\t5000\t7500\t4\t5\t120\t1\n\
+                   timing\tresolve\t5200\t5800\n\
+                   timing-detail\t:core\t5200\t5800\t3\t3\t60\t2\n";
+        let t = super::Timing::read(&dir, raw);
+        let details = t.details(30, Some(12_400));
+        assert_eq!(details.len(), 3, "{details:?}");
+        assert_eq!(details[0], "configuration-cache fallback: spent 12.4 s before retrying with --no-configuration-cache");
+        assert!(details[1].contains("8 views across 7 configs, 180 records for 30 unique artifacts (6.0x across configs)"), "{}", details[1]);
+        assert!(details[1].contains("skipped 3 empty views and 6 filtered configs"), "{}", details[1]);
+        assert_eq!(details[2], "slowest projects: :app 2.5 s (4 configs, 5 views), :core 0.6 s (3 configs, 3 views)");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn targeted_stale_tasks_only_targets_existing_root_build_subprojects() {
+        let dir = std::env::temp_dir().join(format!("greenlight-targeted-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("app")).unwrap();
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::create_dir_all(dir.join("inc/core")).unwrap();
+        std::fs::write(dir.join("inc/settings.gradle.kts"), "rootProject.name = \"inc\"\n").unwrap();
+        let model = Model {
+            modules: vec![
+                Module { path: ":app".into(), dir: "app".into(), ..Default::default() },
+                Module { path: ":lib".into(), dir: "lib".into(), ..Default::default() },
+                Module { path: ":inc:core".into(), dir: "inc/core".into(), ..Default::default() },
+                Module { path: ":gone".into(), dir: "gone".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            targeted_stale_tasks(&dir, &model, &[":app".into()]),
+            Some(vec![":app:greenlightModel".into()])
+        );
+        assert_eq!(
+            targeted_stale_tasks(&dir, &model, &[":inc:core".into()]),
+            None,
+            "included build module must fall back to root greenlightModel"
+        );
+        assert_eq!(
+            targeted_stale_tasks(&dir, &model, &[":gone".into()]),
+            None,
+            "removed module directory must fall back"
+        );
+        assert_eq!(
+            targeted_stale_tasks(&dir, &model, &[":app".into(), ":lib".into(), ":inc:core".into(), ":gone".into()]),
+            None,
+            "all modules stale should use bare task"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

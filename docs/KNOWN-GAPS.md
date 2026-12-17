@@ -26,11 +26,15 @@ tools, run off the pull request path) still catches.
   project, so a left-over module the settings leave out is still checked. A `src/` folder of a
   directory that is no project is left out either way.
 - **`<uses-sdk>` values with spaces.** `" 34"` is trimmed by greenlight and not by lint.
-- **`SimilarGradleDependency` and module options.** lint reads the version catalogs once, in one
-  Android module's run, and asks that module's options whether the issue is on. greenlight files
-  `gradle/*.versions.toml` under the root, so a `lint { disable += "SimilarGradleDependency" }`
-  (or `checkOnly`) in one module's script alone does not turn it off there; the root's `lint.xml`,
-  `[lint]` in `greenlight.toml` and `--lint-config` do.
+- **`SimilarGradleDependency` and the module that reads the catalogs.** lint reads
+  `gradle/*.versions.toml` in one project's run (`isDesignatedGradleRootHolder`: the first
+  `include(":x")` of the settings script, else the first direct subdirectory with a build script,
+  else every application project), under that project's options. greenlight reports only when that
+  project is an Android application, library or dynamic-feature module it recognises (by its
+  plugin or the model), and silently otherwise: a JVM module with the `com.android.lint` plugin,
+  a module behind a convention plugin with no model, a project directory set in a way greenlight
+  cannot evaluate, a build with both `settings.gradle` and `settings.gradle.kts`, and, when every
+  application project reads them, any but the root.
 - **Library lint checks without a per-module model.** lint runs a check a library ships only where
   a `lint.jar` on the module's classpath has its issue (`NonObservableLocale` is in Compose UI's
   from 1.11). greenlight drops such a finding only when the model says which `lint.jar`s the module
@@ -291,8 +295,11 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
   read (a value on the line after its `=`);
 - entries whose version or coordinate is not a string (`version = 1`), or whose inline table
   gives a key twice;
+- a section with a bare key that starts like a number and that lint's parser splits (`-lib` is
+  `-` and `lib` to it; `1a` is read whole);
 - catalogs outside the root's `gradle/` folder (lint reads only `gradle/*.versions.toml`), and
-  builds where greenlight sees no Android module.
+  builds where the project lint reads them in is not an Android module greenlight recognises
+  (above, and `similar_deps_holder_*`).
 
 ## Findings lost coming from an earlier alpha
 

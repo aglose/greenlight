@@ -366,15 +366,39 @@ impl LintCheck for Check {
         }
         check_kapt_usage(p, out, &is_android_script);
         check_model_dependencies(p, out, &is_android_script);
-        if out.is_enabled(&SIMILAR_GRADLE_DEPENDENCY) {
-            // lint reads the catalogs in a Gradle build's lint run, so in an Android module's.
-            let any_android = !android_scripts.is_empty()
-                || p.module_info.iter().any(|m| m.plugins.iter().any(|id| id.starts_with("com.android.")))
-                || p.model.as_deref().is_some_and(|model| p.modules.iter().any(|dir| model.find_module(dir).is_some_and(|mm| mm.kind.is_some())));
-            if any_android {
-                check_similar_gradle_dependency(p, out);
-            }
+        if out.is_enabled(&SIMILAR_GRADLE_DEPENDENCY) && catalogs_are_read(p) {
+            check_similar_gradle_dependency(p, out);
         }
+    }
+}
+
+/// Whether lint reads the version catalogs in this build: in one project's run only, the one
+/// `isDesignatedGradleRootHolder` picks (`project::catalog_holder`), and greenlight reports
+/// only when that is an Android module that runs lint (an application, library or dynamic
+/// feature). A project lint does not run in, one that is no project, or one greenlight cannot
+/// name, and the catalogs are nobody's.
+fn catalogs_are_read(p: &Project) -> bool {
+    use crate::project::{CatalogHolder, ModuleKind};
+    const PLUGINS: &[&str] = &["com.android.application", "com.android.library", "com.android.dynamic-feature"];
+    let android = |dir: &str, app: bool| {
+        let model = p.model.as_deref().and_then(|m| m.find_module(dir)).and_then(|mm| mm.kind.as_deref());
+        if model.is_some_and(|k| if app { k == "app" } else { matches!(k, "app" | "lib" | "feature") }) {
+            return true;
+        }
+        let Ok(i) = p.modules.binary_search_by(|m| m.as_str().cmp(dir)) else { return false };
+        let Some(info) = p.module_info.get(i) else { return false };
+        if app {
+            info.kind == ModuleKind::Application
+        } else {
+            info.plugins.iter().any(|id| PLUGINS.contains(&id.as_str()))
+        }
+    };
+    match crate::project::catalog_holder(&p.root, p.model.as_deref()) {
+        CatalogHolder::Dir(dir) => android(&dir, false),
+        // Each application project's run reads them; greenlight answers for the root's only (its
+        // options are the ones `lintopts` gives the catalogs).
+        CatalogHolder::Apps => android("", true),
+        CatalogHolder::Unknown => false,
     }
 }
 

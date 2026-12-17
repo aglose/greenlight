@@ -2100,7 +2100,7 @@ impl Engine {
                 .map(|file| match project.module(file) {
                     _ if !any_android => true,
                     u32::MAX => true,
-                    // The build's version catalogs: lint reads them in its Android modules' runs.
+                    // The build's version catalogs: lint reads them in one project's run, which the check names.
                     _ if is_version_catalog(&view[file as usize].rel) => true,
                     m => android.get(m as usize).copied().unwrap_or(true),
                 })
@@ -2425,7 +2425,7 @@ fn res_dir_counts(above: &str) -> bool {
 }
 
 /// A Gradle version catalog lint reads: `gradle/*.versions.toml` at the root.
-fn is_version_catalog(rel: &str) -> bool {
+pub(crate) fn is_version_catalog(rel: &str) -> bool {
     rel.strip_prefix("gradle/").is_some_and(|name| name.ends_with(".versions.toml") && !name.contains('/'))
 }
 

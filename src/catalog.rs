@@ -424,7 +424,7 @@ struct Shape {
 
 /// The document's entries, in the order their aliases first appear.
 fn entries(text: &str) -> (Vec<Entry>, Shape) {
-    let mut p = Toml { text, i: 0, line: 1, line_start: 0, found: Vec::new() };
+    let mut p = Toml { text, i: 0, line: 1, line_start: 0, found: Vec::new(), numeric_key: false };
     let mut shape = Shape { plain: true, irregular: Vec::new() };
     let irregular = |shape: &mut Shape, section: &str| {
         if !shape.irregular.iter().any(|s| s == section) {
@@ -436,6 +436,7 @@ fn entries(text: &str) -> (Vec<Entry>, Shape) {
     let mut table: Vec<String> = Vec::new();
     loop {
         p.skip_blank();
+        p.numeric_key = false;
         let Some(c) = p.peek() else { break };
         if c == b'[' {
             p.i += 1;
@@ -451,7 +452,7 @@ fn entries(text: &str) -> (Vec<Entry>, Shape) {
                     vec![String::new()]
                 }
             };
-            if table.len() > 1 {
+            if table.len() > 1 || p.numeric_key {
                 irregular(&mut shape, &table[0]);
             }
             p.skip_line();
@@ -475,7 +476,12 @@ fn entries(text: &str) -> (Vec<Entry>, Shape) {
         let mut path = table.clone();
         path.extend(key);
         let before = p.found.len();
-        if p.value(&path, at, 0).is_none() {
+        let parsed = p.value(&path, at, 0).is_some();
+        // A key lint splits (`-lib`), here or in an inline table: the section is not Gradle's to it.
+        if p.numeric_key {
+            irregular(&mut shape, &path[0]);
+        }
+        if !parsed {
             p.found.truncate(before);
             shape.plain = false;
         } else if let [section, alias, ..] = path.as_slice() {
@@ -510,6 +516,13 @@ struct Toml<'a> {
     line_start: usize,
     /// Every value: its full dotted path, itself, and where its key and it are.
     found: Vec<(Vec<String>, Value, Pos, Pos)>,
+    /// A bare key lint reads otherwise was seen (see `key`): `entries` resets it per line.
+    numeric_key: bool,
+}
+
+/// `isNumberOrDateLiteralChar` of lint's `DefaultLintTomlParser`.
+fn lint_number_char(c: char) -> bool {
+    c.is_ascii_digit() || matches!(c, '.' | '+' | '-' | '_' | 'o' | 'x' | 'a'..='f' | 'A'..='F' | ':' | 'T' | 'Z')
 }
 
 impl Toml<'_> {
@@ -580,7 +593,13 @@ impl Toml<'_> {
                     if n == 0 {
                         return None;
                     }
-                    parts.push(self.rest()[..n].to_string());
+                    let bare = self.rest()[..n].to_string();
+                    // lint's parser reads a bare key that starts like a number as one, up to the
+                    // first character no number or date has: `-lib` is `-` and `lib` to it.
+                    if bare.starts_with(|c: char| c == '-' || c.is_ascii_digit()) && !bare.chars().all(lint_number_char) {
+                        self.numeric_key = true;
+                    }
+                    parts.push(bare);
                     self.i += n;
                 }
             }
@@ -858,6 +877,11 @@ d = { module = \"g:d\" }\ne = { module = \"g:e\", version.ref = \"x\" }\nf = { m
         assert_eq!(c.irregular, ["versions", "libraries"]);
         assert!(!Catalog::parse("[[libraries]]\na = 1\n").plain);
         assert!(!Catalog::parse("[libraries]\na =\n  \"g:a:1\"\n").plain);
+        // lint reads a key that starts like a number as one, as far as its characters go: `1a`
+        // and `2-b_c` whole, `-lib` as `-` and `lib`.
+        assert!(Catalog::parse("[libraries]\n1a = \"g:a:1\"\n2-b_c = \"g:a:2\"\nab-1 = \"g:a:3\"\n").irregular.is_empty());
+        assert_eq!(Catalog::parse("[libraries]\n-lib = \"g:a:1\"\n[plugins]\np = \"x:1\"\n").irregular, ["libraries"]);
+        assert_eq!(Catalog::parse("[versions]\nv = { 9z = \"1\" }\n[libraries]\na = \"g:a:1\"\n").irregular, ["versions"]);
     }
 
     #[test]

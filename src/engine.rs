@@ -113,6 +113,9 @@ pub struct Stats {
     pub lib_opened: bool,
     pub lib_saved: bool,
     pub lib_save_us: u64,
+    pub lib_cache_hit: crate::classpath::CacheHit,
+    pub lib_hashed: u64,
+    pub lib_open_us: u64,
     pub sem: crate::sem::SemStats,
 }
 
@@ -2036,6 +2039,9 @@ impl Engine {
         stats.lib_cached = lib.cached;
         stats.lib_kept = lib.kept;
         stats.lib_opened = world.cp.opened();
+        stats.lib_cache_hit = lib.cache_hit;
+        stats.lib_hashed = lib.hashed_archives;
+        stats.lib_open_us = lib.open_nanos / 1000;
         let t2 = std::time::Instant::now();
         stats.lib_saved = world.cp.save();
         stats.lib_save_us = t2.elapsed().as_micros() as u64;
@@ -2307,6 +2313,11 @@ fn merge_run(main: &mut Run, sub: Run) {
     m.lib_cached += s.lib_cached;
     m.lib_kept += s.lib_kept;
     m.lib_opened |= s.lib_opened;
+    if m.lib_cache_hit == crate::classpath::CacheHit::Miss {
+        m.lib_cache_hit = s.lib_cache_hit;
+    }
+    m.lib_hashed += s.lib_hashed;
+    m.lib_open_us += s.lib_open_us;
     m.lib_saved |= s.lib_saved;
     m.lib_save_us += s.lib_save_us;
     m.sem.add(&s.sem);

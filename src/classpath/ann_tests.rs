@@ -509,8 +509,21 @@ fn api_database_small() {
     check_small_database(&warm);
     let (read, compiled) = warm.stats();
     assert!(!compiled && read > 0);
+    // Moving the identical XML to another root hits the relocatable cache without recompiling.
+    let moved = dir.join("other-sdk/platforms/android-35/data/api-versions.xml");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    std::fs::copy(&xml, &moved).unwrap();
+    let relocated = ApiDb::new(&moved, Some(&cache));
+    check_small_database(&relocated);
+    let (r_read, r_compiled) = relocated.stats();
+    assert!(!r_compiled && r_read > 0);
     // A file cut short or changed is as good as absent: the XML is compiled again.
-    let file = std::fs::read_dir(&cache).unwrap().flatten().next().unwrap().path();
+    let file = std::fs::read_dir(&cache)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|e| e == "bin"))
+        .unwrap();
     let bytes = std::fs::read(&file).unwrap();
     for damage in 0..3 {
         let mut b = bytes.clone();

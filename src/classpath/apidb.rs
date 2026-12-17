@@ -1021,13 +1021,6 @@ pub struct ApiDb {
     compiled: std::sync::atomic::AtomicBool,
 }
 
-/// A file's size and the time it was last written (whole seconds so tar/cache restores keep it).
-fn stamp(path: &Path) -> Option<String> {
-    let m = std::fs::metadata(path).ok()?;
-    let t = m.modified().ok()?.duration_since(std::time::SystemTime::UNIX_EPOCH).ok()?;
-    Some(format!("{} {}", m.len(), t.as_secs()))
-}
-
 impl ApiDb {
     /// The database of `xml` (an `api-versions.xml`), compiled into `cache_dir` if there is one.
     pub fn new(xml: &Path, cache_dir: Option<&Path>) -> ApiDb {
@@ -1052,9 +1045,11 @@ impl ApiDb {
         self.open
             .get_or_init(|| {
                 let Some(dir) = &self.cache_dir else { return Open::new(Bytes::Mem(self.compile_now(b"")?), b"", &self.read) };
-                // The file is for this XML as it is now, and this build of the program.
-                let key = format!("{}\n{}\0{}\n", super::cached::build_id(), self.xml.display(), stamp(&self.xml)?).into_bytes();
-                let path = dir.join(format!("api-{:016x}.bin", hash(self.xml.as_os_str().as_encoded_bytes())));
+                // The file is for this XML's verified content and this build of the program,
+                // relocatable across SDK homes while keeping a cheap local fast-path.
+                let digest = super::cached::single_file_verified_digest(dir, "api", &self.xml)?;
+                let key = format!("{}\nsha256:{}\n", super::cached::build_id(), super::sha256::hex(&digest)).into_bytes();
+                let path = dir.join(format!("api-{:016x}.bin", hash(&key)));
                 if let Some(open) = File::open(&path).ok().and_then(|f| Open::new(Bytes::File(Mutex::new(f)), &key, &self.read)) {
                     return Some(open);
                 }

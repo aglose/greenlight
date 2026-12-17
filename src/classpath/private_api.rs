@@ -9,7 +9,6 @@ use super::zip::{Store, Zip};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
 
 /// Restriction level from Android's `private-apis.txt` (`PrivateApiDetector` / `Restriction`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -147,58 +146,58 @@ fn read_private_apis_from_jar(jar: &Path) -> Option<PrivateApiDb> {
 }
 
 const CACHE_MAGIC: &[u8; 8] = b"glprvapi";
-const CACHE_FMT: u32 = 1;
+const CACHE_FMT: u32 = 2;
 
-fn jar_stamp(jar: &Path) -> Option<(u64, u64)> {
-    let m = std::fs::metadata(jar).ok()?;
-    let secs = m.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs();
-    Some((m.len(), secs))
+fn cache_path(dir: &Path, digest: &[u8; 32]) -> PathBuf {
+    dir.join(format!("privapi-{:016x}.bin", hash(digest)))
 }
 
-fn cache_path(dir: &Path, jar: &Path) -> PathBuf {
-    dir.join(format!("privapi-{:016x}.bin", hash(jar.as_os_str().as_encoded_bytes())))
-}
-
-fn load_cached(dir: &Path, jar: &Path, stamp: (u64, u64)) -> Option<PrivateApiDb> {
-    let raw = std::fs::read(cache_path(dir, jar)).ok()?;
-    if raw.len() < 36 || &raw[0..8] != CACHE_MAGIC {
+fn load_cached(dir: &Path, digest: &[u8; 32]) -> Option<PrivateApiDb> {
+    let raw = std::fs::read(cache_path(dir, digest)).ok()?;
+    // Header: 8 magic + 4 fmt + 32 sha256 + 8 body_checksum + 4 data_len + 4 classes_len = 60 bytes
+    if raw.len() < 60 || &raw[0..8] != CACHE_MAGIC {
         return None;
     }
     let fmt = u32::from_le_bytes(raw[8..12].try_into().ok()?);
-    let size = u64::from_le_bytes(raw[12..20].try_into().ok()?);
-    let mtime = u64::from_le_bytes(raw[20..28].try_into().ok()?);
-    if fmt != CACHE_FMT || (size, mtime) != stamp {
+    if fmt != CACHE_FMT || &raw[12..44] != digest {
         return None;
     }
-    let data_len = u32::from_le_bytes(raw[28..32].try_into().ok()?) as usize;
-    let classes_len = u32::from_le_bytes(raw[32..36].try_into().ok()?) as usize;
-    let expected = 36usize.checked_add(data_len)?.checked_add(classes_len.checked_mul(16)?)?;
+    let stored_sum = u64::from_le_bytes(raw[44..52].try_into().ok()?);
+    if hash(&raw[52..]) != stored_sum {
+        return None;
+    }
+    let data_len = u32::from_le_bytes(raw[52..56].try_into().ok()?) as usize;
+    let classes_len = u32::from_le_bytes(raw[56..60].try_into().ok()?) as usize;
+    let expected = 60usize.checked_add(data_len)?.checked_add(classes_len.checked_mul(16)?)?;
     if raw.len() != expected {
         return None;
     }
-    let data = raw[36..36 + data_len].to_vec();
+    let data = raw[60..60 + data_len].to_vec();
     let mut classes = Vec::with_capacity(classes_len);
-    let mut p = 36 + data_len;
+    let mut p = 60 + data_len;
     for _ in 0..classes_len {
         let a = u32::from_le_bytes(raw[p..p + 4].try_into().ok()?);
         let b = u32::from_le_bytes(raw[p + 4..p + 8].try_into().ok()?);
         let c = u32::from_le_bytes(raw[p + 8..p + 12].try_into().ok()?);
         let d = u32::from_le_bytes(raw[p + 12..p + 16].try_into().ok()?);
+        if a as usize > data_len || b as usize > data_len || c as usize > data_len || d as usize > data_len || a > b || c > d {
+            return None;
+        }
         classes.push((a, b, c, d));
         p += 16;
     }
     Some(PrivateApiDb { data, classes })
 }
 
-fn save_cached(dir: &Path, jar: &Path, stamp: (u64, u64), db: &PrivateApiDb) {
+fn save_cached(dir: &Path, digest: &[u8; 32], db: &PrivateApiDb) {
     let Ok(data_len) = u32::try_from(db.data.len()) else { return };
     let Ok(classes_len) = u32::try_from(db.classes.len()) else { return };
     let _ = std::fs::create_dir_all(dir);
-    let mut buf = Vec::with_capacity(36 + db.data.len() + db.classes.len() * 16);
+    let mut buf = Vec::with_capacity(60 + db.data.len() + db.classes.len() * 16);
     buf.extend_from_slice(CACHE_MAGIC);
     buf.extend_from_slice(&CACHE_FMT.to_le_bytes());
-    buf.extend_from_slice(&stamp.0.to_le_bytes());
-    buf.extend_from_slice(&stamp.1.to_le_bytes());
+    buf.extend_from_slice(digest);
+    buf.extend_from_slice(&[0u8; 8]); // body checksum placeholder
     buf.extend_from_slice(&data_len.to_le_bytes());
     buf.extend_from_slice(&classes_len.to_le_bytes());
     buf.extend_from_slice(&db.data);
@@ -208,7 +207,9 @@ fn save_cached(dir: &Path, jar: &Path, stamp: (u64, u64), db: &PrivateApiDb) {
         buf.extend_from_slice(&c.to_le_bytes());
         buf.extend_from_slice(&d.to_le_bytes());
     }
-    let path = cache_path(dir, jar);
+    let sum = hash(&buf[52..]);
+    buf[44..52].copy_from_slice(&sum.to_le_bytes());
+    let path = cache_path(dir, digest);
     let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
     if std::fs::write(&tmp, &buf).is_ok() {
         if std::fs::rename(&tmp, &path).is_err() {
@@ -235,14 +236,14 @@ impl PrivateApiDb {
                 return cached.clone();
             }
         }
-        let stamp = cache_dir.and_then(|_| jar_stamp(&jar));
+        let digest = cache_dir.and_then(|dir| super::cached::single_file_verified_digest(dir, "privapi", &jar));
         let built = cache_dir
-            .zip(stamp)
-            .and_then(|(dir, st)| load_cached(dir, &jar, st))
+            .zip(digest)
+            .and_then(|(dir, dg)| load_cached(dir, &dg))
             .or_else(|| {
                 let db = read_private_apis_from_jar(&jar)?;
-                if let (Some(dir), Some(st)) = (cache_dir, stamp) {
-                    save_cached(dir, &jar, st, &db);
+                if let (Some(dir), Some(dg)) = (cache_dir, digest) {
+                    save_cached(dir, &dg, &db);
                 }
                 Some(db)
             })

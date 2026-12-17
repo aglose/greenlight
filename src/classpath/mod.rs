@@ -36,6 +36,7 @@ mod kotlin_metadata;
 mod private_api;
 mod protobuf;
 mod cached;
+pub(crate) mod sha256;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -44,7 +45,7 @@ pub(crate) mod zip;
 pub(crate) use annotations::contains;
 pub use annotations::{annotation_named, Ann, AnnSource, AnnValue, AnnotatedNames, ClassAnns, Const, MemberAnns, TopAnns};
 pub use apidb::{ApiDb, ApiInfo, ApiVersion, ExtensionSdk};
-pub use cached::Classpath;
+pub use cached::{CacheHit, Classpath};
 pub use private_api::{PrivateApiDb, Restriction};
 
 /// Function names declared in `kotlin`, `kotlin.*` and `kotlinx.coroutines.*` whose return type
@@ -369,6 +370,12 @@ pub struct Stats {
     /// Answers taken from what an earlier run kept, and how many answers that is in all.
     pub cached: u64,
     pub kept: u64,
+    /// How `open_cached` resolved the on-disk index (`None` when uncached or missed).
+    pub cache_hit: CacheHit,
+    /// Archives hashed with SHA-256 to verify content identity during `open_cached`.
+    pub hashed_archives: u64,
+    /// Time spent validating and opening the on-disk cache in `open_cached`.
+    pub open_nanos: u64,
 }
 
 /// What `Classpath::decode_everything` did.
@@ -1249,6 +1256,9 @@ impl Jars {
             decode_nanos: self.stat_nanos.load(Ordering::Relaxed),
             cached: 0,
             kept: 0,
+            cache_hit: CacheHit::Miss,
+            hashed_archives: 0,
+            open_nanos: 0,
         }
     }
 

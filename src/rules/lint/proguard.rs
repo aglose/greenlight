@@ -121,6 +121,24 @@ pub(crate) fn line_col(text: &[u8], off: usize) -> (u32, u32) {
     (line, String::from_utf8_lossy(&text[start..off]).encode_utf16().count() as u32 + 1)
 }
 
+/// Where each line of a text starts, for many `line_col`s of one text: the same answers, without
+/// reading the text from its start each time.
+pub(crate) struct LineStarts(Vec<usize>);
+
+impl LineStarts {
+    pub(crate) fn new(text: &[u8]) -> LineStarts {
+        LineStarts(std::iter::once(0).chain(text.iter().enumerate().filter(|&(_, &c)| c == b'\n').map(|(i, _)| i + 1)).collect())
+    }
+
+    /// `line_col(text, off)`, `text` the one this was made of.
+    pub(crate) fn line_col(&self, text: &[u8], off: usize) -> (u32, u32) {
+        // The lines that start at or before `off`: one more than the line ends before it.
+        let line = self.0.partition_point(|&start| start <= off);
+        let start = self.0[line - 1];
+        (line as u32, String::from_utf8_lossy(&text[start..off]).encode_utf16().count() as u32 + 1)
+    }
+}
+
 /// A finding in a ProGuard file: the issue, the byte offset in the file's text, the message.
 pub(crate) struct Found {
     pub issue: &'static RuleMeta,
@@ -203,5 +221,16 @@ mod tests {
         let got: Vec<(&str, (u32, u32))> = found.iter().map(|f| (f.issue.id, line_col(&text, f.off))).collect();
         assert_eq!(got, vec![("Proguard", (7, 1))]);
         assert!(check("proguard-project.txt", &text, None, true, true).iter().all(|f| f.issue.id == "Proguard"));
+    }
+
+    #[test]
+    fn line_starts_answer_as_line_col() {
+        for text in ["", "a", "\n", "\n\n", "ab\ncd\r\n\nx", "é𝄞a\n☃𝄞b\n", "x\n\u{fffd}\n"] {
+            let t = text.as_bytes();
+            let lines = LineStarts::new(t);
+            for off in (0..=t.len()).filter(|&i| text.is_char_boundary(i)) {
+                assert_eq!(lines.line_col(t, off), super::line_col(t, off), "{text:?} at {off}");
+            }
+        }
     }
 }

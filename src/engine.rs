@@ -2101,8 +2101,7 @@ impl Engine {
                     _ if !any_android => true,
                     u32::MAX => true,
                     // The build's version catalogs: lint reads them in one project's run, which the check names.
-                    _ if is_version_catalog(&view[file as usize].rel) => true,
-                    m => android.get(m as usize).copied().unwrap_or(true),
+                    m => android.get(m as usize).copied().unwrap_or(true) || is_version_catalog(&view[file as usize].rel),
                 })
                 .collect();
             let keep_file = |file: u32| keep.get(file as usize).copied().unwrap_or(true);

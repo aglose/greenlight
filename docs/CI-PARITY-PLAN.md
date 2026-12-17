@@ -27,7 +27,7 @@ This document maps every gap blocking full CI replacement of `Detekt`, `ktlintCh
 | Android lint parity vs `lint-baseline.xml` (`home`: 104 matched / 544 missed / 16 extra = 16.1%; `callisto`: 70 / 580 / 11 = 10.8% at `30b3f77f`) | **Done in-repo (Phase 1 / B0 + Phase 3 / B1, #141, #144)** (`aux_include` preserves `Asset`/`Dir`/`Text`/`Blob` & Gradle facts; unported checks fell **232 → 66 → 50**; `sameMessage` baseline normalization landed in `#141`; full parity needs `.greenlight/model` + real `./gradlew lint` run on the target repo) | External run |
 | Remaining lint parity extras (16 on `home`, 11 on `callisto`) | **In-repo audit done (#144, #147)** (`WrongThread`/`WrongThreadInterprocedural` over-reports fixed in `#147`; target-repo triage awaits real `./gradlew lint` run) | External run |
 | Manual mirroring of `LinterPlugin.kt` & module `detekt` settings into `*/greenlight.toml` | **Done (Phase 3 / B2, #141)** (`greenlight model` exports `android.lint {}`, `vectorDrawables.useSupportLibrary`, custom `sourceSets`, `detekt` configs/excludes, ancestor `gradlew`, and `includeBuild`; further variant/caching refinements tracked in [ADOPTION-GAPS-PLAN.md](ADOPTION-GAPS-PLAN.md)) | Done |
-| `greenlight fix` (ktlint auto-format; Gap 8) | **Done (Phase 2 / A7, #134)** (`standard:indent` + `standard:wrapping` autofixers + parallel `cmd_fix`; 82/82 auto-fixable standard rules; 29/29 `ktlint_fix` fixtures exact) | Done |
+| `greenlight fix` (ktlint auto-format; Gap 8) | **Done (Phase 2 / A7, #134)** (`standard:indent` + `standard:wrapping` autofixers + parallel `cmd_fix`; 82/82 auto-fixable standard rules; 29/29 `ktlint_fix` fixtures exact). `fix --lint` (lint `--apply-suggestions`, #23): `DisableBaselineAlignment`, 10/10 `lint_fix` fixtures byte-exact | Done (lint fixes: 1 of ~27 detectors) |
 | No prebuilt release (CI compiles Rust for 3–4 min cold) | **Done (`v0.1.1` published)** (prebuilt Linux x64/arm64 glibc+musl, macOS arm64/x64, Windows binaries + checksums + provenance; next cut `v0.1.2` tracked in [ADOPTION-GAPS-PLAN.md](ADOPTION-GAPS-PLAN.md)) | Done |
 
 ---
@@ -177,7 +177,7 @@ Remaining work to reach real parity on `callisto`/`home`:
    | Blocker | Count | Checks |
    |---|---|---|
    | Network or external data (Maven, Play SDK Index, Google Play policy dates, `assetlinks.json`) | 14 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `BomWithoutPlatform`, `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `GradleDependency`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
-   | AGP build state or build-script-only checks | 10 | `CoreLibDesugaringV1`, `FragmentGradleConfiguration`, `GlobalOptionInConsumerRules`, `GradleDeprecatedConfiguration`, `GradlePluginVersion`, `LifecycleAnnotationProcessorWithJava8`, `MipmapIcons`, `R8GradualApi`, `SimilarGradleDependency`, `TestManifestGradleConfiguration` |
+   | AGP build state or build-script-only checks | 9 | `FragmentGradleConfiguration`, `GlobalOptionInConsumerRules`, `GradleDeprecatedConfiguration`, `GradlePluginVersion`, `LifecycleAnnotationProcessorWithJava8`, `MipmapIcons`, `R8GradualApi`, `SimilarGradleDependency`, `TestManifestGradleConfiguration` |
    | Java sources only (out of scope per `AGENTS.md`) | 6 | `FindViewByIdCast`, `KotlinPropertyAccess`, `LambdaLast`, `LintImplUseKotlin`, `NoHardKeywords`, `NotificationTrampoline` |
    | Off-by-default lint-9.6-only type checks, not attempted | 4 | `GuardedBy` (deferred: needs lock-set analysis over resolved Kotlin properties and accessors), `MemberExtensionConflict`, `ReflectionAnnotation`, `UElementAsPsi` (lint-implementation code only) |
    | Compiled bytecode or library jars only | 4 | `Aligned16KB`, `BadPeriodicWorkRequestEnqueue`, `InvalidPackage`, `TrulyRandom` |
@@ -186,7 +186,11 @@ Remaining work to reach real parity on `callisto`/`home`:
    | SDK platform data greenlight does not read (`permission-versions.xml`) | 2 | `InvalidPurposeString`, `MissingPurpose` |
    | Measured silent in lint 9.6 / removed from lint / needs overload resolution beyond the resolver | 3 | `ContextCastToActivity`, `InstantAppCall`, `CoilErrorFunction` |
 
-   Possibly worth a later look: `CoreLibDesugaringV1` and `GlobalOptionInConsumerRules` were set aside as absent from lint 8.9 (both exist in 9.6, but need the resolved dependency graph), and the three off-by-default type checks above besides `GuardedBy`.
+   `CoreLibDesugaringV1` is ported (`gradle_dsl.rs`, fixtures `tests/fixtures/lint/gradle/desugar` and `desugar-sdk`, exact against lint 9.6 run by `./gradlew lint`): the literal `com.android.tools:desugar_jdk_libs:1.x` declarations of a module whose compile SDK is 35 or later. Its misses are in `docs/KNOWN-GAPS.md`.
+
+   `GlobalOptionInConsumerRules` stays unported after an assessment against lint 9.6 (AGP 9.6.0-alpha02). It reads the `proguard.txt` of resolved external AARs only: AGP itself fails the build for a global option in a module's own consumer rules. Under `./gradlew lint` lint reports a library at its literal declaration in the build script when there is one. Every other copy is at the AAR's `proguard.txt` in the Gradle transform cache (an absolute path with a hash, no line), one per analysed compile classpath, or at a version catalog entry. Only the literal-declaration subset could be exact, which misses most findings of a catalog-based project.
+
+   Possibly worth a later look: the three off-by-default type checks above besides `GuardedBy`.
 3. **Run a real `./gradlew lint` parity comparison on one composite with `.greenlight/model` (after B0):**
    - Compare greenlight's findings on `30b3f77f` + `.greenlight/model` against an actual Gradle lint XML report (not stale/variant-duplicated `lint-baseline.xml`) to distinguish:
      - **Config/model misses** (e.g. `Autofill` missing `targetSdk >= 26`, `VectorRaster` missing `vectorDrawables.useSupportLibrary`, `ObsoleteSdkInt` missing per-module `minSdk` from `LinterPlugin.kt`, `UseKtx` needing classpath) — fixed by **B0** + **B2**.

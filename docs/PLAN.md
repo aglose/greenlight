@@ -15,21 +15,25 @@ Measured on this branch, release build, 12 cores:
 | Large app (from #27) | about 12k Kotlin | | about 2 s | | |
 
 What is missing (`greenlight rules --unported`, 60 entries after #80–#125, #64, #144 and Batch 3; it was 377 when
-this plan was written; 971 rules are ported: 591 lint, 278 detekt, 102 ktlint):
+this plan was written; 972 rules are ported: 592 lint, 278 detekt, 102 ktlint):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,
   #117, and #134 which added `standard:indent` and `standard:wrapping`); all 19 remaining standard
-  rules are report-only or no-ops in ktlint 1.8.0 itself.
+  rules are report-only or no-ops in ktlint 1.8.0 itself. `greenlight fix --lint` applies lint's
+  safe quick fixes as `lint --apply-suggestions` writes them (`src/lintfix.rs`, a port of
+  `LintFixPerformer`): `DisableBaselineAlignment` so far, 10 byte-exact fixtures against lint 9.6
+  (`tests/fixtures/lint-fix`); the other ~26 detectors with `autoFix()` fixes are to come. detekt
+  2.0.0-alpha.7 has no auto-correct to port: no rule of its CLI implements `AutoCorrectable`.
 - **detekt**: 10 entries unported — only the 1 remaining Layer-7 compiler diagnostic (`Deprecation`)
   and the 9 compose-rules placeholders (which detekt runs only in full analysis mode). 101 of 102
   detekt type rules are ported (58 through #72, 42 feasible `#41`–`#44` type rules across #121,
   #123, #124, #125, and `UnsafeCast` in Batch 3).
-- **lint**: 49 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
+- **lint**: 48 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
   `WrongSdkInt`, `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint`
-  and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle; 591
-  ported). The 49 are triaged by blocker in
-  `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 10 AGP build state or
+  and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle, and
+  `CoreLibDesugaringV1` was ported; 592 ported). The 48 are triaged by blocker in
+  `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 9 AGP build state or
   build-script-only, 6 Java-only, 4 off-by-default lint-9.6-only type checks not attempted
   (`GuardedBy`, `MemberExtensionConflict`, `ReflectionAnnotation`, `UElementAsPsi`),
   4 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 SDK-data, 3 other. All feasible lint-8.9-verifiable
@@ -527,7 +531,13 @@ One mechanism for everything Gradle knows that the sources don't say.
 - **Version catalog reader** (`gradle/*.versions.toml`).
 - **Merged manifest** per variant (library AAR manifests, `kind`/`sdk`/`project-deps`, and
   `tools:node="remove"`/`removeAll` merged in #86; placeholders remain) and **cross-module
-  resources** for `checkDependencies`.
+  resources** for `checkDependencies`. Cross-module `@dimen` lookup for SpUsage and
+  NegativeMargin, and App Links' `@string` lookup limited to the compile classpath's modules as
+  lint's resource repository holds them (`resource_scope.rs`, measured against `:app:lint`). Not
+  planned: a port of AGP's manifest merger (`tools:node`/`replace`/`strict`, element keys, merge
+  errors), which each manifest check models only where the merge cannot differ from the union.
+  Next: the effective per-variant `manifestPlaceholders` (variant API overrides included) in the
+  model, for AppLinksValid.
 - Where a build script is declarative enough greenlight keeps reading it directly, as today; the
   model overrides.
 
@@ -875,7 +885,7 @@ a lead from triage, to confirm against each tool's sources when the rule is port
 | #47 lint Compose and Navigation | 29 | 17 | 12 | StateFlowValueCalledInComposition and FlowOperatorInvokedInComposition (#91), WrongNavigateRouteType and WrongStartDestinationType (#108), LaunchDuringComposition/LifecycleCurrentStateInComposition/ViewModelConstructorInComposable/ConflictingOnColor/ConstantContentStateKeyInItemsCall (#110), and ModifierFactory*/UnnecessaryComposedModifier/MultipleAwaitPointerEventScopes/SuspiciousModifierThen/ConfigurationScreenWidthHeight/UnusedBoxWithConstraintsScope/TextFieldBufferInternalAppend (#111). Remaining 12: 11 Compose runtime type checks claimed (`compose_runtime.rs`) + `ContextCastToActivity` (measured silent with activity-compose 1.13.0) |
 | #48 lint AndroidX | 24 | 22 | 2 | #82, #86, #88, #90, plus Wave 3 PRs #106–#108 (Fragment*, UseRequireInsteadOfGet, DetachAndAttachSameFragment, InvalidFragmentVersionForActivityResult, BadConfigurationProvider, IdleBatteryChargingConstraints, RemoveWorkManagerInitializer, SpecifyForegroundServiceType, SpecifyJobSchedulerIdRange, UseRxSetProgress2, PendingBindings, UseSupportActionBar, UnsafeLifecycleWhenUsage, NullSafeMutableLiveData, UnsafeOptInUsageWarning, MissingSerializableAnnotation, MissingKeepAnnotation). Remaining 2: `BadPeriodicWorkRequestEnqueue` (upstream `work-runtime 2.12.0` reports on `WorkManager.class` outside project) and `KtxExtensionAvailable` (requires online Google Maven index) |
 | #49 lint platform APIs and SDK levels | 29 | 26 | 3 | All feasible checks ported (#81, #86, #87, #88, #93, #96, #100, plus `DontUseAccessibilityNodeInfoGetText` in #107). Remaining 3: `FindViewByIdCast` (Java-only under lint 8.9.0 `Lint.getLanguageLevel`), `InstantAppCall` (removed in lint 8.9.0), and `WrongSdkInt` (waits on API 36) |
-| #50 lint Wear, build, lint-implementation | 19 | 15 | 4 | WatchFaceForAndroidX (#88), WearableActionDuplicate and WearableConfigurationAction (#90), Wave 4 Part A #112 (NioDesugaring, WearRecents, KotlincFE10, UastImplementation, LintImplDollarEscapes, LintImplUseUast, LintImplPsiEquals, LintDocExample), and Wave 4 Part B #116 (DuplicatePlatformClasses, GradleCompatible, KaptUsageInsteadOfKsp, WearableBindListener). Remaining 4: `CoreLibDesugaringV1` (absent from lint 8.9.0), `GlobalOptionInConsumerRules` (absent from lint 8.9.0), `SimilarGradleDependency` (`gradle/*.versions.toml` not in `Project::files`), and `UElementAsPsi` (absent from lint 8.9.0) |
+| #50 lint Wear, build, lint-implementation | 19 | 16 | 3 | WatchFaceForAndroidX (#88), WearableActionDuplicate and WearableConfigurationAction (#90), Wave 4 Part A #112 (NioDesugaring, WearRecents, KotlincFE10, UastImplementation, LintImplDollarEscapes, LintImplUseUast, LintImplPsiEquals, LintDocExample), Wave 4 Part B #116 (DuplicatePlatformClasses, GradleCompatible, KaptUsageInsteadOfKsp, WearableBindListener), and `CoreLibDesugaringV1` (against lint 9.6 via `./gradlew lint`). Remaining 3: `GlobalOptionInConsumerRules` (reports mostly at AAR `proguard.txt` files in the Gradle transform cache or at catalog entries; see `docs/CI-PARITY-PLAN.md` B1.2), `SimilarGradleDependency` (`gradle/*.versions.toml` not in `Project::files`), and `UElementAsPsi` (absent from lint 8.9.0) |
 
 The questions asked in their triage, as this plan answers them now:
 
@@ -954,14 +964,14 @@ the resolver, since nothing in them depends on it.
 | #13 type resolution | Track T, layers 1 and 3 to 7; per-file source cache deferred (speed rule 4) |
 | #14 library and SDK types | Track T layer 2; classpath from track M |
 | #15 Java | Track J; out of scope for now |
-| #16 AGP model | Track M; library AAR manifests in `#86`; `placeholder`/`res-value`/`build-config-field` in `#120` |
+| #16 AGP model | Track M; library AAR manifests in `#86`; `placeholder`/`res-value`/`build-config-field` in `#120`; cross-module resources by compile classpath (SpUsage, NegativeMargin, AppLinksValid) |
 | #17 detekt type rules | Track T rule ports, 100/102 ported (`#121`, `#123`–`#125`); 2 Layer-7 diagnostics remain |
 | #18 lint resolved checks | Track T rule ports (`#78`–`#120`), plus upgrade of partial ports |
 | #19 binary and bytecode | Track W (headers, sizes, Cordova `#120`); track T layer 2 (bytecode) |
 | #20 source-decidable lint | Track W |
 | #21 lint DSL options, severity gate | Track W (`<option>` done in `#120`); convention-plugin model dump remains |
 | #22 ktlint | Track K steps 1 to 5 (check mode complete) |
-| #23 autofix | Track K step 6 (`80/101` standard ktlint fixers done `#68`–`#117`) |
+| #23 autofix | Track K step 6 (`82/101` standard ktlint fixers done `#68`–`#134`); lint safe quick fixes started (`fix --lint`: `DisableBaselineAlignment`); detekt has none to port; SARIF `fixes` waits on more lint fixes |
 | #24 per-file-set detekt config | Track W; done (round 3) |
 | #25 baseline import | Track W |
 | #26 Detector and Rule shaped API | Track T, last item; done (`#113`, closed) |

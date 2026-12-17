@@ -127,9 +127,9 @@ impl LintCheck for Check {
         if uses.is_empty() {
             return;
         }
-        let mut lookup = DimenLookup::new(p, p.own(DEFINITION));
+        let mut lookup = DimenLookup::new(p, p.own(DEFINITION), |_: &Fact| false);
         for u in uses {
-            let Some(d) = lookup.find(p.module(u.file), p.s(u.a), |_| false) else { continue };
+            let Some(d) = lookup.find(p.module(u.file), p.s(u.a)) else { continue };
             // The parenthesis is not closed in lint's message either.
             out.report(
                 &NEGATIVE_MARGIN,

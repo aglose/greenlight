@@ -83,6 +83,10 @@ pub struct Project<'a> {
     pub has_version_catalog: bool,
     /// `version_catalogs`, once asked for.
     catalogs: std::sync::OnceLock<Vec<crate::catalog::Catalog>>,
+    /// Per module (index as in `modules`), the project modules on its compile classpath as the
+    /// lint checks that look resources up across modules read them from the model
+    /// (`rules::lint::resource_scope`), each worked out once a check asks for it.
+    pub(crate) compile_projects: std::sync::OnceLock<crate::rules::lint::resource_scope::CompileProjects>,
     /// lint's minSdkVersion (1 when not stated: `min_sdk_known`).
     pub min_sdk: u32,
     pub min_sdk_known: bool,
@@ -205,6 +209,7 @@ impl<'a> Project<'a> {
             modules,
             has_version_catalog,
             catalogs: std::sync::OnceLock::new(),
+            compile_projects: std::sync::OnceLock::new(),
             min_sdk,
             min_sdk_known: false,
             target_sdk: None,
@@ -272,7 +277,7 @@ impl<'a> Project<'a> {
                     mi.dependencies.push(d);
                 }
                 if d != m {
-                    mi.script_dependencies.push((d, self.str(f.a).to_string()));
+                    mi.script_dependencies.push((d, f.a));
                 }
             }
         }
@@ -709,9 +714,9 @@ pub struct ModuleInfo {
     /// the order the build script names them.
     pub dependencies: Vec<u32>,
     /// What its build script declares on other modules: the module, and the configuration
-    /// (`implementation`, `api`, `testImplementation`, …), in the order the script names them.
-    /// From the script only, not the model.
-    pub script_dependencies: Vec<(u32, String)>,
+    /// (`implementation`, `api`, `testImplementation`, …, read with `Project::s`), in the order
+    /// the script names them. From the script only, not the model.
+    pub script_dependencies: Vec<(u32, Str)>,
     pub min_sdk: Option<u32>,
     pub target_sdk: Option<u32>,
     pub compile_sdk: Option<u32>,

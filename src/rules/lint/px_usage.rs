@@ -34,7 +34,8 @@
 //! see there. lint reports a dependency's definition that has `tools:ignore="SpUsage"` under
 //! Gradle (measured); greenlight is silent there.
 
-use super::resource_scope::{compile_projects, in_main_res};
+use super::resource_scope::in_main_res;
+use crate::sem::fx::FxMap;
 use crate::rules::prelude::*;
 
 pub const IMPLEMENTED: bool = true;
@@ -190,16 +191,16 @@ impl LintCheck for Check {
 
     fn finish(&self, p: &Project, out: &mut ProjectSink) {
         let uses = p.own(USE);
-        if uses.is_empty() {
+        if uses.is_empty() || !out.is_enabled(&SP_USAGE) {
             return;
         }
-        let mut lookup = DimenLookup::new(p, p.own(DEFINITION));
         // Suppressing the issue at the definition allows every use of it as a text size. (lint
         // does not see that in a dependency's definition under Gradle, as it reads a repository
         // the dependency's analysis wrote: greenlight then stays silent.)
         let ignored = |d: &Fact| p.s(d.ignore).split(|&b| b == b',').any(|id| id == b"SpUsage" || id.eq_ignore_ascii_case(b"all"));
+        let mut lookup = DimenLookup::new(p, p.own(DEFINITION), ignored);
         for u in uses {
-            let Some(d) = lookup.find(p.module(u.file), p.s(u.a), ignored) else { continue };
+            let Some(d) = lookup.find(p.module(u.file), p.s(u.a)) else { continue };
             if ignored(d) {
                 continue;
             }
@@ -531,116 +532,297 @@ pub(super) fn display_path(path: &str) -> String {
 ///
 /// Libraries (AARs) come after every project module, so they never change what is found; when
 /// nothing is, greenlight does not look in them (a miss, not a false report).
-pub(super) struct DimenLookup<'p, 'a> {
+pub(super) struct DimenLookup<'p, 'a, D> {
     p: &'p Project<'a>,
-    first: std::collections::HashMap<(u32, &'p [u8]), &'p Fact>,
-    /// Per module, the modules on its compile classpath, once asked for (`None`: not known).
-    deps: std::collections::HashMap<u32, Option<Vec<u32>>>,
-    /// (module, name) of dimensions whose definitions greenlight cannot place, once asked for.
-    unsure: Option<std::collections::HashSet<(u32, &'p [u8])>>,
+    /// A dependency's definition after which the check stays silent.
+    declines: D,
+    /// The names that have a qualifying definition (no other is ever found), each with those
+    /// definitions and what leaves the one lint takes open.
+    names: FxMap<&'p [u8], Name<'p>>,
+    /// Whether `Name::doubts` are filled in, and `modeled` made: the first time a lookup is of a
+    /// name in `names`.
+    doubted: bool,
+    /// Per module of `p.modules`: whether the model tells of it.
+    modeled: Vec<bool>,
+    /// Per module of `p.modules`, the modules on its compile classpath, once asked for (`Some(None)`:
+    /// not known).
+    deps: Vec<Option<Option<Deps>>>,
+    /// Per module and name it does not define itself, of names many modules define: what its
+    /// dependencies give, once asked for.
+    found: FxMap<(u32, &'p [u8]), Option<&'p Fact>>,
+    /// Per file: whether it is in a `main` resource directory the model lists (0: not asked yet,
+    /// 1: it is, 2: it is not).
+    in_main: Vec<u8>,
 }
 
-impl<'p, 'a> DimenLookup<'p, 'a> {
+/// A name's lookups in a module's dependencies are remembered when more modules than this define
+/// it (for fewer, looking again costs no more).
+const REMEMBERED: usize = 4;
+
+/// One name's qualifying definitions: the first lint meets in each module that has one.
+struct Name<'p> {
+    /// The first module's to be met.
+    one: (u32, &'p Fact),
+    /// When more than one module has one: every module's, `one`'s too, by module.
+    more: Vec<(u32, &'p Fact)>,
+    /// The modules whose definitions of it greenlight cannot place (`unsure`), and those whose
+    /// build generates it (`resValue`, in any scope).
+    doubts: Option<Box<(Vec<u32>, Vec<u32>)>>,
+}
+
+impl<'p> Name<'p> {
+    /// Every module's, by module.
+    fn defs(&self) -> &[(u32, &'p Fact)] {
+        if self.more.is_empty() {
+            std::slice::from_ref(&self.one)
+        } else {
+            &self.more
+        }
+    }
+
+    fn of(&self, module: u32) -> Option<&'p Fact> {
+        let defs = self.defs();
+        defs.binary_search_by_key(&module, |&(m, _)| m).ok().map(|i| defs[i].1)
+    }
+
+    fn doubts(&mut self) -> &mut (Vec<u32>, Vec<u32>) {
+        self.doubts.get_or_insert_with(Default::default)
+    }
+}
+
+/// A module's compile projects.
+struct Deps {
+    /// By module.
+    sorted: Box<[u32]>,
+    /// One is a module the model does not tell of.
+    unmodeled: bool,
+}
+
+impl Deps {
+    fn has(&self, module: u32) -> bool {
+        self.sorted.binary_search(&module).is_ok()
+    }
+
+    /// `f` of each definition of a dependency's, until it says `false`; `false` then.
+    fn each_defined<'p>(&self, defs: &[(u32, &'p Fact)], mut f: impl FnMut(&'p Fact) -> bool) -> bool {
+        let deps = &self.sorted[..];
+        // Each of the fewer looked up in the other, when they are many fewer; else both gone
+        // through together.
+        if defs.len() * 8 < deps.len() {
+            defs.iter().all(|&(m, d)| !self.has(m) || f(d))
+        } else if deps.len() * 8 < defs.len() {
+            deps.iter().all(|&m| defs.binary_search_by_key(&m, |&(o, _)| o).map_or(true, |i| f(defs[i].1)))
+        } else {
+            let (mut i, mut j) = (0, 0);
+            while i < defs.len() && j < deps.len() {
+                match defs[i].0.cmp(&deps[j]) {
+                    std::cmp::Ordering::Less => i += 1,
+                    std::cmp::Ordering::Greater => j += 1,
+                    std::cmp::Ordering::Equal => {
+                        if !f(defs[i].1) {
+                            return false;
+                        }
+                        i += 1;
+                        j += 1;
+                    }
+                }
+            }
+            true
+        }
+    }
+}
+
+impl<'p, 'a, D: Fn(&Fact) -> bool> DimenLookup<'p, 'a, D> {
     /// `definitions`: the check's facts of the dimensions that qualify (`a` the name, `b` the
-    /// value), every module's.
-    pub(super) fn new(p: &'p Project<'a>, definitions: &'p [Fact]) -> Self {
-        DimenLookup { p, first: first_definitions(p, definitions), deps: Default::default(), unsure: None }
+    /// value), every module's. `declines`: a dependency's definition after which the check stays
+    /// silent.
+    pub(super) fn new(p: &'p Project<'a>, definitions: &'p [Fact], declines: D) -> Self {
+        let mut names: FxMap<&[u8], Name> = FxMap::default();
+        for d in definitions {
+            let (m, name) = (p.module(d.file), p.s(d.a));
+            let Some(n) = names.get_mut(name) else {
+                names.insert(name, Name { one: (m, d), more: Vec::new(), doubts: None });
+                continue;
+            };
+            // The first lint meets of a module's: by folder, then file (`repository_order`); facts
+            // of one file come in the order they are written, and an earlier file's stay.
+            let best = if n.one.0 == m { Some(&mut n.one.1) } else { n.more.iter_mut().rev().find(|(o, _)| *o == m).map(|(_, b)| b) };
+            match best {
+                Some(best) => {
+                    if repository_order(p.path(d.file)) < repository_order(p.path(best.file)) {
+                        *best = d;
+                    }
+                }
+                None => n.more.push((m, d)),
+            }
+        }
+        for n in names.values_mut() {
+            if !n.more.is_empty() {
+                n.more.push(n.one);
+                n.more.sort_unstable_by_key(|&(m, _)| m);
+            }
+        }
+        DimenLookup { p, declines, names, doubted: false, modeled: Vec::new(), deps: Vec::new(), found: FxMap::default(), in_main: Vec::new() }
     }
 
     /// The definition lint names for `@dimen/NAME` used in a file of `module`: the module's own
-    /// first one, else the dependencies' (`None` where greenlight cannot tell). `declines`: a
-    /// dependency's definition after which the check stays silent.
-    pub(super) fn find(&mut self, module: u32, name: &'p [u8], declines: impl Fn(&Fact) -> bool) -> Option<&'p Fact> {
+    /// first one, else the dependencies' (`None` where greenlight cannot tell).
+    pub(super) fn find(&mut self, module: u32, name: &'p [u8]) -> Option<&'p Fact> {
         let p = self.p;
-        let unsure = self.unsure.get_or_insert_with(|| unsure(p));
+        if !self.doubted {
+            // No module defines it so that it qualifies: lint finds nothing that does, wherever
+            // it looks.
+            if !self.names.contains_key(name) {
+                return None;
+            }
+            self.doubt();
+        }
+        let n = self.names.get(name)?;
+        let (unsure, generated) = n.doubts.as_deref().map_or((&[][..], &[][..]), |(u, g)| (&u[..], &g[..]));
         // The module's own definitions in a build type's or a flavor's source set (`src/release`)
         // may not be in the variant lint analyses, or may shadow the `main` one.
-        if unsure.contains(&(module, name)) {
+        if unsure.contains(&module) {
             return None;
         }
-        if let Some(&d) = self.first.get(&(module, name)) {
+        if let Some(d) = n.of(module) {
             return Some(d);
         }
-        let model = p.model.as_deref()?;
-        let own = model.find_module(p.modules.get(module as usize)?)?;
-        if generates(own, name) {
-            return None;
+        let remembered = n.more.len() + unsure.len() + generated.len() > REMEMBERED;
+        if remembered {
+            if let Some(&found) = self.found.get(&(module, name)) {
+                return found;
+            }
         }
-        if !self.deps.contains_key(&module) {
-            let deps = compile_projects(p, model, own);
-            self.deps.insert(module, deps);
-        }
-        let deps = self.deps[&module].as_deref()?;
-        if deps.is_empty() {
-            return None;
-        }
-        let unsure = self.unsure.as_ref()?;
-        let mut found: Option<&Fact> = None;
-        for &dep in deps {
-            if unsure.contains(&(dep, name)) || model.find_module(&p.modules[dep as usize]).is_none_or(|m| generates(m, name)) {
+        let modeled = &self.modeled;
+        let found = (|| {
+            let model = p.model.as_deref()?;
+            if !modeled.get(module as usize).copied().unwrap_or(false) || generated.contains(&module) {
                 return None;
             }
-            let Some(&d) = self.first.get(&(dep, name)) else { continue };
-            if declines(d) || !in_main_res(model, p.path(d.file)) {
+            if self.deps.is_empty() {
+                self.deps.resize_with(p.modules.len(), || None);
+                self.in_main = vec![0; p.files.len()];
+            }
+            let deps = self.deps[module as usize]
+                .get_or_insert_with(|| {
+                    let order = super::resource_scope::module_compile_projects(p, module)?;
+                    let mut sorted = order.to_vec();
+                    sorted.sort_unstable();
+                    sorted.dedup();
+                    let unmodeled = order.iter().any(|&m| !modeled[m as usize]);
+                    Some(Deps { sorted: sorted.into_boxed_slice(), unmodeled })
+                })
+                .as_ref()?;
+            // The dependencies that define it: each must be in `main`, and give the same value in
+            // the same folder and file name, all that lint's message says of the one it takes.
+            let mut found: Option<&Fact> = None;
+            let in_main = &mut self.in_main;
+            let declines = &self.declines;
+            let agree = deps.each_defined(n.defs(), |d| {
+                let main = &mut in_main[d.file as usize];
+                if *main == 0 {
+                    *main = if in_main_res(model, p.path(d.file)) { 1 } else { 2 };
+                }
+                if declines(d) || *main != 1 {
+                    return false;
+                }
+                match found {
+                    None => found = Some(d),
+                    Some(f) if p.s(f.b) == p.s(d.b) && same_display_path(p.path(f.file), p.path(d.file)) => {}
+                    Some(_) => return false,
+                }
+                true
+            });
+            if !agree {
                 return None;
             }
-            match found {
-                None => found = Some(d),
-                Some(f) if p.s(f.b) == p.s(d.b) && display_path(p.path(f.file)) == display_path(p.path(d.file)) => {}
-                Some(_) => return None,
+            let d = found?;
+            // A dependency the model does not tell of, or that may define it elsewhere or generate it.
+            if deps.unmodeled || unsure.iter().chain(generated).any(|&m| deps.has(m)) {
+                return None;
             }
+            Some(d)
+        })();
+        if remembered {
+            self.found.insert((module, name), found);
         }
         found
     }
+
+    /// Fills in `Name::doubts` and `modeled`.
+    fn doubt(&mut self) {
+        let p = self.p;
+        self.doubted = true;
+        let names = &mut self.names;
+        for (m, name) in unsure(p, |name| names.contains_key(name)) {
+            if let Some(n) = names.get_mut(name) {
+                let unsure = &mut n.doubts().0;
+                if !unsure.contains(&m) {
+                    unsure.push(m);
+                }
+            }
+        }
+        self.modeled = vec![false; p.modules.len()];
+        let Some(model) = p.model.as_deref() else { return };
+        for (i, dir) in p.modules.iter().enumerate() {
+            let Some(m) = model.find_module(dir) else { continue };
+            self.modeled[i] = true;
+            for v in &m.res_values {
+                if v.kind != "dimen" {
+                    continue;
+                }
+                if let Some(n) = names.get_mut(v.name.as_bytes()) {
+                    let generated = &mut n.doubts().1;
+                    if generated.last().copied() != Some(i as u32) {
+                        generated.push(i as u32);
+                    }
+                }
+            }
+        }
+    }
 }
 
-/// The dimensions greenlight cannot place, by module of a Gradle build and name: a definition
-/// outside a `main` resource directory of the model (or in none it lists); for a module the model
-/// lists no resource directory of (not one it tells of, a Kotlin Multiplatform library), one in a
-/// source set's directory other than `main` (`src/release/res`).
-fn unsure<'p>(p: &'p Project) -> std::collections::HashSet<(u32, &'p [u8])> {
-    let mut out = std::collections::HashSet::new();
+/// `display_path(a) == display_path(b)`, without making either.
+fn same_display_path(a: &str, b: &str) -> bool {
+    let (_, folder_a, file_a) = repository_order(a);
+    let (_, folder_b, file_b) = repository_order(b);
+    folder_a == folder_b && file_a == file_b
+}
+
+/// The dimensions greenlight cannot place, by module of a Gradle build and name (of those
+/// `wanted`): a definition outside a `main` resource directory of the model (or in none it
+/// lists); for a module the model lists no resource directory of (not one it tells of, a Kotlin
+/// Multiplatform library), one in a source set's directory other than `main` (`src/release/res`).
+fn unsure<'p>(p: &'p Project, wanted: impl Fn(&[u8]) -> bool) -> Vec<(u32, &'p [u8])> {
+    let mut out = Vec::new();
     let model = p.model.as_deref();
+    // Whether the definitions of the file last seen are outside (the facts come file by file).
+    let mut last: Option<(u32, bool)> = None;
     for d in p.core(crate::project::core::RES_DEF) {
         let m = p.module(d.file);
         if p.s(d.a) != b"dimen" || m == u32::MAX {
             continue;
         }
-        let path = p.path(d.file);
-        let dir = p.modules[m as usize].as_str();
-        let listed = |model: &&crate::model::Model| model.find_module(dir).is_some_and(|m| m.source_dirs.iter().any(|sd| sd.kind == "res"));
-        let outside = match model.filter(listed) {
-            Some(model) => !in_main_res(model, path),
-            None => {
-                let inner = path.strip_prefix(dir).unwrap_or(path).trim_start_matches('/');
-                inner.strip_prefix("src/").and_then(|rest| rest.split_once('/')).is_some_and(|(set, rest)| rest.starts_with("res/") && set != "main" && set != "androidMain")
+        let outside = match last {
+            Some((file, outside)) if file == d.file => outside,
+            _ => {
+                let path = p.path(d.file);
+                let dir = p.modules[m as usize].as_str();
+                let listed = |model: &&crate::model::Model| model.find_module(dir).is_some_and(|m| m.source_dirs.iter().any(|sd| sd.kind == "res"));
+                let outside = match model.filter(listed) {
+                    Some(model) => !in_main_res(model, path),
+                    None => {
+                        let inner = path.strip_prefix(dir).unwrap_or(path).trim_start_matches('/');
+                        inner.strip_prefix("src/").and_then(|rest| rest.split_once('/')).is_some_and(|(set, rest)| rest.starts_with("res/") && set != "main" && set != "androidMain")
+                    }
+                };
+                last = Some((d.file, outside));
+                outside
             }
         };
-        if outside {
-            out.insert((m, p.s(d.b)));
+        if outside && wanted(p.s(d.b)) {
+            out.push((m, p.s(d.b)));
         }
     }
     out
-}
-
-/// Whether the build of `m` generates the dimension `name` (`resValue`, in any scope).
-fn generates(m: &crate::model::Module, name: &[u8]) -> bool {
-    m.res_values.iter().any(|v| v.kind == "dimen" && v.name.as_bytes() == name)
-}
-
-/// Per module and name, the definition lint meets first.
-pub(super) fn first_definitions<'p>(p: &'p Project, definitions: &'p [Fact]) -> std::collections::HashMap<(u32, &'p [u8]), &'p Fact> {
-    let mut first: std::collections::HashMap<(u32, &[u8]), &Fact> = std::collections::HashMap::with_capacity(definitions.len());
-    for d in definitions {
-        first
-            .entry((p.module(d.file), p.s(d.a)))
-            .and_modify(|best| {
-                // Facts of one file come in the order they are written; an earlier file's stay.
-                if repository_order(p.path(d.file)) < repository_order(p.path(best.file)) {
-                    *best = d;
-                }
-            })
-            .or_insert(d);
-    }
-    first
 }

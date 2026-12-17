@@ -1296,7 +1296,21 @@ fn camel_words(s: &str) -> Vec<String> {
 /// the word `test` (`test`, `testDebug`, `androidTest`, `debugUnitTest…`, `testFixtures`), not a
 /// name that merely holds the letters (a flavor `latest` or `contest`).
 fn is_test_name(name: &str) -> bool {
-    camel_words(name).iter().any(|w| w == "test")
+    words(name).any(|w| w.eq_ignore_ascii_case("test"))
+}
+
+/// `camel_words`, as written (not lower-cased), without allocating: `freeDebug` → `free`, `Debug`.
+fn words(s: &str) -> impl Iterator<Item = &str> {
+    let mut rest = s;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let end = rest.char_indices().skip(1).find(|&(_, c)| c.is_ascii_uppercase()).map_or(rest.len(), |(i, _)| i);
+        let (word, more) = rest.split_at(end);
+        rest = more;
+        Some(word)
+    })
 }
 
 /// The module's own compile classpaths, not its tests': (configuration, variant name, artifacts).
@@ -1310,7 +1324,7 @@ fn main_classpaths(m: &Module) -> impl Iterator<Item = (&str, &str, &[usize])> {
 /// The variants greenlight judges a module's XML by: its debug ones (`debug`, `freeDebug`), as
 /// the lint run the hand-off is for (`lintDebug`) checks one of them.
 pub(super) fn judged_classpaths(m: &Module) -> impl Iterator<Item = (&str, &str, &[usize])> {
-    main_classpaths(m).filter(|(_, variant, _)| camel_words(variant).last().is_some_and(|w| w == "debug"))
+    main_classpaths(m).filter(|(_, variant, _)| words(variant).last().is_some_and(|w| w.eq_ignore_ascii_case("debug")))
 }
 
 /// What a variant's lookup reads besides the project's classes: the boot classpath, the JDK the
@@ -1794,6 +1808,10 @@ mod tests {
         assert_eq!(camel_words("freeDebug"), ["free", "debug"]);
         assert_eq!(camel_words("debug"), ["debug"]);
         assert_eq!(camel_words("paidStagingRelease"), ["paid", "staging", "release"]);
+        for name in ["", "freeDebug", "Debug", "debugUnitTest", "aBC", "éDebug", "freeÉtéDebug", "x"] {
+            let lower: Vec<String> = words(name).map(str::to_ascii_lowercase).collect();
+            assert_eq!(lower, camel_words(name), "{name}");
+        }
         for name in ["test", "testDebug", "debugUnitTest", "androidTest", "androidTestFreeDebug", "testFixtures", "debugTestFixtures"] {
             assert!(is_test_name(name), "{name}");
         }

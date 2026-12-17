@@ -952,6 +952,12 @@ impl World {
         self.classifiers.get(fq).copied().filter(|id| id.0 != u32::MAX)
     }
 
+    /// Whether the project declares some class, object or typealias name more than once (so that
+    /// what such a name means depends on the file asking).
+    pub fn has_ambiguous(&self) -> bool {
+        !self.ambiguous_lists.is_empty()
+    }
+
     /// Whether the project declares this name more than once.
     #[inline]
     pub fn is_ambiguous(&self, fq: &str) -> bool {

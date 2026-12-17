@@ -267,6 +267,9 @@ pub struct Cache {
     depth: u32,
     /// Project declarations whose signature is being worked out.
     sig_busy: Vec<DeclId>,
+    /// The package-private callables of library classes, as (name, parameter count), by class
+    /// (`solve`'s `package_private`); `None` for a class with none.
+    pkg_private: FxMap<Box<str>, Option<Arc<Vec<(Box<str>, usize)>>>>,
 }
 
 /// An implicit receiver: `this` inside a class, an extension function or a lambda with receiver.
@@ -373,6 +376,8 @@ pub struct Sem<'a> {
     /// `with_unresolved_supers_ignored` is active: unresolved supertypes do not block resolving
     /// classifiers, values, or unqualified calls when no visible member or classifier shadows them.
     pub(crate) ignore_unresolved_supers: bool,
+    /// What `member_ext_conflict` keeps of this file, from its first call on.
+    pub(crate) mec: Option<Box<solve::MecFile<'a>>>,
 }
 
 /// The classes `type_of_ref_builtins` takes as existing with no classpath: Kotlin's built-in
@@ -475,7 +480,7 @@ pub(crate) fn name_str(mut b: &[u8]) -> &str {
 impl<'a> Sem<'a> {
     pub fn new(f: &'a KtFile<'a>, w: &'a World, fs: &'a FileStub, c: &'a mut Cache) -> Sem<'a> {
         let Spare { types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, recvs, envs, lres, cands, fitting, flows, flow_idx, name_idx } = std::mem::take(&mut c.spare);
-        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, prefit: FxMap::default(), fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false, ignore_unresolved_supers: false }
+        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, prefit: FxMap::default(), fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false, ignore_unresolved_supers: false, mec: None }
     }
 
     pub fn why(&mut self, w: Why) -> Why {
@@ -776,6 +781,7 @@ impl<'a> Sem<'a> {
             parsed_clean: self.parsed_clean,
             builtins: false,
             ignore_unresolved_supers: true,
+            mec: None,
         };
         run(&mut lenient)
     }
@@ -1063,11 +1069,10 @@ impl<'a> Sem<'a> {
         let lin = self.lin(class_fq);
         for item in lin.items.iter().skip(1) {
             let Some(fq) = ty::fq_of(item) else { continue };
-            let fq = fq.to_string();
-            if !self.declares_nested(&fq, name) {
+            if !self.declares_nested(fq, name) {
                 continue;
             }
-            let interface = match self.class(&fq) {
+            let interface = match self.class(fq) {
                 Some(Cls::Proj(id)) => self.w.decl(id).kind == DeclKind::Interface,
                 // A Java interface's nested class: whether it is in scope is not worked out.
                 Some(Cls::Lib(l)) if l.kind == cp::ClassKind::Interface => {

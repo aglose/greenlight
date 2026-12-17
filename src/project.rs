@@ -404,11 +404,7 @@ impl<'a> Project<'a> {
     /// does not analyse unless `checkTestSources` is on. Files there are still listed (a
     /// project check sees every file); a check that must not count them asks this.
     pub fn in_test_sources(&self, file: u32) -> bool {
-        let rel = &self.files[file as usize].rel;
-        if let Some((_, sd)) = self.model.as_deref().and_then(|m| m.source_dir_for_file(rel)) {
-            return sd.set.starts_with("test") || sd.set.starts_with("androidTest") || sd.set.ends_with("Test");
-        }
-        crate::config::LINT_TEST_SOURCES.iter().any(|g| crate::glob::glob_match(g.as_bytes(), rel.as_bytes()))
+        in_test_sources_at(self.model.as_deref(), &self.files[file as usize].rel)
     }
 
     /// Whether the project has Java sources at all.
@@ -1263,6 +1259,14 @@ fn join_rel(dir: &str, path: &str) -> String {
         }
     }
     parts.join("/")
+}
+
+/// `Project::in_test_sources` of the file at `rel`, for a second pass that has no `Project`.
+pub(crate) fn in_test_sources_at(model: Option<&crate::model::Model>, rel: &str) -> bool {
+    if let Some((_, sd)) = model.and_then(|m| m.source_dir_for_file(rel)) {
+        return sd.set.starts_with("test") || sd.set.starts_with("androidTest") || sd.set.ends_with("Test");
+    }
+    crate::config::LINT_TEST_SOURCES.iter().any(|g| crate::glob::glob_match(g.as_bytes(), rel.as_bytes()))
 }
 
 pub(crate) fn module_of(modules: &[String], rel: &str) -> u32 {

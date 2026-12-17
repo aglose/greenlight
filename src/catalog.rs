@@ -28,6 +28,7 @@
 //!
 //! Checks over the whole project get the catalogs from `Project::version_catalogs`.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Line and column in the catalog, both from 1; the column counts characters.
@@ -56,6 +57,8 @@ pub struct Catalog {
     /// `[libraries.x]` header replaces the whole `libraries` table, `alias.version.ref = …` replaces
     /// the alias's table (`DefaultLintTomlParser.TomlMapValue.ensure`).
     pub irregular: Vec<String>,
+    /// The file's text, as `read_all` read it (empty after `parse`).
+    pub text: String,
 }
 
 /// A version constraint, as Gradle's rich versions state it.
@@ -128,7 +131,8 @@ pub struct Plugin {
 
 /// A `[libraries]` or `[plugins]` entry as lint reads it (`Lint.getLibraryFromTomlEntry`,
 /// `getPluginFromTomlEntry` of lint-checks' `TomlUtilities.kt`): only for an entry written as one
-/// `alias = value` under its section's own header (not in `Catalog::irregular`).
+/// `alias = value` under its section's own header, in a file read whole (`Catalog::plain`) and a
+/// section lint reads as Gradle does (not in `Catalog::irregular`).
 #[derive(Debug, PartialEq)]
 pub struct LintEntry {
     /// The byte offset of the entry's value, where lint locates it: the opening quote of a string,
@@ -170,6 +174,7 @@ impl Catalog {
                 let mut c = Catalog::parse(&text);
                 c.name = file.trim_end_matches(".versions.toml").to_string();
                 c.path = format!("gradle/{file}");
+                c.text = text;
                 Some(c)
             })
             .collect()
@@ -179,9 +184,14 @@ impl Catalog {
     pub fn parse(text: &str) -> Catalog {
         let (entries, shape) = entries(text);
         let mut c = Catalog { plain: shape.plain, irregular: shape.irregular, ..Catalog::default() };
-        // What lint takes for each `[versions]` entry (`getVersion`): its string, or the first value
-        // of its table; `None` for anything else. Only when lint reads the section as Gradle does.
-        let lint_versions: Option<Vec<(&str, Option<&str>)>> = (!c.irregular.iter().any(|s| s == "versions") && entries.iter().any(|e| e.section == "versions")).then(|| {
+        let regular = |section: &str| !c.irregular.iter().any(|s| s == section);
+        // How lint reads the entries (`LintEntry`): only for a section the checks read so, in a
+        // file read whole.
+        let (lint_libraries, lint_plugins) = (c.plain && regular("libraries"), c.plain && regular("plugins"));
+        // What lint takes for each `[versions]` entry (`getVersion`), by its exact alias: its
+        // string, or the first value of its table; `None` for anything else. Only when lint reads
+        // the section as Gradle does. An alias is one entry: `entries` gathers what it is given.
+        let lint_versions: Option<HashMap<&str, Option<&str>>> = ((lint_libraries || lint_plugins) && regular("versions")).then(|| {
             entries
                 .iter()
                 .filter(|e| e.section == "versions")
@@ -195,8 +205,11 @@ impl Catalog {
                 .collect()
         });
         let lint_entry = |e: &Entry, plugin: bool| -> Option<LintEntry> {
+            if !(if plugin { lint_plugins } else { lint_libraries }) {
+                return None;
+            }
             let value_at = e.value_at?;
-            Some(LintEntry { value_at, coordinate: lint_coordinate(e, plugin, lint_versions.as_deref()) })
+            Some(LintEntry { value_at, coordinate: lint_coordinate(e, plugin, lint_versions.as_ref()) })
         };
         for e in &entries {
             match e.section.as_str() {
@@ -330,7 +343,7 @@ fn declared_version(e: &Entry) -> Option<VersionDecl> {
 /// `getLibraryFromTomlEntry` / `getPluginFromTomlEntry`: the coordinate lint reads from an entry
 /// (see `LintEntry::coordinate`). `versions` is what lint takes for each `[versions]` entry, by its
 /// exact alias (`None` when lint would not read the section as Gradle does).
-fn lint_coordinate(e: &Entry, plugin: bool, versions: Option<&[(&str, Option<&str>)]>) -> Option<String> {
+fn lint_coordinate(e: &Entry, plugin: bool, versions: Option<&HashMap<&str, Option<&str>>>) -> Option<String> {
     if let Some((value, _)) = e.field("") {
         return match value {
             Value::Str(s) => Some(s.trim().to_string()),
@@ -354,7 +367,7 @@ fn lint_coordinate(e: &Entry, plugin: bool, versions: Option<&[(&str, Option<&st
                 if name.contains('.') {
                     return None;
                 }
-                versions?.iter().find(|(alias, _)| *alias == name)?.1?
+                (*versions?.get(name)?)?
             }
             Some(_) => return None,
             // A rich version in place: its first value.
@@ -369,14 +382,13 @@ fn lint_coordinate(e: &Entry, plugin: bool, versions: Option<&[(&str, Option<&st
         Some((Value::Str(s), _)) if under(name).is_none() => Some(s.trim()),
         _ => None,
     };
-    let artifact = if plugin {
-        str_of("id")?.to_string()
+    Some(if plugin {
+        format!("{}:{version}", str_of("id")?)
     } else if e.field("module").is_some() {
-        str_of("module")?.to_string()
+        format!("{}:{version}", str_of("module")?)
     } else {
-        format!("{}:{}", str_of("group")?, str_of("name")?)
-    };
-    Some(format!("{artifact}:{version}"))
+        format!("{}:{}:{version}", str_of("group")?, str_of("name")?)
+    })
 }
 
 // --- as much TOML as a catalog uses ----------------------------------------------------------
@@ -432,7 +444,7 @@ fn entries(text: &str) -> (Vec<Entry>, Shape) {
         }
     };
     // The entries written as one `alias = value` under `[section]`: where each value starts.
-    let mut plain_values: std::collections::HashMap<(String, String), usize> = std::collections::HashMap::new();
+    let mut plain_values: HashMap<(String, String), usize> = HashMap::new();
     let mut table: Vec<String> = Vec::new();
     loop {
         p.skip_blank();
@@ -496,15 +508,23 @@ fn entries(text: &str) -> (Vec<Entry>, Shape) {
         p.skip_line();
     }
     let mut out: Vec<Entry> = Vec::new();
-    let mut index = std::collections::HashMap::new();
+    let mut index: HashMap<(String, String), usize> = HashMap::new();
     for (path, value, key_at, value_at) in p.found {
-        let [section, alias, rest @ ..] = path.as_slice() else { continue };
-        let i = *index.entry((section.clone(), alias.clone())).or_insert_with(|| {
-            let value_at = plain_values.get(&(section.clone(), alias.clone())).copied();
-            out.push(Entry { section: section.clone(), alias: alias.clone(), at: key_at, value_at, fields: Vec::new() });
-            out.len() - 1
-        });
-        out[i].fields.push((rest.join("."), value, value_at));
+        let mut parts = path.into_iter();
+        let (Some(section), Some(alias)) = (parts.next(), parts.next()) else { continue };
+        let mut rest: Vec<String> = parts.collect();
+        let field = if rest.len() == 1 { rest.pop().unwrap_or_default() } else { rest.join(".") };
+        let key = (section, alias);
+        let i = match index.get(&key) {
+            Some(&i) => i,
+            None => {
+                let value_at = plain_values.get(&key).copied();
+                out.push(Entry { section: key.0.clone(), alias: key.1.clone(), at: key_at, value_at, fields: Vec::new() });
+                index.insert(key, out.len() - 1);
+                out.len() - 1
+            }
+        };
+        out[i].fields.push((field, value, value_at));
     }
     (out, shape)
 }

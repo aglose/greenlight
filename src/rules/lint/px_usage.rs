@@ -16,9 +16,11 @@
 //!   element's `name` says whether it is a text size. Here `android:textSize` counts for `dp` but,
 //!   in lint, not for small `sp`, and the `px` message is quoted differently;
 //! - `textSize="@dimen/x"` where `x` is defined in `dp`: the use and the definitions are noted as
-//!   facts and matched in `finish`, within one module. lint takes the first definition its
-//!   resource repository lists that is in `dp`: folders in the order of their names (`values`
-//!   first), files by name. If that definition has `tools:ignore="SpUsage"` nothing is reported.
+//!   facts and matched in `finish`. lint takes the first definition its resource repository
+//!   lists that is in `dp`: the module's own, folders in the order of their names (`values`
+//!   first), files by name; then those of the project modules it depends on (`DimenLookup` says
+//!   where greenlight can tell which). If the module's own definition has
+//!   `tools:ignore="SpUsage"` nothing is reported.
 //!
 //! Quirks kept: a `<style>` is no longer looked at after an item whose first node is not text or
 //! whose text is followed by a comment or element (lint's loop `return`s); an `<item type="dimen">`
@@ -26,8 +28,12 @@
 //!
 //! Not reproduced: lint crashes on a text size of more digits than an `int` holds
 //! (`99999999999sp`) and then drops the rest of that file's findings; here that attribute is
-//! skipped. Dimensions defined in another module or in a library are not looked up.
+//! skipped. Dimensions defined in a library (AAR) are not looked up (lint's `LOCAL_DEPENDENCIES`
+//! does not either), nor in a module where `DimenLookup` cannot tell which definition lint takes:
+//! see there. lint reports a dependency's definition that has `tools:ignore="SpUsage"` under
+//! Gradle (measured); greenlight is silent there.
 
+use super::resource_scope::{compile_projects, in_main_res};
 use crate::rules::prelude::*;
 
 pub const IMPLEMENTED: bool = true;
@@ -186,11 +192,14 @@ impl LintCheck for Check {
         if uses.is_empty() {
             return;
         }
-        let first = first_definitions(p, p.own(DEFINITION));
+        let mut lookup = DimenLookup::new(p, p.own(DEFINITION));
+        // Suppressing the issue at the definition allows every use of it as a text size. (lint
+        // does not see that in a dependency's definition under Gradle, as it reads a repository
+        // the dependency's analysis wrote: greenlight then stays silent.)
+        let ignored = |d: &Fact| p.s(d.ignore).split(|&b| b == b',').any(|id| id == b"SpUsage" || id.eq_ignore_ascii_case(b"all"));
         for u in uses {
-            let Some(d) = first.get(&(p.module(u.file), p.s(u.a))) else { continue };
-            // Suppressing the issue at the definition allows every use of it as a text size.
-            if p.s(d.ignore).split(|&b| b == b',').any(|id| id == b"SpUsage" || id.eq_ignore_ascii_case(b"all")) {
+            let Some(d) = lookup.find(p.module(u.file), p.s(u.a), ignored) else { continue };
+            if ignored(d) {
                 continue;
             }
             // The parenthesis is not closed in lint's message either.
@@ -493,6 +502,102 @@ pub(super) fn repository_order(path: &str) -> (&str, &str, &str) {
 pub(super) fn display_path(path: &str) -> String {
     let (_, folder, file) = repository_order(path);
     format!("{folder}/{file}")
+}
+
+/// Where lint finds the definition a `@dimen/NAME` names: in the resource repository of the
+/// module the use is in (`context.getProject()`, which under `checkDependencies` is still the
+/// dependency's own), the module's items first, then those of the project modules on its compile
+/// classpath (`allLibraries` that are not external), then, for some checks, the libraries'.
+///
+/// What is measured with `gradle :app:lint` (AGP 9.3.2 and 9.6.0-alpha02): a module reached only
+/// through a dependency's `implementation` is not seen, one reached through an `api` is; the
+/// first qualifying definition of the module's own wins over the dependencies' (`12sp` of its own
+/// does not qualify, `14dp` of a library's then does); between dependencies, the one declared
+/// first wins. greenlight decides a dependency's definition only where that order cannot matter:
+///
+/// - the model says which project modules are on the compile classpath of every debug variant
+///   of the module (the variant `lintDebug` analyses), and they agree;
+/// - every definition of the name in those modules is in a `main` resource directory the model
+///   lists (one in `debug`, a flavor or a build type's may be what the variant sees), and no
+///   module generates it (`resValue`), the module's own included (generated values come after the
+///   module's sources, before the dependencies');
+/// - each dependency that defines it gives the same value in the same folder and file name, the
+///   two things lint's message names.
+///
+/// Libraries (AARs) come after every project module, so they never change what is found; when
+/// nothing is, greenlight does not look in them (a miss, not a false report).
+pub(super) struct DimenLookup<'p, 'a> {
+    p: &'p Project<'a>,
+    first: std::collections::HashMap<(u32, &'p [u8]), &'p Fact>,
+    /// Per module, the modules on its compile classpath, once asked for (`None`: not known).
+    deps: std::collections::HashMap<u32, Option<Vec<u32>>>,
+    /// (module, name) of dimensions whose definitions greenlight cannot place, once asked for.
+    unsure: Option<std::collections::HashSet<(u32, &'p [u8])>>,
+}
+
+impl<'p, 'a> DimenLookup<'p, 'a> {
+    /// `definitions`: the check's facts of the dimensions that qualify (`a` the name, `b` the
+    /// value), every module's.
+    pub(super) fn new(p: &'p Project<'a>, definitions: &'p [Fact]) -> Self {
+        DimenLookup { p, first: first_definitions(p, definitions), deps: Default::default(), unsure: None }
+    }
+
+    /// The definition lint names for `@dimen/NAME` used in a file of `module`: the module's own
+    /// first one, else the dependencies' (`None` where greenlight cannot tell). `declines`: a
+    /// dependency's definition after which the check stays silent.
+    pub(super) fn find(&mut self, module: u32, name: &'p [u8], declines: impl Fn(&Fact) -> bool) -> Option<&'p Fact> {
+        if let Some(&d) = self.first.get(&(module, name)) {
+            return Some(d);
+        }
+        let p = self.p;
+        let model = p.model.as_deref()?;
+        let own = model.find_module(p.modules.get(module as usize)?)?;
+        if generates(own, name) {
+            return None;
+        }
+        if !self.deps.contains_key(&module) {
+            let deps = compile_projects(p, model, own);
+            self.deps.insert(module, deps);
+        }
+        let deps = self.deps[&module].as_deref()?;
+        if deps.is_empty() {
+            return None;
+        }
+        let unsure = self.unsure.get_or_insert_with(|| unsure(p, model));
+        let mut found: Option<&Fact> = None;
+        for &dep in deps {
+            if unsure.contains(&(dep, name)) || model.find_module(&p.modules[dep as usize]).is_none_or(|m| generates(m, name)) {
+                return None;
+            }
+            let Some(&d) = self.first.get(&(dep, name)) else { continue };
+            if declines(d) || !in_main_res(model, p.path(d.file)) {
+                return None;
+            }
+            match found {
+                None => found = Some(d),
+                Some(f) if p.s(f.b) == p.s(d.b) && display_path(p.path(f.file)) == display_path(p.path(d.file)) => {}
+                Some(_) => return None,
+            }
+        }
+        found
+    }
+}
+
+/// The dimensions greenlight cannot place, by module and name: a definition outside a `main`
+/// resource directory of the model (or in none it lists).
+fn unsure<'p>(p: &'p Project, model: &crate::model::Model) -> std::collections::HashSet<(u32, &'p [u8])> {
+    let mut out = std::collections::HashSet::new();
+    for d in p.core(crate::project::core::RES_DEF) {
+        if p.s(d.a) == b"dimen" && !in_main_res(model, p.path(d.file)) {
+            out.insert((p.module(d.file), p.s(d.b)));
+        }
+    }
+    out
+}
+
+/// Whether the build of `m` generates the dimension `name` (`resValue`, in any scope).
+fn generates(m: &crate::model::Module, name: &[u8]) -> bool {
+    m.res_values.iter().any(|v| v.kind == "dimen" && v.name.as_bytes() == name)
 }
 
 /// Per module and name, the definition lint meets first.

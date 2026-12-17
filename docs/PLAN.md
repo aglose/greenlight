@@ -526,7 +526,13 @@ One mechanism for everything Gradle knows that the sources don't say.
 - **Version catalog reader** (`gradle/*.versions.toml`).
 - **Merged manifest** per variant (library AAR manifests, `kind`/`sdk`/`project-deps`, and
   `tools:node="remove"`/`removeAll` merged in #86; placeholders remain) and **cross-module
-  resources** for `checkDependencies`.
+  resources** for `checkDependencies`. Cross-module `@dimen` lookup for SpUsage and
+  NegativeMargin, and App Links' `@string` lookup limited to the compile classpath's modules as
+  lint's resource repository holds them (`resource_scope.rs`, measured against `:app:lint`). Not
+  planned: a port of AGP's manifest merger (`tools:node`/`replace`/`strict`, element keys, merge
+  errors), which each manifest check models only where the merge cannot differ from the union.
+  Next: the effective per-variant `manifestPlaceholders` (variant API overrides included) in the
+  model, for AppLinksValid.
 - Where a build script is declarative enough greenlight keeps reading it directly, as today; the
   model overrides.
 
@@ -953,7 +959,7 @@ the resolver, since nothing in them depends on it.
 | #13 type resolution | Track T, layers 1 and 3 to 7; per-file source cache deferred (speed rule 4) |
 | #14 library and SDK types | Track T layer 2; classpath from track M |
 | #15 Java | Track J; out of scope for now |
-| #16 AGP model | Track M; library AAR manifests in `#86`; `placeholder`/`res-value`/`build-config-field` in `#120` |
+| #16 AGP model | Track M; library AAR manifests in `#86`; `placeholder`/`res-value`/`build-config-field` in `#120`; cross-module resources by compile classpath (SpUsage, NegativeMargin, AppLinksValid) |
 | #17 detekt type rules | Track T rule ports, 100/102 ported (`#121`, `#123`–`#125`); 2 Layer-7 diagnostics remain |
 | #18 lint resolved checks | Track T rule ports (`#78`–`#120`), plus upgrade of partial ports |
 | #19 binary and bytecode | Track W (headers, sizes, Cordova `#120`); track T layer 2 (bytecode) |

@@ -22,7 +22,9 @@
 //! - A resource reference (`@string/host`) becomes the first value lint's resource repository
 //!   lists for it, or stays as written when there is none. greenlight knows that value when every
 //!   definition of the resource it can see is the same plain word (and, in lint's command-line
-//!   layout, that there is none). A manifest holding such a value is therefore checked in
+//!   layout, that there is none). In a Gradle build the repository holds the manifest's module and
+//!   the project modules on its compile classpath, not one a dependency reaches through
+//!   `implementation` (`resource_modules`). A manifest holding such a value is therefore checked in
 //!   `finish`, by the same code over the same text, parsed again.
 //! - A manifest placeholder (`${host}`) becomes the build variant's value. Without Gradle (lint's
 //!   command-line layout) lint has no variant and keeps the value; in a Gradle module greenlight cannot
@@ -230,7 +232,7 @@ impl LintCheck for Check {
             let f = XmlFile { path: p.path(fact.file), src: text, doc: &doc, kind: XmlKind::Manifest };
             let lo = places.partition_point(|pl| pl.file < fact.file);
             let hi = places.partition_point(|pl| pl.file <= fact.file);
-            let table = Table { p, gradle, modules: visible_modules(p, fact.file), manifest: fact.file };
+            let table = Table { p, gradle, modules: resource_modules(p, fact.file), manifest: fact.file };
             let mut later = Later { f: &f, file: fact.file, places: &places[lo..hi], out: &mut *out, splits: Vec::new() };
             walk(&Cx { f: &f, res: &table }, &mut later);
             for (filter, hosts) in later.splits {
@@ -289,8 +291,9 @@ fn note_merged(f: &XmlFile, out: &mut Sink) {
     }
 }
 
-/// The modules whose manifests and resources one module sees: itself and those it depends on,
-/// transitively (`None`: the whole project, in lint's command-line layout).
+/// The modules whose manifests one module's merged manifest takes in: itself and those it depends
+/// on, transitively (`None`: the whole project, in lint's command-line layout). Its resources are
+/// fewer: `resource_modules`.
 fn visible_modules(p: &Project, file: u32) -> Option<Vec<bool>> {
     if p.modules.is_empty() {
         return None;
@@ -308,6 +311,27 @@ fn visible_modules(p: &Project, file: u32) -> Option<Vec<bool>> {
         if let Some(info) = p.module_info.get(m as usize) {
             stack.extend(info.dependencies.iter().copied().filter(|&d| (d as usize) < seen.len()));
         }
+    }
+    Some(seen)
+}
+
+/// The modules whose resources lint's repository for one module holds (`ALL_DEPENDENCIES`): itself
+/// and the project modules on its compile classpath (`resource_scope`): not one a dependency
+/// reaches through `implementation`, though its manifest is merged. `None`: the whole project, in
+/// lint's command-line layout.
+fn resource_modules(p: &Project, file: u32) -> Option<Vec<bool>> {
+    if p.modules.is_empty() {
+        return None;
+    }
+    let mut seen = vec![false; p.modules.len()];
+    let m = p.module(file);
+    if m == u32::MAX {
+        return Some(seen);
+    }
+    seen[m as usize] = true;
+    let deps = super::resource_scope::module_compile_projects(p, m).unwrap_or_else(|| super::resource_scope::script_compile_projects(p, m));
+    for d in deps {
+        seen[d as usize] = true;
     }
     Some(seen)
 }
@@ -599,7 +623,7 @@ impl Resources for Literal {
 struct Table<'p> {
     p: &'p Project<'p>,
     gradle: bool,
-    /// The modules whose resources the manifest's module sees (`ALL_DEPENDENCIES`).
+    /// The modules whose resources the manifest's module sees (`ALL_DEPENDENCIES`: `resource_modules`).
     modules: Option<Vec<bool>>,
     /// The manifest whose values are looked up.
     manifest: u32,

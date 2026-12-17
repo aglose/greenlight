@@ -171,14 +171,16 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `ThreadConstraint`, `StaticInitializerThreadConstraint` (`thread_constraint`) | 6 | 281 | 228 | 53 | The certain subset of lint's whole-project thread inference (`InferredThreadDetector`): calls directly in a named function's body, and top-level/object/companion initializers. |
    | `CompileTimeConstant` (`compile_time_constant`) | 5 | 338 | 270 | 68 | Arguments to `@CompileTimeConstant` parameters that are certainly not constant, and the declaration-shape messages. |
 
-   The remaining **50** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
+   `UElementAsPsi` (`u_element_as_psi`) was ported afterwards: it is on by default in lint 9.6 (not off, as first triaged), and a `JDK_SET` issue, so it runs only in custom-lint-check modules (a JVM module applying `com.android.lint`). Its 11 fixture cases (`tools/lint/oracle-jdk.sh`) hold 208 lint findings, of which greenlight makes 183 and leaves 25; on slack-lints' `slack-lint-checks` (lint 9.6 run on its sources with lint-api's classpath) it makes 31 of lint's 48 and on compose-lints' `compose-lint-checks` none of 4 (all `UParameter.name`), with no extra finding in either. `docs/KNOWN-GAPS.md` lists what it leaves.
+
+   The remaining **49** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 
    | Blocker | Count | Checks |
    |---|---|---|
    | Network or external data (Maven, Play SDK Index, Google Play policy dates, `assetlinks.json`) | 14 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `BomWithoutPlatform`, `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `GradleDependency`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
    | AGP build state or build-script-only checks | 10 | `CoreLibDesugaringV1`, `FragmentGradleConfiguration`, `GlobalOptionInConsumerRules`, `GradleDeprecatedConfiguration`, `GradlePluginVersion`, `LifecycleAnnotationProcessorWithJava8`, `MipmapIcons`, `R8GradualApi`, `SimilarGradleDependency`, `TestManifestGradleConfiguration` |
    | Java sources only (out of scope per `AGENTS.md`) | 6 | `FindViewByIdCast`, `KotlinPropertyAccess`, `LambdaLast`, `LintImplUseKotlin`, `NoHardKeywords`, `NotificationTrampoline` |
-   | Off-by-default lint-9.6-only type checks, not attempted | 5 | `GuardedBy`, `Immutable`, `MemberExtensionConflict`, `ReflectionAnnotation`, `UElementAsPsi` (lint-implementation code only) |
+   | Off-by-default lint-9.6-only type checks, not attempted | 4 | `GuardedBy`, `Immutable`, `MemberExtensionConflict`, `ReflectionAnnotation` |
    | Compiled bytecode or library jars only | 4 | `Aligned16KB`, `BadPeriodicWorkRequestEnqueue`, `InvalidPackage`, `TrulyRandom` |
    | IDE-only or lint's own history | 3 | `DevModeObsolete`, `EditedTargetSdkVersion`, `GradleIdeError` |
    | Groovy build scripts only | 3 | `AccidentalOctal`, `GradleGetter`, `NotInterpolated` |

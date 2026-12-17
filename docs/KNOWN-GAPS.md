@@ -66,6 +66,28 @@ tools, run off the pull request path) still catches.
   Gradle's.
 - **LintImpl checks** (`lint_detector.rs`): a bad URL written twice in one detector is reported
   where it is first written, which assumes lint visits the class in that order.
+- **UElementAsPsi** (`u_element_as_psi.rs`, fixtures `lint-types/u_element_as_psi/*`, made with
+  `tools/lint/oracle-jdk.sh`): on by default, and like the LintImpl checks run only in a JVM
+  module applying `com.android.lint`, on main sources. Every finding is at lint's place; what it
+  leaves to lint (each case's `missed.txt`):
+  - a value whose type is a type parameter (`member as PsiElement` with `member: T`), and a
+    parameter typed by one (`fun <T : PsiElement> f(e: T)`, `fun <T : PsiElement> T.ext()`);
+  - `if`, `when`, `try` and `?:` expressions as the value (lint takes the type the compiler
+    infers from what is expected, which greenlight does not work out);
+  - `return@label`, `this@Outer.u`, an array or map element assigned (`a[i] = u`), the
+    arguments of a superclass constructor call (`: Base(u)`), of an object's `operator fun
+    invoke`, of a data class's `copy`, of a generic Java method with overloads
+    (`PsiTreeUtil.getParentOfType(u, …)`), and the defaults of a primary constructor's
+    parameters;
+  - what follows a call the resolver cannot settle in the same body (it may not return, so the
+    flow knows no type after it);
+  - `checkReceiver` on an implicit receiver (`containingFile` in a `UClass` extension or in
+    `with(c) { }`), extension properties, library extension functions, and methods a `UElement`
+    class of the receiver also declares: lint reports `UParameter.name` but not
+    `UVariable.name`, which comes down to how the compiler resolves an intersection override and
+    what `findMethodsBySignature` finds on a compiled class, so greenlight reports neither;
+  - test sources when the module sets `checkTestSources = true` (lint then runs
+    `JAVA_FILE_SCOPE` issues on them; greenlight never does).
 - **Swarm Waves 1–4 fixtures made with lint 8.9** (the w7 audit). Every `expected.xml` those
   waves added was written by lint 8.9.0 (K1 UAST), not lint 9.6. Re-run with lint 9.6, 67 of 87
   matched; the fixtures that differed and could run under lint 9.6's command line were
@@ -78,7 +100,8 @@ tools, run off the pull request path) still catches.
   - **NioDesugaring** (`api/nio_desugaring`), **LintDocExample / LintImplDollarEscapes /
     LintImplPsiEquals / LintImplUseUast** (`lint_detector/basic`) and **KotlincFE10 /
     UastImplementation** (`lint_impl/basic`): the fixtures hold a `build.gradle.kts`, which lint
-    9.6's command line refuses ("is a Gradle project"); they need a `./gradlew lint` run.
+    9.6's command line refuses ("is a Gradle project") on a directory; they can be re-recorded
+    with `tools/lint/oracle-jdk.sh` (a project descriptor, as `u_element_as_psi`'s were).
 
 ## Dependency declarations handed to rules (`check_dsl_property_assignment`, #192)
 

@@ -170,22 +170,23 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `MissingExplicitUriGrant` (`implicit_uri_grant`) | 4 | 98 | 87 | 11 | `DataFlowAnalyzer` escape tracking; the review fixed two over-reports in the shared `dataflow.rs` (branch values, scopes). |
    | `ThreadConstraint`, `StaticInitializerThreadConstraint` (`thread_constraint`) | 6 | 281 | 228 | 53 | The certain subset of lint's whole-project thread inference (`InferredThreadDetector`): calls directly in a named function's body, and top-level/object/companion initializers. |
    | `CompileTimeConstant` (`compile_time_constant`) | 5 | 338 | 270 | 68 | Arguments to `@CompileTimeConstant` parameters that are certainly not constant, and the declaration-shape messages. |
+   | `MemberExtensionConflict` (`member_extension_conflict`, off by default; ported after #144) | 11 | 134 | 107 | 27 | Calls `r.f(…)` where a member and an extension of one package certainly both apply (`Sem::member_ext_conflict`). Real projects, same classpath for both tools: HomeSafe 19 of 36, Element X 0 of 7 (all property reads), 0 extra on either. |
 
-   The remaining **50** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
+   The remaining **49** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 
    | Blocker | Count | Checks |
    |---|---|---|
    | Network or external data (Maven, Play SDK Index, Google Play policy dates, `assetlinks.json`) | 14 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `BomWithoutPlatform`, `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `GradleDependency`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
    | AGP build state or build-script-only checks | 10 | `CoreLibDesugaringV1`, `FragmentGradleConfiguration`, `GlobalOptionInConsumerRules`, `GradleDeprecatedConfiguration`, `GradlePluginVersion`, `LifecycleAnnotationProcessorWithJava8`, `MipmapIcons`, `R8GradualApi`, `SimilarGradleDependency`, `TestManifestGradleConfiguration` |
    | Java sources only (out of scope per `AGENTS.md`) | 6 | `FindViewByIdCast`, `KotlinPropertyAccess`, `LambdaLast`, `LintImplUseKotlin`, `NoHardKeywords`, `NotificationTrampoline` |
-   | Off-by-default lint-9.6-only type checks, not attempted | 5 | `GuardedBy`, `Immutable`, `MemberExtensionConflict`, `ReflectionAnnotation`, `UElementAsPsi` (lint-implementation code only) |
+   | Off-by-default lint-9.6-only type checks, not attempted | 4 | `GuardedBy`, `Immutable`, `ReflectionAnnotation`, `UElementAsPsi` (lint-implementation code only) |
    | Compiled bytecode or library jars only | 4 | `Aligned16KB`, `BadPeriodicWorkRequestEnqueue`, `InvalidPackage`, `TrulyRandom` |
    | IDE-only or lint's own history | 3 | `DevModeObsolete`, `EditedTargetSdkVersion`, `GradleIdeError` |
    | Groovy build scripts only | 3 | `AccidentalOctal`, `GradleGetter`, `NotInterpolated` |
    | SDK platform data greenlight does not read (`permission-versions.xml`) | 2 | `InvalidPurposeString`, `MissingPurpose` |
    | Measured silent in lint 9.6 / removed from lint / needs overload resolution beyond the resolver | 3 | `ContextCastToActivity`, `InstantAppCall`, `CoilErrorFunction` |
 
-   Possibly worth a later look: `CoreLibDesugaringV1` and `GlobalOptionInConsumerRules` were set aside as absent from lint 8.9 (both exist in 9.6, but need the resolved dependency graph), and the four off-by-default type checks above.
+   Possibly worth a later look: `CoreLibDesugaringV1` and `GlobalOptionInConsumerRules` were set aside as absent from lint 8.9 (both exist in 9.6, but need the resolved dependency graph), and the off-by-default type checks `GuardedBy`, `Immutable` and `ReflectionAnnotation` above.
 3. **Run a real `./gradlew lint` parity comparison on one composite with `.greenlight/model` (after B0):**
    - Compare greenlight's findings on `30b3f77f` + `.greenlight/model` against an actual Gradle lint XML report (not stale/variant-duplicated `lint-baseline.xml`) to distinguish:
      - **Config/model misses** (e.g. `Autofill` missing `targetSdk >= 26`, `VectorRaster` missing `vectorDrawables.useSupportLibrary`, `ObsoleteSdkInt` missing per-module `minSdk` from `LinterPlugin.kt`, `UseKtx` needing classpath) — fixed by **B0** + **B2**.

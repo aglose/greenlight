@@ -1427,46 +1427,56 @@ impl<'a> Sem<'a> {
 
     fn surely_applies(&mut self, call: u32, c: &Cand, shape: &super::infer::ArgShape) -> bool {
         use super::stub::flag;
-        let f = self.f;
         let s = &c.sig;
         let hidden = flag::PRIVATE | flag::PROTECTED | flag::INTERNAL | flag::STATIC | flag::CONTEXT | flag::HIDDEN;
         if s.kind != SigKind::Fun || !s.member || s.recv.is_some() || s.flags & hidden != 0 || !s.tparams.is_empty() || s.params.iter().any(|p| p.vararg) {
             return false;
         }
-        if !self.fits(s, shape) {
-            return false;
-        }
-        let mut given = vec![false; s.params.len()];
+        self.args_surely_pass(call, c, shape)
+    }
+
+    /// The arguments of `call` with the parameter of `s` each is given to, the trailing lambda's
+    /// last; `None` for what is not worked out (a spread, a positional argument after a named
+    /// one, a name `s` has no parameter of).
+    fn args_of(&self, call: u32, s: &super::Sig) -> Option<Vec<(usize, u32)>> {
+        let f = self.f;
         let mut i = 0usize;
         let mut named = false;
         let mut args: Vec<(usize, u32)> = Vec::new();
-        for a in psi::value_args(f, call).collect::<Vec<_>>() {
+        for a in psi::value_args(f, call) {
             if f.own_token(a, T::Mul).is_some() {
-                return false;
+                return None;
             }
             let at = match f.tree.child(a, K::ValueArgumentName) {
                 Some(nm) => {
                     named = true;
                     let nm = name_str(f.text(nm));
-                    match s.params.iter().position(|p| &*p.name == nm) {
-                        Some(k) => k,
-                        None => return false,
-                    }
+                    s.params.iter().position(|p| &*p.name == nm)?
                 }
                 // A positional argument after a named one: not worked out.
-                None if named => return false,
+                None if named => return None,
                 None => {
                     i += 1;
                     i - 1
                 }
             };
-            let Some(e) = psi::arg_expression(f, a) else { return false };
-            args.push((at, e));
+            args.push((at, psi::arg_expression(f, a)?));
         }
         if let Some(la) = f.tree.child(call, K::LambdaArgument) {
-            let Some(e) = f.tree.last_child(la) else { return false };
-            args.push((s.params.len().wrapping_sub(1), e));
+            args.push((s.params.len().wrapping_sub(1), f.tree.last_child(la)?));
         }
+        Some(args)
+    }
+
+    /// Whether `c` takes every argument of `call` as it is written (`a_member_surely_applies`),
+    /// leaving its receiver aside.
+    fn args_surely_pass(&mut self, call: u32, c: &Cand, shape: &super::infer::ArgShape) -> bool {
+        let s = &c.sig;
+        if !self.fits(s, shape) {
+            return false;
+        }
+        let Some(args) = self.args_of(call, s) else { return false };
+        let mut given = vec![false; s.params.len()];
         for (at, e) in args {
             if at >= s.params.len() || given[at] {
                 return false;
@@ -1583,6 +1593,349 @@ impl<'a> Sem<'a> {
             }
         }
         out.unwrap_or(Ty::Unknown)
+    }
+}
+
+/// What lint's `MemberExtensionConflict` says of a call: the class whose member the call means,
+/// and the package of an extension of the same name that applies too.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtConflict {
+    pub class: String,
+    pub package: String,
+}
+
+/// A package the compiler counts as its standard library's (`FqName.startsWith(kotlin)`).
+fn in_kotlin(package: &str) -> bool {
+    package == "kotlin" || package.starts_with("kotlin.")
+}
+
+impl<'a> Sem<'a> {
+    // --- a member and an extension that both apply -----------------------------------------
+
+    /// `r.name(…)`, a call with an explicit receiver that certainly means a member function of
+    /// the receiver's class while an extension function of the same name certainly applies too,
+    /// as lint's `MemberExtensionConflict` sees it (the K2 resolver's applicable candidates: the
+    /// best member, and the first extension outside `kotlin.*` or imported by name). `None` is
+    /// "no conflict" as well as "not known":
+    ///
+    /// - the member: one parameter list of the receiver class's members takes the arguments
+    ///   (`surely_applies`), every other one that fits by count certainly does not (`may_apply`)
+    ///   or is less specific (`less_specific`);
+    /// - the extensions: all of that name can be told (`receiver_exts`), none is a member of an
+    ///   implicit receiver, and those that may apply at the first scope level that has one are of
+    ///   one package, one of them certainly applying (`ext_surely_applies`);
+    /// - an integer literal argument goes to an `Int` or a `Long` parameter on both sides (the
+    ///   compiler does not count an extension that takes another type there);
+    /// - the class: the nearest class from the receiver's up that declares or overrides the member
+    ///   (`nearest_declarer`).
+    pub(crate) fn member_ext_conflict(&mut self, call: u32) -> Option<ExtConflict> {
+        use super::stub::flag;
+        let f = self.f;
+        let callee = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef)?;
+        let name = f.text(callee);
+        let n = name_str(name);
+        // `@HidesMembers`: the standard library's `forEach` wins over members.
+        if n == "forEach" || f.tree.child(call, K::TypeArgumentList).is_some() {
+            return None;
+        }
+        let recv = self.call_receiver(call)?;
+        // The extensions that count: outside `kotlin.*`, or imported by name.
+        let fs = self.fs;
+        let counts = |package: &str| !in_kotlin(package) || fs.imports.iter().any(|i| !i.star && i.path.strip_suffix(n).and_then(|p| p.strip_suffix('.')) == Some(package));
+        let sc = self.scan_scopes(fs, n);
+        if sc.unknown_explicit || sc.unknown_star || !sc.exts.iter().any(|e| e.kind == SigKind::Fun && counts(&e.owner)) {
+            return None;
+        }
+        if matches!(f.tree.k(psi::deparenthesize(f, recv)), K::Super) {
+            return None;
+        }
+        let t = match self.qualifier(recv) {
+            super::infer::Qual::Value => self.type_of(recv),
+            // An object, or a class's companion; not a nested class's constructor.
+            super::infer::Qual::Class(c) if self.class(&format!("{c}.{n}")).is_none() => self.object_type(&c),
+            _ => return None,
+        };
+        let Ty::Class { fq, null, .. } = &t else { return None };
+        let safe = f.tree.parent_of(call).is_some_and(|p| f.tree.k(p) == K::SafeQualified);
+        // A value of a Java type (`Context!`) takes members and extensions alike.
+        if !safe && *null == Null::Nullable {
+            return None;
+        }
+        let fq = fq.to_string();
+        let tn = ty::with_null(t.clone(), Null::NotNull);
+        let (mems, complete) = self.members(&tn, n);
+        if !complete || mems.iter().any(|m| m.sig.kind == SigKind::Prop) {
+            return None;
+        }
+        let members: Vec<Cand> = mems.into_iter().filter(|m| m.sig.kind == SigKind::Fun && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).map(|m| Cand { sig: m.sig, env: m.env, recv: Some(tn.clone()) }).collect();
+        let shape = self.arg_shape(call);
+        // A Java member visible in its package only: whether it applies depends on where the
+        // call is, which is not worked out.
+        for c in &members {
+            if self.fits(&c.sig, &shape) && self.package_private(&c.sig) {
+                return None;
+            }
+        }
+        let key = |c: &Cand| -> Vec<(Ty, bool)> { c.sig.params.iter().map(|p| (platform_free(&ty::with_null(subst(&p.ty, &c.env), Null::NotNull)), p.vararg)).collect() };
+        let sure: Vec<usize> = (0..members.len()).filter(|&i| self.surely_applies(call, &members[i], &shape)).collect();
+        // The one more specific than every other that applies (another parameter list).
+        let mut chosen: Option<usize> = None;
+        for &i in &sure {
+            let ki = key(&members[i]);
+            if sure.iter().all(|&j| key(&members[j]) == ki || self.less_specific(call, &members[i], &members[j])) {
+                chosen = Some(i);
+                break;
+            }
+        }
+        let chosen = &members[chosen?];
+        // Named arguments are not for Java's methods.
+        if !shape.named.is_empty() && chosen.sig.decl.is_none() && self.is_java(&chosen.sig.owner) {
+            return None;
+        }
+        let ck = key(chosen);
+        let mut owners: Vec<Box<str>> = Vec::new();
+        let mut generic = false;
+        for c in &members {
+            if key(c) == ck {
+                let o: Box<str> = if &*c.sig.owner == "java.lang.Object" { "kotlin.Any".into() } else { c.sig.owner.clone() };
+                if !owners.contains(&o) {
+                    owners.push(o);
+                }
+                generic |= c.sig.params.iter().any(|p| mentions_param(&p.ty)) || mentions_param(&c.sig.ret);
+                continue;
+            }
+            // `@Deprecated(level = HIDDEN)`: no candidate.
+            if c.sig.flags & flag::HIDDEN != 0 {
+                continue;
+            }
+            if self.fits(&c.sig, &shape) && self.may_apply(call, c) && !self.less_specific(call, chosen, c) {
+                return None;
+            }
+        }
+        // Integer literals: the parameter type each is given to.
+        let mut lits: Vec<(u32, Ty)> = Vec::new();
+        for (at, e) in self.args_of(call, &chosen.sig)? {
+            if matches!(self.value_of(e), Value::Ilt) {
+                let pt = platform_free(&subst(&chosen.sig.params.get(at)?.ty, &chosen.env));
+                if !(ty::is_class(&pt, "kotlin.Int") || ty::is_class(&pt, "kotlin.Long")) {
+                    return None;
+                }
+                lits.push((e, pt));
+            }
+        }
+        let exts = self.receiver_exts(call, name, &tn).ok()?;
+        // lint names the first extension: of an explicit import, of the file's package, of a
+        // star import, of a default import, in that order (`Scopes::levels`).
+        let level = |s: &Arc<super::Sig>| {
+            let same = |x: &Arc<super::Sig>| Arc::ptr_eq(x, s) || (x.owner == s.owner && x.decl == s.decl && x.recv == s.recv && x.params.len() == s.params.len() && x.params.iter().zip(&s.params).all(|(a, b)| a.ty == b.ty));
+            sc.levels.iter().position(|l| l.iter().any(same))
+        };
+        // (level, package, certainly applies) of each extension that may apply.
+        let mut found: Vec<(usize, Box<str>, bool)> = Vec::new();
+        for e in &exts {
+            let s = &e.sig;
+            if s.member {
+                return None;
+            }
+            if s.kind != SigKind::Fun || s.flags & flag::HIDDEN != 0 || !self.visible(s) || !counts(&s.owner) || !self.fits(s, &shape) {
+                continue;
+            }
+            let certain = self.ext_surely_applies(call, e, &tn, &shape, &lits);
+            if !certain && !self.may_apply(call, e) {
+                continue;
+            }
+            found.push((level(&e.sig)?, s.owner.clone(), certain));
+        }
+        // The best level: one package, an extension of which certainly applies.
+        let best = found.iter().map(|x| x.0).min()?;
+        let first: Vec<&(usize, Box<str>, bool)> = found.iter().filter(|x| x.0 == best).collect();
+        if first.iter().any(|x| x.1 != first[0].1) || !first.iter().any(|x| x.2) {
+            return None;
+        }
+        let package = first[0].1.to_string();
+        let class = self.nearest_declarer(&fq, &owners, generic, 0)?;
+        Some(ExtConflict { class, package })
+    }
+
+    /// Whether the extension `c` certainly applies to `call` on a receiver of type `t` (not
+    /// null): not generic, no `vararg`, a receiver class `t` is a subclass of, every argument
+    /// passed as in `surely_applies`, and each integer literal in `lits` given to a parameter of
+    /// the type the member takes it as.
+    fn ext_surely_applies(&mut self, call: u32, c: &Cand, t: &Ty, shape: &super::infer::ArgShape, lits: &[(u32, Ty)]) -> bool {
+        use super::stub::flag;
+        let s = &c.sig;
+        let hidden = flag::PROTECTED | flag::INTERNAL | flag::STATIC | flag::CONTEXT | flag::HIDDEN;
+        if s.kind != SigKind::Fun || s.member || s.flags & hidden != 0 || !s.tparams.is_empty() || s.params.iter().any(|p| p.vararg) {
+            return false;
+        }
+        let Some(r @ Ty::Class { fq: rfq, args: rargs, .. }) = &s.recv else { return false };
+        if &**rfq != "kotlin.Any" {
+            match self.as_super(t, rfq) {
+                Ok(Some(sup)) => {
+                    if !rargs.is_empty() && platform_free(&sup) != platform_free(&ty::with_null(r.clone(), Null::NotNull)) {
+                        return false;
+                    }
+                }
+                _ => return false,
+            }
+        }
+        if !self.args_surely_pass(call, c, shape) {
+            return false;
+        }
+        let Some(args) = self.args_of(call, s) else { return false };
+        for (at, e) in args {
+            if let Some((_, lt)) = lits.iter().find(|(x, _)| *x == e) {
+                match s.params.get(at) {
+                    Some(p) if platform_free(&subst(&p.ty, &c.env)) == *lt => {}
+                    _ => return false,
+                }
+            }
+        }
+        true
+    }
+
+    /// Whether the member `b` is less specific than `a` for `call`, both non-generic: each
+    /// argument goes to a parameter of `a` whose type is a subtype of `b`'s, one of them a proper
+    /// one; or all the same, and `b` has parameters left to their defaults or an empty `vararg`
+    /// where `a` has none.
+    fn less_specific(&mut self, call: u32, a: &Cand, b: &Cand) -> bool {
+        if !a.sig.tparams.is_empty() || !b.sig.tparams.is_empty() {
+            return false;
+        }
+        let (Some(aa), Some(ba)) = (self.args_of(call, &a.sig), self.args_of(call, &b.sig)) else { return false };
+        if aa.len() != ba.len() {
+            return false;
+        }
+        let mut strict = false;
+        for &(ai, e) in &aa {
+            let Some(&(bi, _)) = ba.iter().find(|(_, x)| *x == e) else { return false };
+            let (Some(pa), Some(pb)) = (a.sig.params.get(ai), b.sig.params.get(bi)) else { return false };
+            if pa.vararg || pb.vararg {
+                return false;
+            }
+            let (ta, tb) = (platform_free(&subst(&pa.ty, &a.env)), platform_free(&subst(&pb.ty, &b.env)));
+            if mentions_param(&ta) || mentions_param(&tb) || ty::fn_parts(&ta).is_some() || ty::fn_parts(&tb).is_some() {
+                return false;
+            }
+            if ta == tb {
+                continue;
+            }
+            if !self.surely_subtype(&ta, &tb) {
+                return false;
+            }
+            strict = true;
+        }
+        if strict {
+            return aa.len() == a.sig.params.len();
+        }
+        let rest: Vec<&super::SParam> = b.sig.params.iter().enumerate().filter(|(i, _)| !ba.iter().any(|(bi, _)| bi == i)).map(|(_, p)| p).collect();
+        aa.len() == a.sig.params.len() && !rest.is_empty() && rest.iter().all(|p| p.has_default || p.vararg)
+    }
+
+    /// Whether `s` is a member a library class declares package-private (Java).
+    fn package_private(&mut self, s: &super::Sig) -> bool {
+        if s.decl.is_some() || !s.member {
+            return false;
+        }
+        let Some(Cls::Lib(l)) = self.class(&s.owner) else { return false };
+        l.members.iter().any(|c| *c.name == *s.name && c.params.len() == s.params.len() && c.flags & crate::classpath::callable_flags::PACKAGE_PRIVATE != 0)
+    }
+
+    /// Whether `a` is certainly a subtype of `b` (neither a type parameter nor a function type).
+    fn surely_subtype(&mut self, a: &Ty, b: &Ty) -> bool {
+        let (Ty::Class { null: an, .. }, Ty::Class { fq: bfq, null: bn, args: bargs, .. }) = (a, b) else { return false };
+        if *an == Null::Nullable && *bn != Null::Nullable {
+            return false;
+        }
+        if &**bfq == "kotlin.Any" && bargs.is_empty() {
+            return true;
+        }
+        match self.as_super(&ty::with_null(a.clone(), Null::NotNull), bfq) {
+            Ok(Some(sup)) => bargs.is_empty() || platform_free(&sup) == platform_free(&ty::with_null(b.clone(), Null::NotNull)),
+            _ => false,
+        }
+    }
+
+    /// The direct supertypes of the class `fq`, with a bit set for each one delegated (`: I by
+    /// x`). `None` when one is unknown.
+    fn direct_supers(&mut self, fq: &str) -> Option<(Vec<Ty>, u64)> {
+        let (supers, delegated) = match self.class(fq)? {
+            Cls::Proj(id) => {
+                let d = self.w.decl(id);
+                let ctx = self.decl_ctx(id, false);
+                let mut v: Vec<Ty> = d.supers.iter().map(|s| self.resolve_text(s, &ctx)).collect();
+                match d.kind {
+                    super::stub::DeclKind::EnumClass => v.push(ty::cls_args("kotlin.Enum", vec![self.self_type(fq)])),
+                    super::stub::DeclKind::AnnotationClass => v.push(cls("kotlin.Annotation")),
+                    _ => {}
+                }
+                (v, d.delegated)
+            }
+            Cls::Lib(l) => (l.supertypes.clone(), 0),
+        };
+        if supers.iter().any(|s| !matches!(s, Ty::Class { .. })) {
+            return None;
+        }
+        Some((supers, delegated))
+    }
+
+    /// The class lint names for a member that the classes `owners` (supertypes of `c`, or `c`)
+    /// declare, called on a `c`: `c` when it declares it or delegates it; else the one its
+    /// supertypes that have it agree on (one inherited along two paths is one member, two
+    /// different ones make an intersection override in `c`, not worked out); `kotlin.Any` for
+    /// what none of them has but `Any` does. `generic`: the member's signature names a type
+    /// parameter, which a supertype with type arguments substitutes in an override of `c`'s
+    /// own.
+    fn nearest_declarer(&mut self, c: &str, owners: &[Box<str>], generic: bool, depth: u32) -> Option<String> {
+        if owners.iter().any(|o| **o == *c) {
+            return Some(c.to_string());
+        }
+        if depth > 32 {
+            return None;
+        }
+        let (supers, delegated) = self.direct_supers(c)?;
+        let mut found: Option<String> = None;
+        let (mut via_delegate, mut via_super, mut substituted) = (false, false, false);
+        for (i, s) in supers.iter().enumerate() {
+            let Ty::Class { fq: sfq, args, .. } = s else { return None };
+            let is_delegated = i < 64 && delegated & (1 << i) != 0;
+            // Delegation brings no member of `Any`.
+            let has = |o: &str| !(is_delegated && o == "kotlin.Any");
+            let lin = self.lin(sfq);
+            if !lin.complete {
+                return None;
+            }
+            let provides = lin.items.iter().any(|it| ty::fq_of(it).is_some_and(|x| owners.iter().any(|o| **o == *x && has(o))));
+            if !provides {
+                continue;
+            }
+            if is_delegated {
+                via_delegate = true;
+                continue;
+            }
+            // A supertype with type arguments: `c` has the member as a substitution override (along
+            // one path only: which of two such lint names is not worked out).
+            let subst = generic && !args.is_empty();
+            if via_super && (subst || substituted) {
+                return None;
+            }
+            via_super = true;
+            substituted = subst;
+            let near = if subst { c.to_string() } else { self.nearest_declarer(sfq, owners, generic, depth + 1)? };
+            match &found {
+                None => found = Some(near),
+                Some(x) if *x == near => {}
+                Some(_) => return None,
+            }
+        }
+        if via_delegate {
+            return if via_super { None } else { Some(c.to_string()) };
+        }
+        match found {
+            Some(x) => Some(x),
+            None if owners.iter().any(|o| &**o == "kotlin.Any") => Some("kotlin.Any".to_string()),
+            None => None,
+        }
     }
 }
 

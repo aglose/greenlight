@@ -269,6 +269,34 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
 - **`WrongSdkInt` (`api`):** the `SDK_INT_FULL` half (resolves only with compileSdk 36), qualified
   or cross-file constants, and levels of exactly `100_000`/`100_001` (`gap-wrong_sdk_int*`).
 
+## MemberExtensionConflict (`member_extension_conflict.rs`)
+
+lint asks the K2 resolver for every applicable candidate of a call or a name and reports when a
+member wins over an applicable extension. greenlight decides only calls with an explicit
+receiver, `r.f(…)` and `r?.f(…)` (also on an object or companion), where both sides certainly
+apply (`Sem::member_ext_conflict` in `src/sem/solve.rs`). On the fixtures it finds 107 of lint's
+134 (`tests/fixtures/lint-types/member_extension_conflict/`, 27 in `missed.txt`), on HomeSafe 19
+of 36 and on Element X 0 of 7 (both run with the same classpath as lint), with no extra. What it
+leaves to lint:
+
+- **Property reads** (`r.p`, `job.isActive`, a smart-cast `isCritical` in a `when`): lint visits
+  simple names too; greenlight only calls.
+- **Implicit receivers:** calls without a receiver (in a class, in `with`/`run`/`apply` blocks),
+  and receivers that are smart casts.
+- **Generic members or extensions:** a `fun <T>` on either side (`MutableCollection.remove`'s
+  stdlib extension, `fun <T> G<T>.g(x: T)`), and a member whose signature names a class type
+  parameter substituted along two supertype paths (`class B : A(), GI<String>`, where lint names
+  `A`).
+- **Overloads lint ranks and greenlight does not:** `vararg` parameters, typed lambda parameters
+  (`{ s: String -> }`), integer literals to anything but `Int` or `Long` on both sides
+  (`num(1)` to `Number`), members of two supertypes that differ (intersection overrides, lint
+  names the class: `TextView.toString()` on a `Button`), and a delegated member that another
+  supertype also declares.
+- **Extensions:** of more than one package at the first scope level that has one (two star
+  imports), declared in a class around the call or locally, or in an object imported by name.
+- **Unknowns:** no classpath, an unknown import or supertype, a Java member visible in its
+  package only, named arguments to a Java method.
+
 ## Findings lost coming from an earlier alpha
 
 Some rules that an earlier 2.0 alpha runs without a classpath run only with type resolution in

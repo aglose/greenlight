@@ -168,6 +168,7 @@ checks! {
     high_sensor_sampling_rate,
     icon,
     ignore_without_reason,
+    immutable,
     implicit_uri_grant,
     include,
     indentation,

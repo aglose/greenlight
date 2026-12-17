@@ -1,0 +1,1528 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;mutable_types&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="mutable_types"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.a is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: List&lt;String>, val b: MutableList&lt;Int>, val c: Set&lt;Int>, val d: MutableSet&lt;Int>,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="10"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.b is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: List&lt;String>, val b: MutableList&lt;Int>, val c: Set&lt;Int>, val d: MutableSet&lt;Int>,"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="10"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.c is of type Set which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: List&lt;String>, val b: MutableList&lt;Int>, val c: Set&lt;Int>, val d: MutableSet&lt;Int>,"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="10"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.d is of type Set which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: List&lt;String>, val b: MutableList&lt;Int>, val c: Set&lt;Int>, val d: MutableSet&lt;Int>,"
+        errorLine2="                                                                   ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="10"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.e is of type Map which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e: Map&lt;String, Int>, val f: MutableMap&lt;String, Int>, val g: Collection&lt;Int>,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="11"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.f is of type Map which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e: Map&lt;String, Int>, val f: MutableMap&lt;String, Int>, val g: Collection&lt;Int>,"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="11"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.g is of type Collection which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e: Map&lt;String, Int>, val f: MutableMap&lt;String, Int>, val g: Collection&lt;Int>,"
+        errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="11"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.h is of type Date which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val h: Date, val i: StringBuilder, val j: Any, val k: Any?, val l: IntArray, val m: Array&lt;String>,"
+        errorLine2="    ~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="12"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.i is of type StringBuilder which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val h: Date, val i: StringBuilder, val j: Any, val k: Any?, val l: IntArray, val m: Array&lt;String>,"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="12"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.j is of type Object which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val h: Date, val i: StringBuilder, val j: Any, val k: Any?, val l: IntArray, val m: Array&lt;String>,"
+        errorLine2="                                       ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="12"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.k is of type Object which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val h: Date, val i: StringBuilder, val j: Any, val k: Any?, val l: IntArray, val m: Array&lt;String>,"
+        errorLine2="                                                   ~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="12"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.l is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val h: Date, val i: StringBuilder, val j: Any, val k: Any?, val l: IntArray, val m: Array&lt;String>,"
+        errorLine2="                                                                ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="12"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.m is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val h: Date, val i: StringBuilder, val j: Any, val k: Any?, val l: IntArray, val m: Array&lt;String>,"
+        errorLine2="                                                                                 ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="12"
+            column="82"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.n is of type Iterable which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val n: Iterable&lt;Int>, val o: ArrayList&lt;Int>, val p: HashMap&lt;Int, Int>, val q: java.util.Date?,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="13"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.o is of type ArrayList which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val n: Iterable&lt;Int>, val o: ArrayList&lt;Int>, val p: HashMap&lt;Int, Int>, val q: java.util.Date?,"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="13"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.p is of type HashMap which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val n: Iterable&lt;Int>, val o: ArrayList&lt;Int>, val p: HashMap&lt;Int, Int>, val q: java.util.Date?,"
+        errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="13"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.q is of type Date which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val n: Iterable&lt;Int>, val o: ArrayList&lt;Int>, val p: HashMap&lt;Int, Int>, val q: java.util.Date?,"
+        errorLine2="                                                                           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="13"
+            column="76"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.r is of type Number which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val r: Number, val s: CharSequence, val t: Comparable&lt;Int>, val u: Lazy&lt;Int>, val v: Regex,"
+        errorLine2="    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="14"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.s is of type CharSequence which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val r: Number, val s: CharSequence, val t: Comparable&lt;Int>, val u: Lazy&lt;Int>, val v: Regex,"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="14"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.t is of type Comparable which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val r: Number, val s: CharSequence, val t: Comparable&lt;Int>, val u: Lazy&lt;Int>, val v: Regex,"
+        errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="14"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.x is a container for the mutable type(s) List&lt;Integer>"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val w: Pair&lt;Int, Int>, val x: Pair&lt;Int, List&lt;Int>>, val y: () -> Unit, val z: suspend () -> Unit,"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="15"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.aa is of type Plain which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val aa: Plain, val bb: PlainI, val cc: Color, val dd: DataP, val ee: Imm, val ff: ImmI, val gg: Open,"
+        errorLine2="    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="16"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.bb is of type PlainI which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val aa: Plain, val bb: PlainI, val cc: Color, val dd: DataP, val ee: Imm, val ff: ImmI, val gg: Open,"
+        errorLine2="                   ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="16"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.dd is of type DataP which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val aa: Plain, val bb: PlainI, val cc: Color, val dd: DataP, val ee: Imm, val ff: ImmI, val gg: Open,"
+        errorLine2="                                                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="16"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.gg is of type Open which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val aa: Plain, val bb: PlainI, val cc: Color, val dd: DataP, val ee: Imm, val ff: ImmI, val gg: Open,"
+        errorLine2="                                                                                            ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="16"
+            column="93"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.ii is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val hh: SubImm, val ii: ByteArray, val jj: Array&lt;Int>?, val kk: kotlin.collections.List&lt;Int>,"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="17"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.jj is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val hh: SubImm, val ii: ByteArray, val jj: Array&lt;Int>?, val kk: kotlin.collections.List&lt;Int>,"
+        errorLine2="                                       ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="17"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.kk is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val hh: SubImm, val ii: ByteArray, val jj: Array&lt;Int>?, val kk: kotlin.collections.List&lt;Int>,"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="17"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.oo is of type Throwable which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val ll: UInt, val mm: Long?, val nn: Nothing?, val oo: Throwable, val pp: java.io.File,"
+        errorLine2="                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="18"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.pp is of type File which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val ll: UInt, val mm: Long?, val nn: Nothing?, val oo: Throwable, val pp: java.io.File,"
+        errorLine2="                                                                      ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="18"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.qq is of type Thread which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val qq: Thread, val rr: Gen&lt;Int>, val ss: GenImm&lt;Int>, val tt: Sequence&lt;Int>, val uu: kotlin.text.StringBuilder,"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="19"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.rr is of type Gen which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val qq: Thread, val rr: Gen&lt;Int>, val ss: GenImm&lt;Int>, val tt: Sequence&lt;Int>, val uu: kotlin.text.StringBuilder,"
+        errorLine2="                    ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="19"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.tt is of type Sequence which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val qq: Thread, val rr: Gen&lt;Int>, val ss: GenImm&lt;Int>, val tt: Sequence&lt;Int>, val uu: kotlin.text.StringBuilder,"
+        errorLine2="                                                           ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="19"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.uu is of type StringBuilder which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val qq: Thread, val rr: Gen&lt;Int>, val ss: GenImm&lt;Int>, val tt: Sequence&lt;Int>, val uu: kotlin.text.StringBuilder,"
+        errorLine2="                                                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="19"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.vv is of type Collection which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val vv: MutableCollection&lt;Int>, val ww: ListAlias, val xx: java.util.UUID, val yy: Unit, val zz: Short,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="20"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T1 is annotated as immutable, but field T1.ww is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val vv: MutableCollection&lt;Int>, val ww: ListAlias, val xx: java.util.UUID, val yy: Unit, val zz: Short,"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="20"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.a is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a = mutableListOf(1)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="25"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.b is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val b = arrayOf(1)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="26"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.c is of type Date which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val c = Date()"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="27"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.d is of type Plain which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val d = Plain(1)"
+        errorLine2="    ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="28"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.e is of type StringBuilder which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e = StringBuilder()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="29"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.f is of type Map which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val f = mapOf(1 to 2)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="30"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.g is of type Object which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val g: Any = 1"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="31"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.m is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val m: List&lt;Int> = listOf(); get() = field"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="35"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.p is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val p = intArrayOf()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="38"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.q is of type Set which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val q = setOf&lt;Int>()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="39"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.r is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val r = emptyList&lt;Int>()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="40"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.s is of type Object which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val s = Any()"
+        errorLine2="    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="41"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.t is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val t = (listOf(1))"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="42"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.u is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val u = a"
+        errorLine2="    ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="43"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.v is of type Object which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val v = c.clone()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="44"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.x is of type Obj which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val x = Obj"
+        errorLine2="    ~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="46"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T2 is annotated as immutable, but field T2.y is of type AtomicInteger which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val y = AtomicInteger()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="47"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.a is of type HashSet which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: HashSet&lt;Int>, val b: LinkedHashMap&lt;Int, Int>, val c: Iterator&lt;Int>, val d: MutableIterator&lt;Int>,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="52"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.b is of type LinkedHashMap which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: HashSet&lt;Int>, val b: LinkedHashMap&lt;Int, Int>, val c: Iterator&lt;Int>, val d: MutableIterator&lt;Int>,"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="52"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.c is of type Iterator which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: HashSet&lt;Int>, val b: LinkedHashMap&lt;Int, Int>, val c: Iterator&lt;Int>, val d: MutableIterator&lt;Int>,"
+        errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="52"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.d is of type Iterator which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: HashSet&lt;Int>, val b: LinkedHashMap&lt;Int, Int>, val c: Iterator&lt;Int>, val d: MutableIterator&lt;Int>,"
+        errorLine2="                                                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="52"
+            column="80"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.e is of type Entry which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e: Map.Entry&lt;Int, Int>, val f: Cloneable, val g: Context, val h: Obj, val i: FunI, val j: Impl,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="53"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.f is of type Cloneable which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e: Map.Entry&lt;Int, Int>, val f: Cloneable, val g: Context, val h: Obj, val i: FunI, val j: Impl,"
+        errorLine2="                                ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="53"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.g is of type Context which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e: Map.Entry&lt;Int, Int>, val f: Cloneable, val g: Context, val h: Obj, val i: FunI, val j: Impl,"
+        errorLine2="                                                  ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="53"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.h is of type Obj which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e: Map.Entry&lt;Int, Int>, val f: Cloneable, val g: Context, val h: Obj, val i: FunI, val j: Impl,"
+        errorLine2="                                                                  ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="53"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.i is of type FunI which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val e: Map.Entry&lt;Int, Int>, val f: Cloneable, val g: Context, val h: Obj, val i: FunI, val j: Impl,"
+        errorLine2="                                                                              ~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="53"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.k is of type AtomicInteger which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val k: AtomicInteger, val l: ListIterator&lt;Int>, val m: Array&lt;out String>, val n: UIntArray,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="54"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.l is of type ListIterator which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val k: AtomicInteger, val l: ListIterator&lt;Int>, val m: Array&lt;out String>, val n: UIntArray,"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="54"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.m is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val k: AtomicInteger, val l: ListIterator&lt;Int>, val m: Array&lt;out String>, val n: UIntArray,"
+        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="54"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.n is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val k: AtomicInteger, val l: ListIterator&lt;Int>, val m: Array&lt;out String>, val n: UIntArray,"
+        errorLine2="                                                                              ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="54"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.r is of type Inner which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val o: Enum&lt;Color>, val p: Annotation, val q: java.util.Locale, val r: Outer.Inner, val s: Outer.Nested,"
+        errorLine2="                                                                    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="55"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.s is of type Nested which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val o: Enum&lt;Color>, val p: Annotation, val q: java.util.Locale, val r: Outer.Inner, val s: Outer.Nested,"
+        errorLine2="                                                                                        ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="55"
+            column="89"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.v is of type Runnable which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val t: kotlin.reflect.KClass&lt;*>, val u: Function1&lt;Int, Int>, val v: Runnable, val w: Abs, val x: Se,"
+        errorLine2="                                                                 ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="56"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.w is of type Abs which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val t: kotlin.reflect.KClass&lt;*>, val u: Function1&lt;Int, Int>, val v: Runnable, val w: Abs, val x: Se,"
+        errorLine2="                                                                                  ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="56"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.x is of type Se which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val t: kotlin.reflect.KClass&lt;*>, val u: Function1&lt;Int, Int>, val v: Runnable, val w: Abs, val x: Se,"
+        errorLine2="                                                                                              ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="56"
+            column="95"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.va is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val y: CharArray, val z: BooleanArray, vararg val va: Int,"
+        errorLine2="                                           ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="57"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.y is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val y: CharArray, val z: BooleanArray, vararg val va: Int,"
+        errorLine2="    ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="57"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T3 is annotated as immutable, but field T3.z is an array which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val y: CharArray, val z: BooleanArray, vararg val va: Int,"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="57"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.a is of generic type A which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: A, val a2: A?, val b: B, val c: C, val d: D, val e: List&lt;E>, var f: A,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="62"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.a2 is of generic type A which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: A, val a2: A?, val b: B, val c: C, val d: D, val e: List&lt;E>, var f: A,"
+        errorLine2="              ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="62"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.b is of generic type B which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: A, val a2: A?, val b: B, val c: C, val d: D, val e: List&lt;E>, var f: A,"
+        errorLine2="                          ~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="62"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.c is of generic type C which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: A, val a2: A?, val b: B, val c: C, val d: D, val e: List&lt;E>, var f: A,"
+        errorLine2="                                    ~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="62"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.d is of generic type D which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: A, val a2: A?, val b: B, val c: C, val d: D, val e: List&lt;E>, var f: A,"
+        errorLine2="                                              ~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="62"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.e is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: A, val a2: A?, val b: B, val c: C, val d: D, val e: List&lt;E>, var f: A,"
+        errorLine2="                                                        ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="62"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.f is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: A, val a2: A?, val b: B, val c: C, val d: D, val e: List&lt;E>, var f: A,"
+        errorLine2="                                                                        ~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="62"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.f is of generic type A which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val a: A, val a2: A?, val b: B, val c: C, val d: D, val e: List&lt;E>, var f: A,"
+        errorLine2="                                                                        ~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="62"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T4 is annotated as immutable, but field T4.g is of generic type A which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    val g: A? = null"
+        errorLine2="    ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="64"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="T5 is annotated as immutable, but field T5.b is of generic type B which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class T5&lt;A, B>(val a: A, val b: B)"
+        errorLine2="                         ~~~~~~~~">
+        <location
+            file="src/test/pkg/Types.kt"
+            line="69"
+            column="26"/>
+    </issue>
+
+</issues>

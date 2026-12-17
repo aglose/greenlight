@@ -1,0 +1,898 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;var_fields&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="var_fields"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class V1(var a: Int, private var b: String, @Deprecated(&quot;x&quot;) var c: Long, val d: Int, e: Int) {"
+        errorLine2="         ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="7"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.b is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class V1(var a: Int, private var b: String, @Deprecated(&quot;x&quot;) var c: Long, val d: Int, e: Int) {"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="7"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.c is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class V1(var a: Int, private var b: String, @Deprecated(&quot;x&quot;) var c: Long, val d: Int, e: Int) {"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="7"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.f is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var f: String = &quot;&quot;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="8"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.g is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    lateinit var g: String"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="9"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.h is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var h: Int = 0"
+        errorLine2="    ^">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="10"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.i is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var i = 1 // trailing"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="12"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.j is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    // line comment"
+        errorLine2="    ^">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="13"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.k is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    /** doc */"
+        errorLine2="    ^">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="15"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.l is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    @Deprecated(&quot;x&quot;) var l = 3"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="17"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.m is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    private var m = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="18"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.p is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var p: Int = 0"
+        errorLine2="    ^">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="23"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.r is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    protected var r: Int? = null"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="26"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.s is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var s: Boolean = false; var t: Char = &apos;c&apos;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="27"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.t is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var s: Boolean = false; var t: Char = &apos;c&apos;"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="27"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.u is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var u: Double = 1.0"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="28"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.v is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    @JvmField var v = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="29"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.w is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var w: Unit = Unit"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="30"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.x is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var x: Any = 1"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="31"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.x is of type Object which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var x: Any = 1"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="31"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.y is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var y: MutableList&lt;Int> = mutableListOf()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="32"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.y is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var y: MutableList&lt;Int> = mutableListOf()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="32"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.z is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var z: V2? = null"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="33"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.aa is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    internal var aa = &quot;s&quot;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="34"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.bb is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var bb ="
+        errorLine2="    ^">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="35"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.cc is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    @Transient var cc = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="37"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.dd is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    @Volatile var dd = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="38"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.ee is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var ee: Int = e"
+        errorLine2="    ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="39"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.ff is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var ff = listOf(1)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="40"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.ff is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var ff = listOf(1)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="40"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V1 is annotated as immutable, but field V1.gg is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var gg = d + 1"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="41"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V2 is annotated as immutable, but field V2.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var a: Int,"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="47"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V2 is annotated as immutable, but field V2.b is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    /** kdoc */"
+        errorLine2="    ^">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="48"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V2 is annotated as immutable, but field V2.c is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var c:"
+        errorLine2="    ^">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="50"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V2 is annotated as immutable, but field V2.d is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var d: List&lt;String>,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="52"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V2 is annotated as immutable, but field V2.d is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var d: List&lt;String>,"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="52"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V3 is annotated as immutable, but field V3.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="open class V3 { open var a = 1 }"
+        errorLine2="                ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="56"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V4 is annotated as immutable, but field V4.b is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="abstract class V4 { abstract var a: Int; var b = 1 }"
+        errorLine2="                                         ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="59"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V6 is annotated as immutable, but field V6.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="data class V6(var a: Int)"
+        errorLine2="              ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="65"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Nested is annotated as immutable, but field Nested.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    class Nested(var a: Int) { var b = 1 }"
+        errorLine2="                 ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="72"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Nested is annotated as immutable, but field Nested.b is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    class Nested(var a: Int) { var b = 1 }"
+        errorLine2="                               ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="72"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="In is annotated as immutable, but field In.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    inner class In(var a: Int) { var b = 1 }"
+        errorLine2="                   ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="74"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="In is annotated as immutable, but field In.b is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    inner class In(var a: Int) { var b = 1 }"
+        errorLine2="                                 ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="74"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V10 is annotated as immutable, but field V10.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    var a = 1"
+        errorLine2="    ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="85"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V11 is annotated as immutable, but field V11.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Immutable class V11(var a: Int)"
+        errorLine2="                     ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="89"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V12 is annotated as immutable, but field V12.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class V12(var a: Int)"
+        errorLine2="          ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="93"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V14 is annotated as immutable, but field V14.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class V14&lt;T>(var a: Int, val t: T)"
+        errorLine2="             ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="100"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="V14 is annotated as immutable, but field V14.t is of generic type T which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class V14&lt;T>(var a: Int, val t: T)"
+        errorLine2="                         ~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="100"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Local is annotated as immutable, but field Local.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="    class Local(var a: Int)"
+        errorLine2="                ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Fields.kt"
+            line="107"
+            column="17"/>
+    </issue>
+
+</issues>

@@ -14,8 +14,9 @@ Measured on this branch, release build, 12 cores:
 | Element X | 4,462 Kotlin, 2,538 XML, 281 Gradle | 501k | 0.38 to 0.51 s | 1.2 s | 262 MB |
 | Large app (from #27) | about 12k Kotlin | | about 2 s | | |
 
-What is missing (`greenlight rules --unported`, 60 entries after #80–#125, #64, #144 and Batch 3; it was 377 when
-this plan was written; 974 rules are ported: 594 lint, 278 detekt, 102 ktlint):
+What is missing (`greenlight rules --unported`, 46 entries after #80–#125, #64, #144, Batch 3 and
+`Deprecation`, all of them lint; it was 377 when this plan was written; 975 rules are ported: 594
+lint, 279 detekt, 102 ktlint):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,
@@ -25,10 +26,11 @@ this plan was written; 974 rules are ported: 594 lint, 278 detekt, 102 ktlint):
   `LintFixPerformer`): `DisableBaselineAlignment` so far, 10 byte-exact fixtures against lint 9.6
   (`tests/fixtures/lint-fix`); the other ~26 detectors with `autoFix()` fixes are to come. detekt
   2.0.0-alpha.7 has no auto-correct to port: no rule of its CLI implements `AutoCorrectable`.
-- **detekt**: 10 entries unported — only the 1 remaining Layer-7 compiler diagnostic (`Deprecation`)
-  and the 9 compose-rules placeholders (which detekt runs only in full analysis mode). 101 of 102
-  detekt type rules are ported (58 through #72, 42 feasible `#41`–`#44` type rules across #121,
-  #123, #124, #125, and `UnsafeCast` in Batch 3).
+- **detekt**: nothing unported. All 102 detekt type rules are ported (58 through #72, 42
+  feasible `#41`–`#44` type rules across #121, #123, #124, #125, `UnsafeCast` in Batch 3, and
+  `Deprecation` last, as the certain subset of the compiler's `DEPRECATION`: calls and type
+  references of project declarations and Java libraries; what it leaves to detekt is in
+  `docs/KNOWN-GAPS.md`).
 - **lint**: 46 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
   `WrongSdkInt`, `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint`
   and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle,
@@ -877,7 +879,7 @@ a lead from triage, to confirm against each tool's sources when the rule is port
 
 | Issue | Rules | Ported | Left | What the rest need |
 |---|---|---|---|---|
-| #41 detekt potential-bugs | 23 | 21 | 2 | All feasible rules ported (#72, #121). Remaining 2: compiler diagnostics (layer 7): `UnsafeCast` (default on) and `Deprecation` |
+| #41 detekt potential-bugs | 23 | 23 | 0 | **Complete.** The compiler diagnostics (layer 7) last: `UnsafeCast` (Batch 3) and `Deprecation` (its certain subset; the rest in `docs/KNOWN-GAPS.md`) |
 | #42 detekt standard-library | 24 | 24 | 0 | **Complete (24/24 ported, 0 remaining in `rules --unported` via #123).** |
 | #43 detekt style | 27 | 27 | 0 | **Complete (27/27 ported, 0 remaining in `rules --unported` via #124 and #125).** |
 | #44 detekt coroutines, exceptions, naming, complexity, performance | 19 | 19 | 0 | **Complete (19/19 ported, 0 remaining in `rules --unported` via #123).** |
@@ -892,7 +894,7 @@ The questions asked in their triage, as this plan answers them now:
 
 - **Split:** the issues stay checklists; each PR takes a batch of rules that share a need, as
   rounds 3 and 4 did, and ticks its boxes.
-- **Flow typing first (#41):** done, layer 6. UnsafeCast and Deprecation wait for layer 7.
+- **Flow typing first (#41):** done, layer 6. UnsafeCast and Deprecation, layer 7, are ported.
 - **The lint to `Sem` bridge and an oracle for lint type fixtures (#45, #46, #48, #49):** built in
   round 3 (#55): `rules::lint::types::Typed`, `tools/lint/oracle.sh`, `docs/PORTING-LINT.md`.
 - **The API database (#49):** read from the SDK's `api-versions.xml` since #55; NewApi, InlinedApi

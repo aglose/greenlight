@@ -142,6 +142,14 @@ pub struct Ctx<'c> {
     pub tparams: Vec<Box<str>>,
 }
 
+/// What a type reference names, before a typealias is expanded (`Sem::written_classifier`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Written {
+    Class(String),
+    ProjAlias(DeclId),
+    LibAlias(String),
+}
+
 enum TypeRes {
     Param,
     Class(String),
@@ -794,6 +802,30 @@ impl<'a> Sem<'a> {
         }
     }
 
+    /// The classifier a `TypeReference` node's own user type names, as written: a typealias is
+    /// not expanded. `None` for a type parameter, a function type, a name that cannot be resolved
+    /// or one a local classifier may mean.
+    pub fn written_classifier(&mut self, type_ref: u32) -> Option<Written> {
+        if self.local_classifier_may_mean(type_ref) {
+            return None;
+        }
+        self.written_classifier_at(type_ref, self.f.text_str(type_ref))
+    }
+
+    /// What a type written as `text` at node `at` of this file names, as `written_classifier`
+    /// says (local classifiers not looked at).
+    pub fn written_classifier_at(&mut self, at: u32, text: &str) -> Option<Written> {
+        let TExpr::User { segs, .. } = parse_type(text) else { return None };
+        let ctx = self.node_ctx(at);
+        let names: Vec<&str> = segs.iter().map(|s| s.as_str()).collect();
+        match self.resolve_classifier(&ctx, &names) {
+            TypeRes::Class(fq) => Some(Written::Class(fq)),
+            TypeRes::AliasProj(id) => Some(Written::ProjAlias(id)),
+            TypeRes::AliasLib(a) => Some(Written::LibAlias(a.fq.to_string())),
+            TypeRes::Param | TypeRes::Unknown => None,
+        }
+    }
+
     /// Whether a name the type reference uses first may mean a classifier the symbol table does
     /// not have: a local class declared before it in a block around, a classifier declared in
     /// a local or anonymous class around, or inherited by one.
@@ -1400,7 +1432,7 @@ impl<'a> Sem<'a> {
     fn lib_sig(c: &cp::Callable, owner: &str, member: bool) -> Sig {
         use cp::callable_flags as cf;
         let mut flags = 0;
-        for (from, to) in [(cf::PRIVATE, flag::PRIVATE), (cf::PROTECTED, flag::PROTECTED), (cf::INTERNAL, flag::INTERNAL), (cf::STATIC, flag::STATIC), (cf::SUSPEND, flag::SUSPEND), (cf::VAR, flag::VAR), (cf::ABSTRACT, flag::ABSTRACT), (cf::OPERATOR, flag::OPERATOR), (cf::CONTRACT, flag::CONTRACT), (cf::INLINE, flag::INLINE), (cf::INLINE_MIXED, flag::INLINE_MIXED), (cf::NULL_EXACT, flag::NULL_EXACT)] {
+        for (from, to) in [(cf::PRIVATE, flag::PRIVATE), (cf::PROTECTED, flag::PROTECTED), (cf::INTERNAL, flag::INTERNAL), (cf::STATIC, flag::STATIC), (cf::SUSPEND, flag::SUSPEND), (cf::VAR, flag::VAR), (cf::ABSTRACT, flag::ABSTRACT), (cf::OPERATOR, flag::OPERATOR), (cf::CONTRACT, flag::CONTRACT), (cf::INLINE, flag::INLINE), (cf::INLINE_MIXED, flag::INLINE_MIXED), (cf::NULL_EXACT, flag::NULL_EXACT), (cf::DEPRECATED, flag::DEPRECATED)] {
             if c.flags & from != 0 {
                 flags |= to;
             }

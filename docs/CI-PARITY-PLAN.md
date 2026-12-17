@@ -187,7 +187,7 @@ Remaining work to reach real parity on `callisto`/`home`:
 
    Possibly worth a later look: `CoreLibDesugaringV1` and `GlobalOptionInConsumerRules` were set aside as absent from lint 8.9 (both exist in 9.6, but need the resolved dependency graph), and the four off-by-default type checks above.
 
-   On the detekt side nothing is left unported: the last rule, `Deprecation` (off by default), is ported as the certain subset of the compiler's `DEPRECATION` (calls and type references of project declarations and Java libraries; 199 of 264 findings on its fixture, 0 extra). What it leaves to detekt, Kotlin libraries' deprecations and properties first, is in `docs/KNOWN-GAPS.md`.
+   On the detekt side nothing is left unported: the last rule, `Deprecation` (off by default), is ported as the certain subset of the compiler's `DEPRECATION` (calls and type references of project declarations and Java libraries; 209 of 275 findings on its fixture, 0 extra). What it leaves to detekt, Kotlin libraries' deprecations and properties first, is in `docs/KNOWN-GAPS.md`.
 3. **Run a real `./gradlew lint` parity comparison on one composite with `.greenlight/model` (after B0):**
    - Compare greenlight's findings on `30b3f77f` + `.greenlight/model` against an actual Gradle lint XML report (not stale/variant-duplicated `lint-baseline.xml`) to distinguish:
      - **Config/model misses** (e.g. `Autofill` missing `targetSdk >= 26`, `VectorRaster` missing `vectorDrawables.useSupportLibrary`, `ObsoleteSdkInt` missing per-module `minSdk` from `LinterPlugin.kt`, `UseKtx` needing classpath) — fixed by **B0** + **B2**.

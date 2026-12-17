@@ -278,7 +278,7 @@ constructor whose `@Deprecated` resolves to `kotlin.Deprecated` at level `WARNIN
 message of string literals, `+` and top-level `const val`s; a Java method or constructor of the
 libraries, `Deprecated in Java`), and type references naming a deprecated project class or
 typealias or Java class as written. Everything else is left to detekt (`missed.txt` of
-`tests/fixtures/types/Deprecation` allows 65 of its 264):
+`tests/fixtures/types/Deprecation` allows 66 of its 275):
 
 - **Kotlin libraries' deprecations** (`capitalize`, `Char.toInt`, `sumBy`, `readLine`): their
   level, message and `DeprecatedSinceKotlin` (judged against API 2.4) are not read from the
@@ -301,8 +301,15 @@ typealias or Java class as written. Everything else is left to detekt (`missed.t
   greenlight reports a supertype call only when all the class's constructors agree.
 - **`@java.lang.Deprecated` on a Kotlin declaration**: the compiler reports it with an empty
   message; not taken.
+- **Suppression greenlight cannot read for certain**: the compiler takes `@Suppress` arguments
+  that are constants (`@Suppress(SUP)`, `@Suppress(pkg.SUP)`, at file level too) or strings with
+  escapes, and `kotlin.Suppress` under another name (`typealias Sup = Suppress`,
+  `import kotlin.Suppress as Sx`). Where a `Suppress` around has an argument that is not a plain
+  string literal, or an annotation that is or may be `kotlin.Suppress` under another name says
+  `DEPRECATION` (or anything not literal), nothing is reported, even when the constant turns out
+  to name another warning (`@Suppress(OTHER)`).
 
-Measured against detekt itself: the fixture (199 of 264, 0 extra); every other type fixture as a
+Measured against detekt itself: the fixture (209 of 275, 0 extra); every other type fixture as a
 corpus (9 of 12 findings, 0 extra); the `lint-types` fixtures with the Android 35 platform and
 their AndroidX libraries (187 of 236, 0 extra) and the `lint` fixtures likewise (130 of 390, 0
 extra: most of the rest are `Handler()` supertypes, whose class has an undeprecated constructor

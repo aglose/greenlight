@@ -26,11 +26,13 @@
 //! entries, operators, `invoke`, delegates, infix calls, the members of local classes (the
 //! compiler reports no local function), constructor calls through a typealias, supertype calls whose constructors differ,
 //! and `@java.lang.Deprecated` on Kotlin declarations. Where the compiler's warning is suppressed
-//! (`@Suppress("DEPRECATION")`) there is none to report.
+//! (`@Suppress("DEPRECATION")`) there is none to report; where it may be (a constant argument,
+//! `kotlin.Suppress` under an import alias or a typealias) nothing is reported either. A
+//! `vararg` parameter's own type is not reported, as the compiler does not.
 
 use crate::classpath as cp;
 use crate::rules::prelude::*;
-use crate::sem::flow::compiler_suppressed;
+use crate::sem::flow::{compiler_suppressed, scope_annotations};
 use crate::sem::infer::Cand;
 use crate::sem::stub::{flag, DeclId, DeclKind, DepLevel, Piece, NONE};
 use crate::sem::ty::Ty;
@@ -278,6 +280,58 @@ fn imported_as(cx: &Sem, path: &str, name: &str) -> bool {
     cx.fs.imports.iter().any(|i| i.aliased && !i.star && &*i.name == name && &*i.path == path)
 }
 
+/// Whether the compiler's `DEPRECATION` warning at a node is, or may be, suppressed. Besides
+/// `@Suppress("DEPRECATION")` as `compiler_suppressed` reads it, the compiler takes a constant
+/// (`@Suppress(SUP)`, `@Suppress(pkg.SUP)`), an escape in the string, and `kotlin.Suppress`
+/// under another name (an import alias, a typealias): where an annotation around says so, or
+/// may, the rule stays silent.
+fn suppressed(cx: &mut Sem, node: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    if compiler_suppressed(f, node, "DEPRECATION") {
+        return true;
+    }
+    for a in scope_annotations(f, node) {
+        let Some(args) = tree.child(a, K::ValueArgumentList) else { continue };
+        let literal = tree.children(args).all(|v| {
+            tree.k(v) == K::ValueArgument && tree.children(v).filter(|&e| tree.k(e) != K::ValueArgumentName).all(|e| plain_strings(f, e))
+        });
+        if f.annotation_name(a) == b"Suppress" {
+            if !literal {
+                return true;
+            }
+            continue;
+        }
+        // Another name: whether it means `kotlin.Suppress` is what it resolves to.
+        let Some(ty) = tree.child(a, K::TypeReference) else { return true };
+        match cx.written_classifier(ty) {
+            Some(Written::Class(fq)) if fq != "kotlin.Suppress" => continue,
+            _ => {}
+        }
+        let names = tree.descendants(args).any(|s| {
+            tree.k(s) == K::LiteralStringEntry && {
+                let t = f.text(s);
+                t == b"warnings" || t.eq_ignore_ascii_case(b"DEPRECATION")
+            }
+        });
+        if !literal || names {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether an expression is a string literal with no escape or template in it, or an array
+/// literal of them.
+fn plain_strings(f: &KtFile, e: u32) -> bool {
+    let tree = f.tree;
+    match tree.k(e) {
+        K::StringTemplate => tree.children(e).all(|c| tree.k(c) == K::LiteralStringEntry),
+        K::CollectionLiteral => tree.children(e).all(|c| plain_strings(f, c)),
+        _ => false,
+    }
+}
+
 impl Rule {
     fn call(&self, cx: &mut Sem, call: u32, out: &mut Sink) {
         let f = cx.f;
@@ -313,7 +367,7 @@ impl Rule {
             }
         }
         let Some(m) = msg else { return };
-        if compiler_suppressed(f, callee, "DEPRECATION") {
+        if suppressed(cx, callee) {
             return;
         }
         out.node(f, callee, format!("{} is deprecated with message \"{m}\"", f.text_str(callee)));
@@ -330,6 +384,10 @@ impl Rule {
             _ => false,
         };
         if !plain {
+            return;
+        }
+        // A `vararg` parameter's own type: the compiler reports nothing there (it does inside it).
+        if tree.parent_of(n).is_some_and(|p| tree.k(p) == K::ValueParameter && f.has_modifier(p, Soft::Vararg)) {
             return;
         }
         let parent = tree.parent_of(n).map(|p| tree.k(p));
@@ -362,7 +420,7 @@ impl Rule {
             }
             _ => return,
         }
-        if found.is_empty() || compiler_suppressed(f, n, "DEPRECATION") {
+        if found.is_empty() || suppressed(cx, n) {
             return;
         }
         for m in found {

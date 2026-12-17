@@ -2414,6 +2414,15 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
     cfg.only_sets.clear();
     cfg.detekt_enabled = false;
     cfg.ktlint_enabled = false;
+    // Every rule of a rule pack or a source rule is `Origin::Custom`, never a lint finding that is
+    // fixed, and off under `restrict` (none has a fixable issue's id: those are lint's): they are
+    // not loaded. (`build_config` has loaded the packs once, so a pack that does not load is still
+    // an error.) A plugin is kept only if it has an issue `restrict` names: any other plugin, too,
+    // has only rules that are off, and would keep a targeted run from narrowing to its files.
+    cfg.rule_sources.clear();
+    cfg.rule_packs.clear();
+    let restrict = cfg.restrict.clone();
+    cfg.plugins.retain(|p| crate::plugin::load(p).is_ok_and(|plugin| crate::rules::LintCheck::issues(&plugin).iter().any(|m| restrict.iter().any(|r| r == m.id))));
     cfg.targets = targets.clone().map(std::sync::Arc::new);
     let baseline_path = cfg.baseline.clone();
     // The model carries the Gradle lint options (lint.xml, severities) the findings depend on.
@@ -2438,7 +2447,13 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
     }
     let root = engine.cfg.root.clone();
     // What the baseline holds is not reported, so not fixed (lint fixes the incidents it reports).
+    // Without a finding there is nothing to look up (the baseline is still read: one that cannot
+    // be is an error, as with findings).
     let fresh: Vec<usize> = match &baseline_path {
+        Some(p) if p.exists() && run.findings.is_empty() => {
+            Baseline::load(p)?;
+            Vec::new()
+        }
         Some(p) if p.exists() => {
             let b = Baseline::load(p)?;
             let targeted = |file: &str| targets.as_ref().is_none_or(|t| t.contains(file));
@@ -2460,17 +2475,36 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
         let Some(fix) = crate::lintfix::fix_for(meta.id) else { continue };
         by_file.entry(run.files[f.file as usize].rel.as_str()).or_default().push((f.line, f.col, fix));
     }
-    let (mut changed, mut total_edits) = (0usize, 0usize);
-    let mut out = String::new();
-    for (rel, at) in &by_file {
+    // Each file on its own, on every core: read and fixed first, every file, then the fixed ones
+    // written, as far as the first that could not be read (the files are taken in path order, and
+    // what is printed is in that order, whatever thread did what).
+    let by_file: Vec<(&str, Vec<(u32, u32, &crate::lintfix::Fix)>)> = by_file.into_iter().collect();
+    let threads = engine.cfg.threads;
+    let threads = if threads > 0 { threads } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) };
+    let fixed: Vec<Result<Option<crate::lintfix::Fixed>, String>> = parallel_map(&by_file, threads, |_, (rel, at)| {
         let path = root.join(rel);
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let Some(fixed) = crate::lintfix::fix_file(rel, &bytes, at) else { continue };
-        if fixed.output == bytes {
-            continue;
-        }
-        if !a.dry_run {
-            std::fs::write(&path, &fixed.output).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(crate::lintfix::fix_file(rel, bytes, at))
+    });
+    let unread = fixed.iter().position(|r| r.is_err()).unwrap_or(fixed.len());
+    let written: Vec<Result<(), String>> = if a.dry_run {
+        Vec::new()
+    } else {
+        parallel_map(&fixed[..unread], threads, |i, r| match r {
+            Ok(Some(fixed)) => {
+                let path = root.join(by_file[i].0);
+                std::fs::write(&path, &fixed.output).map_err(|e| format!("{}: {e}", path.display()))
+            }
+            _ => Ok(()),
+        })
+    };
+    let (mut changed, mut total_edits) = (0usize, 0usize);
+    let mut out = String::new();
+    for (i, ((rel, _), fixed)) in by_file.iter().zip(fixed).enumerate() {
+        let path = root.join(rel);
+        let Some(fixed) = fixed? else { continue };
+        if let Some(Err(e)) = written.get(i) {
+            return Err(e.clone());
         }
         changed += 1;
         total_edits += fixed.edits;
@@ -2494,6 +2528,39 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
         );
     }
     Ok(if a.dry_run && changed > 0 { 1 } else { 0 })
+}
+
+/// `f` of each item (with its index), on up to `threads` threads taking the items in turn; the
+/// results in the items' order.
+fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(usize, &T) -> R + Sync) -> Vec<R> {
+    let threads = threads.min(items.len());
+    if threads <= 1 {
+        return items.iter().enumerate().map(|(i, t)| f(i, t)).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut results: Vec<Option<R>> = (0..items.len()).map(|_| None).collect();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                let (next, f) = (&next, &f);
+                scope.spawn(move || {
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(t) = items.get(i) else { break };
+                        done.push((i, f(i, t)));
+                    }
+                    done
+                })
+            })
+            .collect();
+        for h in handles {
+            for (i, r) in h.join().expect("worker panicked") {
+                results[i] = Some(r);
+            }
+        }
+    });
+    results.into_iter().map(|r| r.expect("every item done")).collect()
 }
 
 /// Options the shared parser reads that `cmd` would ignore: `init` takes ROOT, `--force` and

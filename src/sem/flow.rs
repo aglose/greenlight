@@ -38,6 +38,7 @@ use super::{name_b, name_str, Cls, Level, Local, Sem, SigKind};
 use crate::classpath as cp;
 use crate::kotlin::{K, T};
 use crate::rules::psi;
+use std::ops::ControlFlow;
 use std::rc::Rc;
 
 /// Whether a place in the code is reached.
@@ -4147,48 +4148,51 @@ impl<'a> Sem<'a> {
 /// compiler's warnings has nothing to report. (`@SuppressWarnings` is not read by it.)
 pub fn compiler_suppressed(f: &crate::kotlin::KtFile, node: u32, name: &str) -> bool {
     let tree = f.tree;
-    scope_annotations(f, node).into_iter().any(|a| {
-        if f.annotation_name(a) != b"Suppress" {
-            return false;
+    for_each_scope_annotation(f, node, |a| {
+        if f.annotation_name(a) == b"Suppress" && tree.child(a, K::ValueArgumentList).is_some_and(|args| names_warning(f, args, name)) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
         }
-        let Some(args) = tree.child(a, K::ValueArgumentList) else { return false };
-        tree.descendants(args).any(|s| {
-            tree.k(s) == K::LiteralStringEntry && {
-                let t = f.text(s);
-                t == b"warnings" || t.eq_ignore_ascii_case(name.as_bytes())
-            }
-        })
+    })
+    .is_break()
+}
+
+/// Whether an annotation's arguments name the warning `name` (in any case) or `warnings` in a
+/// string literal.
+pub fn names_warning(f: &crate::kotlin::KtFile, args: u32, name: &str) -> bool {
+    let tree = f.tree;
+    tree.descendants(args).any(|s| {
+        tree.k(s) == K::LiteralStringEntry && {
+            let t = f.text(s);
+            t == b"warnings" || t.eq_ignore_ascii_case(name.as_bytes())
+        }
     })
 }
 
-/// The annotation entries whose suppression covers a node: those on the declarations and the
-/// annotated expressions around it (not the expression an annotation is on, past them), and the
-/// file's, innermost first.
-pub fn scope_annotations(f: &crate::kotlin::KtFile, node: u32) -> Vec<u32> {
+/// Visits the annotation entries whose suppression covers a node, innermost first, until
+/// `visit` breaks: those on the declarations and the annotated expressions around it (not the
+/// expression an annotation is on, past them), and the file's.
+pub fn for_each_scope_annotation<B>(f: &crate::kotlin::KtFile, node: u32, mut visit: impl FnMut(u32) -> ControlFlow<B>) -> ControlFlow<B> {
     let tree = f.tree;
-    let mut out = Vec::new();
     let mut n = node;
     loop {
-        match tree.k(n) {
-            K::File => {
-                if let Some(l) = tree.child(n, K::FileAnnotationList) {
-                    out.extend(tree.descendants(l).filter(|&a| tree.k(a) == K::AnnotationEntry));
-                }
-            }
+        let range = match tree.k(n) {
+            K::File => tree.child(n, K::FileAnnotationList).map(|l| tree.descendants(l)),
             // Only the annotations themselves, not the expression they are on.
-            K::Annotated => {
-                let rest = tree.children(n).find(|&c| !matches!(tree.k(c), K::AnnotationEntry | K::Annotation)).unwrap_or(tree.end[n as usize]);
-                out.extend((n + 1..rest).filter(|&a| tree.k(a) == K::AnnotationEntry));
-            }
-            _ => {
-                if let Some(l) = tree.child(n, K::ModifierList) {
-                    out.extend(tree.descendants(l).filter(|&a| tree.k(a) == K::AnnotationEntry));
+            K::Annotated => Some(n + 1..tree.children(n).find(|&c| !matches!(tree.k(c), K::AnnotationEntry | K::Annotation)).unwrap_or(tree.end[n as usize])),
+            _ => tree.child(n, K::ModifierList).map(|l| tree.descendants(l)),
+        };
+        for a in range.into_iter().flatten() {
+            if tree.k(a) == K::AnnotationEntry {
+                if let ControlFlow::Break(b) = visit(a) {
+                    return ControlFlow::Break(b);
                 }
             }
         }
         match tree.parent_of(n) {
             Some(p) => n = p,
-            None => return out,
+            None => return ControlFlow::Continue(()),
         }
     }
 }

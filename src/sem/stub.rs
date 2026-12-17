@@ -64,7 +64,7 @@ pub mod flag {
     /// elsewhere sets it too; it only ever makes a candidate less sure.
     pub const HIDDEN: u32 = 1 << 29;
     /// `@Deprecated`: for a project declaration, an annotation of that simple name at any level
-    /// (`Decl::dep` says what it is); for a library one, Java's or Kotlin's (the classpath's
+    /// (`FileStub::dep` says what it is); for a library one, Java's or Kotlin's (the classpath's
     /// `callable_flags::DEPRECATED`).
     pub const DEPRECATED: u32 = 1 << 30;
 }
@@ -169,10 +169,6 @@ pub struct Decl {
     pub children: Vec<u32>,
     /// The declaration's node in its file's tree (the same tree whenever the file is parsed).
     pub node: u32,
-    /// Its `@Deprecated` (set with `flag::DEPRECATED`).
-    pub dep: Option<Box<DepStub>>,
-    /// A `const val`'s string value, as written.
-    pub const_str: Option<Box<[Piece]>>,
 }
 
 pub const NONE: u32 = u32::MAX;
@@ -205,11 +201,28 @@ pub struct FileStub {
     /// [`source_set_of`]), empty when its path names none: which of a name's declarations the
     /// file sees when the project declares it more than once (`World::classifier_from`).
     pub set: Box<str>,
+    /// The `@Deprecated` of the declarations that have one (`flag::DEPRECATED`), by index into
+    /// `decls`, in order: few declarations have one, so it is not a field of every `Decl`.
+    pub deps: Vec<(u32, DepStub)>,
+    /// The string values of top-level `const val`s, as written, by index into `decls`, in order.
+    pub consts: Vec<(u32, Box<[Piece]>)>,
 }
 
 impl Default for FileStub {
     fn default() -> Self {
-        Self { file: 0, module: NONE, package: Box::default(), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: false, set: Box::default() }
+        Self { file: 0, module: NONE, package: Box::default(), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: false, set: Box::default(), deps: Vec::new(), consts: Vec::new() }
+    }
+}
+
+impl FileStub {
+    /// The `@Deprecated` of `decls[i]`, if it has one.
+    pub fn dep(&self, i: u32) -> Option<&DepStub> {
+        self.deps.binary_search_by_key(&i, |e| e.0).ok().map(|k| &self.deps[k].1)
+    }
+
+    /// The string value of `decls[i]`, a top-level `const val`, as written.
+    pub fn const_str(&self, i: u32) -> Option<&[Piece]> {
+        self.consts.binary_search_by_key(&i, |e| e.0).ok().map(|k| &*self.consts[k].1)
     }
 }
 
@@ -440,7 +453,7 @@ pub fn receiver_and_type(f: &KtFile, d: u32) -> (Option<u32>, Option<u32>) {
 }
 
 pub fn extract(f: &KtFile, file: u32) -> FileStub {
-    let mut s = FileStub { file, module: NONE, package: ident(package_name(f)), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: f.script, set: Box::default() };
+    let mut s = FileStub { package: ident(package_name(f)), script: f.script, file, ..FileStub::default() };
     for i in imports(f) {
         let path = std::str::from_utf8(i.path).unwrap_or("").replace('`', "");
         // `a . b` with spaces or comments inside is not worth reading exactly: such an import
@@ -448,29 +461,41 @@ pub fn extract(f: &KtFile, file: u32) -> FileStub {
         s.imports.push(Imp { path: path.into(), name: ident(i.local_name()), star: i.star, aliased: i.alias.is_some() });
     }
     members(f, 0, NONE, &mut s);
-    for d in s.decls.iter_mut() {
+    // The annotations: one pass over each declaration's.
+    for (i, d) in s.decls.iter_mut().enumerate() {
         if f.tree.child(d.node, K::ModifierList).is_none() {
             continue;
         }
-        if let Some(dep) = deprecation(f, d.node) {
+        let (dep, hidden) = deprecation(f, d.node);
+        if hidden && d.kind == DeclKind::Fun {
+            d.flags |= flag::HIDDEN;
+        }
+        if let Some(dep) = dep {
             d.flags |= flag::DEPRECATED;
-            d.dep = Some(Box::new(dep));
+            s.deps.push((i as u32, dep));
         }
         if d.kind == DeclKind::Prop && d.flags & flag::CONST != 0 && d.parent == NONE {
-            d.const_str = psi::initializer(f, d.node).and_then(|e| string_pieces(f, e)).map(Vec::into_boxed_slice);
+            if let Some(pieces) = psi::initializer(f, d.node).and_then(|e| string_pieces(f, e)) {
+                s.consts.push((i as u32, pieces.into_boxed_slice()));
+            }
         }
     }
     s
 }
 
 /// A declaration's annotation named `Deprecated`, as written: its level and message. A use-site
-/// target, a second such annotation or `@DeprecatedSinceKotlin` leave the level unknown.
-fn deprecation(f: &KtFile, decl: u32) -> Option<DepStub> {
+/// target, a second such annotation or `@DeprecatedSinceKotlin` leave the level unknown. And
+/// whether one of that name has `HIDDEN` in its text (`flag::HIDDEN`, for a function).
+fn deprecation(f: &KtFile, decl: u32) -> (Option<DepStub>, bool) {
     let tree = f.tree;
     let mut out: Option<DepStub> = None;
     let mut unknown = false;
+    let mut hidden = false;
     for a in f.annotations(decl) {
         let name = f.annotation_name(a);
+        if name == b"Deprecated" && !hidden && f.text(a).windows(6).any(|w| w == b"HIDDEN") {
+            hidden = true;
+        }
         if name == b"DeprecatedSinceKotlin" {
             unknown = true;
             continue;
@@ -526,11 +551,11 @@ fn deprecation(f: &KtFile, decl: u32) -> Option<DepStub> {
         }
         out = Some(DepStub { ann: text(f, ty), level: level.unwrap_or(DepLevel::Unknown), msg });
     }
-    let mut out = out?;
+    let Some(mut out) = out else { return (None, hidden) };
     if unknown {
         out.level = DepLevel::Unknown;
     }
-    Some(out)
+    (Some(out), hidden)
 }
 
 /// A string constant as written: string literals without templates, joined with `+`, and the
@@ -613,8 +638,6 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
         delegated: 0,
         children: Vec::new(),
         node: NONE,
-        dep: None,
-        const_str: None,
     };
     for c in f.tree.children(container) {
         match f.tree.k(c) {
@@ -722,9 +745,6 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
                 }
                 if f.tree.child(c, K::ModifierList).is_some_and(|m| f.tree.child(m, K::ContextReceiverList).is_some()) {
                     d.flags |= flag::CONTEXT;
-                }
-                if f.annotations(c).any(|a| f.annotation_name(a) == b"Deprecated" && f.text(a).windows(6).any(|w| w == b"HIDDEN")) {
-                    d.flags |= flag::HIDDEN;
                 }
                 if f.has_modifier(c, Soft::Inline) {
                     d.flags |= flag::INLINE;

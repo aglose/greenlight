@@ -205,6 +205,7 @@ checks! {
     manifest_resource,
     manifest_typo,
     media_browser_service_compat_version,
+    member_extension_conflict,
     merge_marker,
     merge_root_frame_layout,
     missing_class,

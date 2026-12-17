@@ -63,6 +63,36 @@ pub mod flag {
     /// only): no call sees it. Read from the text, so an annotation of that simple name from
     /// elsewhere sets it too; it only ever makes a candidate less sure.
     pub const HIDDEN: u32 = 1 << 29;
+    /// `@Deprecated`: for a project declaration, an annotation of that simple name at any level
+    /// (`Decl::dep` says what it is); for a library one, Java's or Kotlin's (the classpath's
+    /// `callable_flags::DEPRECATED`).
+    pub const DEPRECATED: u32 = 1 << 30;
+}
+
+/// A piece of a string constant as written: literal text, or the simple name of a `const val`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Piece {
+    Lit(Box<str>),
+    Ref(Box<str>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DepLevel {
+    Warning,
+    Error,
+    Hidden,
+    /// Not a level the stub can read, a use-site target, or more than one such annotation.
+    Unknown,
+}
+
+/// A declaration's `@Deprecated`, read from the text: what resolving it needs.
+#[derive(Clone, Debug)]
+pub struct DepStub {
+    /// The annotation's type as written (`Deprecated`, `kotlin.Deprecated`).
+    pub ann: Box<str>,
+    pub level: DepLevel,
+    /// The message, or `None` where it is not a string constant the stub can read.
+    pub msg: Option<Vec<Piece>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -137,6 +167,10 @@ pub struct Decl {
     pub children: Vec<u32>,
     /// The declaration's node in its file's tree (the same tree whenever the file is parsed).
     pub node: u32,
+    /// Its `@Deprecated` (set with `flag::DEPRECATED`).
+    pub dep: Option<Box<DepStub>>,
+    /// A `const val`'s string value, as written.
+    pub const_str: Option<Box<[Piece]>>,
 }
 
 pub const NONE: u32 = u32::MAX;
@@ -412,7 +446,141 @@ pub fn extract(f: &KtFile, file: u32) -> FileStub {
         s.imports.push(Imp { path: path.into(), name: ident(i.local_name()), star: i.star, aliased: i.alias.is_some() });
     }
     members(f, 0, NONE, &mut s);
+    for d in s.decls.iter_mut() {
+        if f.tree.child(d.node, K::ModifierList).is_none() {
+            continue;
+        }
+        if let Some(dep) = deprecation(f, d.node) {
+            d.flags |= flag::DEPRECATED;
+            d.dep = Some(Box::new(dep));
+        }
+        if d.kind == DeclKind::Prop && d.flags & flag::CONST != 0 && d.parent == NONE {
+            d.const_str = psi::initializer(f, d.node).and_then(|e| string_pieces(f, e)).map(Vec::into_boxed_slice);
+        }
+    }
     s
+}
+
+/// A declaration's annotation named `Deprecated`, as written: its level and message. A use-site
+/// target, a second such annotation or `@DeprecatedSinceKotlin` leave the level unknown.
+fn deprecation(f: &KtFile, decl: u32) -> Option<DepStub> {
+    let tree = f.tree;
+    let mut out: Option<DepStub> = None;
+    let mut unknown = false;
+    for a in f.annotations(decl) {
+        let name = f.annotation_name(a);
+        if name == b"DeprecatedSinceKotlin" {
+            unknown = true;
+            continue;
+        }
+        if name != b"Deprecated" {
+            continue;
+        }
+        let Some(ty) = tree.child(a, K::TypeReference) else { continue };
+        if out.is_some() || f.span(a).0 + 1 != f.span(ty).0 {
+            // A second one, or a use-site target (`@get:Deprecated`).
+            unknown = true;
+        }
+        let (mut msg, mut level) = (None, Some(DepLevel::Warning));
+        let mut named = false;
+        let mut i = 0usize;
+        if let Some(list) = tree.child(a, K::ValueArgumentList) {
+            for arg in tree.children(list).filter(|&c| tree.k(c) == K::ValueArgument) {
+                let Some(e) = psi::arg_expression(f, arg) else { continue };
+                let which: &[u8] = match tree.child(arg, K::ValueArgumentName) {
+                    Some(n) => {
+                        named = true;
+                        f.text(n)
+                    }
+                    // A positional argument after a named one is not read.
+                    None if named => b"",
+                    None => {
+                        i += 1;
+                        match i {
+                            1 => b"message",
+                            2 => b"replaceWith",
+                            3 => b"level",
+                            _ => b"",
+                        }
+                    }
+                };
+                match which {
+                    b"message" => msg = string_pieces(f, e),
+                    b"level" => {
+                        let t = f.text(e);
+                        let last = t.rsplit(|&b| b == b'.').next().unwrap_or(t);
+                        let qualified = matches!(t.strip_suffix(last), Some(b"DeprecationLevel." | b"kotlin.DeprecationLevel."));
+                        level = match last {
+                            b"WARNING" if qualified => Some(DepLevel::Warning),
+                            b"ERROR" if qualified => Some(DepLevel::Error),
+                            b"HIDDEN" if qualified => Some(DepLevel::Hidden),
+                            _ => None,
+                        };
+                    }
+                    b"replaceWith" => {}
+                    _ => level = None,
+                }
+            }
+        }
+        out = Some(DepStub { ann: text(f, ty), level: level.unwrap_or(DepLevel::Unknown), msg });
+    }
+    let mut out = out?;
+    if unknown {
+        out.level = DepLevel::Unknown;
+    }
+    Some(out)
+}
+
+/// A string constant as written: string literals without templates, joined with `+`, and the
+/// simple names of constants. `None` for anything else.
+pub fn string_pieces(f: &KtFile, e: u32) -> Option<Vec<Piece>> {
+    let tree = f.tree;
+    let e = psi::deparenthesize(f, e);
+    match tree.k(e) {
+        K::StringTemplate => {
+            let raw = f.text(e).starts_with(b"\"\"\"");
+            let mut s = String::new();
+            for c in tree.children(e) {
+                match tree.k(c) {
+                    K::LiteralStringEntry => s.push_str(f.text_str(c)),
+                    K::EscapeStringEntry if !raw => s.push(unescape(f.text(c))?),
+                    _ => return None,
+                }
+            }
+            Some(vec![Piece::Lit(s.into())])
+        }
+        K::NameRef => Some(vec![Piece::Ref(ident(f.text(e)))]),
+        K::Binary => {
+            let op = tree.child(e, K::OperationRef)?;
+            if f.text(op) != b"+" {
+                return None;
+            }
+            let mut it = tree.children(e).filter(|&c| c != op);
+            let (l, r) = (it.next()?, it.next()?);
+            let mut out = string_pieces(f, l)?;
+            out.extend(string_pieces(f, r)?);
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+/// The character an escape of a string literal stands for.
+fn unescape(t: &[u8]) -> Option<char> {
+    match t {
+        b"\\t" => Some('\t'),
+        b"\\b" => Some('\u{8}'),
+        b"\\n" => Some('\n'),
+        b"\\r" => Some('\r'),
+        b"\\'" => Some('\''),
+        b"\\\"" => Some('"'),
+        b"\\\\" => Some('\\'),
+        b"\\$" => Some('$'),
+        _ => {
+            let hex = t.strip_prefix(b"\\u").filter(|h| h.len() == 4)?;
+            char::from_u32(u32::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?)
+        }
+    }
 }
 
 fn push(s: &mut FileStub, d: Decl) -> u32 {
@@ -442,6 +610,8 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
         supers: Vec::new(),
         children: Vec::new(),
         node: NONE,
+        dep: None,
+        const_str: None,
     };
     for c in f.tree.children(container) {
         match f.tree.k(c) {

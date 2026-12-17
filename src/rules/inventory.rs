@@ -6,7 +6,6 @@ use crate::rules::Origin;
 
 /// (origin, rule set or category, id, on by default, why greenlight does not run it).
 pub static NOT_PORTED: &[(Origin, &str, &str, bool, &str)] = &[
-    (Origin::Detekt, "potential-bugs", "Deprecation", false, "needs type resolution (detekt runs it only with a classpath)"),
     (Origin::Lint, "Correctness", "Aligned16KB", true, "needs bytecode or binary files"),
     (Origin::Lint, "Correctness", "GuardedBy", false, "needs resolved types or calls"),
     (Origin::Lint, "Correctness", "Immutable", false, "needs resolved types or calls"),

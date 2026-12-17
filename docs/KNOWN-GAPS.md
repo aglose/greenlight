@@ -269,6 +269,46 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
 - **`WrongSdkInt` (`api`):** the `SDK_INT_FULL` half (resolves only with compileSdk 36), qualified
   or cross-file constants, and levels of exactly `100_000`/`100_001` (`gap-wrong_sdk_int*`).
 
+## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
+
+detekt reports the first `DEPRECATION` warning the compiler puts on each element. greenlight
+reports two kinds of element, where it is certain (`src/rules/detekt/deprecation.rs`): calls
+whose every remaining candidate is deprecated with one message (a project function or
+constructor whose `@Deprecated` resolves to `kotlin.Deprecated` at level `WARNING`, with a
+message of string literals, `+` and top-level `const val`s; a Java method or constructor of the
+libraries, `Deprecated in Java`), and type references naming a deprecated project class or
+typealias or Java class as written. Everything else is left to detekt (`missed.txt` of
+`tests/fixtures/types/Deprecation` allows 65 of its 264):
+
+- **Kotlin libraries' deprecations** (`capitalize`, `Char.toInt`, `sumBy`, `readLine`): their
+  level, message and `DeprecatedSinceKotlin` (judged against API 2.4) are not read from the
+  class files.
+- **Properties, fields and Java getters as properties** (`h.oldProp`, `Date(0).year`,
+  `Context.VIBRATOR_SERVICE`, `defaultDisplay`), with their accessor-specific annotations
+  (`@get:`, `@set:`, `@property:`) and deprecated constructor `val` parameters.
+- **Qualifiers and references**: a class or object used as a qualifier (`OldClass.create()`
+  reports `OldClass`), an object as a value, `Foo::class`, callable references (`::oldFun`,
+  `Base::f`), enum entries.
+- **Operator forms**: `+`, `h[0]`, `invoke`, `for` loops' `iterator`, property delegates
+  (`val d by state`, detekt's own test case), infix calls.
+- **Calls the resolver does not settle**: `super.f()` (`super` is not typed), overloads it cannot
+  narrow to the deprecated one (`any(1)` with `any(Any)` beside `any(Int)`), receivers it cannot
+  type (`T::class.java.newInstance()`), the members of local classes (local functions the
+  compiler does not report), Java constructors of `java.lang.String`.
+- **Supertype calls of a class whose constructors differ** (one deprecated, another not, or a
+  Kotlin library's): the compiler reports the constructor it picks there, and also the class when
+  that is deprecated (`android.os.AsyncTask` comes out twice, as greenlight reports it too);
+  greenlight reports a supertype call only when all the class's constructors agree.
+- **`@java.lang.Deprecated` on a Kotlin declaration**: the compiler reports it with an empty
+  message; not taken.
+
+Measured against detekt itself: the fixture (199 of 264, 0 extra); every other type fixture as a
+corpus (9 of 12 findings, 0 extra); the `lint-types` fixtures with the Android 35 platform and
+their AndroidX libraries (187 of 236, 0 extra) and the `lint` fixtures likewise (130 of 390, 0
+extra: most of the rest are `Handler()` supertypes, whose class has an undeprecated constructor
+too, and fields); Element X with its model (0 and 0: the project builds with warnings as
+errors).
+
 ## Findings lost coming from an earlier alpha
 
 Some rules that an earlier 2.0 alpha runs without a classpath run only with type resolution in
@@ -833,4 +873,4 @@ Measured against `./gradlew lintDebug` (AGP 9.6.0-alpha02); fixtures in `tests/f
 - A finding a check reports with its own severity (`Incident.overrideSeverity`) and no option
   naming the issue keeps it; whether lint lets `lint.xml` override it was not measured.
 - `<option>` elements under `<issue>` in `lint.xml` are parsed and resolved across the `lint.xml` / `lintConfig` inheritance chain (`#120`, `src/lintopts.rs` and `src/config.rs`); individual lint checks read options via `LintOptions`/`Effective::option` on demand.
-- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` (`.jar`-only `JAVA_LIBRARY_SCOPE`), `TrulyRandom` (`.class`-only `CLASS_FILE_SCOPE`), `Aligned16KB` (absent from lint 8.9.0), and Layer-7 `Deprecation` remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.
+- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` (`.jar`-only `JAVA_LIBRARY_SCOPE`), `TrulyRandom` (`.class`-only `CLASS_FILE_SCOPE`), and `Aligned16KB` (absent from lint 8.9.0) remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3, and Layer-7 `Deprecation` later as its certain subset: see its section above). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.

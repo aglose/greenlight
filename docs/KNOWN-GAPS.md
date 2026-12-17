@@ -269,6 +269,29 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
 - **`WrongSdkInt` (`api`):** the `SDK_INT_FULL` half (resolves only with compileSdk 36), qualified
   or cross-file constants, and levels of exactly `100_000`/`100_001` (`gap-wrong_sdk_int*`).
 
+## `CoreLibDesugaringV1` (`gradle_dsl.rs`)
+
+Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/desugar`, exact). It
+reports a `com.android.tools:desugar_jdk_libs` 1.x declaration in an Android module's
+`build.gradle.kts`, any configuration, when the module's compile SDK is 35 or later. What it
+leaves to lint (`tests/fixtures/lint/gradle/gap-desugar` shows the first three):
+
+- **A version catalog.** lint reports the `libs.versions.toml` entry itself (the version, or the
+  library's own version string), once per run and whether or not a module uses it; greenlight
+  reports nothing in TOML files. A `libs.…` accessor in the script gets no finding from lint either.
+- **A version that needs evaluating:** a string template (`"…:$v"`, which lint resolves through
+  the build model) and a range (`[1.0,2.0)`); and a prerelease or other non-numeric version.
+- **A compile SDK greenlight does not know:** set by a convention plugin with no model (`.greenlight/model`),
+  through a version catalog other than `libs.versions.x.get().toInt()`, or a preview
+  (`compileSdkPreview`).
+- **Groovy build scripts**, which greenlight does not parse.
+
+The version lint suggests is the newest stable 2.x of `desugar_jdk_libs` it finds in Google's Maven
+repository (online, or its cached index; lint is silent when it has neither). greenlight writes
+`LATEST_DESUGAR_JDK_LIBS` (`src/rules/lint/gradle.rs`, 2.1.5): when Google publishes a newer one,
+the message differs until that constant is updated from
+`https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
+
 ## Findings lost coming from an earlier alpha
 
 Some rules that an earlier 2.0 alpha runs without a classpath run only with type resolution in

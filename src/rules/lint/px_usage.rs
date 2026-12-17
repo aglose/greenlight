@@ -687,7 +687,7 @@ impl<'p, 'a, D: Fn(&Fact) -> bool> DimenLookup<'p, 'a, D> {
         if let Some(d) = n.of(module) {
             return Some(d);
         }
-        let remembered = n.more.len() > REMEMBERED;
+        let remembered = n.more.len() + unsure.len() + generated.len() > REMEMBERED;
         if remembered {
             if let Some(&found) = self.found.get(&(module, name)) {
                 return found;
@@ -708,6 +708,7 @@ impl<'p, 'a, D: Fn(&Fact) -> bool> DimenLookup<'p, 'a, D> {
                     let order = super::resource_scope::module_compile_projects(p, module)?;
                     let mut sorted = order.to_vec();
                     sorted.sort_unstable();
+                    sorted.dedup();
                     let unmodeled = order.iter().any(|&m| !modeled[m as usize]);
                     Some(Deps { sorted: sorted.into_boxed_slice(), unmodeled })
                 })
@@ -771,7 +772,10 @@ impl<'p, 'a, D: Fn(&Fact) -> bool> DimenLookup<'p, 'a, D> {
                     continue;
                 }
                 if let Some(n) = names.get_mut(v.name.as_bytes()) {
-                    n.doubts().1.push(i as u32);
+                    let generated = &mut n.doubts().1;
+                    if generated.last().copied() != Some(i as u32) {
+                        generated.push(i as u32);
+                    }
                 }
             }
         }

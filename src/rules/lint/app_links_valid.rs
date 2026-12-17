@@ -52,6 +52,7 @@
 //! `%` escape in a test URL. greenlight stops at the same place.
 
 use crate::rules::prelude::*;
+use crate::sem::fx::FxMap;
 use crate::xml::XmlDoc;
 use std::borrow::Cow;
 
@@ -178,6 +179,8 @@ const UNMERGEABLE: u16 = 6;
 /// parser rejects (`duplicate_namespaced_attrs`): neither the merger nor the fallback (the raw
 /// manifest) gives a document, and `checkPartialResults` returns.
 const MERGE_CRASH: u16 = 7;
+/// A deferred manifest's resource reference, with the same escaping as Cx::raw.
+const REFERENCE: u16 = 8;
 
 #[derive(Default)]
 pub struct Check;
@@ -213,6 +216,12 @@ impl LintCheck for Check {
             out.fact(DEFERRED, u32::MAX, 0, f.src, b"", b"", 0);
             for e in f.elems() {
                 out.fact(PLACE, e, f.elem(e).start, b"", b"", b"", 0);
+                for a in f.attrs(e) {
+                    let value = escaped(f.value(a));
+                    if let Some(r) = parse_ref(&value).filter(|r| !r.is_framework()) {
+                        out.fact(REFERENCE, u32::MAX, a.name_start, r.ty, r.name, b"", 0);
+                    }
+                }
             }
         } else {
             walk(&Cx { f, res: &Literal }, &mut Now { f, out });
@@ -231,6 +240,7 @@ impl LintCheck for Check {
         let places = p.own(PLACE);
         // `resource_modules` per module, of the manifests that look a resource up.
         let scopes: Scopes = Default::default();
+        let index = std::cell::OnceCell::new();
         for fact in p.own(DEFERRED) {
             let text = p.s(fact.a);
             let mut doc = XmlDoc::default();
@@ -238,7 +248,7 @@ impl LintCheck for Check {
             let f = XmlFile { path: p.path(fact.file), src: text, doc: &doc, kind: XmlKind::Manifest };
             let lo = places.partition_point(|pl| pl.file < fact.file);
             let hi = places.partition_point(|pl| pl.file <= fact.file);
-            let table = Table { p, gradle, scope: Default::default(), scopes: &scopes, manifest: fact.file };
+            let table = Table { p, gradle, scope: Default::default(), scopes: &scopes, index: &index, manifest: fact.file };
             let mut later = Later { f: &f, file: fact.file, places: &places[lo..hi], out: &mut *out, splits: Vec::new() };
             walk(&Cx { f: &f, res: &table }, &mut later);
             for (filter, hosts) in later.splits {
@@ -639,6 +649,34 @@ impl Resources for Literal {
     }
 }
 
+/// Keep only names mentioned in deferred manifests. Preserve all definitions in fact order:
+/// module visibility and source-set eligibility depend on the manifest doing the lookup.
+#[derive(Default)]
+struct Matches<'p> {
+    definitions: Vec<&'p Fact>,
+    values: Vec<&'p Fact>,
+}
+
+type Index<'p> = FxMap<(&'p [u8], &'p [u8]), Matches<'p>>;
+
+fn resource_index<'p>(p: &'p Project) -> Index<'p> {
+    let mut index = Index::default();
+    for r in p.own(REFERENCE) {
+        index.entry((p.s(r.a), p.s(r.b))).or_default();
+    }
+    for d in p.core(core::RES_DEF) {
+        if let Some(m) = index.get_mut(&(p.s(d.a), p.s(d.b))) {
+            m.definitions.push(d);
+        }
+    }
+    for v in p.own(VALUE) {
+        if let Some(m) = index.get_mut(&(p.s(v.a), p.s(v.b))) {
+            m.values.push(v);
+        }
+    }
+    index
+}
+
 /// The project's resources and placeholders, as far as greenlight can tell their values.
 struct Table<'p, 's> {
     p: &'p Project<'p>,
@@ -650,6 +688,7 @@ struct Table<'p, 's> {
     scope: std::cell::OnceCell<std::rc::Rc<(Option<Vec<bool>>, bool)>>,
     /// Those of every manifest of the run, by module.
     scopes: &'s Scopes,
+    index: &'s std::cell::OnceCell<Index<'p>>,
     /// The manifest whose values are looked up.
     manifest: u32,
 }
@@ -698,6 +737,7 @@ impl Resources for Table<'_, '_> {
             return Some(raw);
         }
         let p = self.p;
+        let matches = self.index.get_or_init(|| resource_index(p)).get(&(r.ty, r.name))?;
         let (modules, scope_known) = self.scope();
         let visible = |file: u32| sees(modules, p, file);
         let own = p.module(self.manifest);
@@ -705,7 +745,7 @@ impl Resources for Table<'_, '_> {
         // Whether the manifest's own module defines it (whose resources it sees, whether the
         // scope is known or not).
         let mut own_defines = false;
-        for d in p.core(core::RES_DEF).iter().filter(|d| p.s(d.b) == r.name && p.s(d.a) == r.ty && visible(d.file)) {
+        for d in matches.definitions.iter().filter(|d| visible(d.file)) {
             if self.holds(d.file)? {
                 defined += 1;
                 own_defines |= p.module(d.file) == own;
@@ -720,7 +760,7 @@ impl Resources for Table<'_, '_> {
         // greenlight's to know, so they must all be plain words, and agree.
         let mut first: Option<&[u8]> = None;
         let mut count = 0;
-        for v in p.own(VALUE).iter().filter(|v| p.s(v.a) == r.ty && p.s(v.b) == r.name && visible(v.file) && self.holds(v.file) == Some(true)) {
+        for v in matches.values.iter().filter(|v| visible(v.file) && self.holds(v.file) == Some(true)) {
             match first {
                 None => first = Some(p.s(v.c)),
                 Some(f) if f != p.s(v.c) => return None,

@@ -185,7 +185,7 @@ Remaining work to reach real parity on `callisto`/`home`:
    | SDK platform data greenlight does not read (`permission-versions.xml`) | 2 | `InvalidPurposeString`, `MissingPurpose` |
    | Measured silent in lint 9.6 / removed from lint / needs overload resolution beyond the resolver | 3 | `ContextCastToActivity`, `InstantAppCall`, `CoilErrorFunction` |
 
-   `CoreLibDesugaringV1` is ported (`gradle_dsl.rs`, fixture `tests/fixtures/lint/gradle/desugar`, exact against lint 9.6 run by `./gradlew lint`): the literal `com.android.tools:desugar_jdk_libs:1.x` declarations of a module whose compile SDK is 35 or later. Its misses are in `docs/KNOWN-GAPS.md`.
+   `CoreLibDesugaringV1` is ported (`gradle_dsl.rs`, fixtures `tests/fixtures/lint/gradle/desugar` and `desugar-sdk`, exact against lint 9.6 run by `./gradlew lint`): the literal `com.android.tools:desugar_jdk_libs:1.x` declarations of a module whose compile SDK is 35 or later. Its misses are in `docs/KNOWN-GAPS.md`.
 
    `GlobalOptionInConsumerRules` stays unported after an assessment against lint 9.6 (AGP 9.6.0-alpha02). It reads the `proguard.txt` of resolved external AARs only: AGP itself fails the build for a global option in a module's own consumer rules. Under `./gradlew lint` lint reports a library at its literal declaration in the build script when there is one. Every other copy is at the AAR's `proguard.txt` in the Gradle transform cache (an absolute path with a hash, no line), one per analysed compile classpath, or at a version catalog entry. Only the literal-declaration subset could be exact, which misses most findings of a catalog-based project.
 

@@ -183,9 +183,14 @@ const ANDROID_SCRIPT: u16 = 5;
 /// `b` = `group:artifact` (when literal/template) or empty, `c` = catalog accessor (`libs.foo.bar`) or empty.
 const DECLARED_DEP: u16 = 6;
 /// A `desugar_jdk_libs` 1.x dependency in a build script (`CoreLibDesugaringV1`): `a` = the
-/// version's lower bound, `n` = the compile SDK the script itself sets (`u64::MAX` when it does
-/// not say).
+/// version's lower bound, `n` = the compile SDK the script itself sets last in `android { }`
+/// ([`SCRIPT_SDK_UNSET`] when it sets none, [`SCRIPT_SDK_UNREAD`] when greenlight cannot read it),
+/// `b` = the catalog accessor of an unread `libs.versions.x.get().toInt()` (`x`), or empty.
 const SCRIPT_DESUGAR: u16 = 7;
+/// A `SCRIPT_DESUGAR` script sets no compile SDK.
+const SCRIPT_SDK_UNSET: u64 = u64::MAX;
+/// A `SCRIPT_DESUGAR` script sets a compile SDK greenlight does not read.
+const SCRIPT_SDK_UNREAD: u64 = u64::MAX - 1;
 
 /// The newest stable `com.android.tools:desugar_jdk_libs` 2.x, which lint looks up in Google's
 /// Maven repository (online, or its cached index) to suggest. Check it against
@@ -364,14 +369,14 @@ impl LintCheck for Check {
             }
         }
         // `checkCoreLibraryDesugaringCompatibility`: lint asks the build model for the compile
-        // target; greenlight takes the module's (the model's, else what its script says). Silent
-        // when neither says, or for a preview.
+        // target. greenlight takes the model's (`.greenlight/model`), else the last one the
+        // script sets in `android { }`, else (the script sets none) the module's. Silent when
+        // none of them says, or for a preview.
         for fact in p.own(SCRIPT_DESUGAR) {
             if !is_android_script(fact.file) {
                 continue;
             }
-            let compile_sdk = p.module_info.get(p.module(fact.file) as usize).and_then(|m| m.compile_sdk).map(u64::from).unwrap_or(fact.n);
-            if compile_sdk != u64::MAX && compile_sdk >= 35 {
+            if script_compile_sdk(p, fact).is_some_and(|sdk| sdk >= 35) {
                 let message = format!(
                     "Core library desugaring runtime library version {} does not support `compileSdk=35` or later; please upgrade to version {LATEST_DESUGAR_JDK_LIBS}",
                     p.str(fact.a)
@@ -746,6 +751,33 @@ fn is_catalog_accessor(f: &KtFile, mut e: u32) -> bool {
         e = lhs;
     }
     tree.k(e) == K::NameRef
+}
+
+/// The compile SDK of the module of a `SCRIPT_DESUGAR` fact: the build model's; else what its
+/// script sets last (an integer, or a `[versions]` entry of the `libs` catalog); else, when the
+/// script sets none, what greenlight read of the module's build (`ModuleInfo::compile_sdk`).
+fn script_compile_sdk(p: &Project, fact: &Fact) -> Option<u64> {
+    let module = p.module(fact.file);
+    let dir = p.modules.get(module as usize)?;
+    if let Some(sdk) = p.model.as_deref().and_then(|m| m.find_module(dir)).and_then(|m| m.compile_sdk) {
+        return Some(u64::from(sdk));
+    }
+    match fact.n {
+        SCRIPT_SDK_UNSET => p.module_info.get(module as usize).and_then(|m| m.compile_sdk).map(u64::from),
+        SCRIPT_SDK_UNREAD => {
+            let alias = p.str(fact.b);
+            if alias.is_empty() {
+                return None;
+            }
+            let entry = p.version_catalog()?.versions.iter().find(|v| crate::catalog::same_alias(&v.alias, alias))?;
+            let version = &entry.version;
+            if version.strictly.is_some() || version.prefer.is_some() {
+                return None;
+            }
+            version.require.as_deref()?.parse().ok()
+        }
+        level => Some(level),
+    }
 }
 
 /// Resolve a `DECLARED_DEP` fact to `group:artifact` (from literal string or version catalog).

@@ -271,19 +271,27 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
 
 ## `CoreLibDesugaringV1` (`gradle_dsl.rs`)
 
-Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/desugar`, exact). It
-reports a `com.android.tools:desugar_jdk_libs` 1.x declaration in an Android module's
-`build.gradle.kts`, any configuration, when the module's compile SDK is 35 or later. What it
-leaves to lint (`tests/fixtures/lint/gradle/gap-desugar` shows the first three):
+Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/desugar` and
+`desugar-sdk`, exact). It reports a `com.android.tools:desugar_jdk_libs` 1.x declaration in an
+Android module's `build.gradle.kts`, any configuration, when the module's compile SDK is 35 or
+later. lint asks the build model for that SDK. greenlight takes the model's (`.greenlight/model`);
+without one, the last compile SDK the script sets for `android`: `compileSdk = N`,
+`android.compileSdk = N`, `compileSdk { version = release(N) }`, or a `libs.versions.x.get().toInt()`
+in either form; only when the script sets none, what greenlight read of the module's build. A last
+setting it cannot read (a variable, a call, a preview, another receiver such as
+`configure<LibraryExtension> { }`) leaves it silent, never judged by an earlier one
+(`desugar-sdk` has both). What it leaves to lint (`tests/fixtures/lint/gradle/gap-desugar` shows
+the first three):
 
 - **A version catalog.** lint reports the `libs.versions.toml` entry itself (the version, or the
   library's own version string), once per run and whether or not a module uses it; greenlight
   reports nothing in TOML files. A `libs.…` accessor in the script gets no finding from lint either.
 - **A version that needs evaluating:** a string template (`"…:$v"`, which lint resolves through
   the build model) and a range (`[1.0,2.0)`); and a prerelease or other non-numeric version.
-- **A compile SDK greenlight does not know:** set by a convention plugin with no model (`.greenlight/model`),
-  through a version catalog other than `libs.versions.x.get().toInt()`, or a preview
-  (`compileSdkPreview`).
+- **A compile SDK greenlight does not know:** set by a convention plugin with no model
+  (`.greenlight/model`), last set in a form it does not read (a variable, a call, a catalog
+  version other than a plain `[versions]` string read by `libs.versions.x.get().toInt()`, another
+  receiver), or a preview (`compileSdkPreview`, `preview(…)`).
 - **Groovy build scripts**, which greenlight does not parse.
 
 The version lint suggests is the newest stable 2.x of `desugar_jdk_libs` it finds in Google's Maven

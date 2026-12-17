@@ -24,8 +24,12 @@
 //!   definition of the resource it can see is the same plain word (and, in lint's command-line
 //!   layout, that there is none). In a Gradle build the repository holds the manifest's module and
 //!   the project modules on its compile classpath, not one a dependency reaches through
-//!   `implementation` (`resource_modules`). A manifest holding such a value is therefore checked in
-//!   `finish`, by the same code over the same text, parsed again.
+//!   `implementation`, nor one only a `release` configuration names (`resource_modules`). Where
+//!   the build scripts leave that open (a product flavor's configuration, without a model that
+//!   settles it), greenlight takes the value only from a definition in the manifest's own module,
+//!   which lint lists first, and every definition in a module it depends on in any way must agree.
+//!   A manifest holding such a value is therefore checked in `finish`, by the same code over the
+//!   same text, parsed again.
 //! - A manifest placeholder (`${host}`) becomes the build variant's value. Without Gradle (lint's
 //!   command-line layout) lint has no variant and keeps the value; in a Gradle module greenlight cannot
 //!   know the variant's placeholders.
@@ -232,7 +236,8 @@ impl LintCheck for Check {
             let f = XmlFile { path: p.path(fact.file), src: text, doc: &doc, kind: XmlKind::Manifest };
             let lo = places.partition_point(|pl| pl.file < fact.file);
             let hi = places.partition_point(|pl| pl.file <= fact.file);
-            let table = Table { p, gradle, modules: resource_modules(p, fact.file), manifest: fact.file };
+            let (modules, scope_known) = resource_modules(p, fact.file);
+            let table = Table { p, gradle, modules, scope_known, manifest: fact.file };
             let mut later = Later { f: &f, file: fact.file, places: &places[lo..hi], out: &mut *out, splits: Vec::new() };
             walk(&Cx { f: &f, res: &table }, &mut later);
             for (filter, hosts) in later.splits {
@@ -318,22 +323,24 @@ fn visible_modules(p: &Project, file: u32) -> Option<Vec<bool>> {
 /// The modules whose resources lint's repository for one module holds (`ALL_DEPENDENCIES`): itself
 /// and the project modules on its compile classpath (`resource_scope`): not one a dependency
 /// reaches through `implementation`, though its manifest is merged. `None`: the whole project, in
-/// lint's command-line layout.
-fn resource_modules(p: &Project, file: u32) -> Option<Vec<bool>> {
+/// lint's command-line layout. The flag says whether greenlight knows those modules; when not
+/// (`script_compile_projects` cannot tell), the modules are `visible_modules`', a superset.
+fn resource_modules(p: &Project, file: u32) -> (Option<Vec<bool>>, bool) {
     if p.modules.is_empty() {
-        return None;
+        return (None, true);
     }
     let mut seen = vec![false; p.modules.len()];
     let m = p.module(file);
     if m == u32::MAX {
-        return Some(seen);
+        return (Some(seen), true);
     }
+    let deps = super::resource_scope::module_compile_projects(p, m).or_else(|| super::resource_scope::script_compile_projects(p, m));
+    let Some(deps) = deps else { return (visible_modules(p, file), false) };
     seen[m as usize] = true;
-    let deps = super::resource_scope::module_compile_projects(p, m).unwrap_or_else(|| super::resource_scope::script_compile_projects(p, m));
     for d in deps {
         seen[d as usize] = true;
     }
-    Some(seen)
+    (Some(seen), true)
 }
 
 fn sees(visible: &Option<Vec<bool>>, p: &Project, file: u32) -> bool {
@@ -625,6 +632,9 @@ struct Table<'p> {
     gradle: bool,
     /// The modules whose resources the manifest's module sees (`ALL_DEPENDENCIES`: `resource_modules`).
     modules: Option<Vec<bool>>,
+    /// Whether `modules` are those lint's repository holds; if not, they are more, and a value is
+    /// taken only where the manifest's own module defines it (lint lists those items first).
+    scope_known: bool,
     /// The manifest whose values are looked up.
     manifest: u32,
 }
@@ -691,6 +701,13 @@ impl Resources for Table<'_> {
             count += 1;
         }
         let first = first?;
+        if !self.scope_known {
+            let own = p.module(self.manifest);
+            let defines = |file: u32| p.module(file) == own && self.holds(file) == Some(true);
+            if !p.core(core::RES_DEF).iter().any(|d| p.s(d.a) == r.ty && p.s(d.b) == r.name && defines(d.file)) {
+                return None;
+            }
+        }
         (count == defined).then(|| Cow::Owned(first.to_vec()))
     }
 }

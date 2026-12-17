@@ -19,7 +19,8 @@
 //!   facts and matched in `finish`. lint takes the first definition its resource repository
 //!   lists that is in `dp`: the module's own, folders in the order of their names (`values`
 //!   first), files by name; then those of the project modules it depends on (`DimenLookup` says
-//!   where greenlight can tell which). If the module's own definition has
+//!   where greenlight can tell which: not where the module or a dependency defines the name in a
+//!   source set other than `main`). If the module's own definition has
 //!   `tools:ignore="SpUsage"` nothing is reported.
 //!
 //! Quirks kept: a `<style>` is no longer looked at after an item whose first node is not text or
@@ -513,7 +514,11 @@ pub(super) fn display_path(path: &str) -> String {
 /// through a dependency's `implementation` is not seen, one reached through an `api` is; the
 /// first qualifying definition of the module's own wins over the dependencies' (`12sp` of its own
 /// does not qualify, `14dp` of a library's then does); between dependencies, the one declared
-/// first wins. greenlight decides a dependency's definition only where that order cannot matter:
+/// first wins. greenlight takes the module's own first definition only where no definition of
+/// the name in the module is outside `main` (a build type's or a flavor's source set, by the
+/// model, or by the directory without one: `src/release/res` is not in the variant lint
+/// analyses, `src/debug/res` may shadow `main`). It decides a dependency's definition only where
+/// lint's order cannot matter:
 ///
 /// - the model says which project modules are on the compile classpath of every debug variant
 ///   of the module (the variant `lintDebug` analyses), and they agree;
@@ -546,10 +551,16 @@ impl<'p, 'a> DimenLookup<'p, 'a> {
     /// first one, else the dependencies' (`None` where greenlight cannot tell). `declines`: a
     /// dependency's definition after which the check stays silent.
     pub(super) fn find(&mut self, module: u32, name: &'p [u8], declines: impl Fn(&Fact) -> bool) -> Option<&'p Fact> {
+        let p = self.p;
+        let unsure = self.unsure.get_or_insert_with(|| unsure(p));
+        // The module's own definitions in a build type's or a flavor's source set (`src/release`)
+        // may not be in the variant lint analyses, or may shadow the `main` one.
+        if unsure.contains(&(module, name)) {
+            return None;
+        }
         if let Some(&d) = self.first.get(&(module, name)) {
             return Some(d);
         }
-        let p = self.p;
         let model = p.model.as_deref()?;
         let own = model.find_module(p.modules.get(module as usize)?)?;
         if generates(own, name) {
@@ -563,7 +574,7 @@ impl<'p, 'a> DimenLookup<'p, 'a> {
         if deps.is_empty() {
             return None;
         }
-        let unsure = self.unsure.get_or_insert_with(|| unsure(p, model));
+        let unsure = self.unsure.as_ref()?;
         let mut found: Option<&Fact> = None;
         for &dep in deps {
             if unsure.contains(&(dep, name)) || model.find_module(&p.modules[dep as usize]).is_none_or(|m| generates(m, name)) {
@@ -583,13 +594,30 @@ impl<'p, 'a> DimenLookup<'p, 'a> {
     }
 }
 
-/// The dimensions greenlight cannot place, by module and name: a definition outside a `main`
-/// resource directory of the model (or in none it lists).
-fn unsure<'p>(p: &'p Project, model: &crate::model::Model) -> std::collections::HashSet<(u32, &'p [u8])> {
+/// The dimensions greenlight cannot place, by module of a Gradle build and name: a definition
+/// outside a `main` resource directory of the model (or in none it lists); for a module the model
+/// lists no resource directory of (not one it tells of, a Kotlin Multiplatform library), one in a
+/// source set's directory other than `main` (`src/release/res`).
+fn unsure<'p>(p: &'p Project) -> std::collections::HashSet<(u32, &'p [u8])> {
     let mut out = std::collections::HashSet::new();
+    let model = p.model.as_deref();
     for d in p.core(crate::project::core::RES_DEF) {
-        if p.s(d.a) == b"dimen" && !in_main_res(model, p.path(d.file)) {
-            out.insert((p.module(d.file), p.s(d.b)));
+        let m = p.module(d.file);
+        if p.s(d.a) != b"dimen" || m == u32::MAX {
+            continue;
+        }
+        let path = p.path(d.file);
+        let dir = p.modules[m as usize].as_str();
+        let listed = |model: &&crate::model::Model| model.find_module(dir).is_some_and(|m| m.source_dirs.iter().any(|sd| sd.kind == "res"));
+        let outside = match model.filter(listed) {
+            Some(model) => !in_main_res(model, path),
+            None => {
+                let inner = path.strip_prefix(dir).unwrap_or(path).trim_start_matches('/');
+                inner.strip_prefix("src/").and_then(|rest| rest.split_once('/')).is_some_and(|(set, rest)| rest.starts_with("res/") && set != "main" && set != "androidMain")
+            }
+        };
+        if outside {
+            out.insert((m, p.s(d.b)));
         }
     }
     out

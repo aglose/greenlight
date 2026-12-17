@@ -13,4 +13,6 @@ android {
 dependencies {
     implementation(project(":lib"))
     implementation(project(":ds"))
+    debugImplementation(project(":dbg"))
+    releaseImplementation(project(":rel"))
 }

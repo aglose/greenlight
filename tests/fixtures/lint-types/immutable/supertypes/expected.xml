@@ -1,0 +1,700 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;supertypes&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="supertypes"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="ImmAbs is annotated as immutable, but field ImmAbs.p is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Immutable abstract class ImmAbs(var p: Int)"
+        errorLine2="                                 ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="10"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Impl : ImmI { var x = 1 }"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="14"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Impl2 : Plain, ImmI"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="15"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Impl3 : ImmI, ImmJ"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="16"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Impl4 is annotated as immutable, but field Impl4.y is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Impl4 : ImmOpen(), ImmJ { var y = 1 }"
+        errorLine2="                                ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="17"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="interface SubI : ImmI"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="18"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="object Obj : ImmI { var o = 1 }"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="19"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="/** doc */"
+        errorLine2="^">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="20"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="// comment"
+        errorLine2="^">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="22"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Sub is annotated as immutable, but field Sub.l is of type List which is mutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Sub : ImmOpen() { var q = 1; val l: List&lt;Int> = listOf() }"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="26"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Sub is annotated as immutable, but field Sub.q is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Sub : ImmOpen() { var q = 1; val l: List&lt;Int> = listOf() }"
+        errorLine2="                        ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="26"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Sub2 is annotated as immutable, but field Sub2.q is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Sub2 : Mid() { var q = 1 }"
+        errorLine2="                     ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="27"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Sub3 is annotated as immutable, but field Sub3.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Sub3(var a: Int) : ImmAbs(1)"
+        errorLine2="           ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="28"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Sub4 is annotated as immutable, but field Sub4.q is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Sub4 : ImmGen&lt;String>() { var q = 1 }"
+        errorLine2="                                ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="29"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Sub5 is annotated as immutable, but field Sub5.q is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Sub5 : ImmOpen(), Plain { var q = 1 }"
+        errorLine2="                                ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="30"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Outer { class N : ImmI; inner class I : ImmOpen() { var r = 1 } }"
+        errorLine2="              ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="31"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="I is annotated as immutable, but field I.r is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Outer { class N : ImmI; inner class I : ImmOpen() { var r = 1 } }"
+        errorLine2="                                                          ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="31"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Comp { companion object : ImmI { var c = 1 } }"
+        errorLine2="             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="32"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="The anonymous class&apos;s supertype is annotated as immutable, but field a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="val anon = object : ImmI { var a = 1 }"
+        errorLine2="                           ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="33"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="fun f() { class L : ImmI }"
+        errorLine2="          ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="34"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="data class D(val a: Int) : ImmI"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="35"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="abstract class AbsImpl : ImmI"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="36"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="sealed class Se : ImmI"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="37"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Aliased is annotated as immutable, but field Aliased.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Imm2 class Aliased(var a: Int)"
+        errorLine2="                    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="38"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Qualified is annotated as immutable, but field Qualified.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@com.google.errorprone.annotations.Immutable class Qualified(var a: Int)"
+        errorLine2="                                                             ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="39"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="WithSuper is annotated as immutable, but field WithSuper.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Immutable class WithSuper(var a: Int) : Exception()"
+        errorLine2="                           ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="40"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="WithOpen is annotated as immutable, but field OpenWithVar.w is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Immutable class WithOpen(var a: Int) : OpenWithVar()"
+        errorLine2="                 ~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="41"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="WithOpen is annotated as immutable, but field WithOpen.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Immutable class WithOpen(var a: Int) : OpenWithVar()"
+        errorLine2="                          ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="41"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="WithIface is annotated as immutable, but field WithIface.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Immutable class WithIface(var a: Int) : Plain, java.io.Serializable"
+        errorLine2="                           ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="43"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Gen2 is annotated as immutable, but field Gen2.a is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Immutable class Gen2(var a: Int) : ImmGen&lt;List&lt;Int>>()"
+        errorLine2="                      ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="44"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Fun : () -> Unit, ImmI { override fun invoke() {} }"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="45"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Ex : Exception(), ImmI"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="48"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class ViaAlias : II"
+        errorLine2="~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="50"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Del(i: ImmI) : ImmI by i"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="51"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Mixed is annotated as immutable, but field Mixed.m is not final"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Mixed : ImmOpen(), ImmI { var m = 1 }"
+        errorLine2="                                ~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="52"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="@Deprecated(&quot;x&quot;) class AnnotatedOther : ImmI"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="53"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Class extends @Immutable type test.pkg.ImmI, but is not annotated as immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Holder { companion object Named : ImmI }"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="54"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="Immutable"
+        severity="Error"
+        message="Generic is annotated as immutable, but field Generic.t is of generic type T which is not guaranteed to be immutable"
+        category="Correctness"
+        priority="6"
+        summary="Type declaration annotated with @Immutable is not immutable"
+        explanation="This check validates that all classes annotated with Error Prone&apos;s @Immutable annotation are deeply immutable. It also checks that any class extending an @Immutable-annotated class or implementing an @Immutable-annotated interface are also immutable."
+        url="https://errorprone.info/bugpattern/Immutable"
+        urls="https://errorprone.info/bugpattern/Immutable"
+        errorLine1="class Generic&lt;T> : ImmGen&lt;T>() { val t: T? = null }"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Supers.kt"
+            line="55"
+            column="34"/>
+    </issue>
+
+</issues>

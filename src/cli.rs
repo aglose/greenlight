@@ -173,7 +173,8 @@ Usage:
                                      Check the project (or report on only the files given, changed
                                      or staged); exit 1 if there are findings the baseline doesn't hold
   greenlight fix [ROOT|PATH...] [options]
-                                     Format Kotlin files with ktlint's standard fixers (--dry-run to check only)
+                                     Format Kotlin files with ktlint's standard fixers (--dry-run to check only;
+                                     --lint for lint's safe quick fixes)
   greenlight baseline [ROOT] [options]   Write the baseline from the current findings, or with
                                      --import GLOB, from the baselines of detekt, lint and ktlint
   greenlight rules [--unported] [--json] List every rule, and whether it is implemented (or only those
@@ -269,13 +270,22 @@ Options:
         "fix" => concat!(
             "\
 Usage: greenlight fix [ROOT|PATH...] [options]
+       greenlight fix --lint [ROOT|PATH...] [options]
 
 Format the Kotlin files under ROOT (or the files and directories given, or those changed, staged
 or listed) with ktlint's standard fixers, as each file's .editorconfig says.
 
+With --lint, apply instead the safe quick fixes of the Android lint checks greenlight has them for,
+writing what `lint --apply-suggestions --check` with the same issues writes, byte for byte:
+DisableBaselineAlignment. Only the findings `greenlight check` would report are fixed (not those
+suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held by the
+baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
+
 Options:
+  --lint                 Apply lint's safe quick fixes instead of ktlint's formatting
   --dry-run              Change nothing; list the files that would change (exit 1 if any)
-  --only RULE[,RULE]     Apply only these fixers
+  --only RULE[,RULE]     Apply only these fixers (with --lint, these lint issues, where the
+                         configuration has them on)
   --threads N            Worker threads (default: one per core)
   --exit-zero            With --dry-run, exit 0 even if files would change
   --stats                Print timings and counts to standard error
@@ -500,6 +510,8 @@ struct Args {
     psi: bool,
     /// `fix --dry-run`: report files that would change without modifying them (exit 1 if any).
     dry_run: bool,
+    /// `fix --lint`: apply lint's safe quick fixes instead of ktlint's formatting.
+    lint_fix: bool,
     /// `--exit-zero`: findings do not fail the run (exit 1 becomes 0; errors still exit 2).
     exit_zero: bool,
     /// `--no-types`: the rules that need types are off, and the libraries are never read.
@@ -596,6 +608,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         leaves: false,
         psi: false,
         dry_run: false,
+        lint_fix: false,
         exit_zero: false,
         no_types: false,
         require_model: false,
@@ -692,6 +705,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--leaves" => a.leaves = true,
             "--psi" => a.psi = true,
             "--dry-run" => a.dry_run = true,
+            "--lint" => a.lint_fix = true,
             "--examples" => a.examples = true,
             "--custom" => a.custom = true,
             "--exit-zero" => a.exit_zero = true,
@@ -2263,6 +2277,9 @@ fn collect_kt_files(path: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn cmd_fix(a: &Args) -> Result<i32, String> {
+    if a.lint_fix {
+        return cmd_fix_lint(a);
+    }
     let t0 = Instant::now();
     let scope = crate::targets::resolve(a.explicit_root.as_deref(), &a.rest, &a.sources)?;
     let mut files = Vec::new();
@@ -2375,6 +2392,110 @@ fn cmd_fix(a: &Args) -> Result<i32, String> {
     Ok(if a.dry_run && changed > 0 { 1 } else { 0 })
 }
 
+/// `fix --lint`: run the lint checks that have a safe quick fix greenlight ports, keep the findings
+/// `check` would report, and apply their fixes (`lintfix`), each file once.
+fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
+    let t0 = Instant::now();
+    let fixable: Vec<&str> = crate::lintfix::FIXES.iter().map(|(id, _)| *id).collect();
+    if let Some(bad) = a.only.iter().find(|id| !fixable.contains(&id.as_str())) {
+        return Err(format!("`{bad}` has no lint fix greenlight applies; --lint fixes {}", fixable.join(", ")));
+    }
+    let scope = crate::targets::resolve(a.explicit_root.as_deref(), &a.rest, &a.sources)?;
+    let targets = scope.targets.filter(|t| !t.everything());
+    if targets.as_ref().is_some_and(|t| t.is_empty()) {
+        return Ok(0);
+    }
+    let mut cfg = build_config(a, &scope.root)?;
+    // The fixable issues (or those of --only) run as `check` has them: `cfg.only` would turn them
+    // on whatever lint.xml, `[lint]` or the Gradle `lint { }` options say, and so fix what neither
+    // `check` nor lint reports (lint's `--check` keeps lint.xml's `severity="ignore"`).
+    cfg.restrict = if a.only.is_empty() { fixable.iter().map(|s| s.to_string()).collect() } else { a.only.clone() };
+    cfg.only.clear();
+    cfg.only_sets.clear();
+    cfg.detekt_enabled = false;
+    cfg.ktlint_enabled = false;
+    cfg.targets = targets.clone().map(std::sync::Arc::new);
+    let baseline_path = cfg.baseline.clone();
+    // The model carries the Gradle lint options (lint.xml, severities) the findings depend on.
+    crate::model::attach_for_run(&mut cfg);
+    let mut engine = Engine::new(cfg);
+    if !engine.config_errors.is_empty() {
+        for e in &engine.config_errors {
+            eprintln!("greenlight: invalid configuration: {e}");
+        }
+        return Ok(2);
+    }
+    // A model out of date for the build files is held, dropped or fails the run as it does `check`.
+    let judges = engine.judges_from_model();
+    crate::model::settle(&mut engine.cfg, judges)?;
+    let mut run = engine.run();
+    for w in &engine.cfg.warnings {
+        eprintln!("greenlight: warning: {w}");
+    }
+    if let Some(t) = &targets {
+        let files = &run.files;
+        run.findings.retain(|f| t.contains(&files[f.file as usize].rel));
+    }
+    let root = engine.cfg.root.clone();
+    // What the baseline holds is not reported, so not fixed (lint fixes the incidents it reports).
+    let fresh: Vec<usize> = match &baseline_path {
+        Some(p) if p.exists() => {
+            let b = Baseline::load(p)?;
+            let targeted = |file: &str| targets.as_ref().is_none_or(|t| t.contains(file));
+            let judged = |file: &str, _: &str| targeted(file);
+            let active = |o: Origin, id: &str| engine.metas.iter().zip(&engine.states).any(|(m, st)| crate::rulesrc::run::origin_is(m, o) && m.id == id && st.active);
+            let (fresh, stale) = b.diff_judging(&run, &judged, &[]);
+            b.diff_pending_judging(&run, &root, &active, fresh, stale, targets.as_ref().map(|_| &targeted as &dyn Fn(&str) -> bool), true).0
+        }
+        _ => (0..run.findings.len()).collect(),
+    };
+    // Per file, in path order: where each finding is, and its fix.
+    let mut by_file: std::collections::BTreeMap<&str, Vec<(u32, u32, &crate::lintfix::Fix)>> = std::collections::BTreeMap::new();
+    for i in fresh {
+        let f = &run.findings[i];
+        let meta = run.metas[f.rule as usize];
+        if meta.origin != Origin::Lint {
+            continue;
+        }
+        let Some(fix) = crate::lintfix::fix_for(meta.id) else { continue };
+        by_file.entry(run.files[f.file as usize].rel.as_str()).or_default().push((f.line, f.col, fix));
+    }
+    let (mut changed, mut total_edits) = (0usize, 0usize);
+    let mut out = String::new();
+    for (rel, at) in &by_file {
+        let path = root.join(rel);
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let Some(fixed) = crate::lintfix::fix_file(rel, &bytes, at) else { continue };
+        if fixed.output == bytes {
+            continue;
+        }
+        if !a.dry_run {
+            std::fs::write(&path, &fixed.output).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        changed += 1;
+        total_edits += fixed.edits;
+        if !a.quiet {
+            if a.dry_run {
+                out.push_str(&format!("would fix: {}\n", path.display()));
+            } else {
+                out.push_str(&format!("fixed: {} ({} edits)\n", path.display(), fixed.edits));
+            }
+        }
+    }
+    std::io::stdout().lock().write_all(out.as_bytes()).map_err(|e| e.to_string())?;
+    if a.stats && !a.quiet {
+        eprintln!(
+            "greenlight fix --lint: {} files checked, {} {} ({} edits) in {:.1} ms",
+            run.files.len(),
+            changed,
+            if a.dry_run { "would change" } else { "changed" },
+            total_edits,
+            t0.elapsed().as_secs_f64() * 1e3
+        );
+    }
+    Ok(if a.dry_run && changed > 0 { 1 } else { 0 })
+}
+
 /// Options the shared parser reads that `cmd` would ignore: `init` takes ROOT, `--force` and
 /// `--quiet` only (`--root` too would be ignored, and the file written elsewhere), and `--force`
 /// is init's alone.
@@ -2386,6 +2507,8 @@ fn only_options_of(cmd: &str, args: &[String]) -> Result<(), String> {
         }
     } else if args.iter().any(|a| a == "--force") {
         return Err(format!("`--force` is an option of `init`, not of `{cmd}`"));
+    } else if cmd != "fix" && args.iter().any(|a| a == "--lint") {
+        return Err(format!("`--lint` is an option of `fix`, not of `{cmd}`"));
     }
     Ok(())
 }

@@ -10,16 +10,18 @@
 //! - the items of a `<style>` whose name starts with `android:layout_margin` (which does take in
 //!   `android:layout_marginHorizontal`), reported at the item's text;
 //! - either of those given as `@dimen/x`, where a definition of `x` is negative: the use and the
-//!   negative definitions are noted as facts and matched in `finish`, within one module. lint
-//!   names the first negative definition its resource repository lists (`values` first, then the
-//!   other folders by name).
+//!   negative definitions are noted as facts and matched in `finish`. lint names the first
+//!   negative definition its resource repository lists: the module's own (`values` first, then
+//!   the other folders by name), then those of the project modules it depends on, then the
+//!   libraries'. `px_usage::DimenLookup` says where greenlight can tell which.
 //!
 //! Quirk kept: a `<style>` is no longer looked at after a margin item whose first node is not
 //! text, or whose text is followed by a comment or element (lint's loop `return`s).
 //!
-//! Dimensions defined in another module or in a library are not looked up.
+//! Dimensions defined in a library (AAR) are not looked up, nor in a module where `DimenLookup`
+//! cannot tell which definition lint takes.
 
-use super::px_usage::{decoded, defines_dimen, display_path, first_definitions, first_node, resource_value, text_location, trim, FirstNode};
+use super::px_usage::{decoded, defines_dimen, display_path, first_node, resource_value, text_location, trim, DimenLookup, FirstNode};
 use crate::rules::prelude::*;
 
 pub const IMPLEMENTED: bool = true;
@@ -125,9 +127,9 @@ impl LintCheck for Check {
         if uses.is_empty() {
             return;
         }
-        let first = first_definitions(p, p.own(DEFINITION));
+        let mut lookup = DimenLookup::new(p, p.own(DEFINITION));
         for u in uses {
-            let Some(d) = first.get(&(p.module(u.file), p.s(u.a))) else { continue };
+            let Some(d) = lookup.find(p.module(u.file), p.s(u.a), |_| false) else { continue };
             // The parenthesis is not closed in lint's message either.
             out.report(
                 &NEGATIVE_MARGIN,

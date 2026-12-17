@@ -164,6 +164,8 @@ pub struct Decl {
     pub params: Vec<ParamStub>,
     pub ret: Hint,
     pub supers: Vec<Box<str>>,
+    /// Bit `i` set: `supers[i]` is delegated (`: I by x`); the first 64 only.
+    pub delegated: u64,
     pub children: Vec<u32>,
     /// The declaration's node in its file's tree (the same tree whenever the file is parsed).
     pub node: u32,
@@ -608,6 +610,7 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
         params: Vec::new(),
         ret: Hint::None,
         supers: Vec::new(),
+        delegated: 0,
         children: Vec::new(),
         node: NONE,
         dep: None,
@@ -653,11 +656,14 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
                 type_param_info(f, c, &mut d);
                 if let Some(list) = f.tree.child(c, K::SuperTypeList) {
                     for e in f.tree.children(list) {
+                        if let Some(t) = f.tree.child(e, K::TypeReference) {
+                            if f.tree.k(e) == K::DelegatedSuperTypeEntry && d.supers.len() < 64 {
+                                d.delegated |= 1 << d.supers.len();
+                            }
+                            d.supers.push(text(f, t));
+                        }
                         if f.tree.k(e) == K::DelegatedSuperTypeEntry {
                             d.flags |= flag::DELEGATES;
-                        }
-                        if let Some(t) = f.tree.child(e, K::TypeReference) {
-                            d.supers.push(text(f, t));
                         }
                     }
                 }

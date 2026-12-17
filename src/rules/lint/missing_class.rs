@@ -1309,7 +1309,7 @@ fn main_classpaths(m: &Module) -> impl Iterator<Item = (&str, &str, &[usize])> {
 
 /// The variants greenlight judges a module's XML by: its debug ones (`debug`, `freeDebug`), as
 /// the lint run the hand-off is for (`lintDebug`) checks one of them.
-fn judged_classpaths(m: &Module) -> impl Iterator<Item = (&str, &str, &[usize])> {
+pub(super) fn judged_classpaths(m: &Module) -> impl Iterator<Item = (&str, &str, &[usize])> {
     main_classpaths(m).filter(|(_, variant, _)| camel_words(variant).last().is_some_and(|w| w == "debug"))
 }
 

@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="SimilarGradleDependency"
+        severity="Hint"
+        message="There are multiple dependencies com.example:bar but with different version"
+        category="Correctness"
+        priority="4"
+        summary="Multiple Versions Gradle Dependency"
+        explanation="This detector looks for usages of libraries when name and group are the same but versions are different. Using multiple versions in big project is fine, and there are cases where you deliberately want to stick with such approach. However, you may simply not be aware that this situation happens, and that is what this lint check helps find."
+        errorLine1="y1 = &quot;com.example:bar:1.0&quot;"
+        errorLine2="     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="gradle/bar.versions.toml"
+            line="3"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="SimilarGradleDependency"
+        severity="Hint"
+        message="There are multiple dependencies com.example:bar but with different version"
+        category="Correctness"
+        priority="4"
+        summary="Multiple Versions Gradle Dependency"
+        explanation="This detector looks for usages of libraries when name and group are the same but versions are different. Using multiple versions in big project is fine, and there are cases where you deliberately want to stick with such approach. However, you may simply not be aware that this situation happens, and that is what this lint check helps find."
+        errorLine1="y2 = &quot;com.example:bar:2.0&quot;"
+        errorLine2="     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="gradle/bar.versions.toml"
+            line="4"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="SimilarGradleDependency"
+        severity="Hint"
+        message="There are multiple dependencies com.example.plugin but with different version"
+        category="Correctness"
+        priority="4"
+        summary="Multiple Versions Gradle Dependency"
+        explanation="This detector looks for usages of libraries when name and group are the same but versions are different. Using multiple versions in big project is fine, and there are cases where you deliberately want to stick with such approach. However, you may simply not be aware that this situation happens, and that is what this lint check helps find."
+        errorLine1="p1 = &quot;com.example.plugin:1.0&quot;"
+        errorLine2="     ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="gradle/bar.versions.toml"
+            line="7"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="SimilarGradleDependency"
+        severity="Hint"
+        message="There are multiple dependencies com.example.plugin but with different version"
+        category="Correctness"
+        priority="4"
+        summary="Multiple Versions Gradle Dependency"
+        explanation="This detector looks for usages of libraries when name and group are the same but versions are different. Using multiple versions in big project is fine, and there are cases where you deliberately want to stick with such approach. However, you may simply not be aware that this situation happens, and that is what this lint check helps find."
+        errorLine1="p2 = { id = &quot;com.example.plugin&quot;, version = &quot;2.0&quot; }"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="gradle/bar.versions.toml"
+            line="8"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="SimilarGradleDependency"
+        severity="Hint"
+        message="There are multiple dependencies com.example:foo but with different version"
+        category="Correctness"
+        priority="4"
+        summary="Multiple Versions Gradle Dependency"
+        explanation="This detector looks for usages of libraries when name and group are the same but versions are different. Using multiple versions in big project is fine, and there are cases where you deliberately want to stick with such approach. However, you may simply not be aware that this situation happens, and that is what this lint check helps find."
+        errorLine1="x1 = &quot;com.example:foo:1.0&quot;"
+        errorLine2="     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="gradle/foo.versions.toml"
+            line="3"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="SimilarGradleDependency"
+        severity="Hint"
+        message="There are multiple dependencies com.example:foo but with different version"
+        category="Correctness"
+        priority="4"
+        summary="Multiple Versions Gradle Dependency"
+        explanation="This detector looks for usages of libraries when name and group are the same but versions are different. Using multiple versions in big project is fine, and there are cases where you deliberately want to stick with such approach. However, you may simply not be aware that this situation happens, and that is what this lint check helps find."
+        errorLine1="x2 = { module = &quot;com.example:foo&quot;, version = &quot;2.0&quot; }"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="gradle/foo.versions.toml"
+            line="4"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="SimilarGradleDependency"
+        severity="Hint"
+        message="There are multiple dependencies com.example:twin but with different version"
+        category="Correctness"
+        priority="4"
+        summary="Multiple Versions Gradle Dependency"
+        explanation="This detector looks for usages of libraries when name and group are the same but versions are different. Using multiple versions in big project is fine, and there are cases where you deliberately want to stick with such approach. However, you may simply not be aware that this situation happens, and that is what this lint check helps find."
+        errorLine1="twin-1 = &quot;com.example:twin:1.0&quot;"
+        errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="gradle/libs.versions.toml"
+            line="5"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="SimilarGradleDependency"
+        severity="Hint"
+        message="There are multiple dependencies com.example:twin but with different version"
+        category="Correctness"
+        priority="4"
+        summary="Multiple Versions Gradle Dependency"
+        explanation="This detector looks for usages of libraries when name and group are the same but versions are different. Using multiple versions in big project is fine, and there are cases where you deliberately want to stick with such approach. However, you may simply not be aware that this situation happens, and that is what this lint check helps find."
+        errorLine1="twin-2 = &quot;com.example:twin:1.0&quot;"
+        errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="gradle/libs.versions.toml"
+            line="6"
+            column="10"/>
+    </issue>
+
+
+</issues>

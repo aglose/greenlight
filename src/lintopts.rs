@@ -1184,11 +1184,13 @@ pub struct Resolver<'a> {
     by_dir: HashMap<String, usize>,
     owners: HashMap<String, String>,
     baselines: HashMap<String, Arc<Vec<crate::oracle::Expected>>>,
+    /// The module whose options apply to the version catalogs, once asked for.
+    catalog_owner: Option<String>,
 }
 
 impl<'a> Resolver<'a> {
     pub fn new(cfg: &'a Config) -> Resolver<'a> {
-        Resolver { cfg, effs: Vec::new(), by_dir: HashMap::new(), owners: HashMap::new(), baselines: HashMap::new() }
+        Resolver { cfg, effs: Vec::new(), by_dir: HashMap::new(), owners: HashMap::new(), baselines: HashMap::new(), catalog_owner: None }
     }
 
     fn base(&self) -> LintOptions {
@@ -1207,6 +1209,18 @@ impl<'a> Resolver<'a> {
 
     /// The module directory a file belongs to: the nearest above it with a build script.
     fn owner(&mut self, rel: &str) -> String {
+        // The version catalogs are read in one module's run (`project::catalog_holder`), under its
+        // options; the root's when that is every application module (the root, if one).
+        if crate::engine::is_version_catalog(rel) {
+            let cfg = self.cfg;
+            return self
+                .catalog_owner
+                .get_or_insert_with(|| match crate::project::catalog_holder(&cfg.root, cfg.model.as_deref()) {
+                    crate::project::CatalogHolder::Dir(dir) => dir,
+                    _ => String::new(),
+                })
+                .clone();
+        }
         if let Some((mm, _)) = self.cfg.model.as_deref().and_then(|m| m.source_dir_for_file(rel)) {
             return if mm.dir == "." { String::new() } else { mm.dir.clone() };
         }

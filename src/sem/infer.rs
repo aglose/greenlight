@@ -1329,7 +1329,7 @@ impl<'a> Sem<'a> {
     /// The extension functions named `name` a call `r.name(…)` on a receiver of type `t` can
     /// mean: the imported ones and the members of the implicit receivers around. `Err` when
     /// they cannot all be told.
-    fn receiver_exts(&mut self, call: u32, name: &[u8], t: &Ty) -> Result<Vec<Cand>, Why> {
+    pub(crate) fn receiver_exts(&mut self, call: u32, name: &[u8], t: &Ty) -> Result<Vec<Cand>, Why> {
         let (exts, known) = self.exts_but(name, true);
         if !known {
             return Err(self.why(Why::Import));

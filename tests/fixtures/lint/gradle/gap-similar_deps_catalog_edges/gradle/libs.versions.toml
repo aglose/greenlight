@@ -1,0 +1,15 @@
+[versions]
+agp = "9.6.0-alpha02"
+"quoted-v" = "1"
+
+[libraries]
+vr-a = { module = "c.d:vr", version = { ref = "quoted-v" } }
+vr-b = { module = "c.d:vr", version.ref = "agp" }
+hash-a = "c.d:hash:1#x"
+hash-b = { module = "c.d:hash", version = "1}" }
+br-a = { module = "c.d:br", version = "[1.0,2.0)" }
+br-b = 'c.d:br:3'
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-application-2 = { id = "com.android.application", version = { ref = "agp" } }

@@ -139,6 +139,8 @@ impl PartialEq for PathIndex {
 #[derive(Debug)]
 struct ModelIndex {
     by_dir: HashMap<String, usize>,
+    /// `Module::path` → the first module with it.
+    by_path: crate::sem::fx::FxMap<String, usize>,
     source_dirs: HashMap<String, (usize, usize)>,
     manifests: HashMap<String, (usize, usize)>,
     /// `Module::jvm_source_dirs`, as `source_dirs` has the others.
@@ -350,6 +352,8 @@ impl Model {
     fn index(&self) -> &ModelIndex {
         self.path_index.0.get_or_init(|| {
             let mut by_dir = HashMap::with_capacity(self.modules.len());
+            let mut by_path = crate::sem::fx::FxMap::default();
+            by_path.reserve(self.modules.len());
             let mut source_dirs = HashMap::new();
             let mut manifests = HashMap::new();
             let mut jvm_source_dirs = HashMap::new();
@@ -357,6 +361,7 @@ impl Model {
             let mut shared = std::collections::HashSet::new();
             for (mi, m) in self.modules.iter().enumerate() {
                 by_dir.entry(norm_dir(&m.dir).to_string()).or_insert(mi);
+                by_path.entry(m.path.clone()).or_insert(mi);
                 for (si, sd) in m.source_dirs.iter().enumerate() {
                     let p = sd.path.trim_matches('/');
                     if p.is_empty() {
@@ -380,7 +385,7 @@ impl Model {
                     }
                 }
             }
-            Box::new(ModelIndex { by_dir, source_dirs, manifests, jvm_source_dirs, shared })
+            Box::new(ModelIndex { by_dir, by_path, source_dirs, manifests, jvm_source_dirs, shared })
         })
     }
 
@@ -388,6 +393,12 @@ impl Model {
     pub fn find_module(&self, module_dir: &str) -> Option<&Module> {
         let norm = norm_dir(module_dir);
         self.index().by_dir.get(norm).map(|&mi| &self.modules[mi])
+    }
+
+    /// Look up a module by its Gradle project path (`:app`, `:core:ui`): the index in `modules`
+    /// of the first with it.
+    pub fn module_index_by_path(&self, path: &str) -> Option<usize> {
+        self.index().by_path.get(path).copied()
     }
 
     /// Find the module owning a project-relative file path (longest matching module directory).

@@ -229,6 +229,8 @@ impl LintCheck for Check {
         // the place for its suppressions, and the hosts.
         let mut late: Vec<(u32, (u32, u32), usize, Vec<u8>)> = Vec::new();
         let places = p.own(PLACE);
+        // `resource_modules` per module, of the manifests that look a resource up.
+        let scopes: Scopes = Default::default();
         for fact in p.own(DEFERRED) {
             let text = p.s(fact.a);
             let mut doc = XmlDoc::default();
@@ -236,8 +238,7 @@ impl LintCheck for Check {
             let f = XmlFile { path: p.path(fact.file), src: text, doc: &doc, kind: XmlKind::Manifest };
             let lo = places.partition_point(|pl| pl.file < fact.file);
             let hi = places.partition_point(|pl| pl.file <= fact.file);
-            let (modules, scope_known) = resource_modules(p, fact.file);
-            let table = Table { p, gradle, modules, scope_known, manifest: fact.file };
+            let table = Table { p, gradle, scope: Default::default(), scopes: &scopes, manifest: fact.file };
             let mut later = Later { f: &f, file: fact.file, places: &places[lo..hi], out: &mut *out, splits: Vec::new() };
             walk(&Cx { f: &f, res: &table }, &mut later);
             for (filter, hosts) in later.splits {
@@ -334,14 +335,26 @@ fn resource_modules(p: &Project, file: u32) -> (Option<Vec<bool>>, bool) {
     if m == u32::MAX {
         return (Some(seen), true);
     }
-    let deps = super::resource_scope::module_compile_projects(p, m).or_else(|| super::resource_scope::script_compile_projects(p, m));
-    let Some(deps) = deps else { return (visible_modules(p, file), false) };
+    let script;
+    let deps = match super::resource_scope::module_compile_projects(p, m) {
+        Some(deps) => deps,
+        None => match super::resource_scope::script_compile_projects(p, m) {
+            Some(deps) => {
+                script = deps;
+                &script[..]
+            }
+            None => return (visible_modules(p, file), false),
+        },
+    };
     seen[m as usize] = true;
-    for d in deps {
+    for &d in deps {
         seen[d as usize] = true;
     }
     (Some(seen), true)
 }
+
+/// `resource_modules` of a module's manifests, by module, once one of them looks a value up.
+type Scopes = std::cell::RefCell<std::collections::HashMap<u32, std::rc::Rc<(Option<Vec<bool>>, bool)>>>;
 
 fn sees(visible: &Option<Vec<bool>>, p: &Project, file: u32) -> bool {
     match visible {
@@ -627,19 +640,28 @@ impl Resources for Literal {
 }
 
 /// The project's resources and placeholders, as far as greenlight can tell their values.
-struct Table<'p> {
+struct Table<'p, 's> {
     p: &'p Project<'p>,
     gradle: bool,
-    /// The modules whose resources the manifest's module sees (`ALL_DEPENDENCIES`: `resource_modules`).
-    modules: Option<Vec<bool>>,
-    /// Whether `modules` are those lint's repository holds; if not, they are more, and a value is
-    /// taken only where the manifest's own module defines it (lint lists those items first).
-    scope_known: bool,
+    /// `resource_modules` of the manifest, once a value is looked up: the modules whose resources
+    /// the manifest's module sees (`ALL_DEPENDENCIES`), and whether they are those lint's
+    /// repository holds; if not, they are more, and a value is taken only where the manifest's own
+    /// module defines it (lint lists those items first).
+    scope: std::cell::OnceCell<std::rc::Rc<(Option<Vec<bool>>, bool)>>,
+    /// Those of every manifest of the run, by module.
+    scopes: &'s Scopes,
     /// The manifest whose values are looked up.
     manifest: u32,
 }
 
-impl Table<'_> {
+impl Table<'_, '_> {
+    fn scope(&self) -> &(Option<Vec<bool>>, bool) {
+        self.scope.get_or_init(|| {
+            let m = self.p.module(self.manifest);
+            self.scopes.borrow_mut().entry(m).or_insert_with(|| std::rc::Rc::new(resource_modules(self.p, self.manifest))).clone()
+        })
+    }
+
     /// Whether lint's resource repository holds a definition in this file: `Some(true)` it does,
     /// `Some(false)` it does not, `None` greenlight cannot tell. In lint's command-line layout the
     /// project's one resource folder is `res` beside its manifest (`other/res`, `src/main/res`
@@ -661,7 +683,7 @@ impl Table<'_> {
     }
 }
 
-impl Resources for Table<'_> {
+impl Resources for Table<'_, '_> {
     const LOOKS_UP: bool = true;
     fn substitute<'v>(&self, raw: Value<'v>) -> Option<Value<'v>> {
         if !matches!(raw.first(), Some(b'@' | b'?')) {
@@ -676,11 +698,17 @@ impl Resources for Table<'_> {
             return Some(raw);
         }
         let p = self.p;
-        let visible = |file: u32| sees(&self.modules, p, file);
+        let (modules, scope_known) = self.scope();
+        let visible = |file: u32| sees(modules, p, file);
+        let own = p.module(self.manifest);
         let mut defined = 0;
-        for d in p.core(core::RES_DEF).iter().filter(|d| p.s(d.a) == r.ty && p.s(d.b) == r.name && visible(d.file)) {
+        // Whether the manifest's own module defines it (whose resources it sees, whether the
+        // scope is known or not).
+        let mut own_defines = false;
+        for d in p.core(core::RES_DEF).iter().filter(|d| p.s(d.b) == r.name && p.s(d.a) == r.ty && visible(d.file)) {
             if self.holds(d.file)? {
                 defined += 1;
+                own_defines |= p.module(d.file) == own;
             }
         }
         if defined == 0 {
@@ -701,12 +729,8 @@ impl Resources for Table<'_> {
             count += 1;
         }
         let first = first?;
-        if !self.scope_known {
-            let own = p.module(self.manifest);
-            let defines = |file: u32| p.module(file) == own && self.holds(file) == Some(true);
-            if !p.core(core::RES_DEF).iter().any(|d| p.s(d.a) == r.ty && p.s(d.b) == r.name && defines(d.file)) {
-                return None;
-            }
+        if !scope_known && !own_defines {
+            return None;
         }
         (count == defined).then(|| Cow::Owned(first.to_vec()))
     }

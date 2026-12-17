@@ -22,7 +22,7 @@ this plan was written; 970 rules are ported: 590 lint, 278 detekt, 102 ktlint):
   #117, and #134 which added `standard:indent` and `standard:wrapping`); all 19 remaining standard
   rules are report-only or no-ops in ktlint 1.8.0 itself. `greenlight fix --lint` applies lint's
   safe quick fixes as `lint --apply-suggestions` writes them (`src/lintfix.rs`, a port of
-  `LintFixPerformer`): `DisableBaselineAlignment` so far, 9 byte-exact fixtures against lint 9.6
+  `LintFixPerformer`): `DisableBaselineAlignment` so far, 10 byte-exact fixtures against lint 9.6
   (`tests/fixtures/lint-fix`); the other ~26 detectors with `autoFix()` fixes are to come. detekt
   2.0.0-alpha.7 has no auto-correct to port: no rule of its CLI implements `AutoCorrectable`.
 - **detekt**: 10 entries unported — only the 1 remaining Layer-7 compiler diagnostic (`Deprecation`)

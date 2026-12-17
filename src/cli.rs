@@ -278,13 +278,14 @@ or listed) with ktlint's standard fixers, as each file's .editorconfig says.
 With --lint, apply instead the safe quick fixes of the Android lint checks greenlight has them for,
 writing what `lint --apply-suggestions --check` with the same issues writes, byte for byte:
 DisableBaselineAlignment. Only the findings `greenlight check` would report are fixed (not those
-suppressed, turned off by lint.xml or held by the baseline); --config, --baseline, --no-baseline
-and --lint-config apply as they do to `check`.
+suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held by the
+baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
 
 Options:
   --lint                 Apply lint's safe quick fixes instead of ktlint's formatting
   --dry-run              Change nothing; list the files that would change (exit 1 if any)
-  --only RULE[,RULE]     Apply only these fixers (with --lint, these lint issues)
+  --only RULE[,RULE]     Apply only these fixers (with --lint, these lint issues, where the
+                         configuration has them on)
   --threads N            Worker threads (default: one per core)
   --exit-zero            With --dry-run, exit 0 even if files would change
   --stats                Print timings and counts to standard error
@@ -2405,7 +2406,11 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
         return Ok(0);
     }
     let mut cfg = build_config(a, &scope.root)?;
-    cfg.only = if a.only.is_empty() { fixable.iter().map(|s| s.to_string()).collect() } else { a.only.clone() };
+    // The fixable issues (or those of --only) run as `check` has them: `cfg.only` would turn them
+    // on whatever lint.xml, `[lint]` or the Gradle `lint { }` options say, and so fix what neither
+    // `check` nor lint reports (lint's `--check` keeps lint.xml's `severity="ignore"`).
+    cfg.restrict = if a.only.is_empty() { fixable.iter().map(|s| s.to_string()).collect() } else { a.only.clone() };
+    cfg.only.clear();
     cfg.only_sets.clear();
     cfg.detekt_enabled = false;
     cfg.ktlint_enabled = false;

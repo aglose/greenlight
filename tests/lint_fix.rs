@@ -73,7 +73,9 @@ fn fix(dir: &Path, extra: &[&str]) -> i32 {
 fn report_differs(root: &Path, report: &Path, ids: &[String]) -> Option<String> {
     let toml = root.join("greenlight.toml");
     let mut cfg = if toml.is_file() { Config::load(root.to_path_buf(), &toml).unwrap() } else { Config::new(root.to_path_buf()) };
-    cfg.only = ids.to_vec();
+    // As `fix --lint` runs, and lint's `--check`: only these issues, but as the configuration has
+    // them (`cfg.only` would turn on what lint.xml's `severity="ignore"` turns off).
+    cfg.restrict = ids.to_vec();
     cfg.detekt_enabled = false;
     cfg.exclude.push("greenlight.toml".into());
     let expected = oracle::read_lint(report, root, Some("")).unwrap();
@@ -220,5 +222,59 @@ fn lint_fix_leaves_files_lint_would_reencode() {
     assert_eq!(fix(&dir, &[]), 0);
     assert_eq!(std::fs::read(dir.join("res/layout/a.xml")).unwrap(), bytes);
     assert_ne!(std::fs::read_to_string(dir.join("res/layout/b.xml")).unwrap(), LAYOUT);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The findings `greenlight check` reports in `dir`, of DisableBaselineAlignment.
+fn checked(dir: &Path) -> usize {
+    let toml = dir.join("greenlight.toml");
+    let mut cfg = if toml.is_file() { Config::load(dir.to_path_buf(), &toml).unwrap() } else { Config::new(dir.to_path_buf()) };
+    cfg.detekt_enabled = false;
+    cfg.ktlint_enabled = false;
+    let engine = Engine::new(cfg);
+    let run = engine.run();
+    run.findings.iter().filter(|f| run.metas[f.rule as usize].id == "DisableBaselineAlignment").count()
+}
+
+#[test]
+fn lint_fix_leaves_what_the_configuration_turns_off() {
+    // What `greenlight check` does not report is not fixed, with or without --only: an issue turned
+    // off in greenlight.toml (`[lint] disable`, `[lint] check-only`) or by the build script's
+    // `lint { }` options. (lint.xml's `severity="ignore"` is the `severity_ignore` fixture's.)
+    let cases: &[(&str, &str, Option<&str>)] = &[
+        ("disable", "[lint]\ndisable = [\"DisableBaselineAlignment\"]\n", None),
+        ("check_only", "[lint]\ncheck-only = [\"InefficientWeight\"]\n", None),
+        ("ignore_all", "[lint]\nconfig = \"lint.xml\"\n", Some("<lint>\n    <issue id=\"all\" severity=\"ignore\" />\n</lint>\n")),
+    ];
+    for &(name, toml, lint_xml) in cases {
+        for only in [&[][..], &["--only", "DisableBaselineAlignment"][..]] {
+            let dir = project(name);
+            std::fs::write(dir.join("greenlight.toml"), toml).unwrap();
+            if let Some(x) = lint_xml {
+                std::fs::write(dir.join("lint.xml"), x).unwrap();
+            }
+            assert_eq!(checked(&dir), 0, "{name}: check reports it");
+            assert_eq!(fix(&dir, &[only, &["--no-baseline", "--dry-run"]].concat()), 0, "{name} {only:?}: fix --lint would edit");
+            assert_eq!(fix(&dir, &[only, &["--no-baseline"]].concat()), 0);
+            assert_eq!(std::fs::read_to_string(dir.join("res/layout/a.xml")).unwrap(), LAYOUT, "{name}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+    // A Gradle module whose `lint { disable }` names the issue.
+    let dir = scratch("gradle");
+    let app = dir.join("app/src/main");
+    std::fs::create_dir_all(app.join("res/layout")).unwrap();
+    std::fs::write(dir.join("settings.gradle.kts"), "include(\":app\")\n").unwrap();
+    std::fs::write(app.join("AndroidManifest.xml"), "<manifest/>\n").unwrap();
+    std::fs::write(app.join("res/layout/a.xml"), LAYOUT).unwrap();
+    let script = |lint: &str| format!("plugins {{ id(\"com.android.application\") }}\nandroid {{\n    namespace = \"p.q\"\n    compileSdk = 35\n    lint {{\n        {lint}\n    }}\n}}\n");
+    std::fs::write(dir.join("app/build.gradle.kts"), script("disable += \"DisableBaselineAlignment\"")).unwrap();
+    assert_eq!(checked(&dir), 0, "gradle: check reports it");
+    assert_eq!(fix(&dir, &["--no-baseline", "--dry-run"]), 0, "gradle: fix --lint would edit");
+    assert_eq!(fix(&dir, &["--no-baseline", "--only", "DisableBaselineAlignment"]), 0);
+    assert_eq!(std::fs::read_to_string(app.join("res/layout/a.xml")).unwrap(), LAYOUT);
+    // Without it, the file is fixed.
+    std::fs::write(dir.join("app/build.gradle.kts"), script("checkTestSources = false")).unwrap();
+    assert_eq!(fix(&dir, &["--no-baseline", "--dry-run"]), 1, "gradle: fix --lint would not edit");
     let _ = std::fs::remove_dir_all(&dir);
 }

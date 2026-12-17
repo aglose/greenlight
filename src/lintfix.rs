@@ -82,12 +82,17 @@ pub fn fix_file(path: &str, bytes: &[u8], at: &[(u32, u32, &Fix)]) -> Option<Fix
         return None;
     }
     let f = XmlFile { path, src: &buf, doc: &doc, kind: crate::rules::XmlKind::Other };
+    // The element each finding is at, by the offset of its start or its name.
+    let mut by_offset: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+    for e in f.elems() {
+        let el = f.elem(e);
+        by_offset.entry(el.name_start).or_insert(e);
+        by_offset.entry(el.start).or_insert(e);
+    }
+    let offsets = offsets_at(&f, &at.iter().map(|&(line, col, _)| (line, col)).collect::<Vec<_>>());
     let mut edits: Vec<Edit> = Vec::new();
-    for &(line, col, fix) in at {
-        let Some(e) = f.elems().find(|&e| {
-            let el = f.elem(e);
-            f.line_col(el.name_start) == (line, col) || f.line_col(el.start) == (line, col)
-        }) else {
+    for (&(_, _, fix), off) in at.iter().zip(offsets) {
+        let Some(&e) = off.and_then(|off| by_offset.get(&off)) else {
             continue;
         };
         match *fix {
@@ -121,6 +126,47 @@ pub fn fix_file(path: &str, bytes: &[u8], at: &[(u32, u32, &Fix)]) -> Option<Fix
         out.splice(e.start - skip..e.end - skip, e.text.bytes());
     }
     Some(Fixed { output: out, edits: edits.len() })
+}
+
+/// The byte offsets of 1-based lines and columns as `XmlDoc::line_col` gives them (the column in
+/// UTF-16 code units, the first line's from where lint's text starts), where there is one. One
+/// pass over each line in order, however many are asked of it: a minified layout is one long line.
+fn offsets_at(f: &XmlFile, at: &[(u32, u32)]) -> Vec<Option<u32>> {
+    let (src, starts) = (f.src, &f.doc.line_starts);
+    let mut order: Vec<usize> = (0..at.len()).collect();
+    order.sort_by_key(|&i| at[i]);
+    let mut out = vec![None; at.len()];
+    // The line walked, and the column and offset reached on it.
+    let mut cur: Option<(u32, u32, usize)> = None;
+    for i in order {
+        let (line, col) = at[i];
+        let (mut c, mut p) = match cur {
+            Some((l, c, p)) if l == line => (c, p),
+            _ => {
+                let Some(&start) = line.checked_sub(1).and_then(|l| starts.get(l as usize)) else { continue };
+                (1, (start as usize).max(if line == 1 { f.doc.text_start as usize } else { 0 }))
+            }
+        };
+        while c < col {
+            let Some(&b) = src.get(p) else { break };
+            if b == b'\n' {
+                break;
+            }
+            let (len, units) = match b {
+                0xF0.. => (4, 2),
+                0xE0.. => (3, 1),
+                0xC0.. => (2, 1),
+                _ => (1, 1),
+            };
+            c += units;
+            p += len;
+        }
+        if c == col {
+            out[i] = u32::try_from(p).ok();
+        }
+        cur = Some((line, c, p));
+    }
+    out
 }
 
 /// `LintFixPerformer.addSetAttribute`. Adds its edits; `Some(false)` when there is nothing to do,
@@ -421,5 +467,29 @@ mod tests {
         assert!(compare_attribute_names("android", "baselineAligned", "app", "x") < 0);
         assert!(compare_attribute_names("a", "baselineAligned", "app", "x") > 0);
         assert!(compare_attribute_names("xmlns", "android", "xmlns", "tools") < 0);
+    }
+}
+
+#[cfg(test)]
+mod offsets_tests {
+    use super::*;
+
+    #[test]
+    fn offsets_agree_with_line_col() {
+        // A byte order mark, characters of two, three and four bytes (two UTF-16 units), a CRLF.
+        let text = "\u{feff}<a x=\"\u{e9}\u{20ac}\u{1f600}\"><b/>\r\n <c>\u{1f600}<d/></c></a>\n";
+        let mut buf = text.as_bytes().to_vec();
+        let mut doc = XmlDoc::default();
+        doc.parse_file(&mut buf);
+        let f = XmlFile { path: "a.xml", src: &buf, doc: &doc, kind: crate::rules::XmlKind::Other };
+        let want: Vec<u32> = f.elems().flat_map(|e| [f.elem(e).start, f.elem(e).name_start]).collect();
+        let mut at: Vec<(u32, u32)> = want.iter().map(|&o| f.line_col(o)).collect();
+        at.reverse();
+        let mut got: Vec<Option<u32>> = offsets_at(&f, &at);
+        got.reverse();
+        assert_eq!(got, want.iter().map(|&o| Some(o)).collect::<Vec<_>>());
+        // Past the end of a line, a line that is not there, the middle of a surrogate pair.
+        let (l, c) = f.line_col(f.elem(3).start);
+        assert_eq!(offsets_at(&f, &[(1, 200), (9, 1), (0, 1), (l, c - 1)]), vec![None, None, None, None]);
     }
 }

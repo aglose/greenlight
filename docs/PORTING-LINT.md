@@ -408,7 +408,10 @@ writes `after/` (lint run with `--apply-suggestions --check <ids>` on a copy of 
 report holds, turns a copy of `before/` into `after/` byte for byte, and changes nothing on a second
 run. Cover where the attribute lands (before the first attribute that sorts after it, after the last
 one, a tag without attributes, a `>` on its own line, `tools:` and other prefixes), CRLF and a byte
-order mark, and the findings that must stay as they are (suppressed, `lint.xml`). Where greenlight
+order mark, and the findings that must stay as they are (suppressed, `lint.xml`). `fix --lint` runs
+the issues as `check` has them (`Config::restrict`, not `only`, which would turn on what lint.xml,
+`[lint]` or the Gradle `lint { }` options turn off), and the test models lint's `--check` the same
+way: `--check` keeps lint.xml's `severity="ignore"`. Where greenlight
 cannot be sure of lint's edit it leaves the file alone (`docs/KNOWN-GAPS.md`); a fix greenlight
 makes must be lint's.
 

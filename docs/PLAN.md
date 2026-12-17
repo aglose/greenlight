@@ -15,7 +15,7 @@ Measured on this branch, release build, 12 cores:
 | Large app (from #27) | about 12k Kotlin | | about 2 s | | |
 
 What is missing (`greenlight rules --unported`, 60 entries after #80–#125, #64, #144 and Batch 3; it was 377 when
-this plan was written; 970 rules are ported: 590 lint, 278 detekt, 102 ktlint):
+this plan was written; 971 rules are ported: 591 lint, 278 detekt, 102 ktlint):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,

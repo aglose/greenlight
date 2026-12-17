@@ -4,7 +4,10 @@
 //! Issue: `UElementAsPsi` (Warning, on by default, category `Lint Implementation Issues`).
 //!
 //! Like `lint_detector`, a `platforms = JDK_SET` issue: under Gradle lint runs it only on a
-//! non-Android module applying `com.android.lint`, and only on main sources (`JAVA_FILE_SCOPE`).
+//! non-Android module applying `com.android.lint`, and only on main sources (`JAVA_FILE_SCOPE`):
+//! the model's `main` Java and Kotlin directories, else `src/main/java` and `src/main/kotlin`
+//! (`finish`). The second pass does no type work in a file outside every such module
+//! (`Check::admits`, which reads the build scripts as `Project::read_gradle_model` does).
 //!
 //! lint compares two numbers for an expression and the type it is used as: the array dimensions
 //! of the expression's type when its innermost component is a `UElement` (`-2` otherwise), and
@@ -18,6 +21,8 @@
 //! - the value of a `return` or of an expression body, against the declared result of the
 //!   function or property getter (not of a local or anonymous function: UAST makes those
 //!   lambdas, whose result lint never matches);
+//! - none of these three when the value is a `!!`, which lint reports only as an argument or as
+//!   the value of `=`;
 //! - a value argument of a call, against its parameter's declared type;
 //! - `checkReceiver`, on an explicit receiver whose type is a `UElement`: a method (or a Java
 //!   getter read as a property) of a `PsiElement` class that is not a `UElement` is reported at
@@ -45,7 +50,8 @@ use crate::sem::infer::Val;
 use crate::sem::solve::mentions_param;
 use crate::sem::stub;
 use crate::sem::ty::{self, Ty, Variance};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 pub const IMPLEMENTED: bool = true;
 
@@ -74,7 +80,102 @@ const PSI_ELEMENT: &str = "com.intellij.psi.PsiElement";
 const PSI_MODIFIER_LIST_OWNER: &str = "com.intellij.psi.PsiModifierListOwner";
 
 #[derive(Default)]
-pub struct Check;
+pub struct Check {
+    /// Per module directory (relative to the root): whether its build script makes a module
+    /// `finish` keeps findings in (`may_apply_lint`).
+    scripts: std::sync::RwLock<HashMap<Box<str>, bool>>,
+}
+
+const LINT_PLUGIN: &str = "com.android.lint";
+
+thread_local! {
+    /// The file `sem_file` decided for last (by its path's address and length), and whether it
+    /// may be in a module applying `com.android.lint`.
+    static ADMITTED: std::cell::Cell<(usize, usize, bool)> = const { std::cell::Cell::new((0, 0, false)) };
+}
+
+impl Check {
+    /// Whether the build script in `dir` (relative to `root`) makes a module `finish` keeps
+    /// findings in, as `Project::read_gradle_model` reads it: one applying `com.android.lint`
+    /// and none of the Android plugins (the model may still make it an Android module).
+    fn may_apply_lint(&self, root: &Path, dir: &str) -> bool {
+        if let Some(&b) = self.scripts.read().unwrap_or_else(|e| e.into_inner()).get(dir) {
+            return b;
+        }
+        let script = if dir.is_empty() { root.join("build.gradle.kts") } else { root.join(dir).join("build.gradle.kts") };
+        let b = std::fs::read(&script).is_ok_and(|mut src| {
+            // Without the id or a catalog's plugin, nothing to parse.
+            if !contains(&src, LINT_PLUGIN.as_bytes()) && !contains(&src, b"libs.plugins.") {
+                return false;
+            }
+            crate::engine::normalize_line_ends(&mut src);
+            let mut kt = crate::kotlin::KtWorkspace::default();
+            kt.parse_script(&src);
+            let rel = script.to_string_lossy();
+            let kf = KtFile::with_root(&rel, &src, &kt.lexed, &kt.tree, "", true);
+            let mut sink = Sink::new();
+            crate::rules::android::collect_gradle(&kf, &mut sink);
+            let mut catalog: Option<String> = None;
+            let (mut lint, mut android) = (false, false);
+            let buf = &sink.facts;
+            for fact in buf.facts.iter().filter(|x| x.owner == crate::rules::CORE && x.tag == core::GRADLE_PLUGIN) {
+                let at = |s: Str| &buf.bytes[s.start as usize..(s.start + s.len) as usize];
+                let id = String::from_utf8_lossy(at(fact.a)).into_owned();
+                let id = match id.strip_prefix("libs.plugins.") {
+                    Some(alias) => {
+                        let catalog = catalog.get_or_insert_with(|| std::fs::read_to_string(root.join("gradle/libs.versions.toml")).unwrap_or_default());
+                        crate::project::catalog_plugin(catalog, alias).unwrap_or(id.clone())
+                    }
+                    None => id,
+                };
+                lint |= id == LINT_PLUGIN;
+                android |= matches!(id.as_str(), "com.android.application" | "com.android.library" | "com.android.kotlin.multiplatform.library" | "com.android.dynamic-feature");
+            }
+            lint && !android
+        });
+        self.scripts.write().unwrap_or_else(|e| e.into_inner()).insert(dir.into(), b);
+        b
+    }
+
+    /// Whether the file `cx` looks at may be in a module applying `com.android.lint`, where
+    /// `finish` keeps findings: one of its directories (its module's is the nearest holding a
+    /// build script), or the module the model places it in, has a build script that may.
+    fn admits(&self, cx: &Typed) -> bool {
+        let (root, path) = (cx.root(), cx.f.path);
+        if let Some((m, _)) = cx.model().and_then(|m| m.source_dir_for_file(path)) {
+            if self.may_apply_lint(root, if m.dir == "." { "" } else { m.dir.as_str() }) {
+                return true;
+            }
+        }
+        let mut dir = path;
+        loop {
+            dir = match dir.rfind('/') {
+                Some(i) => &dir[..i],
+                None => "",
+            };
+            if self.may_apply_lint(root, dir) {
+                return true;
+            }
+            if dir.is_empty() {
+                return false;
+            }
+        }
+    }
+
+    /// Whether the file `cx` looks at is worth the type work: UAST is on the classpath
+    /// (`createUastHandler`: nothing to report without it) and `admits` the file. Decided once
+    /// per file, in `sem_file`; again here only if that did not run for the file.
+    fn admitted(&self, cx: &mut Typed) -> bool {
+        let key = (cx.f.path.as_ptr() as usize, cx.f.path.len());
+        let (p, l, b) = ADMITTED.get();
+        if (p, l) == key {
+            return b;
+        }
+        let b = has_uast(cx) && self.admits(cx);
+        ADMITTED.set((key.0, key.1, b));
+        b
+    }
+}
 
 impl LintCheck for Check {
     fn issues(&self) -> &'static [&'static RuleMeta] {
@@ -85,8 +186,24 @@ impl LintCheck for Check {
         &[K::BinaryWithType, K::IsExpr, K::Binary, K::Property, K::ValueParameter, K::PropertyAccessor, K::Fun, K::Return, K::Call, K::DotQualified, K::SafeQualified]
     }
 
+    fn wants_sem_file(&self) -> bool {
+        true
+    }
+
+    fn sem_file(&self, cx: &mut Typed, out: &mut Sink) {
+        if out.is_enabled(&U_ELEMENT_AS_PSI) {
+            ADMITTED.set((0, 0, false));
+            self.admitted(cx);
+        }
+    }
+
     fn sem_node(&self, cx: &mut Typed, node: u32, out: &mut Sink) {
         if !out.is_enabled(&U_ELEMENT_AS_PSI) {
+            return;
+        }
+        // Only a module applying `com.android.lint` keeps a finding (`finish`), and only with
+        // UAST on the classpath: no type work anywhere else.
+        if !self.admitted(cx) {
             return;
         }
         let f = cx.f;
@@ -147,10 +264,6 @@ impl LintCheck for Check {
             }
             _ => return,
         };
-        // `createUastHandler`: nothing to report without UAST.
-        if !has_uast(cx) {
-            return;
-        }
         match target {
             Target::Cast(tr) => {
                 let t = cx.sem.type_of_ref(tr);
@@ -159,6 +272,11 @@ impl LintCheck for Check {
                 }
             }
             Target::Ref(tr) => {
+                // A declaration's initializer, a return value or an expression body that is a
+                // `!!` lint never reports (it does as an argument and as the value of `=`).
+                if is_not_null_assertion(f, e) {
+                    return;
+                }
                 let t = cx.sem.type_of_ref(tr);
                 check(cx, e, &t, out);
             }
@@ -179,9 +297,9 @@ impl LintCheck for Check {
     fn finish(&self, p: &Project, out: &mut ProjectSink) {
         let lint_module = |file: u32| {
             let m = p.module(file);
-            m != u32::MAX && !p.in_test_sources(file) && {
+            m != u32::MAX && !p.in_test_sources(file) && main_source(p, file, m) && {
                 let info = &p.module_info[m as usize];
-                info.kind == ModuleKind::Unknown && info.plugins.iter().any(|x| x == "com.android.lint")
+                info.kind == ModuleKind::Unknown && info.plugins.iter().any(|x| x == LINT_PLUGIN)
             }
         };
         // `reportedElements`: once per element of a file.
@@ -192,6 +310,26 @@ impl LintCheck for Check {
             }
         }
     }
+}
+
+/// Whether `file` is in the main source set of module `m`, which a Gradle lint run analyses:
+/// in one of the model's Java or Kotlin `main` directories where the model has the module's,
+/// else under the `java` and Kotlin plugins' `src/main/java` or `src/main/kotlin` (not, say,
+/// `src/main/resources` or a directory of no source set).
+fn main_source(p: &Project, file: u32, m: u32) -> bool {
+    let rel = p.path(file);
+    if let Some(model) = p.model.as_deref() {
+        if let Some((_, sd)) = model.jvm_source_dir_for_file(rel) {
+            return sd.set == "main" && matches!(sd.kind.as_str(), "java" | "kotlin");
+        }
+        let dir = p.modules[m as usize].as_str();
+        if model.find_module(dir).is_some_and(|mm| !mm.jvm_source_dirs.is_empty()) {
+            return false;
+        }
+    }
+    let dir = p.modules[m as usize].as_str();
+    let in_module = if dir.is_empty() { Some(rel) } else { rel.strip_prefix(dir).and_then(|r| r.strip_prefix('/')) };
+    in_module.is_some_and(|r| r.starts_with("src/main/java/") || r.starts_with("src/main/kotlin/"))
 }
 
 /// What an expression is used as.
@@ -216,6 +354,12 @@ fn report_at(f: &KtFile, e: u32, call: bool, out: &mut Sink) {
 
 fn report(f: &KtFile, e: u32, out: &mut Sink) {
     report_at(f, e, false, out);
+}
+
+/// `e!!`, in parentheses or not.
+fn is_not_null_assertion(f: &KtFile, e: u32) -> bool {
+    let e = deparenthesize(f, e);
+    f.tree.k(e) == K::Postfix && f.op_kind(e) == T::ExclExcl
 }
 
 /// `hasUastOnClasspath`.
@@ -488,4 +632,8 @@ fn plain_shape(f: &KtFile, e: u32) -> bool {
         K::Parenthesized => tree.last_child(e).is_some_and(|c| plain_shape(f, c)),
         _ => false,
     }
+}
+
+fn contains(hay: &[u8], needle: &[u8]) -> bool {
+    hay.windows(needle.len()).any(|w| w == needle)
 }

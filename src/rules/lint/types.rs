@@ -809,6 +809,11 @@ impl<'s, 'a> Typed<'s, 'a> {
         self.shared.gradle
     }
 
+    /// The project's root directory, which `KtFile::path` is relative to.
+    pub fn root(&self) -> &'a std::path::Path {
+        &self.cfg.root
+    }
+
     /// The parsed project model (`.greenlight/model`), when available.
     pub fn model(&self) -> Option<&'a crate::model::Model> {
         self.cfg.model.as_deref()

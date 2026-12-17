@@ -895,7 +895,7 @@ fn catalog_entry<'c>(catalog: &'c str, section: &str, alias: &str) -> Option<&'c
 
 /// The id of `[plugins] x-y = { id = "…" }` (or `x-y = "id:version"`) in a version catalog, for the
 /// accessor `x.y`.
-fn catalog_plugin(catalog: &str, alias: &str) -> Option<String> {
+pub(crate) fn catalog_plugin(catalog: &str, alias: &str) -> Option<String> {
     let mut in_plugins = false;
     for line in catalog.lines() {
         let t = line.trim();

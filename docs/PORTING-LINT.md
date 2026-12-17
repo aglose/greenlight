@@ -467,7 +467,10 @@ project descriptor instead (`--project`, one JVM library module of the fixture's
 reads to learn the module applies `com.android.lint`) does not stop it. The fixtures of
 `lint-types/u_element_as_psi` were made with it, with UAST's and the IntelliJ core's jars
 (`uast-32.6.0-alpha02.jar`, `intellij-core-32.6.0-alpha02.jar`, in
-`tools/ci/lint-classpath.sh`) as the classpath.
+`tools/ci/lint-classpath.sh`) as the classpath. A case of several modules (`catalog_module`) is
+recorded on a copy of its lint module, the paths of its `expected.xml` then given the module's
+directory; a case's files outside `src/main/kotlin` and `src/test/kotlin` (`source_roots`) are
+ones the descriptor leaves out, as a Gradle lint run does.
 
 Write the fixture before the check: lint's answer on forty shapes of a statement tells more
 than its source does. (CheckResult: a `when` branch's block is not a block to UAST, so only its

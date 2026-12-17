@@ -87,7 +87,12 @@ tools, run off the pull request path) still catches.
     `UVariable.name`, which comes down to how the compiler resolves an intersection override and
     what `findMethodsBySignature` finds on a compiled class, so greenlight reports neither;
   - test sources when the module sets `checkTestSources = true` (lint then runs
-    `JAVA_FILE_SCOPE` issues on them; greenlight never does).
+    `JAVA_FILE_SCOPE` issues on them; greenlight never does);
+  - main sources outside `src/main/java` and `src/main/kotlin` where greenlight has no
+    `.greenlight/model` to name the module's source directories (a `sourceSets { main {
+    kotlin.srcDir(…) } }` of the build script): greenlight reports only in those two, so that a
+    stray `.kt` (in `src/main/resources`, or in no source set) that Gradle lint never analyses
+    is not reported either.
 - **Swarm Waves 1–4 fixtures made with lint 8.9** (the w7 audit). Every `expected.xml` those
   waves added was written by lint 8.9.0 (K1 UAST), not lint 9.6. Re-run with lint 9.6, 67 of 87
   matched; the fixtures that differed and could run under lint 9.6's command line were

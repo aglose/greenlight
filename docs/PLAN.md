@@ -15,7 +15,7 @@ Measured on this branch, release build, 12 cores:
 | Large app (from #27) | about 12k Kotlin | | about 2 s | | |
 
 What is missing (`greenlight rules --unported`, 60 entries after #80–#125, #64, #144 and Batch 3; it was 377 when
-this plan was written; 971 rules are ported: 591 lint, 278 detekt, 102 ktlint):
+this plan was written; 972 rules are ported: 592 lint, 278 detekt, 102 ktlint):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,
@@ -29,13 +29,13 @@ this plan was written; 971 rules are ported: 591 lint, 278 detekt, 102 ktlint):
   and the 9 compose-rules placeholders (which detekt runs only in full analysis mode). 101 of 102
   detekt type rules are ported (58 through #72, 42 feasible `#41`–`#44` type rules across #121,
   #123, #124, #125, and `UnsafeCast` in Batch 3).
-- **lint**: 49 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
+- **lint**: 48 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
   `WrongSdkInt`, `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint`
-  and `CompileTimeConstant` against the lint 9.6 oracle, and `CoreLibDesugaringV1` was ported;
-  591 ported). The 49 are triaged by blocker in
+  and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle, and
+  `CoreLibDesugaringV1` was ported; 592 ported). The 48 are triaged by blocker in
   `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 9 AGP build state or
-  build-script-only, 6 Java-only, 5 off-by-default lint-9.6-only type checks not attempted
-  (`GuardedBy`, `Immutable`, `MemberExtensionConflict`, `ReflectionAnnotation`, `UElementAsPsi`),
+  build-script-only, 6 Java-only, 4 off-by-default lint-9.6-only type checks not attempted
+  (`GuardedBy`, `MemberExtensionConflict`, `ReflectionAnnotation`, `UElementAsPsi`),
   4 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 SDK-data, 3 other. All feasible lint-8.9-verifiable
   type checks from
   `CheckResult`, `UseCheckPermission`, `Range`, `WrongConstant`, `RestrictedApi`, `VisibleForTests`,
@@ -880,7 +880,7 @@ a lead from triage, to confirm against each tool's sources when the rule is port
 | #42 detekt standard-library | 24 | 24 | 0 | **Complete (24/24 ported, 0 remaining in `rules --unported` via #123).** |
 | #43 detekt style | 27 | 27 | 0 | **Complete (27/27 ported, 0 remaining in `rules --unported` via #124 and #125).** |
 | #44 detekt coroutines, exceptions, naming, complexity, performance | 19 | 19 | 0 | **Complete (19/19 ported, 0 remaining in `rules --unported` via #123).** |
-| #45 lint Correctness | 50 | 43 | 7 | All `lint 8.9.0`-supported `#45` checks now ported: MissingPermission (#84, #86), MissingSuperCall/EmptySuperCall (#90), PrivateApiDetector (#92), DeprecatedSinceApi..RequiresFeature (#93), DefaultEncoding..ValidFragment (#95), InnerclassSeparator (#100), ObjectAnimatorBinding (#101), ApplySharedPref/CommitPrefEdits/CommitTransaction (#102), Registered/Slices/ViewBindingType/WebViewApiAvailability/WrongThreadInterprocedural (#103), and HalfFloat/AppCompatMethod/DiffUtilEquals/OnClick (#104). Remaining 7 (`GuardedBy`, `Immutable`, `MemberExtensionConflict`, `MissingExplicitUriGrant`, `ReflectionAnnotation`, `StaticInitializerThreadConstraint`, `ThreadConstraint`) live only in `lint 9.6` (`lint-checks:32.6.0-alpha02`) and are absent from `lint 8.9.0` |
+| #45 lint Correctness | 50 | 44 | 6 | All `lint 8.9.0`-supported `#45` checks now ported: MissingPermission (#84, #86), MissingSuperCall/EmptySuperCall (#90), PrivateApiDetector (#92), DeprecatedSinceApi..RequiresFeature (#93), DefaultEncoding..ValidFragment (#95), InnerclassSeparator (#100), ObjectAnimatorBinding (#101), ApplySharedPref/CommitPrefEdits/CommitTransaction (#102), Registered/Slices/ViewBindingType/WebViewApiAvailability/WrongThreadInterprocedural (#103), and HalfFloat/AppCompatMethod/DiffUtilEquals/OnClick (#104). `Immutable` is partially ported against the lint 9.6 oracle (non-final fields, field types that are certainly mutable, classes extending an `@Immutable` interface; 201 of 214 fixture findings). `GuardedBy` is deferred: it needs lock-set analysis over resolved Kotlin properties and accessors. The other checks of this row (`GuardedBy`, `MemberExtensionConflict`, `MissingExplicitUriGrant`, `ReflectionAnnotation`, `StaticInitializerThreadConstraint`, `ThreadConstraint`) live only in `lint 9.6` (`lint-checks:32.6.0-alpha02`) and are absent from `lint 8.9.0` |
 | #46 lint Security, Performance, Accessibility | 19 | 17 | 2 | StaticFieldLeak (#85), JavascriptInterface/ExportedPreferenceActivity (#87), ClickableViewAccessibility (#88), Intent..Notification (#94), AccessibilityScrollActions/AnimatorKeep/SyntheticAccessor/UnsafeIntentLaunch (#101), and Recycle/Wakelock/WakelockTimeout (#102). Remaining 2: `NotificationTrampoline` (Java-receiver-only under lint 8.9.0 `PsiBinaryFile`) and `CompileTimeConstant` (lint 9.6 only, absent from `lint 8.9.0`) |
 | #47 lint Compose and Navigation | 29 | 17 | 12 | StateFlowValueCalledInComposition and FlowOperatorInvokedInComposition (#91), WrongNavigateRouteType and WrongStartDestinationType (#108), LaunchDuringComposition/LifecycleCurrentStateInComposition/ViewModelConstructorInComposable/ConflictingOnColor/ConstantContentStateKeyInItemsCall (#110), and ModifierFactory*/UnnecessaryComposedModifier/MultipleAwaitPointerEventScopes/SuspiciousModifierThen/ConfigurationScreenWidthHeight/UnusedBoxWithConstraintsScope/TextFieldBufferInternalAppend (#111). Remaining 12: 11 Compose runtime type checks claimed (`compose_runtime.rs`) + `ContextCastToActivity` (measured silent with activity-compose 1.13.0) |
 | #48 lint AndroidX | 24 | 22 | 2 | #82, #86, #88, #90, plus Wave 3 PRs #106–#108 (Fragment*, UseRequireInsteadOfGet, DetachAndAttachSameFragment, InvalidFragmentVersionForActivityResult, BadConfigurationProvider, IdleBatteryChargingConstraints, RemoveWorkManagerInitializer, SpecifyForegroundServiceType, SpecifyJobSchedulerIdRange, UseRxSetProgress2, PendingBindings, UseSupportActionBar, UnsafeLifecycleWhenUsage, NullSafeMutableLiveData, UnsafeOptInUsageWarning, MissingSerializableAnnotation, MissingKeepAnnotation). Remaining 2: `BadPeriodicWorkRequestEnqueue` (upstream `work-runtime 2.12.0` reports on `WorkManager.class` outside project) and `KtxExtensionAvailable` (requires online Google Maven index) |

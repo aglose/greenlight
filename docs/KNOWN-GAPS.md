@@ -286,6 +286,13 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
   from …", "Argument must run from …", "Constructor body …", super-method restrictions) are not.
 - **`CompileTimeConstant` (`compile_time_constant`):** 68 of 338 — arguments whose constancy needs
   values that flow through other declarations.
+- **`Immutable` (`immutable`):** 13 of 214 — delegated properties (lint checks the delegate's
+  type), properties holding an anonymous object, `var`s with an annotation that does not resolve,
+  initializers whose type is a branch (`if`/`when`), containers of known immutable types
+  (`Pair<Int, List<Int>>`), type parameters named in `containerOf` or inherited from an outer or
+  super class, the fields a class inherits from a superclass that is not `@Immutable` (reported at
+  the class's name), and anonymous classes. The checks of `@ImmutableTypeParameter` at calls and
+  lambdas, and what inner and anonymous classes capture, are not ported.
 - **`WrongSdkInt` (`api`):** the `SDK_INT_FULL` half (resolves only with compileSdk 36), qualified
   or cross-file constants, and levels of exactly `100_000`/`100_001` (`gap-wrong_sdk_int*`).
 

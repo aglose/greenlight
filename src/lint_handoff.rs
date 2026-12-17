@@ -134,6 +134,7 @@ const NEVER: &[&str] = &["UnknownIssueId"];
 pub const SINCE: &[(&str, (u32, u32), &str)] = &[
     // BEGIN SINCE (tools/lint/handoff-since.py)
     ("CompileTimeConstant", (9, 4), ""),
+    ("Immutable", (9, 5), ""),
     ("InvalidManifestAttribute", (9, 0), ""),
     ("MissingExplicitUriGrant", (9, 5), ""),
     ("NotShrinkingResources", (9, 2), ""),
@@ -1070,8 +1071,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The six ids of #189: what AGP 9.3.2's lint reported UnknownIssueId for.
-    const NOT_IN_9_3: [&str; 6] = ["CompileTimeConstant", "MissingExplicitUriGrant", "StaticInitializerThreadConstraint", "SynchronizeOnValueBasedClass", "ThreadPriorityConfusion", "TilePreviews"];
+    /// The ids greenlight checks that AGP 9.3's lint does not know: the six of #189 (what AGP
+    /// 9.3.2's lint reported UnknownIssueId for) and `Immutable`.
+    const NOT_IN_9_3: [&str; 7] = ["CompileTimeConstant", "Immutable", "MissingExplicitUriGrant", "StaticInitializerThreadConstraint", "SynchronizeOnValueBasedClass", "ThreadPriorityConfusion", "TilePreviews"];
 
     fn v(major: u32, minor: u32) -> LintVersion {
         LintVersion { major, minor }
@@ -1097,8 +1099,8 @@ mod tests {
     }
 
     /// The table: sorted, of lint ids greenlight knows, each past the floor and up to the target,
-    /// an older name an alias of the id; and #189's six are exactly the ones past 9.3 among the
-    /// ids greenlight checks (the others past 9.3, GuardedBy and Immutable, it does not port).
+    /// an older name an alias of the id; and `NOT_IN_9_3` is exactly the ones past 9.3 among
+    /// the ids greenlight checks (the other one past 9.3, GuardedBy, it does not port).
     #[test]
     fn the_since_table_is_sorted_and_of_known_lint_ids() {
         let known: std::collections::HashMap<&str, &RuleMeta> = crate::rules::lint::known().into_iter().map(|(m, _)| (m.id, m)).collect();
@@ -1155,7 +1157,7 @@ mod tests {
         assert_eq!(h.ids, ["DefaultLocale", "HardcodedText", "InvalidManifestAttribute", "NotShrinkingResources", "SquareAndRoundTilePreviews"]);
         let notes = version_notes(&h, Format::GradleKts).join("\n");
         assert!(notes.contains("Made for AGP 9.3's lint: --lint-version."), "{notes}");
-        assert!(notes.contains("AGP 9.3's lint does not know CompileTimeConstant, MissingExplicitUriGrant, StaticInitializerThreadConstraint, SynchronizeOnValueBasedClass, ThreadPriorityConfusion, TilePreviews: left out"), "{notes}");
+        assert!(notes.contains("AGP 9.3's lint does not know CompileTimeConstant, Immutable, MissingExplicitUriGrant, StaticInitializerThreadConstraint, SynchronizeOnValueBasedClass, ThreadPriorityConfusion, TilePreviews: left out"), "{notes}");
         assert!(notes.contains("It has TilePreviews as SquareAndRoundTilePreviews: that is disabled instead."), "{notes}");
         let ids = render(&h, Format::Ids);
         assert!(!ids.contains("ThreadPriorityConfusion\n") && ids.contains("SquareAndRoundTilePreviews\n"), "{ids}");
@@ -1185,7 +1187,7 @@ mod tests {
         let h = plan(&engine, &Options { lint_version: Some(v(9, 6)), ..Default::default() });
         assert_eq!((h.version.clone(), h.left_out.len()), (Some((v(9, 6), VersionFrom::Flag)), 0));
         let h = plan(&engine, &Options { lint_version: Some(v(9, 4)), ..Default::default() });
-        assert_eq!(h.left_out, ["MissingExplicitUriGrant", "StaticInitializerThreadConstraint", "SynchronizeOnValueBasedClass", "ThreadPriorityConfusion", "TilePreviews"]);
+        assert_eq!(h.left_out, ["Immutable", "MissingExplicitUriGrant", "StaticInitializerThreadConstraint", "SynchronizeOnValueBasedClass", "ThreadPriorityConfusion", "TilePreviews"]);
         // A version the model cannot read, or none, does not count.
         let h = plan(&versioned_engine(&root, &[Some("garbage"), Some("9.5.3")]), &Options::default());
         assert_eq!(h.version, Some((v(9, 5), VersionFrom::Model("9.5.3".into(), ":lib".into()))));

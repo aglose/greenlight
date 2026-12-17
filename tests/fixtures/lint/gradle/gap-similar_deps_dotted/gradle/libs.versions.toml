@@ -1,0 +1,23 @@
+# Dotted keys below an alias, and a `[versions.x]` table: lint's TOML parser reads them otherwise
+# than Gradle (`TomlMapValue.ensure` replaces a table on a longer path), so greenlight leaves the
+# section (the version.ref entries) to lint.
+[versions]
+agp = "9.6.0-alpha02"
+ver = "1.5"
+
+[versions.rich]
+strictly = "1.0"
+
+[libraries]
+okhttp-a.module = "com.squareup.okhttp3:okhttp"
+okhttp-a.version = "4.12.0"
+okhttp-b.module = "com.squareup.okhttp3:okhttp"
+okhttp-b.version.ref = "ver"
+okhttp-c = "com.squareup.okhttp3:okhttp:4.0.0"
+
+[plugins]
+android-application = { id = "com.android.application", version = "9.6.0-alpha02" }
+kot-a = { id = "org.jetbrains.kotlin.android", version.ref = "rich" }
+kot-b = "org.jetbrains.kotlin.android:2.1.0"
+twin-a = "com.x.twin:1.0"
+twin-b = "com.x.twin:2.0"

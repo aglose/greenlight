@@ -47,6 +47,15 @@ pub struct Catalog {
     pub libraries: Vec<Library>,
     pub plugins: Vec<Plugin>,
     pub bundles: Vec<Bundle>,
+    /// Whether every line of the file was read, and it has no array of tables (`[[x]]`): what lint's
+    /// own, forgiving TOML parser makes of the rest is not known.
+    pub plain: bool,
+    /// The sections (`libraries`, `versions`, …) not written as `[section]` and one `alias = value`
+    /// per alias: a `[section.alias]` table, a dotted key (`alias.module = …`, `section.alias = …`)
+    /// or an alias given twice. lint's TOML parser reads those otherwise than Gradle does: each
+    /// `[libraries.x]` header replaces the whole `libraries` table, `alias.version.ref = …` replaces
+    /// the alias's table (`DefaultLintTomlParser.TomlMapValue.ensure`).
+    pub irregular: Vec<String>,
 }
 
 /// A version constraint, as Gradle's rich versions state it.
@@ -103,6 +112,8 @@ pub struct Library {
     pub name: String,
     /// `None` when a platform is to give the version.
     pub version: Option<VersionDecl>,
+    /// Where lint places the entry: see `LintEntry`.
+    pub lint: Option<LintEntry>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -111,6 +122,24 @@ pub struct Plugin {
     pub at: Pos,
     pub id: String,
     pub version: Option<VersionDecl>,
+    /// Where lint places the entry: see `LintEntry`.
+    pub lint: Option<LintEntry>,
+}
+
+/// A `[libraries]` or `[plugins]` entry as lint reads it (`Lint.getLibraryFromTomlEntry`,
+/// `getPluginFromTomlEntry` of lint-checks' `TomlUtilities.kt`): only for an entry written as one
+/// `alias = value` under its section's own header (not in `Catalog::irregular`).
+#[derive(Debug, PartialEq)]
+pub struct LintEntry {
+    /// The byte offset of the entry's value, where lint locates it: the opening quote of a string,
+    /// or just after the `{` of an inline table.
+    pub value_at: usize,
+    /// lint's coordinate for the entry, when greenlight can tell it: a string as written, trimmed
+    /// (`g:n:v`, `id:v`); for an inline table, `module` (or `group:name`) or `id`, then `:` and
+    /// its version, all trimmed. The version is `version`, or the `[versions]` entry `version.ref`
+    /// names exactly, or for a rich version (in place or named) its first value. `None` where lint
+    /// has none (no version) or greenlight cannot say which.
+    pub coordinate: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -148,17 +177,37 @@ impl Catalog {
 
     /// Read a catalog's text; `name` and `path` are left empty.
     pub fn parse(text: &str) -> Catalog {
-        let mut c = Catalog::default();
-        for e in entries(text) {
+        let (entries, shape) = entries(text);
+        let mut c = Catalog { plain: shape.plain, irregular: shape.irregular, ..Catalog::default() };
+        // What lint takes for each `[versions]` entry (`getVersion`): its string, or the first value
+        // of its table; `None` for anything else. Only when lint reads the section as Gradle does.
+        let lint_versions: Option<Vec<(&str, Option<&str>)>> = (!c.irregular.iter().any(|s| s == "versions") && entries.iter().any(|e| e.section == "versions")).then(|| {
+            entries
+                .iter()
+                .filter(|e| e.section == "versions")
+                .map(|e| {
+                    let first = match e.fields.first() {
+                        Some((name, Value::Str(s), _)) if !name.contains('.') => Some(s.as_str()),
+                        _ => None,
+                    };
+                    (e.alias.as_str(), first)
+                })
+                .collect()
+        });
+        let lint_entry = |e: &Entry, plugin: bool| -> Option<LintEntry> {
+            let value_at = e.value_at?;
+            Some(LintEntry { value_at, coordinate: lint_coordinate(e, plugin, lint_versions.as_deref()) })
+        };
+        for e in &entries {
             match e.section.as_str() {
                 "versions" => {
                     let at = e.at;
                     let version = match e.field("") {
                         Some((Value::Str(s), p)) => Some(version_string(s, *p)),
-                        _ => rich_version(&e, ""),
+                        _ => rich_version(e, ""),
                     };
                     if let Some(version) = version {
-                        c.versions.push(VersionEntry { alias: e.alias, at, version });
+                        c.versions.push(VersionEntry { alias: e.alias.clone(), at, version });
                     }
                 }
                 "libraries" => {
@@ -167,7 +216,7 @@ impl Catalog {
                         let mut parts = s.splitn(3, ':');
                         let (Some(group), Some(name)) = (parts.next(), parts.next()) else { continue };
                         let version = parts.next().map(|v| VersionDecl::Literal(version_string(v, *p)));
-                        c.libraries.push(Library { group: group.into(), name: name.into(), version, at: e.at, alias: e.alias });
+                        c.libraries.push(Library { group: group.into(), name: name.into(), version, at: e.at, alias: e.alias.clone(), lint: lint_entry(e, false) });
                         continue;
                     }
                     let module = match e.str("module") {
@@ -175,8 +224,8 @@ impl Catalog {
                         None => e.str("group").zip(e.str("name")).map(|(g, n)| (g.to_string(), n.to_string())),
                     };
                     let Some((group, name)) = module else { continue };
-                    let version = declared_version(&e);
-                    c.libraries.push(Library { group, name, version, at: e.at, alias: e.alias });
+                    let version = declared_version(e);
+                    c.libraries.push(Library { group, name, version, at: e.at, alias: e.alias.clone(), lint: lint_entry(e, false) });
                 }
                 "plugins" => {
                     if let Some((Value::Str(s), p)) = e.field("") {
@@ -184,17 +233,17 @@ impl Catalog {
                             Some((id, v)) => (id.to_string(), Some(VersionDecl::Literal(version_string(v, *p)))),
                             None => (s.clone(), None),
                         };
-                        c.plugins.push(Plugin { id, version, at: e.at, alias: e.alias });
+                        c.plugins.push(Plugin { id, version, at: e.at, alias: e.alias.clone(), lint: lint_entry(e, true) });
                         continue;
                     }
                     let Some(id) = e.str("id").map(str::to_string) else { continue };
-                    let version = declared_version(&e);
-                    c.plugins.push(Plugin { id, version, at: e.at, alias: e.alias });
+                    let version = declared_version(e);
+                    c.plugins.push(Plugin { id, version, at: e.at, alias: e.alias.clone(), lint: lint_entry(e, true) });
                 }
                 "bundles" => {
                     if let Some((Value::List(l), _)) = e.field("") {
                         let libraries = l.clone();
-                        c.bundles.push(Bundle { libraries, at: e.at, alias: e.alias });
+                        c.bundles.push(Bundle { libraries, at: e.at, alias: e.alias.clone() });
                     }
                 }
                 // `[metadata]` and anything newer.
@@ -278,6 +327,58 @@ fn declared_version(e: &Entry) -> Option<VersionDecl> {
     }
 }
 
+/// `getLibraryFromTomlEntry` / `getPluginFromTomlEntry`: the coordinate lint reads from an entry
+/// (see `LintEntry::coordinate`). `versions` is what lint takes for each `[versions]` entry, by its
+/// exact alias (`None` when lint would not read the section as Gradle does).
+fn lint_coordinate(e: &Entry, plugin: bool, versions: Option<&[(&str, Option<&str>)]>) -> Option<String> {
+    if let Some((value, _)) = e.field("") {
+        return match value {
+            Value::Str(s) => Some(s.trim().to_string()),
+            _ => None,
+        };
+    }
+    // A key given twice in one table: lint keeps the last, Gradle refuses the catalog.
+    if e.fields.iter().enumerate().any(|(i, f)| e.fields[..i].iter().any(|g| g.0 == f.0)) {
+        return None;
+    }
+    // The first field below `name` (`version.ref` below `version`).
+    let under = |name: &str| e.fields.iter().find(|f| f.0.strip_prefix(name).is_some_and(|r| r.starts_with('.')));
+    // `getVersion`: `version` itself, or the table it is.
+    let version = match e.field("version") {
+        Some((Value::Str(v), _)) if under("version").is_none() => v.as_str(),
+        Some(_) => return None,
+        None => match e.field("version.ref") {
+            Some((Value::Str(name), _)) => {
+                let name = name.trim();
+                // lint looks a dotted name up as a path of tables.
+                if name.contains('.') {
+                    return None;
+                }
+                versions?.iter().find(|(alias, _)| *alias == name)?.1?
+            }
+            Some(_) => return None,
+            // A rich version in place: its first value.
+            None => match under("version") {
+                Some((field, Value::Str(v), _)) if !field["version.".len()..].contains('.') => v.as_str(),
+                _ => return None,
+            },
+        },
+    };
+    let version = version.trim();
+    let str_of = |name: &str| match e.field(name) {
+        Some((Value::Str(s), _)) if under(name).is_none() => Some(s.trim()),
+        _ => None,
+    };
+    let artifact = if plugin {
+        str_of("id")?.to_string()
+    } else if e.field("module").is_some() {
+        str_of("module")?.to_string()
+    } else {
+        format!("{}:{}", str_of("group")?, str_of("name")?)
+    };
+    Some(format!("{artifact}:{version}"))
+}
+
 // --- as much TOML as a catalog uses ----------------------------------------------------------
 
 #[derive(Debug, Clone)]
@@ -294,6 +395,9 @@ struct Entry {
     section: String,
     alias: String,
     at: Pos,
+    /// For an entry written as one `alias = value` under `[section]`: the byte offset of its value,
+    /// just after the `{` of an inline table.
+    value_at: Option<usize>,
     /// Dotted names below the alias (`""` when the alias itself has the value), with values and
     /// where each is written. Inline tables are flattened into them.
     fields: Vec<(String, Value, Pos)>,
@@ -312,9 +416,23 @@ impl Entry {
     }
 }
 
+/// How the document is written, beyond its entries: `Catalog::plain` and `Catalog::irregular`.
+struct Shape {
+    plain: bool,
+    irregular: Vec<String>,
+}
+
 /// The document's entries, in the order their aliases first appear.
-fn entries(text: &str) -> Vec<Entry> {
+fn entries(text: &str) -> (Vec<Entry>, Shape) {
     let mut p = Toml { text, i: 0, line: 1, line_start: 0, found: Vec::new() };
+    let mut shape = Shape { plain: true, irregular: Vec::new() };
+    let irregular = |shape: &mut Shape, section: &str| {
+        if !shape.irregular.iter().any(|s| s == section) {
+            shape.irregular.push(section.to_string());
+        }
+    };
+    // The entries written as one `alias = value` under `[section]`: where each value starts.
+    let mut plain_values: std::collections::HashMap<(String, String), usize> = std::collections::HashMap::new();
     let mut table: Vec<String> = Vec::new();
     loop {
         p.skip_blank();
@@ -328,26 +446,46 @@ fn entries(text: &str) -> Vec<Entry> {
             p.skip_space();
             table = match header {
                 Some(h) if p.eat(b']') && !array => h,
-                _ => vec![String::new()],
+                _ => {
+                    shape.plain = false;
+                    vec![String::new()]
+                }
             };
+            if table.len() > 1 {
+                irregular(&mut shape, &table[0]);
+            }
             p.skip_line();
             continue;
         }
         let at = p.pos();
         let Some(key) = p.key() else {
+            shape.plain = false;
             p.skip_line();
             continue;
         };
         p.skip_space();
         if !p.eat(b'=') {
+            shape.plain = false;
             p.skip_line();
             continue;
         }
+        p.skip_space();
+        let value_at = p.i + usize::from(p.peek() == Some(b'{'));
+        let one_key = key.len() == 1;
         let mut path = table.clone();
         path.extend(key);
         let before = p.found.len();
         if p.value(&path, at, 0).is_none() {
             p.found.truncate(before);
+            shape.plain = false;
+        } else if let [section, alias, ..] = path.as_slice() {
+            if table.len() == 1 && one_key {
+                if plain_values.insert((section.clone(), alias.clone()), value_at).is_some() {
+                    irregular(&mut shape, section);
+                }
+            } else {
+                irregular(&mut shape, section);
+            }
         }
         p.skip_line();
     }
@@ -356,12 +494,13 @@ fn entries(text: &str) -> Vec<Entry> {
     for (path, value, key_at, value_at) in p.found {
         let [section, alias, rest @ ..] = path.as_slice() else { continue };
         let i = *index.entry((section.clone(), alias.clone())).or_insert_with(|| {
-            out.push(Entry { section: section.clone(), alias: alias.clone(), at: key_at, fields: Vec::new() });
+            let value_at = plain_values.get(&(section.clone(), alias.clone())).copied();
+            out.push(Entry { section: section.clone(), alias: alias.clone(), at: key_at, value_at, fields: Vec::new() });
             out.len() - 1
         });
         out[i].fields.push((rest.join("."), value, value_at));
     }
-    out
+    (out, shape)
 }
 
 struct Toml<'a> {
@@ -687,6 +826,38 @@ bare = { id = "java-library" }
         assert_eq!(c.version("a").unwrap().version.named(), Some("1"));
         assert_eq!(c.version("b").unwrap().version.named(), Some("2"));
         assert!(c.libraries.is_empty() && c.plugins.is_empty());
+    }
+
+    #[test]
+    fn entries_as_lint_reads_them() {
+        let text = "[versions]\nv = \"1.0\"\nr = { strictly = \"2\", prefer = \"3\" }\nx = { reject = [\"1\"] }\n\
+[libraries]\na = ' g:a:1 '\nb = {module=\"g:b\",version.ref=\"r\"}\nc = { group = \"g\", name = \"c\", version.require = \"4\" }\n\
+d = { module = \"g:d\" }\ne = { module = \"g:e\", version.ref = \"x\" }\nf = { module = \"g:f\", version.ref = \"nope\" }\n\
+[plugins]\np = \"com.p:1\"\nq = { id = \" com.q \", version.ref = \"v\" }\n";
+        let c = Catalog::parse(text);
+        assert!(c.plain && c.irregular.is_empty());
+        let lint = |a: &str| c.library(a).unwrap().lint.as_ref().map(|l| (&text[l.value_at..l.value_at + 1], l.coordinate.as_deref()));
+        assert_eq!(lint("a"), Some(("'", Some("g:a:1"))));
+        assert_eq!(lint("b"), Some(("m", Some("g:b:2"))));
+        assert_eq!(lint("c"), Some((" ", Some("g:c:4"))));
+        assert_eq!(lint("d"), Some((" ", None)));
+        assert_eq!(lint("e"), Some((" ", None)));
+        assert_eq!(lint("f"), Some((" ", None)));
+        let plugin = |a: &str| c.plugin(a).unwrap().lint.as_ref().and_then(|l| l.coordinate.clone());
+        assert_eq!(plugin("p").as_deref(), Some("com.p:1"));
+        assert_eq!(plugin("q").as_deref(), Some("com.q:1.0"));
+    }
+
+    #[test]
+    fn what_lint_reads_otherwise_is_marked() {
+        let c = Catalog::parse("[libraries]\na = \"g:a:1\"\n[libraries.b]\nmodule = \"g:b\"\n[plugins]\np.id = \"x\"\n");
+        assert_eq!(c.irregular, ["libraries", "plugins"]);
+        assert!(c.plain);
+        assert!(c.library("b").unwrap().lint.is_none());
+        let c = Catalog::parse("versions.v = \"1\"\n[libraries]\na = \"g:a:1\"\na = \"g:a:2\"\n");
+        assert_eq!(c.irregular, ["versions", "libraries"]);
+        assert!(!Catalog::parse("[[libraries]]\na = 1\n").plain);
+        assert!(!Catalog::parse("[libraries]\na =\n  \"g:a:1\"\n").plain);
     }
 
     #[test]

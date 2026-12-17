@@ -1,0 +1,74 @@
+# SimilarGradleDependency: every entry of a group of two or more with one group:name (libraries)
+# or plugin id (plugins), whatever the versions.
+[versions]
+agp = "9.6.0-alpha02"
+core = "1.19.1"
+core2 = "1.18.0"
+rich = { strictly = "1.0" }
+rich2 = { require = "[1.0,2.0)", prefer = "1.5" }
+plain = "3.0"
+rejected = { reject = ["1.0"] }
+
+[libraries]
+# Strings, an inline table with module, one with group and name.
+okhttp-a = "com.squareup.okhttp3:okhttp:4.12.0"
+okhttp-b = "com.squareup.okhttp3:okhttp:4.11.0"
+okhttp-c = { group = "com.squareup.okhttp3", name = "okhttp", version = "4.10.0" }
+okhttp-d = { module = "com.squareup.okhttp3:okhttp", version = "4.9.0" }
+# version.ref, and the same version twice.
+androidx-core = { module = "androidx.core:core", version.ref = "core" }
+androidx-core-old = { module = "androidx.core:core", version.ref = "core2" }
+androidx-core-same = { module = "androidx.core:core", version.ref = "core" }
+twin-1 = "com.example:twin:1.0"
+twin-2 = "com.example:twin:1.0"
+# Rich versions, in place and named.
+rich-a = { module = "c.d:rich", version.ref = "rich" }
+rich-b = { module = "c.d:rich", version = "2.0" }
+r2-a = { module = "c.d:r2", version = { strictly = "1.0" } }
+r2-b = { module = "c.d:r2", version = { require = "[1.0,2.0)", prefer = "1.5" } }
+r3-a = { module = "c.d:r3", version.ref = "rich2" }
+r3-b = { module = "c.d:r3", version.ref = "plain" }
+r4-a = { module = "c.d:r4", version.require = "1" }
+r4-b = { module = "c.d:r4", version.strictly = "2" }
+# No version lint can read: in no group.
+nover-a = { module = "com.example:nover" }
+nover-b = { module = "com.example:nover", version = "1.0" }
+bom-a = { module = "com.example:bom" }
+bom-b = { module = "com.example:bom" }
+rej-a = { module = "c.d:rej", version.ref = "rejected" }
+rej-b = { module = "c.d:rej", version = { reject = ["1"] } }
+rej-c = { module = "c.d:rej", version = "1" }
+# Spellings: single quotes, padding, @aar, escapes, multi-line strings, key order, quoted aliases.
+sq-a = ' c.d:sq:1.0 '
+sq-b = "c.d:sq:2.0"
+aar-a = "c.d:aar:1.0@aar"
+aar-b = "c.d:aar:2.0"
+esc-a = "c.d:esc:1.0"
+esc-b = "c.d:esc:2.0"
+ml-a = """c.d:ml:1.0"""
+ml-b = "c.d:ml:2.0"
+pad-a = { module = " c.d:pad ", version = " 1.0 " }
+pad-b = {module="c.d:pad",version="2"}
+ord-a = { version = "1", module = "c.d:ord" }
+ord-b = { name = "ord", group = "c.d", version.ref = "rich" }
+"quoted-a" = "c.d:quoted:1"
+quoted-b =	"c.d:quoted:2"
+empty-a = { module = "c.d:empty", version = "" }
+empty-b = { module = "c.d:empty", version = "1 0" }
+inl-a = { module = "c.d:inl", version = "1" }  # a comment
+inl-b = { module = "c.d:inl", version = "2" }
+# Group and name are case-sensitive.
+case-a = { module = "C.d:case", version = "1" }
+case-b = { module = "c.d:case", version = "1" }
+case-c = { module = "c.d:Case", version = "1" }
+single = { module = "com.example:single", version = "1.0" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-application2 = { id = "com.android.application", version = "8.0.0" }
+kot-a = { id = "org.jetbrains.kotlin.android", version = "2.0.0" }
+kot-b = "org.jetbrains.kotlin.android:2.1.0"
+rich-a = { id = "com.x.g", version = { strictly = "1" } }
+rich-b = { id = "com.x.g", version.ref = "rich" }
+nover-a = { id = "com.x.r" }
+nover-b = { id = "com.x.r", version = "1" }

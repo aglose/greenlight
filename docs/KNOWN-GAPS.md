@@ -26,6 +26,11 @@ tools, run off the pull request path) still catches.
   project, so a left-over module the settings leave out is still checked. A `src/` folder of a
   directory that is no project is left out either way.
 - **`<uses-sdk>` values with spaces.** `" 34"` is trimmed by greenlight and not by lint.
+- **`SimilarGradleDependency` and module options.** lint reads the version catalogs once, in one
+  Android module's run, and asks that module's options whether the issue is on. greenlight files
+  `gradle/*.versions.toml` under the root, so a `lint { disable += "SimilarGradleDependency" }`
+  (or `checkOnly`) in one module's script alone does not turn it off there; the root's `lint.xml`,
+  `[lint]` in `greenlight.toml` and `--lint-config` do.
 - **Library lint checks without a per-module model.** lint runs a check a library ships only where
   a `lint.jar` on the module's classpath has its issue (`NonObservableLocale` is in Compose UI's
   from 1.11). greenlight drops such a finding only when the model says which `lint.jar`s the module
@@ -268,6 +273,26 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
   values that flow through other declarations.
 - **`WrongSdkInt` (`api`):** the `SDK_INT_FULL` half (resolves only with compileSdk 36), qualified
   or cross-file constants, and levels of exactly `100_000`/`100_001` (`gap-wrong_sdk_int*`).
+
+## `SimilarGradleDependency` (version catalogs)
+
+Ported against lint 9.6 (`tests/fixtures/lint/gradle/similar_deps*`): every entry of `[libraries]`
+sharing a `group:name`, and of `[plugins]` sharing an id, reported at its value. greenlight stays
+silent where lint's own TOML parser reads the catalog otherwise than Gradle does, or where it
+cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting there):
+
+- a section with a `[libraries.x]` / `[plugins.x]` table, a dotted key below an alias
+  (`a.module = …`, `a.version.ref = …`), a `section.alias = …` key, or an alias given twice: lint's
+  `TomlMapValue.ensure` replaces the whole table on such a path (with a `[libraries.x]` header lint
+  itself reports none of the libraries);
+- `version.ref` entries when `[versions]` has such a form (a `[versions.x]` table), or names a
+  version by a dotted name;
+- a catalog with an array of tables (`[[x]]`) or any line greenlight's catalog reader does not
+  read (a value on the line after its `=`);
+- entries whose version or coordinate is not a string (`version = 1`), or whose inline table
+  gives a key twice;
+- catalogs outside the root's `gradle/` folder (lint reads only `gradle/*.versions.toml`), and
+  builds where greenlight sees no Android module.
 
 ## Findings lost coming from an earlier alpha
 

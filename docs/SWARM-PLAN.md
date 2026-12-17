@@ -561,7 +561,7 @@ For each wave `N` (Waves 0–7):
 - Checks kept cleanly in `UNPORTED` (**5**, verified via `javap -p -c` and `lint 8.9.0`):
   - `CoreLibDesugaringV1` (`gradle.rs`): absent from `lint 8.9.0` (`lint --show` returns `Invalid id or category`).
   - `GlobalOptionInConsumerRules` (`proguard_consumer_rules.rs`): absent from `lint 8.9.0` (`lint --show` returns `Invalid id or category`).
-  - `SimilarGradleDependency` (`gradle.rs`): fires only in `visitTomlDocument` on `gradle/*.versions.toml`, which are not in `Project::files` (no `FileKind::Toml` in `src/engine.rs`).
+  - ~~`SimilarGradleDependency` (`gradle.rs`): fires only in `visitTomlDocument` on `gradle/*.versions.toml`, which are not in `Project::files`.~~ Ported later: the catalogs are listed as `FileKind::Text`.
   - `KtxExtensionAvailable` (`gradle.rs`, `#48`): requires `GoogleMavenRepository.findVersion(group, artifact-ktx, exactVersion)` (online Google Maven index / AGP offline snapshot); guessing over-reports on versions without `-ktx`.
   - `MipmapIcons` (`manifest.rs`): requires `Project.getApplicableDensities()` (`resConfigs` density filters), absent from `Model`.
 - Real `lint 8.9.0` oracle verification & tests:

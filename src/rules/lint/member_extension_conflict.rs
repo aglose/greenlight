@@ -19,7 +19,8 @@
 //! the file's package, star import, default import) are of one package. The class named is the
 //! nearest one from the receiver's class up that declares or overrides the member: the class
 //! itself where it delegates it (`: I by x`), or where a supertype's type arguments substitute
-//! the member's signature. Reported at the whole qualified call, from the receiver's first
+//! the member's signature; a data class or object or a value class for the `equals`, `hashCode`
+//! and `toString` it generates. Reported at the whole qualified call, from the receiver's first
 //! character.
 //!
 //! Left to lint (misses, never guesses): calls without a receiver and in `with`/`apply` blocks
@@ -27,8 +28,10 @@
 //! either side; `vararg`; integer literals given to anything but `Int` or `Long` on both sides;
 //! members inherited along two paths that differ (intersection overrides); extensions of two
 //! packages at one scope level; extensions declared in a class around the call, locally, or in
-//! an object; and any call whose extensions or members cannot all be listed (no classpath, an
-//! unknown import or supertype). `docs/KNOWN-GAPS.md` has the list.
+//! an object; extensions of the name declared in another Gradle module or source set directory than
+//! the call (which of them the call sees is not known); and any call whose extensions or members
+//! cannot all be listed (no classpath, an unknown import or supertype). `docs/KNOWN-GAPS.md` has the
+//! list.
 
 use super::types::Typed;
 use crate::rules::prelude::*;

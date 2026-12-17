@@ -1622,12 +1622,14 @@ impl<'a> Sem<'a> {
     ///   (`surely_applies`), every other one that fits by count certainly does not (`may_apply`)
     ///   or is less specific (`less_specific`);
     /// - the extensions: all of that name can be told (`receiver_exts`), none is a member of an
-    ///   implicit receiver, and those that may apply at the first scope level that has one are of
-    ///   one package, one of them certainly applying (`ext_surely_applies`);
+    ///   implicit receiver or of the project in another Gradle module or source set than the call
+    ///   (`same_unit`), and those that may apply at the first scope level that has one are of one
+    ///   package, one of them certainly applying (`ext_surely_applies`);
     /// - an integer literal argument goes to an `Int` or a `Long` parameter on both sides (the
     ///   compiler does not count an extension that takes another type there);
     /// - the class: the nearest class from the receiver's up that declares or overrides the member
-    ///   (`nearest_declarer`).
+    ///   (`nearest_declarer`), or the receiver's for `equals`, `hashCode` and `toString` its data
+    ///   or value class generates (`generates_any_member`) over an inherited one that is not final.
     pub(crate) fn member_ext_conflict(&mut self, call: u32) -> Option<ExtConflict> {
         use super::stub::flag;
         let f = self.f;
@@ -1737,6 +1739,11 @@ impl<'a> Sem<'a> {
             if s.member {
                 return None;
             }
+            // The project's declarations are indexed run-wide: one of another Gradle module or
+            // source set may be one the call cannot see (`src/test`, a module not depended on).
+            if s.decl.is_some_and(|d| !self.same_unit(d)) {
+                return None;
+            }
             if s.kind != SigKind::Fun || s.flags & flag::HIDDEN != 0 || !self.visible(s) || !counts(&s.owner) || !self.fits(s, &shape) {
                 continue;
             }
@@ -1753,8 +1760,77 @@ impl<'a> Sem<'a> {
             return None;
         }
         let package = first[0].1.to_string();
-        let class = self.nearest_declarer(&fq, &owners, generic, 0)?;
+        let mut class = self.nearest_declarer(&fq, &owners, generic, 0)?;
+        // A data class or object, or a value class, generates `equals`, `hashCode` and `toString`
+        // of its own, unless the one it inherits is final: K2 names it.
+        if class != fq && self.generates_any_member(&fq, n, chosen.sig.params.len()) {
+            if !self.member_final(&class, n, chosen.sig.params.len())? {
+                class = fq;
+            }
+        }
         Some(ExtConflict { class, package })
+    }
+
+    /// Whether the project declaration `d` is in the calling file's Gradle module and source set
+    /// directory (any file of a run without modules, as lint's command line sees one project).
+    fn same_unit(&self, d: super::stub::DeclId) -> bool {
+        let (me, other) = (self.fs, &self.w.files[d.0 as usize]);
+        me.module == other.module && (me.module == super::stub::NONE || me.set == other.set)
+    }
+
+    /// Whether the project class `fq` is a data class or object, or a value class, and `name`
+    /// with `arity` parameters is one of the members of `Any` such a class generates.
+    fn generates_any_member(&mut self, fq: &str, name: &str, arity: usize) -> bool {
+        use super::stub::{flag, DeclKind};
+        if !matches!((name, arity), ("equals", 1) | ("hashCode", 0) | ("toString", 0)) {
+            return false;
+        }
+        let Some(Cls::Proj(id)) = self.class(fq) else { return false };
+        let d = self.w.decl(id);
+        matches!(d.kind, DeclKind::Class | DeclKind::Object) && d.flags & (flag::DATA | flag::VALUE) != 0
+    }
+
+    /// Whether the class `fq` declares its member `name` with `arity` parameters final; `None`
+    /// when that is not known (no such member found).
+    fn member_final(&mut self, fq: &str, name: &str, arity: usize) -> Option<bool> {
+        use super::stub::{flag, DeclKind};
+        use crate::classpath::callable_flags as cf;
+        if fq == "kotlin.Any" {
+            return Some(false);
+        }
+        match self.class(fq)? {
+            Cls::Proj(id) => {
+                let fsd = &self.w.files[id.0 as usize];
+                let mut found = None;
+                for &k in &fsd.decls[id.1 as usize].children {
+                    let m = &fsd.decls[k as usize];
+                    if m.kind == DeclKind::Fun && &*m.name == name && m.params.len() == arity {
+                        if found.is_some() {
+                            return None;
+                        }
+                        found = Some(m.flags & flag::FINAL != 0);
+                    }
+                }
+                found
+            }
+            Cls::Lib(l) => {
+                let mut found = None;
+                for m in l.members.iter().filter(|m| m.kind == crate::classpath::CallableKind::Fun && &*m.name == name && m.params.len() == arity && m.flags & cf::STATIC == 0) {
+                    let fin = if m.flags & cf::FINAL != 0 {
+                        true
+                    } else if m.flags & (cf::OPEN | cf::ABSTRACT) != 0 {
+                        false
+                    } else {
+                        return None;
+                    };
+                    if found.is_some_and(|f| f != fin) {
+                        return None;
+                    }
+                    found = Some(fin);
+                }
+                found
+            }
+        }
     }
 
     /// Whether the extension `c` certainly applies to `call` on a receiver of type `t` (not

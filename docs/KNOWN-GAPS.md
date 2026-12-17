@@ -274,10 +274,10 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
 lint asks the K2 resolver for every applicable candidate of a call or a name and reports when a
 member wins over an applicable extension. greenlight decides only calls with an explicit
 receiver, `r.f(…)` and `r?.f(…)` (also on an object or companion), where both sides certainly
-apply (`Sem::member_ext_conflict` in `src/sem/solve.rs`). On the fixtures it finds 107 of lint's
-134 (`tests/fixtures/lint-types/member_extension_conflict/`, 27 in `missed.txt`), on HomeSafe 19
-of 36 and on Element X 0 of 7 (both run with the same classpath as lint), with no extra. What it
-leaves to lint:
+apply (`Sem::member_ext_conflict` in `src/sem/solve.rs`). On the fixtures it finds 194 of lint's
+242 (`tests/fixtures/lint-types/member_extension_conflict/`, 48 in `missed.txt`), on HomeSafe 19
+of 36 and on Element X 0 of 7 (both flattened to lint's command-line layout and run with the same
+classpath as lint), with no extra. What it leaves to lint:
 
 - **Property reads** (`r.p`, `job.isActive`, a smart-cast `isCritical` in a `when`): lint visits
   simple names too; greenlight only calls.
@@ -294,6 +294,18 @@ leaves to lint:
   supertype also declares.
 - **Extensions:** of more than one package at the first scope level that has one (two star
   imports), declared in a class around the call or locally, or in an object imported by name.
+- **Other Gradle modules and source sets:** greenlight indexes the project's declarations
+  run-wide and does not know which modules a module depends on, nor which variant lint runs, so a
+  call is left to lint whenever an extension of its name is declared in another module or source
+  set directory than the call (`:lib` that `:app` depends on, `src/debug` seen from `src/main`;
+  `gradle_units`, 4 of lint's 6; its `expected.xml` is the `app/lint-results.xml` of
+  `gradle :app:lintDebug` with Gradle 9.9.3 and AGP 9.6.0-alpha02, paths made relative).
+  Without that, an extension in `src/test`, `src/androidTest` or a module `:app` does not depend
+  on would be counted for a `src/main` call lint leaves alone. A run without Gradle build scripts
+  is one module, as on lint's command line.
+- **Data classes and objects, value classes:** `equals`, `hashCode` and `toString` they generate
+  are named after the class (unless the inherited one is final, then its declarer); `copy` and
+  `componentN`, which greenlight does not model, are left to lint (`names`).
 - **Unknowns:** no classpath, an unknown import or supertype, a Java member visible in its
   package only, named arguments to a Java method.
 

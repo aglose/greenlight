@@ -285,6 +285,15 @@ pub trait LintCheck: Send + Sync {
     /// `(tag, a, b, c, n)`, in no particular order; so that the second pass can work out only
     /// what those facts ask about.
     fn sem_prepare(&self, _facts: &mut dyn Iterator<Item = (u16, &[u8], &[u8], &[u8], u64)>) {}
+    /// Whether `sem_prepare_gradle` should be called before the second pass.
+    fn wants_gradle_plugins(&self) -> bool {
+        false
+    }
+    /// Once before the second pass, when it runs: the project's root, its module directories
+    /// (sorted, relative to the root, `""` for the root), and the plugins its build scripts
+    /// apply, from pass one's `core::GRADLE_PLUGIN` facts, as `(script path, id as written)`
+    /// (a `libs.plugins.` alias unresolved), in no particular order.
+    fn sem_prepare_gradle(&self, _root: &std::path::Path, _modules: &[String], _plugins: &mut dyn Iterator<Item = (&str, &[u8])>) {}
     /// Whether `sem_node` / `sem_file` should also run on Kotlin scripts (`*.kts`, `*.gradle.kts`).
     fn wants_scripts(&self) -> bool {
         false

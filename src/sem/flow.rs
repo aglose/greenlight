@@ -4147,8 +4147,8 @@ impl<'a> Sem<'a> {
 /// compiler's warnings has nothing to report. (`@SuppressWarnings` is not read by it.)
 pub fn compiler_suppressed(f: &crate::kotlin::KtFile, node: u32, name: &str) -> bool {
     let tree = f.tree;
-    let named = |a: u32| -> bool {
-        if tree.k(a) != K::AnnotationEntry || f.annotation_name(a) != b"Suppress" {
+    scope_annotations(f, node).into_iter().any(|a| {
+        if f.annotation_name(a) != b"Suppress" {
             return false;
         }
         let Some(args) = tree.child(a, K::ValueArgumentList) else { return false };
@@ -4158,31 +4158,37 @@ pub fn compiler_suppressed(f: &crate::kotlin::KtFile, node: u32, name: &str) -> 
                 t == b"warnings" || t.eq_ignore_ascii_case(name.as_bytes())
             }
         })
-    };
+    })
+}
+
+/// The annotation entries whose suppression covers a node: those on the declarations and the
+/// annotated expressions around it (not the expression an annotation is on, past them), and the
+/// file's, innermost first.
+pub fn scope_annotations(f: &crate::kotlin::KtFile, node: u32) -> Vec<u32> {
+    let tree = f.tree;
+    let mut out = Vec::new();
     let mut n = node;
     loop {
-        let k = tree.k(n);
-        let found = match k {
-            K::File => match tree.child(n, K::FileAnnotationList) {
-                Some(l) => tree.descendants(l).any(named),
-                None => false,
-            },
+        match tree.k(n) {
+            K::File => {
+                if let Some(l) = tree.child(n, K::FileAnnotationList) {
+                    out.extend(tree.descendants(l).filter(|&a| tree.k(a) == K::AnnotationEntry));
+                }
+            }
             // Only the annotations themselves, not the expression they are on.
             K::Annotated => {
                 let rest = tree.children(n).find(|&c| !matches!(tree.k(c), K::AnnotationEntry | K::Annotation)).unwrap_or(tree.end[n as usize]);
-                (n + 1..rest).any(named)
+                out.extend((n + 1..rest).filter(|&a| tree.k(a) == K::AnnotationEntry));
             }
-            _ => match tree.child(n, K::ModifierList) {
-                Some(l) => tree.descendants(l).any(named),
-                None => false,
-            },
-        };
-        if found {
-            return true;
+            _ => {
+                if let Some(l) = tree.child(n, K::ModifierList) {
+                    out.extend(tree.descendants(l).filter(|&a| tree.k(a) == K::AnnotationEntry));
+                }
+            }
         }
         match tree.parent_of(n) {
             Some(p) => n = p,
-            None => return false,
+            None => return out,
         }
     }
 }

@@ -1,0 +1,388 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val a: PsiElement = (h.c)"
+        errorLine2="                        ~~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="11"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val b: PsiElement = h.cs[0]"
+        errorLine2="                        ~~~~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="12"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val d: PsiElement = h.l[0]"
+        errorLine2="                        ~~~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="13"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val g: PsiElement? = h.cn"
+        errorLine2="                         ~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="16"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val i: PsiElement = h.l.first()"
+        errorLine2="                        ~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="17"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val p4: PsiElement = h.cs[0]"
+        errorLine2="                         ~~~~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="27"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    fun f2(): PsiElement = h.cs[0]"
+        errorLine2="                           ~~~~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="29"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    fun f3(): PsiElement = h.l[0]"
+        errorLine2="                           ~~~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="30"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    fun f4(): PsiElement? = h.cn"
+        errorLine2="                            ~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="31"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    fun f5(): PsiElement = (h.c)"
+        errorLine2="                           ~~~~~">
+        <location
+            file="src/main/kotlin/test/ctx/Ctx.kt"
+            line="32"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    takesPsi(cn!!)"
+        errorLine2="             ~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="13"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    takesPsi(c.takeIf { true }!!)"
+        errorLine2="             ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="15"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    takesPsi(h.c!!)"
+        errorLine2="             ~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="19"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    takesPsi(g)"
+        errorLine2="             ~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="21"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val i: PsiElement = cn as UClass"
+        errorLine2="                        ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="22"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    takesPsi(j)"
+        errorLine2="             ~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="24"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val k: PsiElement = c.takeIf { true } as UClass"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="25"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    m = cn!!"
+        errorLine2="        ~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="28"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    m = c.takeIf { true }!!"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="29"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val q2: PsiElement = cn!! as UClass"
+        errorLine2="                         ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="41"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        this.m = cn!!"
+        errorLine2="                 ~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="44"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        m = (cn!!)"
+        errorLine2="            ~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="45"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        takesPsi((cn!!))"
+        errorLine2="                 ~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="46"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    fun r2(cn: UClass?): PsiElement = (cn)!! as UClass"
+        errorLine2="                                      ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/NotNull.kt"
+            line="53"
+            column="39"/>
+    </issue>
+
+</issues>

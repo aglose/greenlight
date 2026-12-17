@@ -142,6 +142,14 @@ pub struct Ctx<'c> {
     pub tparams: Vec<Box<str>>,
 }
 
+/// What a type reference names, before a typealias is expanded (`Sem::written_classifier`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Written {
+    Class(String),
+    ProjAlias(DeclId),
+    LibAlias(String),
+}
+
 enum TypeRes {
     Param,
     Class(String),
@@ -259,6 +267,9 @@ pub struct Cache {
     depth: u32,
     /// Project declarations whose signature is being worked out.
     sig_busy: Vec<DeclId>,
+    /// The package-private callables of library classes, as (name, parameter count), by class
+    /// (`solve`'s `package_private`); `None` for a class with none.
+    pkg_private: FxMap<Box<str>, Option<Arc<Vec<(Box<str>, usize)>>>>,
 }
 
 /// An implicit receiver: `this` inside a class, an extension function or a lambda with receiver.
@@ -363,6 +374,8 @@ pub struct Sem<'a> {
     /// `with_unresolved_supers_ignored` is active: unresolved supertypes do not block resolving
     /// classifiers, values, or unqualified calls when no visible member or classifier shadows them.
     pub(crate) ignore_unresolved_supers: bool,
+    /// What `member_ext_conflict` keeps of this file, from its first call on.
+    pub(crate) mec: Option<Box<solve::MecFile<'a>>>,
 }
 
 /// The classes `type_of_ref_builtins` takes as existing with no classpath: Kotlin's built-in
@@ -465,7 +478,7 @@ pub(crate) fn name_str(mut b: &[u8]) -> &str {
 impl<'a> Sem<'a> {
     pub fn new(f: &'a KtFile<'a>, w: &'a World, fs: &'a FileStub, c: &'a mut Cache) -> Sem<'a> {
         let Spare { types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, recvs, envs, lres, cands, fitting, flows, flow_idx, name_idx } = std::mem::take(&mut c.spare);
-        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false, ignore_unresolved_supers: false }
+        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false, ignore_unresolved_supers: false, mec: None }
     }
 
     pub fn why(&mut self, w: Why) -> Why {
@@ -765,6 +778,7 @@ impl<'a> Sem<'a> {
             parsed_clean: self.parsed_clean,
             builtins: false,
             ignore_unresolved_supers: true,
+            mec: None,
         };
         run(&mut lenient)
     }
@@ -791,6 +805,30 @@ impl<'a> Sem<'a> {
                 ty::fq_of(&self.resolve_text(&text, &actx)).map(str::to_string)
             }
             _ => None,
+        }
+    }
+
+    /// The classifier a `TypeReference` node's own user type names, as written: a typealias is
+    /// not expanded. `None` for a type parameter, a function type, a name that cannot be resolved
+    /// or one a local classifier may mean.
+    pub fn written_classifier(&mut self, type_ref: u32) -> Option<Written> {
+        if self.local_classifier_may_mean(type_ref) {
+            return None;
+        }
+        self.written_classifier_at(type_ref, self.f.text_str(type_ref))
+    }
+
+    /// What a type written as `text` at node `at` of this file names, as `written_classifier`
+    /// says (local classifiers not looked at).
+    pub fn written_classifier_at(&mut self, at: u32, text: &str) -> Option<Written> {
+        let TExpr::User { segs, .. } = parse_type(text) else { return None };
+        let ctx = self.node_ctx(at);
+        let names: Vec<&str> = segs.iter().map(|s| s.as_str()).collect();
+        match self.resolve_classifier(&ctx, &names) {
+            TypeRes::Class(fq) => Some(Written::Class(fq)),
+            TypeRes::AliasProj(id) => Some(Written::ProjAlias(id)),
+            TypeRes::AliasLib(a) => Some(Written::LibAlias(a.fq.to_string())),
+            TypeRes::Param | TypeRes::Unknown => None,
         }
     }
 
@@ -1022,11 +1060,10 @@ impl<'a> Sem<'a> {
         let lin = self.lin(class_fq);
         for item in lin.items.iter().skip(1) {
             let Some(fq) = ty::fq_of(item) else { continue };
-            let fq = fq.to_string();
-            if !self.declares_nested(&fq, name) {
+            if !self.declares_nested(fq, name) {
                 continue;
             }
-            let interface = match self.class(&fq) {
+            let interface = match self.class(fq) {
                 Some(Cls::Proj(id)) => self.w.decl(id).kind == DeclKind::Interface,
                 // A Java interface's nested class: whether it is in scope is not worked out.
                 Some(Cls::Lib(l)) if l.kind == cp::ClassKind::Interface => {
@@ -1400,7 +1437,7 @@ impl<'a> Sem<'a> {
     fn lib_sig(c: &cp::Callable, owner: &str, member: bool) -> Sig {
         use cp::callable_flags as cf;
         let mut flags = 0;
-        for (from, to) in [(cf::PRIVATE, flag::PRIVATE), (cf::PROTECTED, flag::PROTECTED), (cf::INTERNAL, flag::INTERNAL), (cf::STATIC, flag::STATIC), (cf::SUSPEND, flag::SUSPEND), (cf::VAR, flag::VAR), (cf::ABSTRACT, flag::ABSTRACT), (cf::OPERATOR, flag::OPERATOR), (cf::CONTRACT, flag::CONTRACT), (cf::INLINE, flag::INLINE), (cf::INLINE_MIXED, flag::INLINE_MIXED), (cf::NULL_EXACT, flag::NULL_EXACT)] {
+        for (from, to) in [(cf::PRIVATE, flag::PRIVATE), (cf::PROTECTED, flag::PROTECTED), (cf::INTERNAL, flag::INTERNAL), (cf::STATIC, flag::STATIC), (cf::SUSPEND, flag::SUSPEND), (cf::VAR, flag::VAR), (cf::ABSTRACT, flag::ABSTRACT), (cf::OPERATOR, flag::OPERATOR), (cf::CONTRACT, flag::CONTRACT), (cf::INLINE, flag::INLINE), (cf::INLINE_MIXED, flag::INLINE_MIXED), (cf::NULL_EXACT, flag::NULL_EXACT), (cf::DEPRECATED, flag::DEPRECATED)] {
             if c.flags & from != 0 {
                 flags |= to;
             }

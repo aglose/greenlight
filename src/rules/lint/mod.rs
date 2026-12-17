@@ -328,6 +328,7 @@ checks! {
     typedef,
     typo,
     typography,
+    u_element_as_psi,
     uncaught_exception_handler,
     unremembered_state,
     unsafe_broadcast_receiver,

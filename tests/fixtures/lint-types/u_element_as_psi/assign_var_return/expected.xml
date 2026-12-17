@@ -1,0 +1,516 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="val topLevelPsi: PsiElement = topLevelU"
+        errorLine2="                              ~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="11"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val asPsi: PsiElement = u"
+        errorLine2="                            ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="16"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val fromParam: PsiMethod = m"
+        errorLine2="                               ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="17"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        get() = u"
+        errorLine2="                ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="21"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="            return u"
+        errorLine2="                   ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="24"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        mutable = other"
+        errorLine2="                  ~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="29"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        this.mutable = other"
+        errorLine2="                       ~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="30"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        topLevelVar = other"
+        errorLine2="                      ~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="31"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        local = other"
+        errorLine2="                ~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="33"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        local = other as PsiElement"
+        errorLine2="                ~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="34"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        array[0] = other"
+        errorLine2="                   ~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="36"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        val a: PsiClass = c"
+        errorLine2="                          ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="42"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        val b: PsiElement = c"
+        errorLine2="                            ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="43"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        val d: PsiElement? = m"
+        errorLine2="                             ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="44"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        val e: PsiMethod = m"
+        errorLine2="                           ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="45"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        val h: PsiElement = c as PsiElement"
+        errorLine2="                            ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="48"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        val i: Array&lt;PsiElement> = arrayOf&lt;UClass>(c) as Array&lt;PsiElement>"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="49"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        return m"
+        errorLine2="               ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="54"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    fun returnsMethod(m: UMethod): PsiMethod = m"
+        errorLine2="                                               ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="57"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        if (m.isConstructor) return m"
+        errorLine2="                                    ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="60"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    fun returnsNullable(m: UMethod?): PsiElement? = m"
+        errorLine2="                                                    ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="66"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        ms.forEach { if (it.isConstructor) return it }"
+        errorLine2="                                                  ~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="69"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    fun defaults(c: UClass, p: PsiElement = c) {}"
+        errorLine2="                                            ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="84"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="fun topLevelReturn(c: UClass): PsiClass = c"
+        errorLine2="                                          ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="87"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    val a: PsiElement = c"
+        errorLine2="                        ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="90"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    return m"
+        errorLine2="           ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="91"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="class CtorDefaults(c: UClass, val p: PsiElement = c, q: PsiElement = c)"
+        errorLine2="                                                  ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="94"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="class CtorDefaults(c: UClass, val p: PsiElement = c, q: PsiElement = c)"
+        errorLine2="                                                                     ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="94"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    ms.forEach { if (it.isConstructor) return@labeledReturn it }"
+        errorLine2="                                                            ~~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="97"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        fun f(): PsiElement = c"
+        errorLine2="                              ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="103"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="        val p: PsiElement = c"
+        errorLine2="                            ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="104"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="            return c"
+        errorLine2="                   ~">
+        <location
+            file="src/main/kotlin/test/pkg/AssignVarReturn.kt"
+            line="108"
+            column="20"/>
+    </issue>
+
+</issues>

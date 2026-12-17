@@ -1353,7 +1353,7 @@ impl<'a> Sem<'a> {
         let f = self.f;
         let mut i = 0usize;
         let mut named = false;
-        for a in psi::value_args(f, call).collect::<Vec<_>>() {
+        for a in psi::value_args(f, call) {
             let pos = match f.tree.child(a, K::ValueArgumentName) {
                 Some(nm) => {
                     named = true;
@@ -1609,8 +1609,143 @@ fn in_kotlin(package: &str) -> bool {
     package == "kotlin" || package.starts_with("kotlin.")
 }
 
+/// What `member_ext_conflict` keeps of one file (`Sem::mec`), made at its first call there.
+///
+/// Most calls are of names no extension that counts is in scope for (`map`, `let`, `append`
+/// with no extension of the project's): `may_count` answers those from the file's imports and
+/// the packages it sees, without `scan_scopes`, and keeps each name's answer.
+pub(crate) struct MecFile<'a> {
+    /// No call of the file can be reported: no classpath, or a star import of something
+    /// unknown (no aliased import can hide it), which leaves every name's extensions untold.
+    silent: bool,
+    /// Every name is asked of `scan_scopes`: an aliased import (which may hide a package's
+    /// names) or a star import of a class makes the shortcut not worth working out.
+    full: bool,
+    /// The names the non-star imports bring in (alias or last segment), and each one's last
+    /// segment: a name among them may have an extension imported by name.
+    named: super::fx::FxSet<&'a str>,
+    /// The non-star imports by last segment: the packages each imports that name from.
+    by_last: super::fx::FxMap<&'a str, Vec<&'a str>>,
+    /// The packages outside `kotlin.*` whose top-level extensions the file sees without naming
+    /// them: its own, and those it star-imports.
+    probe: Vec<&'a str>,
+    /// By name as written: whether an extension that counts may be in scope (`may_count`).
+    memo: super::fx::FxMap<&'a [u8], bool>,
+    /// `direct_supers`' answers in this file.
+    supers: super::fx::FxMap<Box<str>, Option<Rc<(Vec<Ty>, u64)>>>,
+}
+
+impl<'a> MecFile<'a> {
+    /// The packages a non-star import imports `n` from by name, `None` where `n` has a dot (a
+    /// backquoted name), which `by_last` cannot tell.
+    fn explicit(&self, n: &str) -> Option<Vec<&'a str>> {
+        if n.contains('.') {
+            return None;
+        }
+        Some(self.by_last.get(n).cloned().unwrap_or_default())
+    }
+}
+
+/// Whether an extension of `package` counts for `n` in the file `fs` (lint's applicable
+/// candidates): outside `kotlin.*`, or imported by name. `explicit`: `MecFile::explicit`.
+fn ext_counts(fs: &super::stub::FileStub, n: &str, explicit: &Option<Vec<&str>>, package: &str) -> bool {
+    if !in_kotlin(package) {
+        return true;
+    }
+    match explicit {
+        Some(v) => v.contains(&package),
+        None => fs.imports.iter().any(|i| !i.star && i.path.strip_suffix(n).and_then(|p| p.strip_suffix('.')) == Some(package)),
+    }
+}
+
 impl<'a> Sem<'a> {
     // --- a member and an extension that both apply -----------------------------------------
+
+    /// Whether an extension function named `n` (written `name`) that counts may be in scope in
+    /// this file, and every extension of the name can be told: `scan_scopes` knows all of them
+    /// and has one that counts. `false` is certain; each name's answer is kept for the file.
+    ///
+    /// Before `scan_scopes`, the file's `MecFile` rules out a name no import names when no
+    /// package outside `kotlin.*` that the file sees (its own, its star imports', `java.lang`)
+    /// has a top-level extension of it: an extension of `kotlin.*` counts only when imported by
+    /// name, and every other one in scope is of one of those packages.
+    fn may_count(&mut self, name: &'a [u8], n: &str) -> bool {
+        if self.mec.is_none() {
+            let m = self.mec_file();
+            self.mec = Some(Box::new(m));
+        }
+        let Some(m) = self.mec.as_ref() else { return false };
+        if m.silent {
+            return false;
+        }
+        if let Some(&known) = m.memo.get(name) {
+            return known;
+        }
+        let mut maybe = m.full || m.named.contains(n);
+        let probes = m.probe.len();
+        let mut i = 0;
+        while !maybe && i < probes {
+            let Some(p) = self.mec.as_ref().map(|m| m.probe[i]) else { return false };
+            i += 1;
+            let h = self.pkg_hit(p, n);
+            maybe = !h.proj.is_empty() || h.lib.iter().any(|s| s.kind == SigKind::Fun && s.recv.is_some());
+        }
+        // The default imports outside `kotlin.*` (`java.lang`), as `scan_scopes` reads them: the
+        // project's declarations, and the libraries' where a default import may have the name.
+        for d in crate::rules::android::DEFAULT_IMPORTS.iter().filter(|d| !in_kotlin(d)) {
+            if maybe {
+                break;
+            }
+            maybe = !self.w.top_level(d, n).is_empty() || (self.w.default_import_may_have(n) && self.lib_top(d, n).iter().any(|s| s.kind == SigKind::Fun && s.recv.is_some()));
+        }
+        let known = maybe && {
+            let fs = self.fs;
+            let sc = self.scan_scopes(fs, n);
+            let explicit = self.mec.as_ref().and_then(|m| m.explicit(n));
+            !(sc.unknown_explicit || sc.unknown_star) && sc.exts.iter().any(|e| e.kind == SigKind::Fun && ext_counts(fs, n, &explicit, &e.owner))
+        };
+        if let Some(m) = self.mec.as_mut() {
+            m.memo.insert(name, known);
+        }
+        known
+    }
+
+    /// This file's `MecFile`, from its imports and package.
+    fn mec_file(&mut self) -> MecFile<'a> {
+        let fs: &'a super::stub::FileStub = self.fs;
+        let aliases = fs.imports.iter().any(|i| i.aliased);
+        let mut m = MecFile { silent: !self.w.has_cp, full: aliases, named: Default::default(), by_last: Default::default(), probe: Vec::new(), memo: Default::default(), supers: Default::default() };
+        if !in_kotlin(&fs.package) {
+            m.probe.push(&fs.package);
+        }
+        for i in &fs.imports {
+            if i.star {
+                // As `scan_scopes` tells a star import's package from its class.
+                if self.w.has_package(&i.path) {
+                    if !in_kotlin(&i.path) && !m.probe.contains(&&*i.path) {
+                        m.probe.push(&i.path);
+                    }
+                } else if self.class(&i.path).is_some() {
+                    m.full = true;
+                } else if !aliases {
+                    m.silent = true;
+                }
+                continue;
+            }
+            m.named.insert(&i.name);
+            match i.path.rfind('.') {
+                Some(d) => {
+                    let (package, last) = (&i.path[..d], &i.path[d + 1..]);
+                    m.named.insert(last);
+                    m.by_last.entry(last).or_default().push(package);
+                }
+                None => {
+                    m.named.insert(&i.path);
+                }
+            }
+        }
+        m
+    }
 
     /// `r.name(…)`, a call with an explicit receiver that certainly means a member function of
     /// the receiver's class while an extension function of the same name certainly applies too,
@@ -1641,13 +1776,15 @@ impl<'a> Sem<'a> {
             return None;
         }
         let recv = self.call_receiver(call)?;
-        // The extensions that count: outside `kotlin.*`, or imported by name.
-        let fs = self.fs;
-        let counts = |package: &str| !in_kotlin(package) || fs.imports.iter().any(|i| !i.star && i.path.strip_suffix(n).and_then(|p| p.strip_suffix('.')) == Some(package));
-        let sc = self.scan_scopes(fs, n);
-        if sc.unknown_explicit || sc.unknown_star || !sc.exts.iter().any(|e| e.kind == SigKind::Fun && counts(&e.owner)) {
+        // Some extension function of the name that counts is in scope, and all can be told.
+        if !self.may_count(name, n) {
             return None;
         }
+        // The extensions that count: outside `kotlin.*`, or imported by name.
+        let fs = self.fs;
+        let explicit = self.mec.as_ref().and_then(|m| m.explicit(n));
+        let counts = |package: &str| ext_counts(fs, n, &explicit, package);
+        let sc = self.scan_scopes(fs, n);
         if matches!(f.tree.k(psi::deparenthesize(f, recv)), K::Super) {
             return None;
         }
@@ -1665,12 +1802,25 @@ impl<'a> Sem<'a> {
         }
         let fq = fq.to_string();
         let tn = ty::with_null(t.clone(), Null::NotNull);
+        let shape = self.arg_shape(call);
+        // Every extension `found` below takes is one that counts, takes the arguments by their
+        // count, and applies to the receiver's type (`receiver_exts` keeps those `ext_applies`
+        // says certainly apply): with no such one in scope, the members need not be worked out.
+        let mut any_ext = false;
+        for e in sc.exts.iter() {
+            if e.kind == SigKind::Fun && e.flags & flag::HIDDEN == 0 && counts(&e.owner) && self.visible(e) && self.fits(e, &shape) && self.ext_may_apply(e, &tn) {
+                any_ext = true;
+                break;
+            }
+        }
+        if !any_ext {
+            return None;
+        }
         let (mems, complete) = self.members(&tn, n);
         if !complete || mems.iter().any(|m| m.sig.kind == SigKind::Prop) {
             return None;
         }
         let members: Vec<Cand> = mems.into_iter().filter(|m| m.sig.kind == SigKind::Fun && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).map(|m| Cand { sig: m.sig, env: m.env, recv: Some(tn.clone()) }).collect();
-        let shape = self.arg_shape(call);
         // A Java member visible in its package only: whether it applies depends on where the
         // call is, which is not worked out.
         for c in &members {
@@ -1678,27 +1828,31 @@ impl<'a> Sem<'a> {
                 return None;
             }
         }
-        let key = |c: &Cand| -> Vec<(Ty, bool)> { c.sig.params.iter().map(|p| (platform_free(&ty::with_null(subst(&p.ty, &c.env), Null::NotNull)), p.vararg)).collect() };
         let sure: Vec<usize> = (0..members.len()).filter(|&i| self.surely_applies(call, &members[i], &shape)).collect();
+        if sure.is_empty() {
+            return None;
+        }
+        // Each member's parameter types, as the compiler compares overloads' signatures.
+        let keys: Vec<Vec<(Ty, bool)>> = members.iter().map(|c| c.sig.params.iter().map(|p| (platform_free(&ty::with_null(subst(&p.ty, &c.env), Null::NotNull)), p.vararg)).collect()).collect();
         // The one more specific than every other that applies (another parameter list).
         let mut chosen: Option<usize> = None;
         for &i in &sure {
-            let ki = key(&members[i]);
-            if sure.iter().all(|&j| key(&members[j]) == ki || self.less_specific(call, &members[i], &members[j])) {
+            if sure.iter().all(|&j| keys[j] == keys[i] || self.less_specific(call, &members[i], &members[j])) {
                 chosen = Some(i);
                 break;
             }
         }
-        let chosen = &members[chosen?];
+        let ci = chosen?;
+        let chosen = &members[ci];
         // Named arguments are not for Java's methods.
         if !shape.named.is_empty() && chosen.sig.decl.is_none() && self.is_java(&chosen.sig.owner) {
             return None;
         }
-        let ck = key(chosen);
+        let ck = &keys[ci];
         let mut owners: Vec<Box<str>> = Vec::new();
         let mut generic = false;
-        for c in &members {
-            if key(c) == ck {
+        for (c, kc) in members.iter().zip(&keys) {
+            if kc == ck {
                 let o: Box<str> = if &*c.sig.owner == "java.lang.Object" { "kotlin.Any".into() } else { c.sig.owner.clone() };
                 if !owners.contains(&o) {
                     owners.push(o);
@@ -1760,7 +1914,7 @@ impl<'a> Sem<'a> {
             return None;
         }
         let package = first[0].1.to_string();
-        let mut class = self.nearest_declarer(&fq, &owners, generic, 0)?;
+        let mut class = self.nearest_declarer(&fq, &owners, generic)?;
         // A data class or object, or a value class, generates `equals`, `hashCode` and `toString`
         // of its own, unless the one it inherits is final: K2 names it.
         if class != fq && self.generates_any_member(&fq, n, chosen.sig.params.len()) {
@@ -1845,10 +1999,12 @@ impl<'a> Sem<'a> {
             return false;
         }
         let Some(r @ Ty::Class { fq: rfq, args: rargs, .. }) = &s.recv else { return false };
-        if &**rfq != "kotlin.Any" {
+        // `c` is one of `receiver_exts`, whose `ext_applies` found `as_super(t, rfq)` to be a
+        // type: only its type arguments are left to compare.
+        if &**rfq != "kotlin.Any" && !rargs.is_empty() {
             match self.as_super(t, rfq) {
                 Ok(Some(sup)) => {
-                    if !rargs.is_empty() && platform_free(&sup) != platform_free(&ty::with_null(r.clone(), Null::NotNull)) {
+                    if platform_free(&sup) != platform_free(&ty::with_null(r.clone(), Null::NotNull)) {
                         return false;
                     }
                 }
@@ -1858,6 +2014,10 @@ impl<'a> Sem<'a> {
         if !self.args_surely_pass(call, c, shape) {
             return false;
         }
+        if lits.is_empty() {
+            return true;
+        }
+        // `args_surely_pass` found the arguments' parameters.
         let Some(args) = self.args_of(call, s) else { return false };
         for (at, e) in args {
             if let Some((_, lt)) = lits.iter().find(|(x, _)| *x == e) {
@@ -1908,13 +2068,23 @@ impl<'a> Sem<'a> {
         aa.len() == a.sig.params.len() && !rest.is_empty() && rest.iter().all(|p| p.has_default || p.vararg)
     }
 
-    /// Whether `s` is a member a library class declares package-private (Java).
+    /// Whether `s` is a member a library class declares package-private (Java): one of the
+    /// class's callables of its name and parameter count is.
     fn package_private(&mut self, s: &super::Sig) -> bool {
         if s.decl.is_some() || !s.member {
             return false;
         }
         let Some(Cls::Lib(l)) = self.class(&s.owner) else { return false };
-        l.members.iter().any(|c| *c.name == *s.name && c.params.len() == s.params.len() && c.flags & crate::classpath::callable_flags::PACKAGE_PRIVATE != 0)
+        let pp = match self.c.pkg_private.get(&*l.fq) {
+            Some(pp) => pp.clone(),
+            None => {
+                let v: Vec<(Box<str>, usize)> = l.members.iter().filter(|c| c.flags & crate::classpath::callable_flags::PACKAGE_PRIVATE != 0).map(|c| (c.name.clone(), c.params.len())).collect();
+                let pp = if v.is_empty() { None } else { Some(Arc::new(v)) };
+                self.c.pkg_private.insert(l.fq.clone(), pp.clone());
+                pp
+            }
+        };
+        pp.is_some_and(|v| v.iter().any(|(name, arity)| **name == *s.name && *arity == s.params.len()))
     }
 
     /// Whether `a` is certainly a subtype of `b` (neither a type parameter nor a function type).
@@ -1930,6 +2100,24 @@ impl<'a> Sem<'a> {
             Ok(Some(sup)) => bargs.is_empty() || platform_free(&sup) == platform_free(&ty::with_null(b.clone(), Null::NotNull)),
             _ => false,
         }
+    }
+
+    /// `direct_supers`, kept for the rest of the file (`MecFile::supers`): an ambiguous class
+    /// name means what the calling file sees, so the answer is not kept beyond it.
+    fn direct_supers_kept(&mut self, fq: &str) -> Option<Rc<(Vec<Ty>, u64)>> {
+        let keep = !self.builtins && !self.ignore_unresolved_supers && self.mec.is_some();
+        if keep {
+            if let Some(hit) = self.mec.as_ref().and_then(|m| m.supers.get(fq)) {
+                return hit.clone();
+            }
+        }
+        let v = self.direct_supers(fq).map(Rc::new);
+        if keep {
+            if let Some(m) = self.mec.as_mut() {
+                m.supers.insert(fq.into(), v.clone());
+            }
+        }
+        v
     }
 
     /// The direct supertypes of the class `fq`, with a bit set for each one delegated (`: I by
@@ -1962,14 +2150,33 @@ impl<'a> Sem<'a> {
     /// what none of them has but `Any` does. `generic`: the member's signature names a type
     /// parameter, which a supertype with type arguments substitutes in an override of `c`'s
     /// own.
-    fn nearest_declarer(&mut self, c: &str, owners: &[Box<str>], generic: bool, depth: u32) -> Option<String> {
+    fn nearest_declarer(&mut self, c: &str, owners: &[Box<str>], generic: bool) -> Option<String> {
+        let mut memo: super::fx::FxMap<Box<str>, Vec<(u32, Option<String>)>> = super::fx::FxMap::default();
+        self.nearest_declarer_at(c, owners, generic, 0, &mut memo)
+    }
+
+    /// `nearest_declarer` from `c`, `depth` steps up from the call's class. `memo` keeps each
+    /// class's answer at each depth: a class the hierarchy reaches along several paths (a
+    /// diamond) is worked out once at that depth, not once a path.
+    fn nearest_declarer_at(&mut self, c: &str, owners: &[Box<str>], generic: bool, depth: u32, memo: &mut super::fx::FxMap<Box<str>, Vec<(u32, Option<String>)>>) -> Option<String> {
         if owners.iter().any(|o| **o == *c) {
             return Some(c.to_string());
         }
         if depth > 32 {
             return None;
         }
-        let (supers, delegated) = self.direct_supers(c)?;
+        if let Some(hit) = memo.get(c).and_then(|v| v.iter().find(|(d, _)| *d == depth)) {
+            return hit.1.clone();
+        }
+        let r = self.nearest_declarer_of_supers(c, owners, generic, depth, memo);
+        memo.entry(c.into()).or_default().push((depth, r.clone()));
+        r
+    }
+
+    /// `nearest_declarer_at` for a `c` that is none of `owners`, from its supertypes.
+    fn nearest_declarer_of_supers(&mut self, c: &str, owners: &[Box<str>], generic: bool, depth: u32, memo: &mut super::fx::FxMap<Box<str>, Vec<(u32, Option<String>)>>) -> Option<String> {
+        let sd = self.direct_supers_kept(c)?;
+        let (supers, delegated) = (&sd.0, sd.1);
         let mut found: Option<String> = None;
         let (mut via_delegate, mut via_super, mut substituted) = (false, false, false);
         for (i, s) in supers.iter().enumerate() {
@@ -1997,7 +2204,7 @@ impl<'a> Sem<'a> {
             }
             via_super = true;
             substituted = subst;
-            let near = if subst { c.to_string() } else { self.nearest_declarer(sfq, owners, generic, depth + 1)? };
+            let near = if subst { c.to_string() } else { self.nearest_declarer_at(sfq, owners, generic, depth + 1, memo)? };
             match &found {
                 None => found = Some(near),
                 Some(x) if *x == near => {}

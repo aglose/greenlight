@@ -82,6 +82,33 @@ tools, run off the pull request path) still catches.
   Gradle's.
 - **LintImpl checks** (`lint_detector.rs`): a bad URL written twice in one detector is reported
   where it is first written, which assumes lint visits the class in that order.
+- **UElementAsPsi** (`u_element_as_psi.rs`, fixtures `lint-types/u_element_as_psi/*`, made with
+  `tools/lint/oracle-jdk.sh`): on by default, and like the LintImpl checks run only in a JVM
+  module applying `com.android.lint`, on main sources. Every finding is at lint's place; what it
+  leaves to lint (each case's `missed.txt`):
+  - a value whose type is a type parameter (`member as PsiElement` with `member: T`), and a
+    parameter typed by one (`fun <T : PsiElement> f(e: T)`, `fun <T : PsiElement> T.ext()`);
+  - `if`, `when`, `try` and `?:` expressions as the value (lint takes the type the compiler
+    infers from what is expected, which greenlight does not work out);
+  - `return@label`, `this@Outer.u`, an array or map element assigned (`a[i] = u`), the
+    arguments of a superclass constructor call (`: Base(u)`), of an object's `operator fun
+    invoke`, of a data class's `copy`, of a generic Java method with overloads
+    (`PsiTreeUtil.getParentOfType(u, …)`), and the defaults of a primary constructor's
+    parameters;
+  - what follows a call the resolver cannot settle in the same body (it may not return, so the
+    flow knows no type after it);
+  - `checkReceiver` on an implicit receiver (`containingFile` in a `UClass` extension or in
+    `with(c) { }`), extension properties, library extension functions, and methods a `UElement`
+    class of the receiver also declares: lint reports `UParameter.name` but not
+    `UVariable.name`, which comes down to how the compiler resolves an intersection override and
+    what `findMethodsBySignature` finds on a compiled class, so greenlight reports neither;
+  - test sources when the module sets `checkTestSources = true` (lint then runs
+    `JAVA_FILE_SCOPE` issues on them; greenlight never does);
+  - main sources outside `src/main/java` and `src/main/kotlin` where greenlight has no
+    `.greenlight/model` to name the module's source directories (a `sourceSets { main {
+    kotlin.srcDir(…) } }` of the build script): greenlight reports only in those two, so that a
+    stray `.kt` (in `src/main/resources`, or in no source set) that Gradle lint never analyses
+    is not reported either.
 - **Swarm Waves 1–4 fixtures made with lint 8.9** (the w7 audit). Every `expected.xml` those
   waves added was written by lint 8.9.0 (K1 UAST), not lint 9.6. Re-run with lint 9.6, 67 of 87
   matched; the fixtures that differed and could run under lint 9.6's command line were
@@ -94,7 +121,8 @@ tools, run off the pull request path) still catches.
   - **NioDesugaring** (`api/nio_desugaring`), **LintDocExample / LintImplDollarEscapes /
     LintImplPsiEquals / LintImplUseUast** (`lint_detector/basic`) and **KotlincFE10 /
     UastImplementation** (`lint_impl/basic`): the fixtures hold a `build.gradle.kts`, which lint
-    9.6's command line refuses ("is a Gradle project"); they need a `./gradlew lint` run.
+    9.6's command line refuses ("is a Gradle project") on a directory; they can be re-recorded
+    with `tools/lint/oracle-jdk.sh` (a project descriptor, as `u_element_as_psi`'s were).
 
 ## Dependency declarations handed to rules (`check_dsl_property_assignment`, #192)
 
@@ -398,6 +426,53 @@ repository (online, or its cached index; lint is silent when it has neither). gr
 `LATEST_DESUGAR_JDK_LIBS` (`src/rules/lint/gradle.rs`, 2.1.5): when Google publishes a newer one,
 the message differs until that constant is updated from
 `https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
+
+## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
+
+detekt reports the first `DEPRECATION` warning the compiler puts on each element. greenlight
+reports two kinds of element, where it is certain (`src/rules/detekt/deprecation.rs`): calls
+whose every remaining candidate is deprecated with one message (a project function or
+constructor whose `@Deprecated` resolves to `kotlin.Deprecated` at level `WARNING`, with a
+message of string literals, `+` and top-level `const val`s; a Java method or constructor of the
+libraries, `Deprecated in Java`), and type references naming a deprecated project class or
+typealias or Java class as written. Everything else is left to detekt (`missed.txt` of
+`tests/fixtures/types/Deprecation` allows 66 of its 275):
+
+- **Kotlin libraries' deprecations** (`capitalize`, `Char.toInt`, `sumBy`, `readLine`): their
+  level, message and `DeprecatedSinceKotlin` (judged against API 2.4) are not read from the
+  class files.
+- **Properties, fields and Java getters as properties** (`h.oldProp`, `Date(0).year`,
+  `Context.VIBRATOR_SERVICE`, `defaultDisplay`), with their accessor-specific annotations
+  (`@get:`, `@set:`, `@property:`) and deprecated constructor `val` parameters.
+- **Qualifiers and references**: a class or object used as a qualifier (`OldClass.create()`
+  reports `OldClass`), an object as a value, `Foo::class`, callable references (`::oldFun`,
+  `Base::f`), enum entries.
+- **Operator forms**: `+`, `h[0]`, `invoke`, `for` loops' `iterator`, property delegates
+  (`val d by state`, detekt's own test case), infix calls.
+- **Calls the resolver does not settle**: `super.f()` (`super` is not typed), overloads it cannot
+  narrow to the deprecated one (`any(1)` with `any(Any)` beside `any(Int)`), receivers it cannot
+  type (`T::class.java.newInstance()`), the members of local classes (local functions the
+  compiler does not report), Java constructors of `java.lang.String`.
+- **Supertype calls of a class whose constructors differ** (one deprecated, another not, or a
+  Kotlin library's): the compiler reports the constructor it picks there, and also the class when
+  that is deprecated (`android.os.AsyncTask` comes out twice, as greenlight reports it too);
+  greenlight reports a supertype call only when all the class's constructors agree.
+- **`@java.lang.Deprecated` on a Kotlin declaration**: the compiler reports it with an empty
+  message; not taken.
+- **Suppression greenlight cannot read for certain**: the compiler takes `@Suppress` arguments
+  that are constants (`@Suppress(SUP)`, `@Suppress(pkg.SUP)`, at file level too) or strings with
+  escapes, and `kotlin.Suppress` under another name (`typealias Sup = Suppress`,
+  `import kotlin.Suppress as Sx`). Where a `Suppress` around has an argument that is not a plain
+  string literal, or an annotation that is or may be `kotlin.Suppress` under another name says
+  `DEPRECATION` (or anything not literal), nothing is reported, even when the constant turns out
+  to name another warning (`@Suppress(OTHER)`).
+
+Measured against detekt itself: the fixture (209 of 275, 0 extra); every other type fixture as a
+corpus (9 of 12 findings, 0 extra); the `lint-types` fixtures with the Android 35 platform and
+their AndroidX libraries (187 of 236, 0 extra) and the `lint` fixtures likewise (130 of 390, 0
+extra: most of the rest are `Handler()` supertypes, whose class has an undeprecated constructor
+too, and fields); Element X with its model (0 and 0: the project builds with warnings as
+errors).
 
 ## Findings lost coming from an earlier alpha
 
@@ -983,4 +1058,4 @@ Measured against `./gradlew lintDebug` (AGP 9.6.0-alpha02); fixtures in `tests/f
 - A finding a check reports with its own severity (`Incident.overrideSeverity`) and no option
   naming the issue keeps it; whether lint lets `lint.xml` override it was not measured.
 - `<option>` elements under `<issue>` in `lint.xml` are parsed and resolved across the `lint.xml` / `lintConfig` inheritance chain (`#120`, `src/lintopts.rs` and `src/config.rs`); individual lint checks read options via `LintOptions`/`Effective::option` on demand.
-- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` (`.jar`-only `JAVA_LIBRARY_SCOPE`), `TrulyRandom` (`.class`-only `CLASS_FILE_SCOPE`), `Aligned16KB` (absent from lint 8.9.0), and Layer-7 `Deprecation` remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.
+- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` (`.jar`-only `JAVA_LIBRARY_SCOPE`), `TrulyRandom` (`.class`-only `CLASS_FILE_SCOPE`), and `Aligned16KB` (absent from lint 8.9.0) remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3, and Layer-7 `Deprecation` later as its certain subset: see its section above). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.

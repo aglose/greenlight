@@ -164,6 +164,8 @@ pub struct Shared {
     pub(crate) has_fragment_obs_roots: OnceLock<bool>,
     /// Whether `androidx.lifecycle.ViewModel` is on the classpath or in the project.
     pub(crate) has_view_model: OnceLock<bool>,
+    /// Whether Error Prone's `@Immutable` is on the classpath or in the project (`Immutable`).
+    pub(crate) has_immutable: OnceLock<bool>,
     /// In lint's command-line layout: what the root `AndroidManifest.xml` holds (lint's merged
     /// manifest there), read once. `None`: no such file.
     cli_manifest: OnceLock<Option<Arc<super::permission::GradleManifest>>>,
@@ -281,6 +283,7 @@ impl Shared {
             opt_in_class_markers: RwLock::default(),
             has_fragment_obs_roots: OnceLock::new(),
             has_view_model: OnceLock::new(),
+            has_immutable: OnceLock::new(),
             cli_manifest: OnceLock::new(),
             gradle_manifests: Mutex::new(FxMap::default()),
             main_manifests: Mutex::new(FxMap::default()),
@@ -484,6 +487,8 @@ pub struct Cache {
     /// The names within reach of some annotations, by the list asked with (its address: the
     /// lists are constants of the checks).
     reach: Vec<ReachEntry>,
+    /// What `Immutable` has worked out about classes.
+    pub(crate) immutable: super::immutable::Memo,
 }
 
 pub struct Typed<'s, 'a> {
@@ -502,6 +507,10 @@ pub struct Typed<'s, 'a> {
     pub(crate) in_comp: FxMap<u32, Option<bool>>,
     /// Per-file cache of `callees_of(sem, call)` so multiple rules checking the same call reuse it.
     callees_cache: FxMap<u32, Result<Rc<[Callee]>, Why>>,
+    /// Per-file cache of `annotation_fq_in`: by the name written and the context's classes and
+    /// type parameters (`ann_key` is the buffer that key is made in).
+    ann_fqs: FxMap<Box<str>, Option<Rc<str>>>,
+    ann_key: String,
 }
 
 /// A type's class, for telling overloads apart. `None`: a type parameter, or not known.
@@ -757,6 +766,8 @@ impl<'s, 'a> Typed<'s, 'a> {
             imports: None,
             in_comp: FxMap::default(),
             callees_cache: FxMap::default(),
+            ann_fqs: FxMap::default(),
+            ann_key: String::new(),
         }
     }
 
@@ -809,6 +820,11 @@ impl<'s, 'a> Typed<'s, 'a> {
         self.shared.gradle
     }
 
+    /// The project's root directory, which `KtFile::path` is relative to.
+    pub fn root(&self) -> &'a std::path::Path {
+        &self.cfg.root
+    }
+
     /// The parsed project model (`.greenlight/model`), when available.
     pub fn model(&self) -> Option<&'a crate::model::Model> {
         self.cfg.model.as_deref()
@@ -850,6 +866,11 @@ impl<'s, 'a> Typed<'s, 'a> {
         let computed = compute_gradle_manifest_cached(&cfg.root, model, &module.dir, &self.shared.main_manifests);
         self.shared.gradle_manifests.lock().unwrap().insert(key, computed.clone());
         computed
+    }
+
+    /// The worker's memo of `Immutable`'s answers about classes.
+    pub(crate) fn immutable_memo(&mut self) -> &mut super::immutable::Memo {
+        &mut self.cache.immutable
     }
 
     /// lint's API database for the classpath's `android.jar`; `None` without one.
@@ -1202,6 +1223,37 @@ impl<'s, 'a> Typed<'s, 'a> {
         let ctx = self.sem.node_ctx(entry);
         let t = self.sem.resolve_text(&name, &ctx);
         ty::fq_of(&t).map(str::to_string)
+    }
+
+    /// `annotation_fq`, for the annotation entries of one declaration (`KtFile::annotations`):
+    /// `ctx` starts as `None` for the declaration and keeps the context its entries are resolved
+    /// in, which is the same for all of them (`node_ctx` of an entry goes up through the
+    /// modifier list to the declaration, whose own scope is outside it). The answers are kept
+    /// for the file, by the name written and that context.
+    pub fn annotation_fq_in(&mut self, entry: u32, ctx: &mut Option<Ctx<'a>>) -> Option<Rc<str>> {
+        let f = self.f;
+        let tr = f.tree.child(entry, K::TypeReference)?;
+        let name = f.text_str(tr).split('<').next().unwrap_or("").trim();
+        let ctx = ctx.get_or_insert_with(|| self.sem.node_ctx(entry));
+        let key = &mut self.ann_key;
+        key.clear();
+        key.push_str(name);
+        for (sep, list) in [('\0', &ctx.classes), ('\0', &ctx.tparams)] {
+            key.push(sep);
+            for (i, c) in list.iter().enumerate() {
+                if i > 0 {
+                    key.push('\u{1}');
+                }
+                key.push_str(c);
+            }
+        }
+        if let Some(fq) = self.ann_fqs.get(key.as_str()) {
+            return fq.clone();
+        }
+        let t = self.sem.resolve_text(name, ctx);
+        let fq: Option<Rc<str>> = ty::fq_of(&t).map(Rc::from);
+        self.ann_fqs.insert(self.ann_key.as_str().into(), fq.clone());
+        fq
     }
 
     /// Annotations on `sig` and any methods `sig` overrides (`JavaEvaluator.getAnnotations(method, inHierarchy = true)`).

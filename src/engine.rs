@@ -302,6 +302,8 @@ pub struct Engine {
     check_active: Vec<bool>,
     /// Per lint check: the kinds of XML file it looks at, as bits.
     xml_mask: Vec<u32>,
+    /// XML kinds needed by any active check. Only restrict file discovery for isolated fixes.
+    all_xml_mask: u32,
     elem_map: HashMap<u64, Vec<u16>, IdHash>,
     elem_all: Vec<u16>,
     attr_map: HashMap<u64, Vec<u16>, IdHash>,
@@ -325,6 +327,11 @@ pub struct Engine {
     /// `package-info.java` themselves in every run (`lint::types::Shared::java_packages`), so that
     /// which project checks are on changes nothing of what they find.
     list_java: bool,
+    /// Whether the run leaves the Kotlin sources (`.kt`, `.kts` other than build scripts) and the
+    /// `.java` files unread: a run under `restrict` (`fix --lint`) whose rules on have nothing to
+    /// do in them. No rule on reads them, no project check gathers facts from them, and no
+    /// second pass needs their declarations; only what a run reports from other files counts.
+    sources_unread: bool,
     any_gradle: bool,
     /// The checks whose Gradle hooks are the dependency-declaration and method-call callbacks
     /// (`LintCheck::wants_gradle_dependencies`, `wants_gradle_method_calls`): run in a build script only where
@@ -1189,6 +1196,18 @@ impl Engine {
                 check_project[i] = true;
             }
         }
+        let sources_unread = !cfg.restrict.is_empty()
+            && !cfg.detekt_enabled
+            && !cfg.ktlint_enabled
+            && cfg.plugins.is_empty()
+            && rule_sources.is_none()
+            && !crate::rules::registry_extended()
+            && kt_active.is_empty()
+            && dispatch.iter().all(Vec::is_empty)
+            && kt_file_checks.is_empty()
+            && lint_sem_active.is_empty()
+            && !sets_need_types
+            && project_checks.is_empty();
         let root_str = cfg.root.to_string_lossy().into_owned();
         let lint_on = metas.iter().zip(&states).any(|(m, s)| s.active && m.origin == Origin::Lint);
         let gradle = (gradle_root && lint_on).then(|| {
@@ -1247,6 +1266,7 @@ impl Engine {
             lint_types: crate::rules::lint::types::Shared::new(gradle_root),
             issue_base,
             check_active,
+            all_xml_mask: xml_mask.iter().fold(0, |mask, bit| mask | bit),
             xml_mask,
             elem_map,
             elem_all,
@@ -1260,6 +1280,7 @@ impl Engine {
             gated,
             check_gated,
             list_java,
+            sources_unread,
             any_gradle,
             gradle_deps,
             scopes,
@@ -1543,7 +1564,9 @@ impl Engine {
                 }
                 if let Some(kind) = classify_for(rel, name, model) {
                     let take = match kind {
-                        FileKind::Java => self.list_java && !self.excluded(rel),
+                        FileKind::Java => self.list_java && !self.sources_unread && !self.excluded(rel),
+                        FileKind::Kotlin | FileKind::Script => !self.sources_unread && self.wanted(rel),
+                        FileKind::Xml(k) if self.sources_unread => self.all_xml_mask & (1 << k as u32) != 0 && self.wanted(rel),
                         FileKind::Asset | FileKind::Text | FileKind::Blob => want_assets && self.wanted_aux(rel),
                         FileKind::Gradle => self.wanted(rel) || self.want_gradle_meta(rel),
                         _ => self.wanted(rel),
@@ -1812,7 +1835,9 @@ impl Engine {
             }
             if let Some(kind) = classify_for(&rel, name, model) {
                 let take = match kind {
-                    FileKind::Java => self.list_java && !self.excluded(&rel),
+                    FileKind::Java => self.list_java && !self.sources_unread && !self.excluded(&rel),
+                    FileKind::Kotlin | FileKind::Script => !self.sources_unread && self.wanted(&rel),
+                    FileKind::Xml(k) if self.sources_unread => self.all_xml_mask & (1 << k as u32) != 0 && self.wanted(&rel),
                     FileKind::Asset | FileKind::Text | FileKind::Blob => want_assets && self.wanted_aux(&rel),
                     FileKind::Gradle => self.wanted(&rel) || self.want_gradle_meta(&rel),
                     _ => self.wanted(&rel),

@@ -278,3 +278,62 @@ fn lint_fix_leaves_what_the_configuration_turns_off() {
     assert_eq!(fix(&dir, &["--no-baseline", "--dry-run"]), 1, "gradle: fix --lint would not edit");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `fix --lint`'s issue is decided from the layout alone: a targeted run of it checks only the
+/// files named (no project check, no values file, no style facts), the whole run reads no Kotlin
+/// or Java source, and both find what the whole run with every source read finds.
+#[test]
+fn lint_fix_reads_only_what_its_issue_needs() {
+    let dir = project("narrow");
+    std::fs::create_dir_all(dir.join("src/p")).unwrap();
+    std::fs::write(dir.join("src/p/A.kt"), "package p\n\nclass A\n").unwrap();
+    std::fs::write(dir.join("src/p/B.java"), "package p;\n\nclass B {}\n").unwrap();
+    std::fs::create_dir_all(dir.join("res/values")).unwrap();
+    std::fs::write(dir.join("res/values/styles.xml"), "<resources>\n    <style name=\"S\" parent=\"P\" />\n</resources>\n").unwrap();
+    let engine = |restrict: &[&str], targets: Option<&[&str]>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.restrict = restrict.iter().map(|s| s.to_string()).collect();
+        cfg.detekt_enabled = false;
+        cfg.ktlint_enabled = false;
+        cfg.targets = targets.map(|t| std::sync::Arc::new(greenlight::targets::Targets::new(t.iter().map(|s| s.to_string()).collect(), Vec::new())));
+        Engine::new(cfg)
+    };
+    let found = |run: &greenlight::engine::Run| -> Vec<String> {
+        run.findings.iter().map(|f| format!("{}:{}:{} {} {}", run.files[f.file as usize].rel, f.line, f.col, run.metas[f.rule as usize].id, f.msg)).collect()
+    };
+    let files = |run: &greenlight::engine::Run| -> Vec<String> { run.files.iter().map(|f| f.rel.clone()).collect() };
+    // Every issue of the check: project checks, the values files and the sources are read.
+    let all = engine(&["DisableBaselineAlignment", "InefficientWeight", "NestedWeights", "Orientation", "Suspicious0dp"], None);
+    assert!(!all.narrows());
+    let all_run = all.run();
+    assert!(files(&all_run).iter().any(|f| f.ends_with(".kt")));
+    assert!(files(&all_run).iter().any(|f| f.ends_with("styles.xml")));
+    // The fixable issue alone.
+    let dba = engine(&["DisableBaselineAlignment"], None);
+    let run = dba.run();
+    assert_eq!(files(&run), ["res/layout/a.xml", "res/layout/b.xml"]);
+    let want: Vec<String> = found(&all_run).into_iter().filter(|f| f.contains(" DisableBaselineAlignment ")).collect();
+    assert_eq!(want.len(), 2);
+    assert_eq!(found(&run), want);
+    let targeted = engine(&["DisableBaselineAlignment"], Some(&["res/layout/a.xml"]));
+    assert!(targeted.narrows());
+    let run = targeted.run();
+    assert_eq!(files(&run), ["res/layout/a.xml"]);
+    assert_eq!(found(&run), want[..1]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn lint_fix_stops_writing_at_the_first_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = project("write-error");
+    let a = dir.join("res/layout/a.xml");
+    std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o444)).unwrap();
+    // Privileged test runners may still have write access.
+    if std::fs::OpenOptions::new().write(true).open(&a).is_err() {
+        assert_eq!(fix(&dir, &["--no-baseline", "--threads", "2"]), 2);
+        assert_eq!(std::fs::read_to_string(dir.join("res/layout/b.xml")).unwrap(), LAYOUT);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

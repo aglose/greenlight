@@ -62,18 +62,18 @@ fn edit_order(a: &Edit, b: &Edit) -> std::cmp::Ordering {
     b.start.cmp(&a.start).then_with(|| (!a.is_replace()).cmp(&!b.is_replace())).then_with(|| b.end.cmp(&a.end))
 }
 
-/// What fixing a file gives: its new bytes and the number of edits made.
+/// What fixing a file gives: its new bytes (never the bytes it had) and the number of edits made.
 pub struct Fixed {
     pub output: Vec<u8>,
     pub edits: usize,
 }
 
-/// Fix the findings in one XML file: `at` holds, per finding, the 1-based line and column it was
-/// reported at (the element's start or its name, as lint's location of it) and its fix. `None` when
-/// nothing changes, or the file is one greenlight leaves alone.
-pub fn fix_file(path: &str, bytes: &[u8], at: &[(u32, u32, &Fix)]) -> Option<Fixed> {
-    let mut buf = bytes.to_vec();
+/// Fix the findings in one XML file, whose bytes are `buf`: `at` holds, per finding, the 1-based
+/// line and column it was reported at (the element's start or its name, as lint's location of it)
+/// and its fix. `None` when nothing changes, or the file is one greenlight leaves alone.
+pub fn fix_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &Fix)]) -> Option<Fixed> {
     let mut doc = XmlDoc::default();
+    // A UTF-8 file, the only kind fixed, is parsed as it is: `buf` stays the file's bytes.
     doc.parse_file(&mut buf);
     // lint reads the file as text and writes that text back as UTF-8 (without a byte order mark):
     // only a UTF-8 file comes back as it was, the edits aside.
@@ -82,23 +82,17 @@ pub fn fix_file(path: &str, bytes: &[u8], at: &[(u32, u32, &Fix)]) -> Option<Fix
         return None;
     }
     let f = XmlFile { path, src: &buf, doc: &doc, kind: crate::rules::XmlKind::Other };
-    // The element each finding is at, by the offset of its start or its name.
-    let mut by_offset: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
-    for e in f.elems() {
-        let el = f.elem(e);
-        by_offset.entry(el.name_start).or_insert(e);
-        by_offset.entry(el.start).or_insert(e);
-    }
     let offsets = offsets_at(&f, &at.iter().map(|&(line, col, _)| (line, col)).collect::<Vec<_>>());
     let mut edits: Vec<Edit> = Vec::new();
+    let mut root_ns = RootNs::default();
     for (&(_, _, fix), off) in at.iter().zip(offsets) {
-        let Some(&e) = off.and_then(|off| by_offset.get(&off)) else {
+        let Some(e) = off.and_then(|off| elem_at(&doc, off)) else {
             continue;
         };
         match *fix {
             Fix::SetAttribute { uri, name, value } => {
                 // An edit lint would make that greenlight cannot tell: the whole file is left alone.
-                if !set_attribute(&f, e, uri, name, value, &mut edits)? {
+                if !set_attribute(&f, e, uri, name, value, &mut root_ns, &mut edits)? {
                     continue;
                 }
             }
@@ -109,23 +103,58 @@ pub fn fix_file(path: &str, bytes: &[u8], at: &[(u32, u32, &Fix)]) -> Option<Fix
     }
     // `applyEdits`: sorted (a stable sort, as Kotlin's), duplicates dropped, and a file whose
     // edits overlap is not edited at all.
-    edits.sort_by(edit_order);
-    let mut unique: Vec<Edit> = Vec::with_capacity(edits.len());
-    for e in edits {
-        if !unique.contains(&e) {
-            unique.push(e);
-        }
-    }
-    let edits = unique;
+    let edits = sorted_unique(edits);
     // Ascending, each must start at or after the end of the one before.
     if edits.windows(2).any(|w| w[0].start < w[1].end) {
         return None;
     }
-    let mut out: Vec<u8> = buf[skip..].to_vec();
-    for e in &edits {
-        out.splice(e.start - skip..e.end - skip, e.text.bytes());
+    let out = apply_edits(&buf, skip, &edits);
+    if out == buf {
+        return None;
     }
     Some(Fixed { output: out, edits: edits.len() })
+}
+
+/// The edits in lint's order (`edit_order`, a stable sort), each kept once. Equal edits sort next
+/// to each other, among those with their start and end: only that run of the edits kept is
+/// looked at.
+fn sorted_unique(mut edits: Vec<Edit>) -> Vec<Edit> {
+    edits.sort_by(edit_order);
+    let mut unique: Vec<Edit> = Vec::with_capacity(edits.len());
+    for e in edits {
+        let dup = unique.iter().rev().take_while(|u| u.start == e.start && u.end == e.end).any(|u| u.text == e.text);
+        if !dup {
+            unique.push(e);
+        }
+    }
+    unique
+}
+
+/// `buf` from `skip` on with `edits` (`sorted_unique`, none overlapping) made. lint makes them
+/// from the last to the first; here they are made in one pass from the start, the text between
+/// them copied once. Of edits at one offset, the one sorted last, made last, ends up first.
+fn apply_edits(buf: &[u8], skip: usize, edits: &[Edit]) -> Vec<u8> {
+    let len = (buf.len() - skip) + edits.iter().map(|e| e.text.len()).sum::<usize>() - edits.iter().map(|e| e.end - e.start).sum::<usize>();
+    let mut out: Vec<u8> = Vec::with_capacity(len);
+    let mut pos = skip;
+    for e in edits.iter().rev() {
+        out.extend_from_slice(&buf[pos..e.start]);
+        out.extend_from_slice(e.text.as_bytes());
+        pos = e.end;
+    }
+    out.extend_from_slice(&buf[pos..]);
+    out
+}
+
+/// The element that starts, or whose name starts, at `off`. Elements are in document order, so
+/// by their starts; an element's name is after its start and before the next element's.
+fn elem_at(doc: &XmlDoc, off: u32) -> Option<u32> {
+    let i = doc.elems.partition_point(|el| el.start < off);
+    if doc.elems.get(i).is_some_and(|el| el.start == off) {
+        return Some(i as u32);
+    }
+    let i = i.checked_sub(1)?;
+    (doc.elems[i].name_start == off).then_some(i as u32)
 }
 
 /// The byte offsets of 1-based lines and columns as `XmlDoc::line_col` gives them (the column in
@@ -169,9 +198,17 @@ fn offsets_at(f: &XmlFile, at: &[(u32, u32)]) -> Vec<Option<u32>> {
     out
 }
 
+/// What a file's root element says of a namespace, worked out once per file: the prefix to use for
+/// it, and the edit that declares it on the root when the root does not (`set_attribute`).
+#[derive(Default)]
+struct RootNs {
+    /// Per namespace asked about: `None` for a root greenlight does not answer for.
+    known: Vec<(&'static [u8], Option<(String, Option<Edit>)>)>,
+}
+
 /// `LintFixPerformer.addSetAttribute`. Adds its edits; `Some(false)` when there is nothing to do,
 /// `None` when lint's edit is one greenlight cannot reproduce.
-fn set_attribute(f: &XmlFile, e: u32, uri: Option<&[u8]>, name: &str, value: Option<&str>, edits: &mut Vec<Edit>) -> Option<bool> {
+fn set_attribute(f: &XmlFile, e: u32, uri: Option<&'static [u8]>, name: &str, value: Option<&str>, root_ns: &mut RootNs, edits: &mut Vec<Edit>) -> Option<bool> {
     let src = f.src;
     let attr = match uri {
         Some(uri) => f.attr_uri(e, uri, name.as_bytes()),
@@ -196,35 +233,52 @@ fn set_attribute(f: &XmlFile, e: u32, uri: Option<&[u8]>, name: &str, value: Opt
         return Some(true);
     }
     let root = f.root()?;
-    let mut prefix = String::new();
+    let mut prefix = "";
     if let Some(uri) = uri {
-        match lookup_prefix(f, root, uri)? {
-            Some(p) => prefix = p,
+        let i = match root_ns.known.iter().position(|(u, _)| *u == uri) {
+            Some(i) => i,
             None => {
-                // The namespace is not declared on the root element: lint declares it there,
-                // with the usual prefix for it (numbered if that one is taken).
-                let base = suggest_namespace_prefix(uri).unwrap_or("ns");
-                let mut index = 1;
-                loop {
-                    prefix = if index == 1 { base.to_string() } else { format!("{base}{index}") };
-                    let decl = format!("xmlns:{prefix}");
-                    if f.attr(root, decl.as_bytes()).is_none() {
-                        break;
-                    }
-                    index += 1;
-                }
-                let at = insertion_offset(f, root, "xmlns", &prefix)?;
-                let uri = std::str::from_utf8(uri).ok()?;
-                let (left, right) = padding(src, at);
-                edits.push(Edit { start: at, end: at, text: format!("{left}xmlns:{prefix}=\"{uri}\"{right}") });
+                root_ns.known.push((uri, root_namespace(f, root, uri)));
+                root_ns.known.len() - 1
             }
+        };
+        let (p, decl) = root_ns.known[i].1.as_ref()?;
+        if let Some(decl) = decl {
+            edits.push(decl.clone());
         }
+        prefix = p;
     }
     let qname = if uri.is_some() { format!("{prefix}:{name}") } else { name.to_string() };
-    let at = insertion_offset(f, e, &prefix, name)?;
+    let at = insertion_offset(f, e, prefix, name)?;
     let (left, right) = padding(src, at);
     edits.push(Edit { start: at, end: at, text: format!("{left}{qname}=\"{value}\"{right}") });
     Some(true)
+}
+
+/// The prefix of the namespace `uri` on the root element, and, where the root does not declare it,
+/// the edit lint makes to declare it there. `None` for a root greenlight does not answer for, or a
+/// declaration it cannot place.
+fn root_namespace(f: &XmlFile, root: u32, uri: &[u8]) -> Option<(String, Option<Edit>)> {
+    if let Some(p) = lookup_prefix(f, root, uri)? {
+        return Some((p, None));
+    }
+    // The namespace is not declared on the root element: lint declares it there, with the usual
+    // prefix for it (numbered if that one is taken).
+    let base = suggest_namespace_prefix(uri).unwrap_or("ns");
+    let mut index = 1;
+    let prefix = loop {
+        let prefix = if index == 1 { base.to_string() } else { format!("{base}{index}") };
+        let decl = format!("xmlns:{prefix}");
+        if f.attr(root, decl.as_bytes()).is_none() {
+            break prefix;
+        }
+        index += 1;
+    };
+    let at = insertion_offset(f, root, "xmlns", &prefix)?;
+    let uri = std::str::from_utf8(uri).ok()?;
+    let (left, right) = padding(f.src, at);
+    let decl = Edit { start: at, end: at, text: format!("{left}xmlns:{prefix}=\"{uri}\"{right}") };
+    Some((prefix, Some(decl)))
 }
 
 /// The spaces lint puts around an inserted attribute: one before it unless whitespace is there
@@ -291,9 +345,11 @@ fn suggest_namespace_prefix(uri: &[u8]) -> Option<&'static str> {
 /// after the tag name.
 fn insertion_offset(f: &XmlFile, e: u32, prefix: &str, name: &str) -> Option<usize> {
     let src = f.src;
+    // The start tag's tokens, read once: each attribute's span is the first that names it.
+    let tokens: Vec<Option<(usize, usize)>> = TagTokens::of(f, e).collect();
     let mut spans = Vec::with_capacity(f.attrs(e).len());
     for a in f.attrs(e) {
-        let (start, end) = lint_attr_span(f, e, f.attr_name(a))?;
+        let (start, end) = first_naming(src, tokens.iter().copied(), f.attr_name(a))?;
         spans.push((start, end, a));
     }
     spans.sort_by_key(|s| s.0);
@@ -382,23 +438,64 @@ fn rank_attribute_name(prefix: &str, name: &str) -> i32 {
 /// followed by whitespace or `=`. `None` where lint would not find it (and fall back to the
 /// element's own position).
 fn lint_attr_span(f: &XmlFile, e: u32, qname: &[u8]) -> Option<(usize, usize)> {
-    let src = f.src;
-    let el = f.elem(e);
-    let end = (el.close_end as usize).min(src.len());
-    let mut curr = el.start as usize;
-    while curr < end {
-        let c = src[curr];
-        if is_java_whitespace(c) || c == b'/' || c == b'>' {
-            break;
+    first_naming(f.src, TagTokens::of(f, e), qname)
+}
+
+/// Of the tokens of a start tag (`TagTokens`), the first that starts with `qname` followed by
+/// whitespace or `=`; `None` if a token without its closing quote comes first, or none does.
+fn first_naming(src: &[u8], tokens: impl Iterator<Item = Option<(usize, usize)>>, qname: &[u8]) -> Option<(usize, usize)> {
+    for t in tokens {
+        let (attr_start, attr_end) = t?;
+        let after = src.get(attr_start + qname.len()).copied();
+        if src[attr_start..].starts_with(qname) && after.is_some_and(|b| is_java_whitespace(b) || b == b'=') {
+            return Some((attr_start, attr_end));
         }
-        curr += 1;
     }
-    while curr < end {
+    None
+}
+
+/// The tokens of an element's start tag as `PositionXmlParser.getPositionHelper` walks them: each
+/// from where it starts to just past the first quoted value after it, until the tag ends. A token
+/// whose quote is not closed is `None`, and the last.
+struct TagTokens<'s> {
+    src: &'s [u8],
+    curr: usize,
+    end: usize,
+    done: bool,
+}
+
+impl<'s> TagTokens<'s> {
+    fn of(f: &XmlFile<'s>, e: u32) -> TagTokens<'s> {
+        let src = f.src;
+        let el = f.elem(e);
+        let end = (el.close_end as usize).min(src.len());
+        let mut curr = el.start as usize;
+        while curr < end {
+            let c = src[curr];
+            if is_java_whitespace(c) || c == b'/' || c == b'>' {
+                break;
+            }
+            curr += 1;
+        }
+        TagTokens { src, curr, end, done: false }
+    }
+}
+
+impl Iterator for TagTokens<'_> {
+    type Item = Option<(usize, usize)>;
+
+    fn next(&mut self) -> Option<Option<(usize, usize)>> {
+        let (src, end) = (self.src, self.end);
+        let mut curr = self.curr;
+        if self.done || curr >= end {
+            return None;
+        }
         while curr < end && is_java_whitespace(src[curr]) {
             curr += 1;
         }
         if curr == end || src[curr] == b'>' || src[curr] == b'/' {
-            break;
+            self.done = true;
+            return None;
         }
         let attr_start = curr;
         let mut attr_end = None;
@@ -410,14 +507,14 @@ fn lint_attr_span(f: &XmlFile, e: u32, qname: &[u8]) -> Option<(usize, usize)> {
             }
             curr += 1;
         }
-        let attr_end = attr_end? + 1;
-        let after = src.get(attr_start + qname.len()).copied();
-        if src[attr_start..].starts_with(qname) && after.is_some_and(|b| is_java_whitespace(b) || b == b'=') {
-            return Some((attr_start, attr_end));
-        }
-        curr = attr_end + 1;
+        let Some(attr_end) = attr_end else {
+            self.done = true;
+            return Some(None);
+        };
+        let attr_end = attr_end + 1;
+        self.curr = attr_end + 1;
+        Some(Some((attr_start, attr_end)))
     }
-    None
 }
 
 #[cfg(test)]
@@ -427,7 +524,7 @@ mod tests {
     const SET: Fix = Fix::SetAttribute { uri: Some(ANDROID_URI), name: "baselineAligned", value: Some("false") };
 
     fn fix(src: &str, line: u32, col: u32) -> Option<String> {
-        fix_file("t.xml", src.as_bytes(), &[(line, col, &SET)]).map(|r| String::from_utf8(r.output).unwrap())
+        fix_file("t.xml", src.as_bytes().to_vec(), &[(line, col, &SET)]).map(|r| String::from_utf8(r.output).unwrap())
     }
 
     #[test]
@@ -452,11 +549,60 @@ mod tests {
     fn leaves_alone_what_it_cannot_tell() {
         // Not UTF-8: lint would write it back as UTF-8.
         let latin = b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"><!-- caf\xe9 --></LinearLayout>";
-        assert!(fix_file("t.xml", latin, &[(2, 2, &SET)]).is_none());
+        assert!(fix_file("t.xml", latin.to_vec(), &[(2, 2, &SET)]).is_none());
         // A root with a default namespace.
         assert!(fix("<LinearLayout xmlns=\"urn:x\" xmlns:android=\"http://schemas.android.com/apk/res/android\"></LinearLayout>", 1, 2).is_none());
         // Set already.
         assert!(fix("<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\" android:baselineAligned=\"false\"></LinearLayout>", 1, 2).is_none());
+    }
+
+    #[test]
+    fn declares_the_namespace_once_for_every_finding() {
+        let decl = "xmlns:android=\"http://schemas.android.com/apk/res/android\"";
+        let row = format!("<LinearLayout {decl}>\n</LinearLayout>");
+        let src = format!("<merge>\n{row}\n{row}\n{row}</merge>");
+        let at: Vec<(u32, u32, &Fix)> = [2, 4, 6].iter().map(|&line| (line, 2, &SET)).collect();
+        let fixed = fix_file("t.xml", src.clone().into_bytes(), &at).unwrap();
+        let fixed_row = format!("<LinearLayout {decl} android:baselineAligned=\"false\">\n</LinearLayout>");
+        assert_eq!(String::from_utf8(fixed.output).unwrap(), format!("<merge {decl}>\n{fixed_row}\n{fixed_row}\n{fixed_row}</merge>"));
+        assert_eq!(fixed.edits, 4);
+    }
+
+    #[test]
+    fn edits_are_made_as_lint_makes_them() {
+        // Insertions and replacements at one offset, duplicates among and between them, a deletion
+        // at the end, and a byte order mark skipped.
+        let buf = b"\xEF\xBB\xBF0123456789".to_vec();
+        let e = |start: usize, end: usize, text: &str| Edit { start: start + 3, end: end + 3, text: text.into() };
+        let edits = vec![e(4, 4, "a"), e(2, 3, "R"), e(4, 4, "b"), e(4, 6, "X"), e(4, 4, "a"), e(9, 10, ""), e(4, 4, "b"), e(2, 3, "R"), e(4, 4, "c")];
+        let unique = sorted_unique(edits.clone());
+        // As lint's performer does it: sorted, each kept once, then made from the end of the file
+        // to its start.
+        let mut want_unique: Vec<Edit> = Vec::new();
+        let mut sorted = edits;
+        sorted.sort_by(edit_order);
+        for e in sorted {
+            if !want_unique.contains(&e) {
+                want_unique.push(e);
+            }
+        }
+        assert_eq!(unique, want_unique);
+        let mut want = buf[3..].to_vec();
+        for e in &unique {
+            want.splice(e.start - 3..e.end - 3, e.text.bytes());
+        }
+        assert_eq!(String::from_utf8(apply_edits(&buf, 3, &unique)).unwrap(), String::from_utf8(want).unwrap());
+    }
+
+    #[test]
+    fn elements_are_found_by_their_start_or_name() {
+        let src = b"<a>\n <b x=\"1\"/><c><d/></c>\n</a>";
+        let mut doc = XmlDoc::default();
+        doc.parse(src);
+        for off in 0..src.len() as u32 + 2 {
+            let want = doc.elems.iter().position(|el| el.start == off || el.name_start == off).map(|i| i as u32);
+            assert_eq!(elem_at(&doc, off), want, "{off}");
+        }
     }
 
     #[test]

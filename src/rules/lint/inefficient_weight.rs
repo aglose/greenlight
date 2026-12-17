@@ -19,6 +19,7 @@
 //! library's style sets the very attribute asked for (see the notes on `style_values`).
 
 use crate::rules::prelude::*;
+use crate::rules::IssuePhases;
 
 pub const IMPLEMENTED: bool = true;
 
@@ -73,6 +74,15 @@ pub static SUSPICIOUS0DP: RuleMeta = RuleMeta {
 };
 
 pub static ISSUES: &[&RuleMeta] = &[&DISABLE_BASELINE_ALIGNMENT, &INEFFICIENT_WEIGHT, &NESTED_WEIGHTS, &ORIENTATION, &SUSPICIOUS0DP];
+
+/// The phases that serve each of `ISSUES` (`LintCheck::issue_phases`). DisableBaselineAlignment,
+/// NestedWeights and Suspicious0dp are reported from the layout alone; InefficientWeight and
+/// Orientation also by `finish`, from the layouts' facts and the values files' styles. A run of the
+/// first three only (`fix --lint`'s DisableBaselineAlignment) then reads no values file, keeps no
+/// fact, and has no project check: a targeted run narrows to its files.
+const LAYOUT_ONLY: IssuePhases = IssuePhases { kotlin: false, typed: false, project: false, xml: 1 << XmlKind::Layout as u32, gradle: false, gradle_calls: false };
+const WITH_STYLES: IssuePhases = IssuePhases { project: true, xml: 1 << XmlKind::Layout as u32 | 1 << XmlKind::Values as u32, ..LAYOUT_ONLY };
+static PHASES: &[IssuePhases] = &[LAYOUT_ONLY, WITH_STYLES, LAYOUT_ONLY, WITH_STYLES, LAYOUT_ONLY];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
 pub static UNPORTED: &[(&str, &str)] = &[];
@@ -315,6 +325,10 @@ fn weight_message(vertical: bool, size: &[u8]) -> String {
 impl LintCheck for Check {
     fn issues(&self) -> &'static [&'static RuleMeta] {
         ISSUES
+    }
+
+    fn issue_phases(&self) -> Option<&[IssuePhases]> {
+        Some(PHASES)
     }
 
     fn xml_kinds(&self) -> &'static [XmlKind] {

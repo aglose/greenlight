@@ -280,6 +280,10 @@ Every project check may also read the shared facts, gathered from every file:
     p.dir_of(file)          the resource folder a file is in, as a `FileKind::Dir` entry
     p.in_test_sources(file) is the file in a test source set?
     p.has_version_catalog, p.min_sdk, p.min_sdk_known, p.target_sdk, p.modules, p.files
+    p.version_catalogs()    the parsed `gradle/*.versions.toml` (`src/catalog.rs`); each file is also
+                            in p.files as `FileKind::Text`, for a check that reports on it, with
+                            what lint's own TOML reader makes of each entry (`LintEntry`) and the
+                            sections it reads otherwise than Gradle (`Catalog::irregular`)
 
 `p.files` lists every resource folder (`FileKind::Dir`, empty ones included) and every file of a
 resource folder lint would see, dot-files (`.DS_Store`) included. A file resource's `RES_DEF` fact

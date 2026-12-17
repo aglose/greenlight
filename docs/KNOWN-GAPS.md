@@ -26,6 +26,15 @@ tools, run off the pull request path) still catches.
   project, so a left-over module the settings leave out is still checked. A `src/` folder of a
   directory that is no project is left out either way.
 - **`<uses-sdk>` values with spaces.** `" 34"` is trimmed by greenlight and not by lint.
+- **`SimilarGradleDependency` and the module that reads the catalogs.** lint reads
+  `gradle/*.versions.toml` in one project's run (`isDesignatedGradleRootHolder`: the first
+  `include(":x")` of the settings script, else the first direct subdirectory with a build script,
+  else every application project), under that project's options. greenlight reports only when that
+  project is an Android application, library or dynamic-feature module it recognises (by its
+  plugin or the model), and silently otherwise: a JVM module with the `com.android.lint` plugin,
+  a module behind a convention plugin with no model, a project directory set in a way greenlight
+  cannot evaluate, a build with both `settings.gradle` and `settings.gradle.kts`, and, when every
+  application project reads them, any but the root.
 - **Library lint checks without a per-module model.** lint runs a check a library ships only where
   a `lint.jar` on the module's classpath has its issue (`NonObservableLocale` is in Compose UI's
   from 1.11). greenlight drops such a finding only when the model says which `lint.jar`s the module
@@ -296,6 +305,29 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
 - **`WrongSdkInt` (`api`):** the `SDK_INT_FULL` half (resolves only with compileSdk 36), qualified
   or cross-file constants, and levels of exactly `100_000`/`100_001` (`gap-wrong_sdk_int*`).
 
+## `SimilarGradleDependency` (version catalogs)
+
+Ported against lint 9.6 (`tests/fixtures/lint/gradle/similar_deps*`): every entry of `[libraries]`
+sharing a `group:name`, and of `[plugins]` sharing an id, reported at its value. greenlight stays
+silent where lint's own TOML parser reads the catalog otherwise than Gradle does, or where it
+cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting there):
+
+- a section with a `[libraries.x]` / `[plugins.x]` table, a dotted key below an alias
+  (`a.module = …`, `a.version.ref = …`), a `section.alias = …` key, or an alias given twice: lint's
+  `TomlMapValue.ensure` replaces the whole table on such a path (with a `[libraries.x]` header lint
+  itself reports none of the libraries);
+- `version.ref` entries when `[versions]` has such a form (a `[versions.x]` table), or names a
+  version by a dotted name;
+- a catalog with an array of tables (`[[x]]`) or any line greenlight's catalog reader does not
+  read (a value on the line after its `=`);
+- entries whose version or coordinate is not a string (`version = 1`), or whose inline table
+  gives a key twice;
+- a section with a bare key that starts like a number and that lint's parser splits (`-lib` is
+  `-` and `lib` to it; `1a` is read whole);
+- catalogs outside the root's `gradle/` folder (lint reads only `gradle/*.versions.toml`), and
+  builds where the project lint reads them in is not an Android module greenlight recognises
+  (above, and `similar_deps_holder_*`).
+
 ## MemberExtensionConflict (`member_extension_conflict.rs`)
 
 lint asks the K2 resolver for every applicable candidate of a call or a name and reports when a
@@ -352,7 +384,7 @@ the first three):
 
 - **A version catalog.** lint reports the `libs.versions.toml` entry itself (the version, or the
   library's own version string), once per run and whether or not a module uses it; greenlight
-  reports nothing in TOML files. A `libs.…` accessor in the script gets no finding from lint either.
+  does not report this check in TOML files. A `libs.…` accessor in the script gets no finding from lint either.
 - **A version that needs evaluating:** a string template (`"…:$v"`, which lint resolves through
   the build model) and a range (`[1.0,2.0)`); and a prerelease or other non-numeric version.
 - **A compile SDK greenlight does not know:** set by a convention plugin with no model

@@ -15,7 +15,7 @@ Measured on this branch, release build, 12 cores:
 | Large app (from #27) | about 12k Kotlin | | about 2 s | | |
 
 What is missing (`greenlight rules --unported`, 60 entries after #80–#125, #64, #144 and Batch 3; it was 377 when
-this plan was written; 973 rules are ported: 593 lint, 278 detekt, 102 ktlint):
+this plan was written; 974 rules are ported: 594 lint, 278 detekt, 102 ktlint):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,
@@ -29,12 +29,12 @@ this plan was written; 973 rules are ported: 593 lint, 278 detekt, 102 ktlint):
   and the 9 compose-rules placeholders (which detekt runs only in full analysis mode). 101 of 102
   detekt type rules are ported (58 through #72, 42 feasible `#41`–`#44` type rules across #121,
   #123, #124, #125, and `UnsafeCast` in Batch 3).
-- **lint**: 47 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
+- **lint**: 46 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
   `WrongSdkInt`, `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint`
   and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle,
-  `MemberExtensionConflict` its certain subset after, and `CoreLibDesugaringV1` was ported; 593
-  ported). The 47 are triaged by blocker in
-  `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 9 AGP build state or
+  `MemberExtensionConflict` its certain subset after, and `CoreLibDesugaringV1` and
+  `SimilarGradleDependency` were ported; 594 ported). The 46 are triaged by blocker in
+  `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 8 AGP build state or
   build-script-only, 6 Java-only, 3 off-by-default lint-9.6-only type checks not attempted
   (`GuardedBy`, `ReflectionAnnotation`, `UElementAsPsi`),
   4 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 SDK-data, 3 other. All feasible lint-8.9-verifiable
@@ -886,7 +886,7 @@ a lead from triage, to confirm against each tool's sources when the rule is port
 | #47 lint Compose and Navigation | 29 | 17 | 12 | StateFlowValueCalledInComposition and FlowOperatorInvokedInComposition (#91), WrongNavigateRouteType and WrongStartDestinationType (#108), LaunchDuringComposition/LifecycleCurrentStateInComposition/ViewModelConstructorInComposable/ConflictingOnColor/ConstantContentStateKeyInItemsCall (#110), and ModifierFactory*/UnnecessaryComposedModifier/MultipleAwaitPointerEventScopes/SuspiciousModifierThen/ConfigurationScreenWidthHeight/UnusedBoxWithConstraintsScope/TextFieldBufferInternalAppend (#111). Remaining 12: 11 Compose runtime type checks claimed (`compose_runtime.rs`) + `ContextCastToActivity` (measured silent with activity-compose 1.13.0) |
 | #48 lint AndroidX | 24 | 22 | 2 | #82, #86, #88, #90, plus Wave 3 PRs #106–#108 (Fragment*, UseRequireInsteadOfGet, DetachAndAttachSameFragment, InvalidFragmentVersionForActivityResult, BadConfigurationProvider, IdleBatteryChargingConstraints, RemoveWorkManagerInitializer, SpecifyForegroundServiceType, SpecifyJobSchedulerIdRange, UseRxSetProgress2, PendingBindings, UseSupportActionBar, UnsafeLifecycleWhenUsage, NullSafeMutableLiveData, UnsafeOptInUsageWarning, MissingSerializableAnnotation, MissingKeepAnnotation). Remaining 2: `BadPeriodicWorkRequestEnqueue` (upstream `work-runtime 2.12.0` reports on `WorkManager.class` outside project) and `KtxExtensionAvailable` (requires online Google Maven index) |
 | #49 lint platform APIs and SDK levels | 29 | 26 | 3 | All feasible checks ported (#81, #86, #87, #88, #93, #96, #100, plus `DontUseAccessibilityNodeInfoGetText` in #107). Remaining 3: `FindViewByIdCast` (Java-only under lint 8.9.0 `Lint.getLanguageLevel`), `InstantAppCall` (removed in lint 8.9.0), and `WrongSdkInt` (waits on API 36) |
-| #50 lint Wear, build, lint-implementation | 19 | 16 | 3 | WatchFaceForAndroidX (#88), WearableActionDuplicate and WearableConfigurationAction (#90), Wave 4 Part A #112 (NioDesugaring, WearRecents, KotlincFE10, UastImplementation, LintImplDollarEscapes, LintImplUseUast, LintImplPsiEquals, LintDocExample), Wave 4 Part B #116 (DuplicatePlatformClasses, GradleCompatible, KaptUsageInsteadOfKsp, WearableBindListener), and `CoreLibDesugaringV1` (against lint 9.6 via `./gradlew lint`). Remaining 3: `GlobalOptionInConsumerRules` (reports mostly at AAR `proguard.txt` files in the Gradle transform cache or at catalog entries; see `docs/CI-PARITY-PLAN.md` B1.2), `SimilarGradleDependency` (`gradle/*.versions.toml` not in `Project::files`), and `UElementAsPsi` (absent from lint 8.9.0) |
+| #50 lint Wear, build, lint-implementation | 19 | 17 | 2 | WatchFaceForAndroidX (#88), WearableActionDuplicate and WearableConfigurationAction (#90), Wave 4 Part A #112 (NioDesugaring, WearRecents, KotlincFE10, UastImplementation, LintImplDollarEscapes, LintImplUseUast, LintImplPsiEquals, LintDocExample), Wave 4 Part B #116 (DuplicatePlatformClasses, GradleCompatible, KaptUsageInsteadOfKsp, WearableBindListener), `SimilarGradleDependency` (on the version catalogs, against lint 9.6) and `CoreLibDesugaringV1` (against lint 9.6 via `./gradlew lint`). Remaining 2: `GlobalOptionInConsumerRules` (reports mostly at AAR `proguard.txt` files in the Gradle transform cache or at catalog entries; see `docs/CI-PARITY-PLAN.md` B1.2), and `UElementAsPsi` (absent from lint 8.9.0) |
 
 The questions asked in their triage, as this plan answers them now:
 

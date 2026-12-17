@@ -1,0 +1,43 @@
+[versions]
+agp = "9.6.0-alpha02"
+
+[libraries]
+# noinspection SimilarGradleDependency
+a1 = "c.d:a:1"
+a2 = "c.d:a:2"
+b1 = "c.d:b:1" # noinspection SimilarGradleDependency
+b2 = "c.d:b:2"
+# noinspection SimilarGradleDependency
+
+c1 = "c.d:c:1"
+c2 = "c.d:c:2"
+# noinspection all
+d1 = "c.d:d:1"
+d2 = "c.d:d:2"
+#noinspection Foo,SimilarGradleDependency
+e1 = "c.d:e:1"
+e2 = "c.d:e:2"
+# noinspection Foo
+f1 = "c.d:f:1"
+f2 = "c.d:f:2"
+# noinspection SimilarGradleDependency
+# another
+g1 = "c.d:g:1"
+g2 = "c.d:g:2"
+#noinspection similargradledependency
+h1 = "c.d:h:1"
+h2 = "c.d:h:2"
+# lint-disable SimilarGradleDependency
+i1 = "c.d:i:1"
+i2 = "c.d:i:2"
+j1 = { module = "c.d:j", version = "1" }
+# noinspection SimilarGradleDependency
+j2 = { module = "c.d:j", version = "2" }
+
+[plugins]
+# noinspection SimilarGradleDependency
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-application2 = { id = "com.android.application", version = "8.0.0" }
+# noinspection Correctness
+kot-a = { id = "org.jetbrains.kotlin.android", version = "2.0.0" }
+kot-b = "org.jetbrains.kotlin.android:2.1.0"

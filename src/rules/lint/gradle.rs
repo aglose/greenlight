@@ -64,6 +64,10 @@
 //! (`"g:n:1.0"`) needs the catalog's contents and is not reported (greenlight's `Project` does not
 //! expose the catalog's libraries). A `// noinspection UseTomlInstead` comment right before the
 //! statement (or one around it) suppresses it, as lint's `isSuppressedWithComment` does.
+//!
+//! `SimilarGradleDependency` is `visitTomlDocument`'s, on the version catalogs
+//! (`gradle/*.versions.toml`, which the engine lists as text files): see
+//! `check_similar_gradle_dependency`.
 
 use crate::rules::prelude::*;
 
@@ -112,8 +116,19 @@ pub static GRADLE_COMPATIBLE: RuleMeta = RuleMeta {
     aliases: &[],
 };
 
+pub static SIMILAR_GRADLE_DEPENDENCY: RuleMeta = RuleMeta {
+    id: "SimilarGradleDependency",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Info,
+    default_excludes: &[],
+    aliases: &[],
+};
+
 pub static ISSUES: &[&RuleMeta] = &[
     &USE_TOML_INSTEAD,
+    &SIMILAR_GRADLE_DEPENDENCY,
     &KAPT_USAGE_INSTEAD_OF_KSP,
     &DUPLICATE_PLATFORM_CLASSES,
     &GRADLE_COMPATIBLE,
@@ -154,10 +169,6 @@ pub static UNPORTED: &[(&str, &str)] = &[
         "requires GoogleMavenRepository.findVersion(group, artifact-ktx, exactVersion) (online Google Maven index or AGP offline snapshot); several listed libraries omit -ktx for newer/older versions",
     ),
     ("LifecycleAnnotationProcessorWithJava8", "needs the module's Java language level from the build model"),
-    (
-        "SimilarGradleDependency",
-        "reports on duplicate entries in TOML version catalogs (gradle/*.versions.toml), which are not in Project::files (no FileKind::Toml)",
-    ),
     ("NotInterpolated", "Groovy scripts only (single-quoted strings)"),
     ("PlaySdkIndexDeprecated", "needs the Google Play SDK Index"),
     ("PlaySdkIndexGenericIssues", "needs the Google Play SDK Index"),
@@ -386,7 +397,114 @@ impl LintCheck for Check {
         }
         check_kapt_usage(p, out, &is_android_script);
         check_model_dependencies(p, out, &is_android_script);
+        if out.is_enabled(&SIMILAR_GRADLE_DEPENDENCY) && catalogs_are_read(p) {
+            check_similar_gradle_dependency(p, out);
+        }
     }
+}
+
+/// Whether lint reads the version catalogs in this build: in one project's run only, the one
+/// `isDesignatedGradleRootHolder` picks (`project::catalog_holder`), and greenlight reports
+/// only when that is an Android module that runs lint (an application, library or dynamic
+/// feature). A project lint does not run in, one that is no project, or one greenlight cannot
+/// name, and the catalogs are nobody's.
+fn catalogs_are_read(p: &Project) -> bool {
+    use crate::project::{CatalogHolder, ModuleKind};
+    const PLUGINS: &[&str] = &["com.android.application", "com.android.library", "com.android.dynamic-feature"];
+    let android = |dir: &str, app: bool| {
+        let model = p.model.as_deref().and_then(|m| m.find_module(dir)).and_then(|mm| mm.kind.as_deref());
+        if model.is_some_and(|k| if app { k == "app" } else { matches!(k, "app" | "lib" | "feature") }) {
+            return true;
+        }
+        let Ok(i) = p.modules.binary_search_by(|m| m.as_str().cmp(dir)) else { return false };
+        let Some(info) = p.module_info.get(i) else { return false };
+        if app {
+            info.kind == ModuleKind::Application
+        } else {
+            info.plugins.iter().any(|id| PLUGINS.contains(&id.as_str()))
+        }
+    };
+    match crate::project::catalog_holder(&p.root, p.model.as_deref()) {
+        CatalogHolder::Dir(dir) => android(&dir, false),
+        // Each application project's run reads them; greenlight answers for the root's only (its
+        // options are the ones `lintopts` gives the catalogs).
+        CatalogHolder::Apps => android("", true),
+        CatalogHolder::Unknown => false,
+    }
+}
+
+/// `SimilarGradleDependency`: `GradleDetector.visitTomlDocument`'s `checkDuplication`, on each
+/// version catalog (`gradle/*.versions.toml`, declared in the settings or not). The entries of
+/// `[libraries]` are grouped by the `group:name` of their coordinate, those of `[plugins]` by
+/// the plugin id; every entry of a group of two or more is reported at its value, whatever the
+/// versions (two aliases of one version included). An entry lint reads no version for is in no
+/// group. A section lint's TOML parser reads otherwise than Gradle (`Catalog::irregular`: a
+/// `[libraries.x]` table, a dotted key) or a file greenlight did not read whole is left alone.
+fn check_similar_gradle_dependency(p: &Project, out: &mut ProjectSink) {
+    for catalog in p.version_catalogs() {
+        if !catalog.plain {
+            continue;
+        }
+        let Some(file) = p.files.iter().position(|sf| sf.kind == FileKind::Text && sf.rel == catalog.path) else { continue };
+        let file = file as u32;
+        if out.ignored_at_file(&SIMILAR_GRADLE_DEPENDENCY, file) {
+            continue;
+        }
+        let quiet = |section: &str| catalog.irregular.iter().any(|s| s == section);
+        let libraries = if quiet("libraries") { &[][..] } else { &catalog.libraries[..] };
+        let plugins = if quiet("plugins") { &[][..] } else { &catalog.plugins[..] };
+        let groups = [
+            duplicates(libraries.iter().filter_map(|l| l.lint.as_ref()).filter_map(|e| Some((e.value_at, library_key(e.coordinate.as_deref()?))))),
+            duplicates(plugins.iter().filter_map(|l| l.lint.as_ref()).filter_map(|e| Some((e.value_at, plugin_key(e.coordinate.as_deref()?))))),
+        ];
+        if groups.iter().all(Vec::is_empty) {
+            continue;
+        }
+        let Ok(text) = std::fs::read(p.root.join(&catalog.path)) else { continue };
+        let suppressible = contains(&text, b"noinspection ");
+        for (at, key) in groups.into_iter().flatten() {
+            if at >= text.len() || suppressible && crate::engine::text_comment_suppressed(&text, at, &SIMILAR_GRADLE_DEPENDENCY) {
+                continue;
+            }
+            let (line, col) = crate::rules::lint::proguard::line_col(&text, at);
+            out.report_at(&SIMILAR_GRADLE_DEPENDENCY, file, line, col, format!("There are multiple dependencies {key} but with different version"));
+        }
+    }
+}
+
+/// The members of every group of two or more entries with one key: `checkDuplication`'s `groupBy`.
+fn duplicates(entries: impl Iterator<Item = (usize, String)>) -> Vec<(usize, String)> {
+    let entries: Vec<(usize, String)> = entries.collect();
+    let mut count: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for (_, key) in &entries {
+        *count.entry(key.as_str()).or_default() += 1;
+    }
+    let keep: Vec<bool> = entries.iter().map(|(_, key)| count[key.as_str()] > 1).collect();
+    entries.into_iter().zip(keep).filter(|(_, k)| *k).map(|(e, _)| e).collect()
+}
+
+/// `Dependency.parse`: the group (if the text has a `:`) and the name of a coordinate, after an
+/// `@extension` is cut off.
+fn group_and_name(coordinate: &str) -> (Option<&str>, &str) {
+    let c = coordinate.rfind('@').map_or(coordinate, |i| &coordinate[..i]);
+    match c.split_once(':') {
+        Some((group, rest)) => (Some(group), rest.split(':').next().unwrap_or(rest)),
+        None => (None, c),
+    }
+}
+
+/// A library's key: `"${dep.group}:${dep.name}"` (a missing group printed `null`, as Kotlin does).
+fn library_key(coordinate: &str) -> String {
+    let (group, name) = group_and_name(coordinate);
+    format!("{}:{name}", group.unwrap_or("null"))
+}
+
+/// A plugin's key: the group of `id:id.gradle.plugin:version`, its id (lint's marker coordinate).
+fn plugin_key(coordinate: &str) -> String {
+    let id = coordinate.split(':').next().unwrap_or(coordinate);
+    let version = coordinate.rsplit(':').next().unwrap_or(coordinate);
+    let marker = format!("{id}:{id}.gradle.plugin:{version}");
+    group_and_name(&marker).0.unwrap_or("").to_string()
 }
 
 /// `GradleDetector.annotationProcessorsWithKspReplacements` (lint 8.9.0).
@@ -1306,6 +1424,23 @@ val x = listOf(1).map { implementation(libs.example.lambda) }
         }
         let s = |x: crate::rules::Str| out.facts.bytes[x.start as usize..(x.start + x.len) as usize].to_vec();
         out.facts.facts.iter().filter(|x| x.tag == DECLARED_DEP).map(|x| (x.off, s(x.a), s(x.b), s(x.c))).collect()
+    }
+
+    #[test]
+    fn similar_dependency_keys_are_lints() {
+        // `Dependency.parse`: `@ext` cut off, then group and name; no `:` has no group.
+        assert_eq!(library_key("g:n:1.0"), "g:n");
+        assert_eq!(library_key("g:n:1.0@aar"), "g:n");
+        assert_eq!(library_key("g:n:1:classifier"), "g:n");
+        assert_eq!(library_key("g:n"), "g:n");
+        assert_eq!(library_key("n"), "null:n");
+        assert_eq!(library_key("g@x:n:1"), "null:g");
+        // The plugin marker `id:id.gradle.plugin:version`'s group.
+        assert_eq!(plugin_key("com.x.p:1.0"), "com.x.p");
+        assert_eq!(plugin_key("com.x.p"), "com.x.p");
+        assert_eq!(plugin_key("com.x.p:a:1.0@x"), "com.x.p");
+        let found = duplicates([(1, "a".to_string()), (2, "b".to_string()), (3, "a".to_string())].into_iter());
+        assert_eq!(found, [(1, "a".to_string()), (3, "a".to_string())]);
     }
 
     #[test]

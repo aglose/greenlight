@@ -18,7 +18,7 @@ pub static ISSUES: &[&RuleMeta] = &[];
 pub static UNPORTED: &[(&str, &str)] = &[
     (
         "GlobalOptionInConsumerRules",
-        "absent from Android lint 8.9.0 (tools.lint-checks.jar); reads consumer keep rules shipped inside resolved AAR dependencies",
+        "reads the consumer keep rules (proguard.txt) inside the resolved external AAR dependencies, and under `./gradlew lint` reports most of them at that file in the Gradle transform cache (no line) or at a version catalog entry",
     ),
 ];
 

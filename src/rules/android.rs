@@ -876,7 +876,7 @@ fn proguard_paths<'a>(f: &KtFile<'a>, e: u32, out: &mut Vec<&'a [u8]>) {
 }
 
 /// The catalog accessor of `libs.versions.x.y.get().toInt()` (`x.y`), if that is the text.
-fn catalog_version_ref(text: &[u8]) -> Option<&[u8]> {
+pub(crate) fn catalog_version_ref(text: &[u8]) -> Option<&[u8]> {
     let rest = text.strip_prefix(b"libs.versions.")?;
     let rest = rest.strip_suffix(b".get().toInt()").or_else(|| rest.strip_suffix(b".get().toInteger()"))?;
     rest.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_').then_some(rest)

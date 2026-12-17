@@ -393,6 +393,32 @@ artifact's AAR transform directory; `lint.jar` sits beside `classes.jar`), passe
 `--libraries <classes.jar>` and `--lint-rule-jars <lint.jar>`. If you cannot get lint to run them
 on a fixture, compare against the project oracle your brief names instead, and say so.
 
+### Fix parity (`greenlight fix --lint`)
+
+`greenlight fix --lint` writes what `lint --apply-suggestions` writes: the fixes a detector marks
+`autoFix()` (robot and independent), applied by lint's `LintFixPerformer` to the findings lint
+reports. `src/lintfix.rs` ports the performer (edit order, duplicates, overlapping edits, the
+attribute insertion order of `findAttributeInsertionOffset`/`compareAttributeNames`, where
+`PositionXmlParser` puts an attribute); `lintfix::FIXES` names the issues and the fix each one's
+detector builds. To add one, confirm `.autoFix()` in the detector (the source, or `javap -c` of
+`lint-checks-32.6.0-alpha02.jar`), add it to `FIXES` (a new kind of fix, such as a `ReplaceString`,
+is a new arm of `lintfix::Fix`), and make cases under `tests/fixtures/lint-fix/<case>/`: `before/`
+(a project as above), `ids.txt` (the issues), then
+
+    LINT=… ANDROID_HOME=… JAVA_HOME=… KOTLIN_STDLIB=… tools/lint/fix-oracle.sh tests/fixtures/lint-fix/<case>
+
+writes `after/` (lint run with `--apply-suggestions --check <ids>` on a copy of `before/`) and
+`expected.xml` (its report of `before/`). `tests/lint_fix.rs` checks that greenlight finds what the
+report holds, turns a copy of `before/` into `after/` byte for byte, and changes nothing on a second
+run. Cover where the attribute lands (before the first attribute that sorts after it, after the last
+one, a tag without attributes, a `>` on its own line, `tools:` and other prefixes), CRLF and a byte
+order mark, and the findings that must stay as they are (suppressed, `lint.xml`). `fix --lint` runs
+the issues as `check` has them (`Config::restrict`, not `only`, which would turn on what lint.xml,
+`[lint]` or the Gradle `lint { }` options turn off), and the test models lint's `--check` the same
+way: `--check` keeps lint.xml's `severity="ignore"`. Where greenlight
+cannot be sure of lint's edit it leaves the file alone (`docs/KNOWN-GAPS.md`); a fix greenlight
+makes must be lint's.
+
 ## A check that needs types
 
 A lint check may ask for the second pass, the one the detekt rules of `docs/PORTING-TYPES.md`

@@ -338,6 +338,9 @@ fn activation(cfg: &Config, module: &SourceModule, set: &RuleSetSpec, rule: &Rul
     if !cfg.only.is_empty() {
         return if cfg.only.iter().any(|o| o == rule_id) { Activation::On } else { Activation::Off("not named by --only") };
     }
+    if !cfg.restrict.is_empty() && !cfg.restrict.iter().any(|o| o == rule_id) {
+        return Activation::Off("not among the rules this run is restricted to");
+    }
     if !cfg.only_sets.is_empty() && !cfg.only_sets.iter().any(|s| s == set_id) {
         return Activation::Off("not in a rule set named by --only-set");
     }

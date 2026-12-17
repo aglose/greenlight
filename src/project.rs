@@ -267,9 +267,12 @@ impl<'a> Project<'a> {
                 continue;
             }
             if let Some(d) = self.module_of_project_path(self.str(f.b), &remaps) {
-                let deps = &mut info[m as usize].dependencies;
-                if d != m && !deps.contains(&d) {
-                    deps.push(d);
+                let mi = &mut info[m as usize];
+                if d != m && !mi.dependencies.contains(&d) {
+                    mi.dependencies.push(d);
+                }
+                if d != m {
+                    mi.script_dependencies.push((d, self.str(f.a).to_string()));
                 }
             }
         }
@@ -709,6 +712,10 @@ pub struct ModuleInfo {
     /// The modules it depends on (`project(":x")`, `projects.x`), as indices into `modules`, in
     /// the order the build script names them.
     pub dependencies: Vec<u32>,
+    /// What its build script declares on other modules: the module, and the configuration
+    /// (`implementation`, `api`, `testImplementation`, …), in the order the script names them.
+    /// From the script only, not the model.
+    pub script_dependencies: Vec<(u32, String)>,
     pub min_sdk: Option<u32>,
     pub target_sdk: Option<u32>,
     pub compile_sdk: Option<u32>,

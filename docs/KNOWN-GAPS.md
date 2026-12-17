@@ -47,7 +47,14 @@ tools, run off the pull request path) still catches.
   can miss an issue created through a helper (listed then as nothing, not as a wrong id; a jar of
   the build's own in which no id is found is listed with its issues as unknown).
 - **app_links_valid.rs** could report a split that lint drops when lint's manifest merger
-  crashes (not modelled).
+  crashes (not modelled). A `@string/x` in a manifest is looked up in the modules on the
+  manifest's module's compile classpath (`resource_scope.rs`): from the model where it says them,
+  else from what the build scripts declare (direct dependencies, then `api` ones, those of the
+  debug variant: not `release*` or the tests'); a dependency a convention plugin adds is then not
+  seen, and a library defining the name ahead of the project modules in lint's order is not
+  modelled. Where a script names a flavor's or another build type's configuration
+  (`paidImplementation`), the value is taken only from a definition in the manifest's own module,
+  and must agree with every module it depends on in any way.
 - **ExifInterface** (lint-kt-08): shadowed local/same-file `ExifInterface` declarations and
   non-expression qualified names are guarded; remaining gaps are syntactic-only misses (cross-file
   type aliases, Java sources, and legacy `android.support.media.ExifInterface` classpath detection).
@@ -182,6 +189,19 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
 - **UseKtx** (`require-present`): a suggestion is reported only where the extension's class is on
   the module's compile classpath in the model, or on `--classpath`; without either nothing is
   reported (a miss).
+- **SpUsage / NegativeMargin** with `@dimen/x` defined in another module
+  (`tests/fixtures/lint-model/cross_module_resources`, AGP 9.3.2 and 9.6.0-alpha02): lint looks in
+  the use's own module first, then in the project modules on its compile classpath in the order
+  they are declared (one reached through a dependency's `implementation` is not seen). greenlight
+  decides a dependency's definition only with a model that says those modules for every debug
+  variant alike, and stays silent (a miss) where the declaration order would decide: two
+  dependencies with different values or files; a definition in a source set other than `main`
+  (`src/debug/res`, `src/release/res`, a flavor's), in the module itself too (with or without a
+  model); a `resValue` for the name in the module or a dependency; and, for
+  SpUsage, `tools:ignore` on a dependency's definition (which lint under Gradle does not honour,
+  measured). Without a model only the module's own definitions are looked at. A library (AAR)
+  definition is never looked up (lint's SpUsage does not either; NegativeMargin's does, after
+  every project module).
 
 ## Misses recorded by the w7 audit
 
@@ -275,6 +295,13 @@ cases) is where the resolver cannot settle a type or callee, so the check stays 
   from …", "Argument must run from …", "Constructor body …", super-method restrictions) are not.
 - **`CompileTimeConstant` (`compile_time_constant`):** 68 of 338 — arguments whose constancy needs
   values that flow through other declarations.
+- **`Immutable` (`immutable`):** 13 of 214 — delegated properties (lint checks the delegate's
+  type), properties holding an anonymous object, `var`s with an annotation that does not resolve,
+  initializers whose type is a branch (`if`/`when`), containers of known immutable types
+  (`Pair<Int, List<Int>>`), type parameters named in `containerOf` or inherited from an outer or
+  super class, the fields a class inherits from a superclass that is not `@Immutable` (reported at
+  the class's name), and anonymous classes. The checks of `@ImmutableTypeParameter` at calls and
+  lambdas, and what inner and anonymous classes capture, are not ported.
 - **`WrongSdkInt` (`api`):** the `SDK_INT_FULL` half (resolves only with compileSdk 36), qualified
   or cross-file constants, and levels of exactly `100_000`/`100_001` (`gap-wrong_sdk_int*`).
 
@@ -300,6 +327,77 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 - catalogs outside the root's `gradle/` folder (lint reads only `gradle/*.versions.toml`), and
   builds where the project lint reads them in is not an Android module greenlight recognises
   (above, and `similar_deps_holder_*`).
+
+## MemberExtensionConflict (`member_extension_conflict.rs`)
+
+lint asks the K2 resolver for every applicable candidate of a call or a name and reports when a
+member wins over an applicable extension. greenlight decides only calls with an explicit
+receiver, `r.f(…)` and `r?.f(…)` (also on an object or companion), where both sides certainly
+apply (`Sem::member_ext_conflict` in `src/sem/solve.rs`). On the fixtures it finds 194 of lint's
+242 (`tests/fixtures/lint-types/member_extension_conflict/`, 48 in `missed.txt`), on HomeSafe 19
+of 36 and on Element X 0 of 7 (both flattened to lint's command-line layout and run with the same
+classpath as lint), with no extra. What it leaves to lint:
+
+- **Property reads** (`r.p`, `job.isActive`, a smart-cast `isCritical` in a `when`): lint visits
+  simple names too; greenlight only calls.
+- **Implicit receivers:** calls without a receiver (in a class, in `with`/`run`/`apply` blocks),
+  and receivers that are smart casts.
+- **Generic members or extensions:** a `fun <T>` on either side (`MutableCollection.remove`'s
+  stdlib extension, `fun <T> G<T>.g(x: T)`), and a member whose signature names a class type
+  parameter substituted along two supertype paths (`class B : A(), GI<String>`, where lint names
+  `A`).
+- **Overloads lint ranks and greenlight does not:** `vararg` parameters, typed lambda parameters
+  (`{ s: String -> }`), integer literals to anything but `Int` or `Long` on both sides
+  (`num(1)` to `Number`), members of two supertypes that differ (intersection overrides, lint
+  names the class: `TextView.toString()` on a `Button`), and a delegated member that another
+  supertype also declares.
+- **Extensions:** of more than one package at the first scope level that has one (two star
+  imports), declared in a class around the call or locally, or in an object imported by name.
+- **Other Gradle modules and source sets:** greenlight indexes the project's declarations
+  run-wide and does not know which modules a module depends on, nor which variant lint runs, so a
+  call is left to lint whenever an extension of its name is declared in another module or source
+  set directory than the call (`:lib` that `:app` depends on, `src/debug` seen from `src/main`;
+  `gradle_units`, 4 of lint's 6; its `expected.xml` is the `app/lint-results.xml` of
+  `gradle :app:lintDebug` with Gradle 9.9.3 and AGP 9.6.0-alpha02, paths made relative).
+  Without that, an extension in `src/test`, `src/androidTest` or a module `:app` does not depend
+  on would be counted for a `src/main` call lint leaves alone. A run without Gradle build scripts
+  is one module, as on lint's command line.
+- **Data classes and objects, value classes:** `equals`, `hashCode` and `toString` they generate
+  are named after the class (unless the inherited one is final, then its declarer); `copy` and
+  `componentN`, which greenlight does not model, are left to lint (`names`).
+- **Unknowns:** no classpath, an unknown import or supertype, a Java member visible in its
+  package only, named arguments to a Java method.
+
+## `CoreLibDesugaringV1` (`gradle_dsl.rs`)
+
+Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/desugar` and
+`desugar-sdk`, exact). It reports a `com.android.tools:desugar_jdk_libs` 1.x declaration in an
+Android module's `build.gradle.kts`, any configuration, when the module's compile SDK is 35 or
+later. lint asks the build model for that SDK. greenlight takes the model's (`.greenlight/model`);
+without one, the last compile SDK the script sets for `android`: `compileSdk = N`,
+`android.compileSdk = N`, `compileSdk { version = release(N) }`, or a `libs.versions.x.get().toInt()`
+in either form; only when the script sets none, what greenlight read of the module's build. A last
+setting it cannot read (a variable, a call, a preview, another receiver such as
+`configure<LibraryExtension> { }`) leaves it silent, never judged by an earlier one
+(`desugar-sdk` has both). What it leaves to lint (`tests/fixtures/lint/gradle/gap-desugar` shows
+the first three):
+
+- **A version catalog.** lint reports the `libs.versions.toml` entry itself (the version, or the
+  library's own version string), once per run and whether or not a module uses it; greenlight
+  does not report this check in TOML files. A `libs.…` accessor in the script gets no finding from lint either.
+- **A version that needs evaluating:** a string template (`"…:$v"`, which lint resolves through
+  the build model) and a range (`[1.0,2.0)`); and a prerelease or other non-numeric version.
+- **A compile SDK greenlight does not know:** set by a convention plugin with no model
+  (`.greenlight/model`), last set in a form it does not read (a variable, a call, a catalog
+  version other than a plain `[versions]` string read by `libs.versions.x.get().toInt()`, another
+  receiver), or a preview (`compileSdkPreview`, `preview(…)`).
+- **Groovy build scripts**, which greenlight does not parse.
+
+The version lint suggests is the newest stable 2.x of `desugar_jdk_libs` it finds in Google's Maven
+repository (online, or its cached index; lint is silent when it has neither). greenlight writes
+`LATEST_DESUGAR_JDK_LIBS` (`src/rules/lint/gradle.rs`, 2.1.5): when Google publishes a newer one,
+the message differs until that constant is updated from
+`https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
 
 ## Findings lost coming from an earlier alpha
 
@@ -431,6 +529,26 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
   `@param a.`) makes ktlint reject the file ("Not a valid Kotlin file"); greenlight does the same,
   reading links as the compiler's KDoc lexer of Kotlin 2.4 does (ktlint embeds 2.2.21), except that
   a link between backticks counts too, as it does in 2.2.21.
+
+## lint `fix` (`greenlight fix --lint`, against `lint --apply-suggestions`, lint 9.6)
+
+Only `DisableBaselineAlignment` is fixed (`lintfix::FIXES`); lint's other safe quick fixes (about 27
+detectors call `autoFix()`: `ChromeOs`, `WearRecents`, `RtlHardcoded`, `GridLayout`, `MissingClass`,
+`UseKtx`, the Kotlin and Gradle ones, ...) are not, and the findings of those checks are left as
+they are. Within `DisableBaselineAlignment`, files lint edits and greenlight leaves alone:
+
+- **Not UTF-8.** lint reads a file in its declared encoding and writes it back as UTF-8 without
+  changing the declaration (an `ISO-8859-1` file comes back as UTF-8 that says it is Latin-1);
+  greenlight edits only UTF-8 files (with or without a byte order mark, which lint drops and so
+  does greenlight). Also a file with text before the first `<` that lint drops.
+- **A root element greenlight does not answer `lookupPrefix` for**: one with a namespace prefix of
+  its own, or a default namespace (`xmlns="…"`).
+- **The Android namespace under another prefix** (`xmlns:a=…`, `a:layout_weight`): `check` does not
+  report these findings (it goes by the `android:` prefix), so there is nothing to fix. Where both
+  prefixes are declared, the edit is lint's (`a:baselineAligned`).
+Findings a baseline holds (greenlight's, or lint's own `lint { baseline }`) and findings imported
+from reports (`--import-lint`) are not fixed: lint fixes only the incidents it reports, and the
+imported ones are another run's.
 
 ## Parser
 

@@ -1,0 +1,280 @@
+# `greenlight model` on project/ (AGP 9.3.2, Gradle 9.7.1), the writer's directories left out and
+# the key blanked (the test sets it for its copy of the project).
+greenlight-model	2
+key	-
+jdk	$JAVA_HOME/jmods/java.base.jmod
+jdk-release	17.0.11
+artifact	org.jetbrains.kotlin:kotlin-stdlib:2.2.10	$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.2.10/30de6faa127a4a012db8e71bf1b9c0a99b1402b2/kotlin-stdlib-2.2.10.jar
+artifact	org.jetbrains:annotations:13.0	$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.jetbrains/annotations/13.0/919f0dfe192fb4e063e7dacadee7f8bb9a2672a9/annotations-13.0.jar
+module	:app	app
+kind	app
+agp	9.3.2
+sdk	26	35	35
+boot	$ANDROID_HOME/platforms/android-35/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+project-deps	:dbg :ds :lib :lib2 :lib4 :rel
+classpath	debugAndroidTestCompileClasspath	0-1
+classpath	debugCompileClasspath	0-1
+classpath	debugUnitTestCompileClasspath	0-1
+classpath	releaseCompileClasspath	0-1
+classpath-projects	debugAndroidTestCompileClasspath	:dbg :ds :lib :lib4
+classpath-projects	debugCompileClasspath	:dbg :ds :lib :lib4
+classpath-projects	debugUnitTestCompileClasspath	:dbg :ds :lib :lib4
+classpath-projects	releaseCompileClasspath	:ds :lib :lib4 :rel
+namespace	com.ex.app
+codegen	
+manifest-set	debugRuntimeClasspath	
+manifest-set	releaseRuntimeClasspath	
+lint-jar-set	
+lint-flag	checkDependencies	true
+lint-flag	abortOnError	false
+lint-list	checkOnly	AppLinkUrlError NegativeMargin SpUsage
+vector-support	false
+desugar	false
+src-dir	debug	java	app/src/debug/java
+src-dir	debug	kotlin	app/src/debug/java
+src-dir	debug	kotlin	app/src/debug/kotlin
+src-dir	main	java	app/src/main/java
+src-dir	main	kotlin	app/src/main/java
+src-dir	main	kotlin	app/src/main/kotlin
+src-dir	main	res	app/src/main/res
+src-dir	main	manifest	app/src/main/AndroidManifest.xml
+src-dir	release	java	app/src/release/java
+src-dir	release	kotlin	app/src/release/java
+src-dir	release	kotlin	app/src/release/kotlin
+src-dir	release	res	app/src/release/res
+module	:dbg	dbg
+kind	lib
+agp	9.3.2
+sdk	26		35
+boot	$ANDROID_HOME/platforms/android-35/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugAndroidTestCompileClasspath	0-1
+classpath	debugCompileClasspath	0-1
+classpath	debugUnitTestCompileClasspath	0-1
+classpath	releaseCompileClasspath	0-1
+classpath-projects	debugAndroidTestCompileClasspath	
+classpath-projects	debugCompileClasspath	
+classpath-projects	debugUnitTestCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	com.ex.dbg
+codegen	
+manifest-set	debugRuntimeClasspath	
+manifest-set	releaseRuntimeClasspath	
+lint-jar-set	
+lint-list	enable	NegativeMargin
+vector-support	false
+desugar	false
+src-dir	debug	java	dbg/src/debug/java
+src-dir	debug	kotlin	dbg/src/debug/java
+src-dir	debug	kotlin	dbg/src/debug/kotlin
+src-dir	main	java	dbg/src/main/java
+src-dir	main	kotlin	dbg/src/main/java
+src-dir	main	kotlin	dbg/src/main/kotlin
+src-dir	main	res	dbg/src/main/res
+src-dir	main	manifest	dbg/src/main/AndroidManifest.xml
+src-dir	release	java	dbg/src/release/java
+src-dir	release	kotlin	dbg/src/release/java
+src-dir	release	kotlin	dbg/src/release/kotlin
+module	:ds	ds
+kind	lib
+agp	9.3.2
+sdk	26		35
+boot	$ANDROID_HOME/platforms/android-35/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugAndroidTestCompileClasspath	0-1
+classpath	debugCompileClasspath	0-1
+classpath	debugUnitTestCompileClasspath	0-1
+classpath	releaseCompileClasspath	0-1
+classpath-projects	debugAndroidTestCompileClasspath	
+classpath-projects	debugCompileClasspath	
+classpath-projects	debugUnitTestCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	com.ex.ds
+codegen	
+manifest-set	debugRuntimeClasspath	
+manifest-set	releaseRuntimeClasspath	
+lint-jar-set	
+res-value	defaultConfig	dimen	gen_dp	27dp
+res-value	defaultConfig	dimen	gen_shadow	30dp
+lint-list	enable	NegativeMargin
+vector-support	false
+desugar	false
+src-dir	debug	java	ds/src/debug/java
+src-dir	debug	kotlin	ds/src/debug/java
+src-dir	debug	kotlin	ds/src/debug/kotlin
+src-dir	main	java	ds/src/main/java
+src-dir	main	kotlin	ds/src/main/java
+src-dir	main	kotlin	ds/src/main/kotlin
+src-dir	main	res	ds/src/main/res
+src-dir	main	manifest	ds/src/main/AndroidManifest.xml
+src-dir	release	java	ds/src/release/java
+src-dir	release	kotlin	ds/src/release/java
+src-dir	release	kotlin	ds/src/release/kotlin
+module	:lib	lib
+kind	lib
+agp	9.3.2
+sdk	26		35
+boot	$ANDROID_HOME/platforms/android-35/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+project-deps	:lib2 :lib4
+classpath	debugAndroidTestCompileClasspath	0-1
+classpath	debugCompileClasspath	0-1
+classpath	debugUnitTestCompileClasspath	0-1
+classpath	releaseCompileClasspath	0-1
+classpath-projects	debugAndroidTestCompileClasspath	:lib2 :lib4
+classpath-projects	debugCompileClasspath	:lib2 :lib4
+classpath-projects	debugUnitTestCompileClasspath	:lib2 :lib4
+classpath-projects	releaseCompileClasspath	:lib2 :lib4
+namespace	com.ex.lib
+codegen	
+manifest-set	debugRuntimeClasspath	
+manifest-set	releaseRuntimeClasspath	
+lint-jar-set	
+lint-list	enable	NegativeMargin
+vector-support	false
+desugar	false
+src-dir	debug	java	lib/src/debug/java
+src-dir	debug	kotlin	lib/src/debug/java
+src-dir	debug	kotlin	lib/src/debug/kotlin
+src-dir	debug	res	lib/src/debug/res
+src-dir	main	java	lib/src/main/java
+src-dir	main	kotlin	lib/src/main/java
+src-dir	main	kotlin	lib/src/main/kotlin
+src-dir	main	res	lib/src/main/res
+src-dir	main	manifest	lib/src/main/AndroidManifest.xml
+src-dir	release	java	lib/src/release/java
+src-dir	release	kotlin	lib/src/release/java
+src-dir	release	kotlin	lib/src/release/kotlin
+module	:lib2	lib2
+kind	lib
+agp	9.3.2
+sdk	26		35
+boot	$ANDROID_HOME/platforms/android-35/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugAndroidTestCompileClasspath	0-1
+classpath	debugCompileClasspath	0-1
+classpath	debugUnitTestCompileClasspath	0-1
+classpath	releaseCompileClasspath	0-1
+classpath-projects	debugAndroidTestCompileClasspath	
+classpath-projects	debugCompileClasspath	
+classpath-projects	debugUnitTestCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	com.ex.lib2
+codegen	
+manifest-set	debugRuntimeClasspath	
+manifest-set	releaseRuntimeClasspath	
+lint-jar-set	
+lint-list	enable	NegativeMargin
+vector-support	false
+desugar	false
+src-dir	debug	java	lib2/src/debug/java
+src-dir	debug	kotlin	lib2/src/debug/java
+src-dir	debug	kotlin	lib2/src/debug/kotlin
+src-dir	main	java	lib2/src/main/java
+src-dir	main	kotlin	lib2/src/main/java
+src-dir	main	kotlin	lib2/src/main/kotlin
+src-dir	main	res	lib2/src/main/res
+src-dir	main	manifest	lib2/src/main/AndroidManifest.xml
+src-dir	release	java	lib2/src/release/java
+src-dir	release	kotlin	lib2/src/release/java
+src-dir	release	kotlin	lib2/src/release/kotlin
+module	:lib4	lib4
+kind	lib
+agp	9.3.2
+sdk	26		35
+boot	$ANDROID_HOME/platforms/android-35/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugAndroidTestCompileClasspath	0-1
+classpath	debugCompileClasspath	0-1
+classpath	debugUnitTestCompileClasspath	0-1
+classpath	releaseCompileClasspath	0-1
+classpath-projects	debugAndroidTestCompileClasspath	
+classpath-projects	debugCompileClasspath	
+classpath-projects	debugUnitTestCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	com.ex.lib4
+codegen	
+manifest-set	debugRuntimeClasspath	
+manifest-set	releaseRuntimeClasspath	
+lint-jar-set	
+lint-list	enable	NegativeMargin
+vector-support	false
+desugar	false
+src-dir	debug	java	lib4/src/debug/java
+src-dir	debug	kotlin	lib4/src/debug/java
+src-dir	debug	kotlin	lib4/src/debug/kotlin
+src-dir	main	java	lib4/src/main/java
+src-dir	main	kotlin	lib4/src/main/java
+src-dir	main	kotlin	lib4/src/main/kotlin
+src-dir	main	res	lib4/src/main/res
+src-dir	main	manifest	lib4/src/main/AndroidManifest.xml
+src-dir	release	java	lib4/src/release/java
+src-dir	release	kotlin	lib4/src/release/java
+src-dir	release	kotlin	lib4/src/release/kotlin
+module	:other	other
+kind	lib
+agp	9.3.2
+sdk	26		35
+boot	$ANDROID_HOME/platforms/android-35/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugAndroidTestCompileClasspath	0-1
+classpath	debugCompileClasspath	0-1
+classpath	debugUnitTestCompileClasspath	0-1
+classpath	releaseCompileClasspath	0-1
+classpath-projects	debugAndroidTestCompileClasspath	
+classpath-projects	debugCompileClasspath	
+classpath-projects	debugUnitTestCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	com.ex.other
+codegen	
+manifest-set	debugRuntimeClasspath	
+manifest-set	releaseRuntimeClasspath	
+lint-jar-set	
+lint-list	enable	NegativeMargin
+vector-support	false
+desugar	false
+src-dir	debug	java	other/src/debug/java
+src-dir	debug	kotlin	other/src/debug/java
+src-dir	debug	kotlin	other/src/debug/kotlin
+src-dir	main	java	other/src/main/java
+src-dir	main	kotlin	other/src/main/java
+src-dir	main	kotlin	other/src/main/kotlin
+src-dir	main	res	other/src/main/res
+src-dir	main	manifest	other/src/main/AndroidManifest.xml
+src-dir	release	java	other/src/release/java
+src-dir	release	kotlin	other/src/release/java
+src-dir	release	kotlin	other/src/release/kotlin
+module	:rel	rel
+kind	lib
+agp	9.3.2
+sdk	26		35
+boot	$ANDROID_HOME/platforms/android-35/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugAndroidTestCompileClasspath	0-1
+classpath	debugCompileClasspath	0-1
+classpath	debugUnitTestCompileClasspath	0-1
+classpath	releaseCompileClasspath	0-1
+classpath-projects	debugAndroidTestCompileClasspath	
+classpath-projects	debugCompileClasspath	
+classpath-projects	debugUnitTestCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	com.ex.rel
+codegen	
+manifest-set	debugRuntimeClasspath	
+manifest-set	releaseRuntimeClasspath	
+lint-jar-set	
+lint-list	enable	NegativeMargin
+vector-support	false
+desugar	false
+src-dir	debug	java	rel/src/debug/java
+src-dir	debug	kotlin	rel/src/debug/java
+src-dir	debug	kotlin	rel/src/debug/kotlin
+src-dir	main	java	rel/src/main/java
+src-dir	main	kotlin	rel/src/main/java
+src-dir	main	kotlin	rel/src/main/kotlin
+src-dir	main	res	rel/src/main/res
+src-dir	main	manifest	rel/src/main/AndroidManifest.xml
+src-dir	release	java	rel/src/release/java
+src-dir	release	kotlin	rel/src/release/java
+src-dir	release	kotlin	rel/src/release/kotlin

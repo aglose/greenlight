@@ -30,6 +30,7 @@ const fn issue(id: &'static str, set: &'static str, severity: Severity, default_
 pub static ANNOTATION_PROCESSOR_ON_COMPILE_PATH: RuleMeta = issue("AnnotationProcessorOnCompilePath", "Performance", Severity::Warning, true);
 pub static BUNDLED_GMS: RuleMeta = issue("UseOfBundledGooglePlayServices", "Performance", Severity::Warning, true);
 pub static CHROMEOS_ABI_SUPPORT: RuleMeta = issue("ChromeOsAbiSupport", "Correctness:Chrome OS", Severity::Warning, true);
+pub static CORE_LIB_DESUGARING_V1: RuleMeta = issue("CoreLibDesugaringV1", "Correctness", Severity::Error, true);
 pub static DATA_BINDING_WITHOUT_KAPT: RuleMeta = issue("DataBindingWithoutKapt", "Correctness", Severity::Warning, true);
 pub static DEPRECATED: RuleMeta = issue("GradleDeprecated", "Correctness", Severity::Warning, true);
 pub static HIGH_APP_VERSION_CODE: RuleMeta = issue("HighAppVersionCode", "Correctness", Severity::Error, true);
@@ -140,11 +141,27 @@ struct State {
     sdk_assignment: Option<(u32, u32)>,
     /// The script applies an Android plugin or configures `android { }`.
     linted: bool,
+    /// The `compileSdk` the script sets in `android { }`: the last one read, whatever its form
+    /// (`None` when it sets none).
+    compile_sdk: Option<CompileSdk>,
+}
+
+/// A compile SDK a build script sets.
+enum CompileSdk {
+    /// An integer, or a `release(…)` of one.
+    Level(i32),
+    /// `libs.versions.x.get().toInt()` (the accessor `x`), plain or in a `release(…)`.
+    Catalog(Vec<u8>),
+    /// Anything else: a preview, a codename, a variable, a call.
+    Unknown,
 }
 
 enum Out {
     Report(&'static RuleMeta, u32, String),
     Target(u32),
+    /// A `desugar_jdk_libs` 1.x dependency (`CoreLibDesugaringV1`), at its node, with the version
+    /// for the message: whether it is reported depends on the module's compile SDK.
+    Desugar(u32, Vec<u8>),
 }
 
 struct Visit<'a, 'f> {
@@ -201,6 +218,15 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
         match found {
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
             Out::Target(at) => out.fact(super::SCRIPT_TARGET, node, f.span(at).0, b"", b"", b"", 0),
+            Out::Desugar(at, version) => {
+                let (alias, compile_sdk): (&[u8], u64) = match &v.state.compile_sdk {
+                    None => (b"", super::SCRIPT_SDK_UNSET),
+                    Some(CompileSdk::Level(level)) => (b"", u64::try_from(*level).unwrap_or(super::SCRIPT_SDK_UNREAD)),
+                    Some(CompileSdk::Catalog(alias)) => (alias, super::SCRIPT_SDK_UNREAD),
+                    Some(CompileSdk::Unknown) => (b"", super::SCRIPT_SDK_UNREAD),
+                };
+                out.fact(super::SCRIPT_DESUGAR, node, f.span(at).0, &version, alias, b"", compile_sdk);
+            }
         }
     }
     true
@@ -403,6 +429,8 @@ impl Visit<'_, '_> {
                 let at = f.span(call).0;
                 if at >= end {
                     self.state.sdk_assignment = None;
+                } else if at >= start && name == b"preview" && parent == Some(b"compileSdk") {
+                    self.state.compile_sdk = Some(CompileSdk::Unknown);
                 } else if at >= start && name == b"release" {
                     let named = args.iter().find(|&&a| f.tree.child(a, K::ValueArgumentName).is_some_and(|n| f.text(n) == b"version"));
                     let value = named.copied().or_else(|| args.iter().copied().find(|&a| !is_named_arg(f, a)));
@@ -444,6 +472,10 @@ impl Visit<'_, '_> {
         let text = f.text(value);
         let new_dsl = property == b"version" && (parent == b"compileSdk" && parent_parent == Some(b"android") || parent == b"targetSdk" && parent_parent == Some(b"defaultConfig"));
         self.state.sdk_assignment = new_dsl.then(|| f.span(value));
+        if new_dsl && parent == b"compileSdk" {
+            // Read again below when it is a `release(…)`.
+            self.state.compile_sdk = Some(CompileSdk::Unknown);
+        }
 
         match property {
             b"targetSdkVersion" | b"targetSdk" | b"minSdkVersion" | b"minSdk" => {
@@ -455,8 +487,13 @@ impl Visit<'_, '_> {
             b"compileSdkVersion" | b"compileSdk" => {
                 if parent.starts_with(b"android") || parent == b"this" && parent_parent == Some(b"android") {
                     self.sdk_version(value, property, statement, false);
+                } else {
+                    // Another receiver (`configure<LibraryExtension> { }`, …): which SDK the
+                    // module ends up with, only the build knows.
+                    self.state.compile_sdk = Some(CompileSdk::Unknown);
                 }
             }
+            b"compileSdkPreview" => self.state.compile_sdk = Some(CompileSdk::Unknown),
             _ => {}
         }
 
@@ -573,9 +610,15 @@ impl Visit<'_, '_> {
         }
     }
 
-    /// `checkDependency`, for the Google Play services issues. `at` is the version (or the whole
-    /// coordinate), `statement` the declaration.
+    /// `checkDependency`, for the Google Play services issues and `CoreLibDesugaringV1`. `at` is
+    /// the version (or the whole coordinate), `statement` the declaration.
     fn dependency(&mut self, group: &[u8], artifact: &[u8], version: &[u8], at: u32, statement: u32) {
+        if group == b"com.android.tools" && artifact == b"desugar_jdk_libs" {
+            if let Some(lower) = desugar_v1(version) {
+                self.found.push((at, Out::Desugar(at, lower)));
+            }
+            return;
+        }
         if group != GMS.as_bytes() {
             return;
         }
@@ -614,6 +657,10 @@ impl Visit<'_, '_> {
         let f = self.f;
         let text = f.text(value);
         let can_be_int = matches!(property, b"compileSdkVersion" | b"targetSdkVersion" | b"minSdkVersion" | b"compileSdk" | b"targetSdk" | b"minSdk");
+        if matches!(property, b"compileSdkVersion" | b"compileSdk") {
+            // Unless it is an integer, read below.
+            self.state.compile_sdk = Some(crate::rules::android::catalog_version_ref(text).map_or(CompileSdk::Unknown, |alias| CompileSdk::Catalog(alias.to_vec())));
+        }
         let version = if is_string_literal(text) {
             let Some(string) = literal(f, value) else { return };
             if text.len() > 2 && is_digits(&string) && can_be_int {
@@ -655,9 +702,27 @@ impl Visit<'_, '_> {
                     self.found.push((statement, Out::Target(statement)));
                 }
             }
+            b"compileSdkVersion" | b"compileSdk" => self.state.compile_sdk = Some(CompileSdk::Level(version)),
             _ => {}
         }
     }
+}
+
+/// `checkCoreLibraryDesugaringCompatibility`: the version's lower bound, when its major version is
+/// 1, as lint writes it in the message: a plain version (`1.2.3`), one required strictly
+/// (`1.2.3!!`), or a dynamic one (`1.2.+`, whose lower bound lint names
+/// `prefix infimum version for "1.2"`). A range or anything else is left out (a miss).
+fn desugar_v1(version: &[u8]) -> Option<Vec<u8>> {
+    let (lower, prefix) = match version.strip_suffix(b".+") {
+        Some(prefix) => (prefix, true),
+        None => (version.strip_suffix(b"!!").unwrap_or(version), false),
+    };
+    let mut parts = lower.split(|&b| b == b'.');
+    let plain = |p: &[u8]| !p.is_empty() && p.iter().all(u8::is_ascii_digit) && (p == b"0" || p[0] != b'0');
+    if parts.next() != Some(&b"1"[..]) || !parts.all(plain) {
+        return None;
+    }
+    Some(if prefix { [&b"prefix infimum version for \""[..], lower, b"\""].concat() } else { lower.to_vec() })
 }
 
 /// The value of a string with no template: a literal, or literals joined by `+`. `None` for
@@ -785,3 +850,20 @@ fn decode(token: &[u8]) -> Option<i64> {
     i64::from_str_radix(digits, radix).ok()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::desugar_v1;
+
+    #[test]
+    fn desugar_v1_lower_bounds() {
+        let lower = |v: &str| desugar_v1(v.as_bytes()).map(|l| String::from_utf8(l).unwrap());
+        assert_eq!(lower("1.2.3").as_deref(), Some("1.2.3"));
+        assert_eq!(lower("1.0.10").as_deref(), Some("1.0.10"));
+        assert_eq!(lower("1.2.3!!").as_deref(), Some("1.2.3"));
+        assert_eq!(lower("1.+").as_deref(), Some("prefix infimum version for \"1\""));
+        assert_eq!(lower("1.1.+").as_deref(), Some("prefix infimum version for \"1.1\""));
+        for silent in ["2.0.4", "10.0", "1.2.3-rc01", "[1.0,2.0)", "1.02", "1.2.3!!1.2.2", "$v", "", "1.", "1+"] {
+            assert_eq!(lower(silent), None, "{silent}");
+        }
+    }
+}

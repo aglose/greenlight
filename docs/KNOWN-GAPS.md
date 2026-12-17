@@ -38,7 +38,14 @@ tools, run off the pull request path) still catches.
   can miss an issue created through a helper (listed then as nothing, not as a wrong id; a jar of
   the build's own in which no id is found is listed with its issues as unknown).
 - **app_links_valid.rs** could report a split that lint drops when lint's manifest merger
-  crashes (not modelled).
+  crashes (not modelled). A `@string/x` in a manifest is looked up in the modules on the
+  manifest's module's compile classpath (`resource_scope.rs`): from the model where it says them,
+  else from what the build scripts declare (direct dependencies, then `api` ones, those of the
+  debug variant: not `release*` or the tests'); a dependency a convention plugin adds is then not
+  seen, and a library defining the name ahead of the project modules in lint's order is not
+  modelled. Where a script names a flavor's or another build type's configuration
+  (`paidImplementation`), the value is taken only from a definition in the manifest's own module,
+  and must agree with every module it depends on in any way.
 - **ExifInterface** (lint-kt-08): shadowed local/same-file `ExifInterface` declarations and
   non-expression qualified names are guarded; remaining gaps are syntactic-only misses (cross-file
   type aliases, Java sources, and legacy `android.support.media.ExifInterface` classpath detection).
@@ -173,6 +180,19 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
 - **UseKtx** (`require-present`): a suggestion is reported only where the extension's class is on
   the module's compile classpath in the model, or on `--classpath`; without either nothing is
   reported (a miss).
+- **SpUsage / NegativeMargin** with `@dimen/x` defined in another module
+  (`tests/fixtures/lint-model/cross_module_resources`, AGP 9.3.2 and 9.6.0-alpha02): lint looks in
+  the use's own module first, then in the project modules on its compile classpath in the order
+  they are declared (one reached through a dependency's `implementation` is not seen). greenlight
+  decides a dependency's definition only with a model that says those modules for every debug
+  variant alike, and stays silent (a miss) where the declaration order would decide: two
+  dependencies with different values or files; a definition in a source set other than `main`
+  (`src/debug/res`, `src/release/res`, a flavor's), in the module itself too (with or without a
+  model); a `resValue` for the name in the module or a dependency; and, for
+  SpUsage, `tools:ignore` on a dependency's definition (which lint under Gradle does not honour,
+  measured). Without a model only the module's own definitions are looked at. A library (AAR)
+  definition is never looked up (lint's SpUsage does not either; NegativeMargin's does, after
+  every project module).
 
 ## Misses recorded by the w7 audit
 

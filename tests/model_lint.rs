@@ -1976,6 +1976,124 @@ fn check_dependencies_apps_judge_their_dependencies_as_agp_lint_does() {
     assert!(without.iter().any(|(f, l, _, m)| f == "lib2/src/main/java/com/ex/lib2/Time.kt" && *l == 6 && m.contains("java.time.Instant#now")), "{without:?}");
 }
 
+/// `tests/fixtures/lint-model/cross_module_resources`: `textSize` and margins given as `@dimen/x`
+/// where `x` is defined in another module, and App Links hosts given as `@string/x`, run through
+/// `:app:lint` (`checkDependencies`) with AGP 9.3.2 and again with 9.6.0-alpha02, the same findings
+/// (`expected.xml`: `:app`'s report, paths made relative; `model`: what `greenlight model` wrote
+/// for the build). `:app` depends on `:lib` and `:ds`, on `:dbg` through `debugImplementation`
+/// (seen) and on `:rel` through `releaseImplementation` (not seen); `:lib` on `:lib2`
+/// (`implementation`, not seen from `:app`) and `:lib4` (`api`, seen); `:other` is no dependency.
+/// lint looks at the module of the use's file first, then its dependencies in the order declared;
+/// greenlight leaves alone what that order decides, a definition in `src/debug` or `src/release`
+/// (`:app`'s own too), a `resValue`, and a dependency's definition that has `tools:ignore`. A host
+/// defined in `:lib2` stays `@string/host_lib2` for lint (not a valid web domain); greenlight does
+/// not take `:lib2`'s value either, nor `:rel`'s.
+#[test]
+fn cross_module_resources_are_found_where_agp_lint_finds_them() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-model/cross_module_resources");
+    let ids = ["SpUsage", "NegativeMargin", "AppLinkUrlError"];
+    let mut want: Vec<(String, u32, u32, String)> = Vec::new();
+    for e in greenlight::oracle::read_lint(&fixture.join("expected.xml"), &fixture, Some("")).unwrap() {
+        if ids.contains(&e.rule.as_str()) {
+            want.push((e.file, e.line, e.col, e.msg));
+        }
+    }
+    want.sort();
+    assert_eq!(want.len(), 25, "{want:?}");
+    let dir = temp_dir("cross-module-resources");
+    copy_dir(&fixture.join("project"), &dir);
+    let dir = greenlight::paths::canonical(&dir).unwrap();
+    let text = std::fs::read_to_string(fixture.join("model")).unwrap();
+    let recorded = Model::parse(&text).unwrap();
+    let projects = |m: &Model, path: &str, classpath: &str| -> Vec<String> {
+        let module = m.modules.iter().find(|m| m.path == path).unwrap();
+        module.classpath_projects.iter().find(|(c, _)| c == classpath).map(|(_, p)| p.clone()).unwrap_or_default()
+    };
+    // What the code relies on in the model: the project modules on each compile classpath (not
+    // those only `release` or the tests name), the source sets' res directories, the `resValue`s.
+    assert_eq!(projects(&recorded, ":app", "debugCompileClasspath"), [":dbg", ":ds", ":lib", ":lib4"]);
+    assert_eq!(projects(&recorded, ":app", "releaseCompileClasspath"), [":ds", ":lib", ":lib4", ":rel"]);
+    assert_eq!(projects(&recorded, ":lib", "debugCompileClasspath"), [":lib2", ":lib4"]);
+    // The model with `edit` applied to each of its modules, as of the copy in `dir`.
+    let model = |edit: &dyn Fn(&mut Module)| {
+        let mut m = Model::parse(&text).unwrap();
+        m.key = key::staleness_key(&dir);
+        m.modules.iter_mut().for_each(edit);
+        Arc::new(m)
+    };
+    let run = |model: Option<Arc<Model>>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = ids.iter().map(|s| s.to_string()).collect();
+        cfg.model = model;
+        let r = Engine::new(cfg).run();
+        let mut got: Vec<(String, u32, u32, String)> = r.findings.iter().map(|f| (r.files[f.file as usize].rel.clone(), f.line, f.col, f.msg.clone())).collect();
+        got.sort();
+        for g in &got {
+            assert!(want.contains(g), "not in lint's report: {g:?}");
+        }
+        got
+    };
+    // The `@dimen/x` or `@string/x` a finding is about.
+    let manifest = std::fs::read_to_string(dir.join("app/src/main/AndroidManifest.xml")).unwrap();
+    let named = |f: &(String, u32, u32, String)| -> String {
+        if f.0.ends_with("AndroidManifest.xml") {
+            let line = manifest.lines().nth(f.1 as usize - 1).unwrap_or("");
+            return line.split('"').find(|s| s.starts_with("@string/")).unwrap_or("").to_string();
+        }
+        f.3.split('`').find(|s| s.starts_with("@dimen/")).unwrap_or("").to_string()
+    };
+    let missed = |got: &[(String, u32, u32, String)]| -> Vec<String> {
+        let mut m: Vec<String> = want.iter().filter(|w| !got.contains(w)).map(named).collect();
+        m.sort();
+        m
+    };
+    // Each left alone for its own reason: which of two dependencies is declared first
+    // (`two_libs`, `neg_two`), a definition in `src/debug/res` (`debug_dp`, `debug_mixed`) or in
+    // `:app`'s own `src/release/res` (`rel_own`, whose `release` value lint does not see), a
+    // `resValue` (`gen_dp`, `gen_shadow`), `tools:ignore` on the dependency's definition. And the
+    // hosts `:lib2` and `:rel` define: lint keeps `@string/host_lib2` and `@string/host_rel`,
+    // which greenlight does not decide (the resource may be a `resValue` or a library's).
+    let silent = ["@dimen/debug_dp", "@dimen/debug_mixed", "@dimen/gen_dp", "@dimen/gen_shadow", "@dimen/ignored", "@dimen/neg_two", "@dimen/rel_own", "@dimen/two_libs", "@string/host_lib2", "@string/host_rel"];
+    let got = run(Some(model(&|_| {})));
+    assert_eq!(missed(&got), silent, "{got:?}");
+    assert!(got.iter().any(|g| g.0 == "app/src/main/AndroidManifest.xml" && g.1 == 16 && g.3.starts_with("Host matching is case sensitive")), "{got:?}");
+    assert!(got.iter().any(|g| g.3.contains("@dimen/dbg_dp")), "{got:?}");
+    // Without the model, or where it does not say a module's classpath, only the module's own
+    // dimensions (not those with a definition in `src/release/res`); the hosts by what the build
+    // scripts declare (`implementation` of `:lib`, not seen; `debugImplementation`, seen;
+    // `releaseImplementation`, not seen).
+    let own_only = ["@dimen/both_dp", "@dimen/two_libs", "@string/host_dbg", "@string/host_lib"];
+    let mut own: Vec<String> = run(None).iter().map(named).collect();
+    own.sort();
+    assert_eq!(own, own_only);
+    let mut own: Vec<String> = run(Some(model(&|m| m.classpath_projects.clear()))).iter().map(named).collect();
+    own.sort();
+    assert_eq!(own, own_only);
+    // A module whose debug variants (flavors) see different modules: its own dimensions only (the
+    // hosts again by the build scripts).
+    let flavors = |m: &mut Module| {
+        if m.path == ":app" {
+            let free: Vec<String> = [":dbg", ":ds", ":lib", ":lib4"].map(String::from).to_vec();
+            let paid: Vec<String> = [":dbg", ":lib", ":lib4"].map(String::from).to_vec();
+            m.classpath_projects = vec![("freeDebugCompileClasspath".into(), free), ("paidDebugCompileClasspath".into(), paid)];
+            m.classpaths = m.classpath_projects.iter().map(|(c, _)| (c.clone(), Vec::new())).collect();
+        }
+    };
+    let got = run(Some(model(&flavors)));
+    assert!(got.iter().all(|g| g.0.starts_with("lib/") || g.3.contains("@dimen/both_dp") || g.0.ends_with("AndroidManifest.xml")), "{got:?}");
+    assert_eq!(got.iter().filter(|g| g.0.starts_with("lib/")).count(), 4, "{got:?}");
+    assert_eq!(got.iter().filter(|g| g.0.ends_with("AndroidManifest.xml")).count(), 2, "{got:?}");
+    // A build script naming a flavor's configuration, with no model to say what lint's variant
+    // compiles against: a host is taken only from the manifest's own module, which defines none.
+    let script = dir.join("app/build.gradle.kts");
+    let declared = std::fs::read_to_string(&script).unwrap();
+    std::fs::write(&script, declared.replace("    debugImplementation(", "    paidImplementation(project(\":other\"))\n    debugImplementation(")).unwrap();
+    let got = run(None);
+    assert!(!got.iter().any(|g| g.0.ends_with("AndroidManifest.xml")), "{got:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `tests/fixtures/lint-model/unused_attribute_appcompat`: two apps with minSdk 21 and the same
 /// resources, `:app` depending on `androidx.appcompat:appcompat:1.7.1` and `:plain` on nothing,
 /// run through AGP 9.3.2 with lint 9.6.0-alpha02 (`expected.xml`: the reports of `:app:lintDebug`

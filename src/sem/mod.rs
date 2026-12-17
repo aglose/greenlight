@@ -1060,11 +1060,10 @@ impl<'a> Sem<'a> {
         let lin = self.lin(class_fq);
         for item in lin.items.iter().skip(1) {
             let Some(fq) = ty::fq_of(item) else { continue };
-            let fq = fq.to_string();
-            if !self.declares_nested(&fq, name) {
+            if !self.declares_nested(fq, name) {
                 continue;
             }
-            let interface = match self.class(&fq) {
+            let interface = match self.class(fq) {
                 Some(Cls::Proj(id)) => self.w.decl(id).kind == DeclKind::Interface,
                 // A Java interface's nested class: whether it is in scope is not worked out.
                 Some(Cls::Lib(l)) if l.kind == cp::ClassKind::Interface => {

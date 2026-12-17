@@ -353,6 +353,8 @@ pub struct Sem<'a> {
     locals: Option<Rc<(Vec<u32>, Vec<u32>)>>,
     /// `call_cands`' answers, by call.
     cands: FxMap<u32, Result<Rc<Vec<infer::Cand>>, Why>>,
+    /// The candidates that fit a call, where `call_cands_gated` did not narrow them.
+    pub(crate) prefit: FxMap<u32, Vec<infer::Cand>>,
     /// The candidates of each call before `solve::narrow` chose among them, where it did.
     pub(crate) fitting: FxMap<u32, Rc<Vec<infer::Cand>>>,
     /// What flow typing found (`flow`), a table per body analysed, and which table a body has.
@@ -478,7 +480,7 @@ pub(crate) fn name_str(mut b: &[u8]) -> &str {
 impl<'a> Sem<'a> {
     pub fn new(f: &'a KtFile<'a>, w: &'a World, fs: &'a FileStub, c: &'a mut Cache) -> Sem<'a> {
         let Spare { types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, recvs, envs, lres, cands, fitting, flows, flow_idx, name_idx } = std::mem::take(&mut c.spare);
-        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false, ignore_unresolved_supers: false, mec: None }
+        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, prefit: FxMap::default(), fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false, ignore_unresolved_supers: false, mec: None }
     }
 
     pub fn why(&mut self, w: Why) -> Why {
@@ -768,6 +770,7 @@ impl<'a> Sem<'a> {
             casts: self.casts.clone(),
             locals: self.locals.clone(),
             cands: FxMap::default(),
+            prefit: FxMap::default(),
             fitting: FxMap::default(),
             flows: Vec::new(),
             flow_idx: FxMap::default(),
@@ -822,9 +825,15 @@ impl<'a> Sem<'a> {
     /// says (local classifiers not looked at).
     pub fn written_classifier_at(&mut self, at: u32, text: &str) -> Option<Written> {
         let TExpr::User { segs, .. } = parse_type(text) else { return None };
-        let ctx = self.node_ctx(at);
         let names: Vec<&str> = segs.iter().map(|s| s.as_str()).collect();
-        match self.resolve_classifier(&ctx, &names) {
+        self.written_names_at(at, &names)
+    }
+
+    /// What the (non-empty) qualified name `names` written at node `at` of this file names, as
+    /// `written_classifier_at` says.
+    pub fn written_names_at(&mut self, at: u32, names: &[&str]) -> Option<Written> {
+        let ctx = self.node_ctx(at);
+        match self.resolve_classifier(&ctx, names) {
             TypeRes::Class(fq) => Some(Written::Class(fq)),
             TypeRes::AliasProj(id) => Some(Written::ProjAlias(id)),
             TypeRes::AliasLib(a) => Some(Written::LibAlias(a.fq.to_string())),
@@ -835,7 +844,7 @@ impl<'a> Sem<'a> {
     /// Whether a name the type reference uses first may mean a classifier the symbol table does
     /// not have: a local class declared before it in a block around, a classifier declared in
     /// a local or anonymous class around, or inherited by one.
-    fn local_classifier_may_mean(&mut self, type_ref: u32) -> bool {
+    pub(crate) fn local_classifier_may_mean(&mut self, type_ref: u32) -> bool {
         let f = self.f;
         if self.locals.is_none() {
             let mut decls = Vec::new();

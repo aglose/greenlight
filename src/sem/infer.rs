@@ -1594,16 +1594,42 @@ impl<'a> Sem<'a> {
     /// Shared memoized call candidates, avoiding cloning the candidate vector across flow typing
     /// and semantic rule queries.
     pub fn call_cands_rc(&mut self, call: u32) -> Result<Rc<Vec<Cand>>, Why> {
-        self.c.stats.calls += 1;
+        match self.call_cands_gated(call, |_, _| true) {
+            Some(r) => r,
+            None => unreachable!("an ungated call is resolved"),
+        }
+    }
+
+    /// `call_cands_rc`, for a question whose answer can only be yes where one of the candidates
+    /// is a certain kind: `wanted` sees the candidates that fit the call before `solve::narrow`
+    /// chooses among several of them (which types the arguments), and where it says none is,
+    /// the call is not narrowed and `None` is the answer. What was found is kept for the next
+    /// question about the call, asked where nothing is being worked out.
+    pub fn call_cands_gated(&mut self, call: u32, wanted: impl FnOnce(&mut Self, &[Cand]) -> bool) -> Option<Result<Rc<Vec<Cand>>, Why>> {
         if let Some(r) = self.cands.get(&call) {
             let r = r.clone();
+            self.c.stats.calls += 1;
             if r.is_ok() {
                 self.c.stats.calls_known += 1;
             }
-            return r;
+            return Some(r);
         }
         let vague = self.vague;
-        let r = self.call_cands_inner(call).map(Rc::new);
+        let top = self.busy.is_empty() && self.bodies.is_empty() && self.flow_depth == 0 && self.c.depth == 0 && self.c.sig_busy.is_empty();
+        let fitting = match if top { self.prefit.remove(&call) } else { None } {
+            Some(fitting) => Ok(fitting),
+            None => self.call_fitting_inner(call),
+        };
+        if fitting.as_ref().is_ok_and(|v| v.len() > 1) && !wanted(self, fitting.as_deref().unwrap_or_default()) {
+            if self.keep() && self.vague == vague && top {
+                if let Ok(v) = fitting {
+                    self.prefit.insert(call, v);
+                }
+            }
+            return None;
+        }
+        self.c.stats.calls += 1;
+        let r = fitting.map(|fitting| self.narrow_fitting(call, fitting)).map(Rc::new);
         if self.keep() && self.vague == vague {
             self.cands.insert(call, r.clone());
         }
@@ -1617,10 +1643,11 @@ impl<'a> Sem<'a> {
             };
             self.tr(call, "call", &d);
         }
-        r
+        Some(r)
     }
 
-    fn call_cands_inner(&mut self, call: u32) -> Result<Vec<Cand>, Why> {
+    /// The candidates of a call that fit it, before `solve::narrow`.
+    fn call_fitting_inner(&mut self, call: u32) -> Result<Vec<Cand>, Why> {
         let f = self.f;
         let Some(callee) = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef) else { return Err(self.why(Why::Unsupported)) };
         let name = f.text(callee);
@@ -1730,13 +1757,19 @@ impl<'a> Sem<'a> {
                 }
             }
         }
+        Ok(fitting)
+    }
+
+    /// The candidates `narrow` keeps of those that fit a call, noting all of them where it drops
+    /// some (`call_fitting`).
+    fn narrow_fitting(&mut self, call: u32, fitting: Vec<Cand>) -> Vec<Cand> {
         let n = fitting.len();
         let all = if n > 1 { Some(fitting.clone()) } else { None };
         let out = self.narrow(call, fitting);
         if let Some(all) = all.filter(|_| out.len() < n && self.cut >= self.busy.len()) {
             self.fitting.insert(call, Rc::new(all));
         }
-        Ok(out)
+        out
     }
 
     /// Every candidate of a call that fits it by argument count and names, before those the

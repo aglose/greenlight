@@ -44,6 +44,7 @@ use crate::sem::stub::{flag, DeclKind};
 use crate::sem::ty::{self, Ty};
 use crate::sem::Cls;
 use crate::classpath as cp;
+use crate::sem::fx::FxMap;
 
 pub const IMPLEMENTED: bool = true;
 
@@ -65,85 +66,9 @@ const IMM: &str = "com.google.errorprone.annotations.Immutable";
 const IMM_TYPE_PARAM: &str = "com.google.errorprone.annotations.ImmutableTypeParameter";
 const LAZY_INIT: &str = "com.google.errorprone.annotations.concurrent.LazyInit";
 
-/// `ImmutableDetector.KNOWN_IMMUTABLE`: trusted without being looked into.
+/// `ImmutableDetector.KNOWN_IMMUTABLE`: trusted without being looked into. Sorted (bytewise), for
+/// `binary_search`.
 const KNOWN_IMMUTABLE: &[&str] = &[
-    "java.lang.Boolean",
-    "java.lang.Byte",
-    "java.lang.Character",
-    "java.lang.Double",
-    "java.lang.Float",
-    "java.lang.Integer",
-    "java.lang.Long",
-    "java.lang.Short",
-    "java.lang.Void",
-    "java.lang.Class",
-    "java.lang.Enum",
-    "java.lang.String",
-    "java.lang.annotation.Annotation",
-    "java.lang.invoke.MethodHandle",
-    "java.math.BigDecimal",
-    "java.math.BigInteger",
-    "java.net.Inet4Address",
-    "java.net.Inet6Address",
-    "java.net.InetAddress",
-    "java.net.URI",
-    "java.net.http.HttpClient",
-    "java.nio.ByteOrder",
-    "java.nio.charset.Charset",
-    "java.nio.file.Path",
-    "java.nio.file.WatchEvent",
-    "java.nio.file.attribute.AclEntry",
-    "java.nio.file.attribute.FileTime",
-    "java.util.AbstractMap.SimpleImmutableEntry",
-    "java.util.Locale",
-    "java.util.Optional",
-    "java.util.OptionalDouble",
-    "java.util.OptionalInt",
-    "java.util.OptionalLong",
-    "java.util.UUID",
-    "java.util.regex.Pattern",
-    "java.time.Clock",
-    "java.time.Duration",
-    "java.time.Instant",
-    "java.time.LocalDate",
-    "java.time.LocalDateTime",
-    "java.time.LocalTime",
-    "java.time.MonthDay",
-    "java.time.OffsetDateTime",
-    "java.time.OffsetTime",
-    "java.time.Period",
-    "java.time.Year",
-    "java.time.YearMonth",
-    "java.time.ZoneId",
-    "java.time.ZoneOffset",
-    "java.time.ZonedDateTime",
-    "java.time.chrono.AbstractChronology",
-    "java.time.chrono.ChronoLocalDate",
-    "java.time.chrono.ChronoLocalDateTime",
-    "java.time.chrono.ChronoPeriod",
-    "java.time.chrono.ChronoZonedDateTime",
-    "java.time.chrono.Chronology",
-    "java.time.chrono.Era",
-    "java.time.chrono.HijrahChronology",
-    "java.time.chrono.HijrahDate",
-    "java.time.chrono.IsoChronology",
-    "java.time.chrono.JapaneseChronology",
-    "java.time.chrono.JapaneseDate",
-    "java.time.chrono.JapaneseEra",
-    "java.time.chrono.MinguoChronology",
-    "java.time.chrono.MinguoDate",
-    "java.time.chrono.ThaiBuddhistChronology",
-    "java.time.chrono.ThaiBuddhistDate",
-    "java.time.format.DateTimeFormatter",
-    "java.time.format.DecimalStyle",
-    "java.time.temporal.TemporalField",
-    "java.time.temporal.TemporalUnit",
-    "java.time.temporal.ValueRange",
-    "java.time.temporal.WeekFields",
-    "java.time.zone.ZoneOffsetTransition",
-    "java.time.zone.ZoneOffsetTransitionRule",
-    "java.time.zone.ZoneRules",
-    "java.time.zone.ZoneRulesProvider",
     "android.net.Uri",
     "android.util.Size",
     "com.google.common.base.CharMatcher",
@@ -188,6 +113,83 @@ const KNOWN_IMMUTABLE: &[&str] = &[
     "com.google.protobuf.ExtensionRegistry.ExtensionInfo",
     "com.google.protobuf.GeneratedMessage",
     "com.google.protobuf.Parser",
+    "java.lang.Boolean",
+    "java.lang.Byte",
+    "java.lang.Character",
+    "java.lang.Class",
+    "java.lang.Double",
+    "java.lang.Enum",
+    "java.lang.Float",
+    "java.lang.Integer",
+    "java.lang.Long",
+    "java.lang.Short",
+    "java.lang.String",
+    "java.lang.Void",
+    "java.lang.annotation.Annotation",
+    "java.lang.invoke.MethodHandle",
+    "java.math.BigDecimal",
+    "java.math.BigInteger",
+    "java.net.Inet4Address",
+    "java.net.Inet6Address",
+    "java.net.InetAddress",
+    "java.net.URI",
+    "java.net.http.HttpClient",
+    "java.nio.ByteOrder",
+    "java.nio.charset.Charset",
+    "java.nio.file.Path",
+    "java.nio.file.WatchEvent",
+    "java.nio.file.attribute.AclEntry",
+    "java.nio.file.attribute.FileTime",
+    "java.time.Clock",
+    "java.time.Duration",
+    "java.time.Instant",
+    "java.time.LocalDate",
+    "java.time.LocalDateTime",
+    "java.time.LocalTime",
+    "java.time.MonthDay",
+    "java.time.OffsetDateTime",
+    "java.time.OffsetTime",
+    "java.time.Period",
+    "java.time.Year",
+    "java.time.YearMonth",
+    "java.time.ZoneId",
+    "java.time.ZoneOffset",
+    "java.time.ZonedDateTime",
+    "java.time.chrono.AbstractChronology",
+    "java.time.chrono.ChronoLocalDate",
+    "java.time.chrono.ChronoLocalDateTime",
+    "java.time.chrono.ChronoPeriod",
+    "java.time.chrono.ChronoZonedDateTime",
+    "java.time.chrono.Chronology",
+    "java.time.chrono.Era",
+    "java.time.chrono.HijrahChronology",
+    "java.time.chrono.HijrahDate",
+    "java.time.chrono.IsoChronology",
+    "java.time.chrono.JapaneseChronology",
+    "java.time.chrono.JapaneseDate",
+    "java.time.chrono.JapaneseEra",
+    "java.time.chrono.MinguoChronology",
+    "java.time.chrono.MinguoDate",
+    "java.time.chrono.ThaiBuddhistChronology",
+    "java.time.chrono.ThaiBuddhistDate",
+    "java.time.format.DateTimeFormatter",
+    "java.time.format.DecimalStyle",
+    "java.time.temporal.TemporalField",
+    "java.time.temporal.TemporalUnit",
+    "java.time.temporal.ValueRange",
+    "java.time.temporal.WeekFields",
+    "java.time.zone.ZoneOffsetTransition",
+    "java.time.zone.ZoneOffsetTransitionRule",
+    "java.time.zone.ZoneRules",
+    "java.time.zone.ZoneRulesProvider",
+    "java.util.AbstractMap.SimpleImmutableEntry",
+    "java.util.Locale",
+    "java.util.Optional",
+    "java.util.OptionalDouble",
+    "java.util.OptionalInt",
+    "java.util.OptionalLong",
+    "java.util.UUID",
+    "java.util.regex.Pattern",
     "kotlin.Lazy",
     "kotlin.Pair",
     "kotlin.Triple",
@@ -255,16 +257,67 @@ const ARRAYS: &[&str] = &[
 #[derive(Default)]
 pub struct Check;
 
+/// The annotation, as `Typed::any_may_be_annotated` and the prefetch of `wanted_annotations` ask
+/// for it.
+const IMM_ANNS: &[&str] = &[IMM];
+
+/// How many hops `chain_annotated` walks up a superclass chain before it gives up.
+const CHAIN_LIMIT: u32 = 64;
+
+/// What `chain_annotated` found walking up from a class: the answer, and the hop (counted from
+/// that class) that decided it. A walk that reaches the class `h` hops after its own start
+/// gets the same answer only while `h + hop` is within `CHAIN_LIMIT`; beyond it, `None`.
+#[derive(Clone, Copy)]
+struct ChainEnd {
+    answer: Option<bool>,
+    hop: u32,
+}
+
+/// What a worker has worked out about classes, by `Sem::class_key`, so that each is asked of
+/// the class (its annotations, its superclass…) once. Where the project declares a name more
+/// than once, a name means what the file asking sees, and the answers are kept for one file.
+#[derive(Default)]
+pub(crate) struct Memo {
+    file: Option<u32>,
+    has_imm: FxMap<Box<str>, Option<bool>>,
+    superclass: FxMap<Box<str>, Option<Option<Box<str>>>>,
+    chain: FxMap<Box<str>, ChainEnd>,
+    mutable: FxMap<Box<str>, bool>,
+}
+
+fn memo<'c>(cx: &'c mut Typed) -> &'c mut Memo {
+    let (file, per_file) = (cx.sem.fs.file, cx.sem.w.has_ambiguous());
+    let m = cx.immutable_memo();
+    if per_file && m.file != Some(file) {
+        *m = Memo { file: Some(file), ..Memo::default() };
+    }
+    m
+}
+
+/// Whether `@Immutable` is a class the project or the libraries have.
+fn has_immutable(cx: &mut Typed) -> bool {
+    // Declared more than once in the project: what it is depends on the file.
+    if cx.sem.w.is_ambiguous(IMM) {
+        return cx.sem.class(IMM).is_some();
+    }
+    if let Some(&known) = cx.shared().has_immutable.get() {
+        return known;
+    }
+    let found = cx.sem.class(IMM).is_some();
+    let _ = cx.shared().has_immutable.set(found);
+    found
+}
+
 /// Whether a declaration carries `@Immutable`: `Some(true)` if one of its annotations is it,
 /// `Some(false)` if all of them resolve and none is, `None` if that is not known. The second
 /// value: the annotation has arguments (`containerOf = …`).
 fn own_annotation(cx: &mut Typed, decl: u32) -> Option<(bool, bool)> {
     let f = cx.f;
-    let entries: Vec<u32> = f.annotations(decl).collect();
+    let mut ctx = None;
     let mut unknown = false;
-    for e in entries {
-        match cx.annotation_fq(e) {
-            Some(fq) if fq == IMM => {
+    for e in f.annotations(decl) {
+        match cx.annotation_fq_in(e, &mut ctx).as_deref() {
+            Some(IMM) => {
                 let args = f.tree.child(e, K::ValueArgumentList).is_some_and(|l| f.tree.first_child(l).is_some());
                 return Some((true, args));
             }
@@ -278,29 +331,69 @@ fn own_annotation(cx: &mut Typed, decl: u32) -> Option<(bool, bool)> {
 /// Whether a class is annotated `@Immutable` itself (`PsiClass.getAnnotation`). `None`: not
 /// known.
 fn class_has_imm(cx: &mut Typed, fq: &str) -> Option<bool> {
-    let anns = cx.class_annotations(fq)?;
-    Some(anns.iter().any(|a| &*a.fq == IMM))
+    let key = cx.sem.class_key(fq);
+    if let Some(&known) = memo(cx).has_imm.get(&*key) {
+        return known;
+    }
+    let found = cx.class_annotations(fq).map(|anns| anns.iter().any(|a| &*a.fq == IMM));
+    memo(cx).has_imm.insert(key.into(), found);
+    found
+}
+
+/// `Typed::superclass`, kept.
+fn superclass(cx: &mut Typed, fq: &str) -> Option<Option<Box<str>>> {
+    let key = cx.sem.class_key(fq);
+    if let Some(known) = memo(cx).superclass.get(&*key) {
+        return known.clone();
+    }
+    let found = cx.superclass(fq);
+    memo(cx).superclass.insert(key.into(), found.clone());
+    found
 }
 
 /// `hasDirectOrInheritedAnno` along a superclass chain starting at `start` (the class itself, or
-/// its superclass): whether one of them carries `@Immutable`. `None`: not known.
-fn chain_annotated(cx: &mut Typed, start: Option<String>) -> Option<bool> {
-    let mut cur = start;
-    let mut steps = 0;
-    while let Some(c) = cur {
-        if c == "kotlin.Any" || c == "java.lang.Object" {
-            return Some(false);
+/// its superclass): whether one of them carries `@Immutable`. `None`: not known. What it finds
+/// is kept for each class it walks through.
+fn chain_annotated(cx: &mut Typed, start: Option<&str>) -> Option<bool> {
+    let Some(start) = start else { return Some(false) };
+    // The classes walked through, by key, the start first.
+    let mut walked: Vec<Box<str>> = Vec::new();
+    let mut cur: Box<str> = start.into();
+    let mut hop = 0;
+    let end = loop {
+        let key: Box<str> = cx.sem.class_key(&cur).into();
+        if let Some(&e) = memo(cx).chain.get(&key) {
+            break if hop + e.hop <= CHAIN_LIMIT { ChainEnd { answer: e.answer, hop: hop + e.hop } } else { ChainEnd { answer: None, hop: CHAIN_LIMIT + 1 } };
         }
-        if class_has_imm(cx, &c)? {
-            return Some(true);
+        walked.push(key);
+        if matches!(&*cur, "kotlin.Any" | "java.lang.Object") {
+            break ChainEnd { answer: Some(false), hop };
         }
-        steps += 1;
-        if steps > 64 {
-            return None;
+        match class_has_imm(cx, &cur) {
+            Some(false) => {}
+            answer => break ChainEnd { answer, hop },
         }
-        cur = cx.superclass(&c)?.map(String::from);
+        if hop + 1 > CHAIN_LIMIT {
+            break ChainEnd { answer: None, hop: CHAIN_LIMIT + 1 };
+        }
+        match superclass(cx, &cur) {
+            Some(Some(s)) => cur = s,
+            Some(None) => break ChainEnd { answer: Some(false), hop: hop + 1 },
+            None => break ChainEnd { answer: None, hop: hop + 1 },
+        }
+        hop += 1;
+    };
+    let m = memo(cx);
+    if end.hop <= CHAIN_LIMIT {
+        for (k, key) in (0..).zip(walked) {
+            m.chain.insert(key, ChainEnd { answer: end.answer, hop: end.hop - k });
+        }
+    } else if let Some(key) = walked.into_iter().next() {
+        // Given up on: from the start, the answer is out of reach; from a class further up, it
+        // may not be.
+        m.chain.insert(key, end);
     }
-    Some(false)
+    end.answer
 }
 
 /// Whether a supertype is a class (rather than an interface). `None`: not known.
@@ -322,10 +415,26 @@ fn trusted_super(fq: &str) -> bool {
         || fq.starts_with("com.google.io.protocol.")
 }
 
-/// Whether `SafetyAnalyzer.isMarkedSafe` is certainly false for a class: `Some(true)` when it
-/// is mutable to lint, `Some(false)` when it is marked safe, `None` when that is not known or
-/// not modelled.
-fn mutable_class(cx: &mut Typed, fq: &str) -> Option<bool> {
+/// Whether `SafetyAnalyzer.isMarkedSafe` is certainly false for a class: it is mutable to lint.
+/// `false` when it is marked safe, or that is not known or not modelled. Kept for the worker.
+fn mutable_class(cx: &mut Typed, fq: &str) -> bool {
+    // Whatever else holds of it, one of lint's known immutable types is not mutable.
+    if KNOWN_IMMUTABLE.binary_search(&fq).is_ok() {
+        return false;
+    }
+    let key = cx.sem.class_key(fq);
+    if let Some(&known) = memo(cx).mutable.get(&*key) {
+        return known;
+    }
+    let found = mutable_class_uncached(cx, fq) == Some(true);
+    memo(cx).mutable.insert(key.into(), found);
+    found
+}
+
+/// `mutable_class` worked out, for a class not in `KNOWN_IMMUTABLE`: `Some(true)` when it is
+/// mutable to lint, `Some(false)` when it is marked safe, `None` when that is not known or not
+/// modelled.
+fn mutable_class_uncached(cx: &mut Typed, fq: &str) -> Option<bool> {
     match cx.sem.class(fq)? {
         Cls::Proj(id) => {
             let d = cx.sem.w.decl(id);
@@ -352,10 +461,7 @@ fn mutable_class(cx: &mut Typed, fq: &str) -> Option<bool> {
             }
         }
     }
-    if KNOWN_IMMUTABLE.contains(&fq) {
-        return Some(false);
-    }
-    if chain_annotated(cx, Some(fq.to_string()))? {
+    if chain_annotated(cx, Some(fq))? {
         return Some(false);
     }
     let lin = cx.sem.lin(fq);
@@ -383,7 +489,7 @@ fn unsafe_type(cx: &mut Typed, t: &Ty, tparams: &[&[u8]]) -> Option<String> {
             if let Some((_, java)) = MAPPED_MUTABLE.iter().find(|(k, _)| *k == &**fq) {
                 return Some(format!("is of type {java} which is mutable"));
             }
-            if mutable_class(cx, fq)? {
+            if mutable_class(cx, fq) {
                 let simple = fq.rsplit('.').next().unwrap_or(fq);
                 return Some(format!("is of type {simple} which is mutable"));
             }
@@ -402,9 +508,10 @@ fn has_backing_field(f: &KtFile, prop: u32) -> bool {
 
 /// Whether a var's annotations make lint take its field as final (`@LazyInit`), or are not known.
 fn lazy_init_or_unknown(cx: &mut Typed, decl: u32) -> bool {
-    let entries: Vec<u32> = cx.f.annotations(decl).collect();
-    for e in entries {
-        match cx.annotation_fq(e) {
+    let f = cx.f;
+    let mut ctx = None;
+    for e in f.annotations(decl) {
+        match cx.annotation_fq_in(e, &mut ctx).as_deref() {
             Some(fq) if fq != LAZY_INIT => {}
             _ => return true,
         }
@@ -445,13 +552,15 @@ fn field_type(cx: &mut Typed, decl: u32) -> Ty {
 }
 
 /// `checkFieldSafety` for one field of `class` (named `cname`).
-fn check_field(cx: &mut Typed, decl: u32, cname: &str, tparams: &[&[u8]], out: &mut Sink) {
+fn check_field(cx: &mut Typed, decl: u32, cname: &[u8], tparams: &[&[u8]], out: &mut Sink) {
     let f = cx.f;
     let Some(name) = f.name(decl) else { return };
-    let name = String::from_utf8_lossy(name).into_owned();
-    let at = psi::psi_start(f, decl);
+    let report = |out: &mut Sink, tail: &str| {
+        let (cname, name) = (String::from_utf8_lossy(cname), String::from_utf8_lossy(name));
+        out.report(&IMMUTABLE, decl, psi::psi_start(f, decl), format!("{cname} is annotated as immutable, but field {cname}.{name} {tail}"));
+    };
     if f.own_token(decl, T::Var).is_some() && !lazy_init_or_unknown(cx, decl) {
-        out.report(&IMMUTABLE, decl, at, format!("{cname} is annotated as immutable, but field {cname}.{name} is not final"));
+        report(out, "is not final");
     }
     // A `vararg` property's field is an array.
     let tail = if f.has_modifier(decl, Soft::Vararg) {
@@ -461,26 +570,33 @@ fn check_field(cx: &mut Typed, decl: u32, cname: &str, tparams: &[&[u8]], out: &
         unsafe_type(cx, &t, tparams)
     };
     if let Some(tail) = tail {
-        out.report(&IMMUTABLE, decl, at, format!("{cname} is annotated as immutable, but field {cname}.{name} {tail}"));
+        report(out, &tail);
     }
+}
+
+/// Whether `check_fields` may find a field in a declaration: a class with a primary
+/// constructor's `val`/`var` parameter, or a property in its body.
+fn may_have_fields(f: &KtFile, class: u32) -> bool {
+    let tree = f.tree;
+    tree.k(class) == K::Class
+        && (tree.child(class, K::PrimaryConstructor).is_some_and(|pc| psi::value_params(f, pc).any(|p| f.own_token(p, T::Var).is_some() || f.own_token(p, T::Val).is_some()))
+            || psi::members(f, class).any(|m| tree.k(m) == K::Property))
 }
 
 /// `checkClass`'s fields: the class's own (the primary constructor's properties and the body's
 /// properties with a backing field).
-fn check_fields(cx: &mut Typed, class: u32, cname: &str, tparams: &[&[u8]], out: &mut Sink) {
+fn check_fields(cx: &mut Typed, class: u32, cname: &[u8], tparams: &[&[u8]], out: &mut Sink) {
     let f = cx.f;
     let tree = f.tree;
     if let Some(pc) = tree.child(class, K::PrimaryConstructor) {
-        let params: Vec<u32> = psi::value_params(f, pc).collect();
-        for p in params {
+        for p in psi::value_params(f, pc) {
             if f.own_token(p, T::Var).is_none() && f.own_token(p, T::Val).is_none() {
                 continue;
             }
             check_field(cx, p, cname, tparams, out);
         }
     }
-    let props: Vec<u32> = psi::members(f, class).filter(|&m| tree.k(m) == K::Property).collect();
-    for p in props {
+    for p in psi::members(f, class).filter(|&m| tree.k(m) == K::Property) {
         if psi::receiver_type(f, p).is_some()
             || tree.child(p, K::PropertyDelegate).is_some()
             || f.has_modifier(p, Soft::Abstract)
@@ -506,15 +622,14 @@ fn open_tparams<'a>(cx: &mut Typed<'_, 'a>, class: u32) -> Vec<&'a [u8]> {
         None => Vec::new(),
     };
     let Some(list) = tree.child(class, K::TypeParameterList) else { return Vec::new() };
-    let tps: Vec<u32> = tree.children(list).filter(|&tp| tree.k(tp) == K::TypeParameter).collect();
     let mut out = Vec::new();
-    for tp in tps {
+    for tp in tree.children(list).filter(|&tp| tree.k(tp) == K::TypeParameter) {
         let Some(name) = f.name(tp) else { continue };
         if constrained.contains(&name) {
             continue;
         }
-        let entries: Vec<u32> = f.annotations(tp).collect();
-        if entries.into_iter().any(|e| cx.annotation_fq(e).is_none_or(|fq| fq == IMM_TYPE_PARAM)) {
+        let mut ctx = None;
+        if f.annotations(tp).any(|e| cx.annotation_fq_in(e, &mut ctx).is_none_or(|fq| &*fq == IMM_TYPE_PARAM)) {
             continue;
         }
         let open = match tree.child(tp, K::TypeReference) {
@@ -539,10 +654,13 @@ fn check_class(cx: &mut Typed, n: u32, out: &mut Sink) {
     if anonymous || (kind == K::Class && psi::is_enum(f, n)) {
         return;
     }
-    if f.annotations(n).next().is_none() && tree.child(n, K::SuperTypeList).is_none() {
+    // Without a supertype, only a class's own annotation and fields can be reported.
+    let has_supers = tree.child(n, K::SuperTypeList).is_some();
+    if !has_supers && (f.annotations(n).next().is_none() || !may_have_fields(f, n)) {
         return;
     }
-    if cx.sem.class(IMM).is_none() {
+    // Nothing in the project or the libraries can carry `@Immutable`.
+    if !cx.any_may_be_annotated(IMM_ANNS) || !has_immutable(cx) {
         return;
     }
     let Some((direct, args)) = own_annotation(cx, n) else { return };
@@ -553,12 +671,12 @@ fn check_class(cx: &mut Typed, n: u32, out: &mut Sink) {
         && !f.has_modifier(n, Soft::Inline)
         && !f.has_modifier(n, Soft::Expect);
     // A companion object without a name is `Companion`; only a class's fields are looked into.
-    let cname = f.name(n).map(|s| String::from_utf8_lossy(s).into_owned()).unwrap_or_default();
+    let cname = f.name(n).unwrap_or_default();
     let fields = fields && !cname.is_empty();
     if direct {
         if fields {
             let tparams = if args { Vec::new() } else { open_tparams(cx, n) };
-            check_fields(cx, n, &cname, &tparams, out);
+            check_fields(cx, n, cname, &tparams, out);
         }
         return;
     }
@@ -566,23 +684,23 @@ fn check_class(cx: &mut Typed, n: u32, out: &mut Sink) {
     if supers.is_empty() || !complete {
         return;
     }
-    let mut kinds = Vec::with_capacity(supers.len());
+    let mut kinds: Vec<(&str, bool)> = Vec::with_capacity(supers.len());
     for t in &supers {
         let Some(fq) = ty::fq_of(t) else { return };
         let Some(class) = is_class_kind(cx, fq) else { return };
-        kinds.push((fq.to_string(), class));
+        kinds.push((fq, class));
     }
-    let superclass = kinds.iter().find(|(_, c)| *c).map(|(fq, _)| fq.clone());
+    let superclass = kinds.iter().find(|(_, c)| *c).map(|&(fq, _)| fq);
     let Some(inherited) = chain_annotated(cx, superclass) else { return };
     if inherited {
         if fields {
-            check_fields(cx, n, &cname, &[], out);
+            check_fields(cx, n, cname, &[], out);
         }
         return;
     }
     // `node.supers`: the superclass (not annotated, as seen), then the interfaces in order.
-    for (fq, class) in &kinds {
-        if *class {
+    for &(fq, class) in &kinds {
+        if class {
             continue;
         }
         match class_has_imm(cx, fq) {
@@ -606,7 +724,21 @@ impl LintCheck for Check {
         &[K::Class, K::ObjectDeclaration]
     }
 
+    fn wanted_annotations(&self) -> &'static [&'static [&'static str]] {
+        &[IMM_ANNS]
+    }
+
     fn sem_node(&self, cx: &mut Typed, n: u32, out: &mut Sink) {
         check_class(cx, n, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::KNOWN_IMMUTABLE;
+
+    #[test]
+    fn known_immutable_is_sorted() {
+        assert!(KNOWN_IMMUTABLE.windows(2).all(|w| w[0] < w[1]), "KNOWN_IMMUTABLE must stay sorted for binary_search");
     }
 }

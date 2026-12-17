@@ -1945,6 +1945,13 @@ impl Engine {
                     let mut facts = fact_bufs.iter().flat_map(|b| b.facts.iter().filter(move |f| f.owner == ci).map(move |f| (f.tag, &b.bytes[at(f.a)], &b.bytes[at(f.b)], &b.bytes[at(f.c)], f.n)));
                     check.sem_prepare(&mut facts);
                 }
+                if check.wants_gradle_plugins() {
+                    let at = |s: Str| s.start as usize..(s.start + s.len) as usize;
+                    let mut plugins = fact_bufs.iter().flat_map(|b| {
+                        b.facts.iter().filter(|f| f.owner == crate::rules::CORE && f.tag == crate::project::core::GRADLE_PLUGIN).map(move |f| (files[f.file as usize].rel.as_str(), &b.bytes[at(f.a)]))
+                    });
+                    check.sem_prepare_gradle(&self.cfg.root, modules, &mut plugins);
+                }
             }
             let mut ann_sets: Vec<&[&str]> = Vec::new();
             for &ci in &self.lint_sem_active {
@@ -2121,8 +2128,7 @@ impl Engine {
                     _ if !any_android => true,
                     u32::MAX => true,
                     // The build's version catalogs: lint reads them in one project's run, which the check names.
-                    _ if is_version_catalog(&view[file as usize].rel) => true,
-                    m => android.get(m as usize).copied().unwrap_or(true),
+                    m => android.get(m as usize).copied().unwrap_or(true) || is_version_catalog(&view[file as usize].rel),
                 })
                 .collect();
             let keep_file = |file: u32| keep.get(file as usize).copied().unwrap_or(true);

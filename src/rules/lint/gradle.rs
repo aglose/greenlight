@@ -70,6 +70,7 @@
 //! `check_similar_gradle_dependency`.
 
 use crate::rules::prelude::*;
+use std::borrow::Cow;
 
 #[path = "gradle_dsl.rs"]
 mod dsl;
@@ -445,7 +446,11 @@ fn check_similar_gradle_dependency(p: &Project, out: &mut ProjectSink) {
         if !catalog.plain {
             continue;
         }
-        let Some(file) = p.files.iter().position(|sf| sf.kind == FileKind::Text && sf.rel == catalog.path) else { continue };
+        // `p.files` is sorted by path, one entry per path.
+        let Ok(file) = p.files.binary_search_by(|sf| sf.rel.as_str().cmp(&catalog.path)) else { continue };
+        if p.files[file].kind != FileKind::Text {
+            continue;
+        }
         let file = file as u32;
         if out.ignored_at_file(&SIMILAR_GRADLE_DEPENDENCY, file) {
             continue;
@@ -460,26 +465,28 @@ fn check_similar_gradle_dependency(p: &Project, out: &mut ProjectSink) {
         if groups.iter().all(Vec::is_empty) {
             continue;
         }
-        let Ok(text) = std::fs::read(p.root.join(&catalog.path)) else { continue };
-        let suppressible = contains(&text, b"noinspection ");
+        // The text `read_all` parsed.
+        let text = catalog.text.as_bytes();
+        let suppressible = contains(text, b"noinspection ");
+        let lines = crate::rules::lint::proguard::LineStarts::new(text);
         for (at, key) in groups.into_iter().flatten() {
-            if at >= text.len() || suppressible && crate::engine::text_comment_suppressed(&text, at, &SIMILAR_GRADLE_DEPENDENCY) {
+            if at >= text.len() || suppressible && crate::engine::text_comment_suppressed(text, at, &SIMILAR_GRADLE_DEPENDENCY) {
                 continue;
             }
-            let (line, col) = crate::rules::lint::proguard::line_col(&text, at);
+            let (line, col) = lines.line_col(text, at);
             out.report_at(&SIMILAR_GRADLE_DEPENDENCY, file, line, col, format!("There are multiple dependencies {key} but with different version"));
         }
     }
 }
 
 /// The members of every group of two or more entries with one key: `checkDuplication`'s `groupBy`.
-fn duplicates(entries: impl Iterator<Item = (usize, String)>) -> Vec<(usize, String)> {
-    let entries: Vec<(usize, String)> = entries.collect();
+fn duplicates<'a>(entries: impl Iterator<Item = (usize, Cow<'a, str>)>) -> Vec<(usize, Cow<'a, str>)> {
+    let entries: Vec<(usize, Cow<str>)> = entries.collect();
     let mut count: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for (_, key) in &entries {
-        *count.entry(key.as_str()).or_default() += 1;
+        *count.entry(key).or_default() += 1;
     }
-    let keep: Vec<bool> = entries.iter().map(|(_, key)| count[key.as_str()] > 1).collect();
+    let keep: Vec<bool> = entries.iter().map(|(_, key)| count[key.as_ref()] > 1).collect();
     entries.into_iter().zip(keep).filter(|(_, k)| *k).map(|(e, _)| e).collect()
 }
 
@@ -494,17 +501,18 @@ fn group_and_name(coordinate: &str) -> (Option<&str>, &str) {
 }
 
 /// A library's key: `"${dep.group}:${dep.name}"` (a missing group printed `null`, as Kotlin does).
-fn library_key(coordinate: &str) -> String {
-    let (group, name) = group_and_name(coordinate);
-    format!("{}:{name}", group.unwrap_or("null"))
+/// With a group, that is how the coordinate starts.
+fn library_key(coordinate: &str) -> Cow<'_, str> {
+    match group_and_name(coordinate) {
+        (Some(group), name) => Cow::Borrowed(&coordinate[..group.len() + 1 + name.len()]),
+        (None, name) => Cow::Owned(format!("null:{name}")),
+    }
 }
 
 /// A plugin's key: the group of `id:id.gradle.plugin:version`, its id (lint's marker coordinate).
-fn plugin_key(coordinate: &str) -> String {
-    let id = coordinate.split(':').next().unwrap_or(coordinate);
-    let version = coordinate.rsplit(':').next().unwrap_or(coordinate);
-    let marker = format!("{id}:{id}.gradle.plugin:{version}");
-    group_and_name(&marker).0.unwrap_or("").to_string()
+/// The id has no `:`, and its marker has one after it whatever `@` there is: the group is the id.
+fn plugin_key(coordinate: &str) -> Cow<'_, str> {
+    Cow::Borrowed(coordinate.split(':').next().unwrap_or(coordinate))
 }
 
 /// `GradleDetector.annotationProcessorsWithKspReplacements` (lint 8.9.0).
@@ -1439,8 +1447,17 @@ val x = listOf(1).map { implementation(libs.example.lambda) }
         assert_eq!(plugin_key("com.x.p:1.0"), "com.x.p");
         assert_eq!(plugin_key("com.x.p"), "com.x.p");
         assert_eq!(plugin_key("com.x.p:a:1.0@x"), "com.x.p");
-        let found = duplicates([(1, "a".to_string()), (2, "b".to_string()), (3, "a".to_string())].into_iter());
-        assert_eq!(found, [(1, "a".to_string()), (3, "a".to_string())]);
+        // Kept as `Dependency.parse` reads lint's marker coordinate, whatever `@` and `:` there are.
+        for c in ["com.x.p", "com.x.p:1.0", "a@b:1", "a:1@b", "a@b", "@", ":", "a::b", "a@b@c:d@e:f", "", "a:b:c@d:e"] {
+            let id = c.split(':').next().unwrap_or(c);
+            let version = c.rsplit(':').next().unwrap_or(c);
+            let marker = format!("{id}:{id}.gradle.plugin:{version}");
+            assert_eq!(plugin_key(c), group_and_name(&marker).0.unwrap_or(""), "{c}");
+            let (group, name) = group_and_name(c);
+            assert_eq!(library_key(c), format!("{}:{name}", group.unwrap_or("null")), "{c}");
+        }
+        let found = duplicates([(1, "a".into()), (2, "b".into()), (3, "a".into())].into_iter());
+        assert_eq!(found, [(1, Cow::from("a")), (3, Cow::from("a"))]);
     }
 
     #[test]

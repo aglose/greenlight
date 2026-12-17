@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="UElementAsPsi"
+        severity="Warning"
+        message="Do not use `UElement` as `PsiElement`"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UElement as PsiElement"
+        explanation="Avoid using UAST element as PSI element. If you need to utilize PSI APIs, retrieve the underlying `javaPsi` explicitly. If you need to analyze language-specific information, access `sourcePsi`."
+        errorLine1="    takesPsi(psiClass)"
+        errorLine2="             ~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/AllowedTypes.kt"
+            line="26"
+            column="14"/>
+    </issue>
+
+</issues>

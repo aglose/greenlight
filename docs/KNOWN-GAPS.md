@@ -400,6 +400,26 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
   reading links as the compiler's KDoc lexer of Kotlin 2.4 does (ktlint embeds 2.2.21), except that
   a link between backticks counts too, as it does in 2.2.21.
 
+## lint `fix` (`greenlight fix --lint`, against `lint --apply-suggestions`, lint 9.6)
+
+Only `DisableBaselineAlignment` is fixed (`lintfix::FIXES`); lint's other safe quick fixes (about 27
+detectors call `autoFix()`: `ChromeOs`, `WearRecents`, `RtlHardcoded`, `GridLayout`, `MissingClass`,
+`UseKtx`, the Kotlin and Gradle ones, ...) are not, and the findings of those checks are left as
+they are. Within `DisableBaselineAlignment`, files lint edits and greenlight leaves alone:
+
+- **Not UTF-8.** lint reads a file in its declared encoding and writes it back as UTF-8 without
+  changing the declaration (an `ISO-8859-1` file comes back as UTF-8 that says it is Latin-1);
+  greenlight edits only UTF-8 files (with or without a byte order mark, which lint drops and so
+  does greenlight). Also a file with text before the first `<` that lint drops.
+- **A root element greenlight does not answer `lookupPrefix` for**: one with a namespace prefix of
+  its own, or a default namespace (`xmlns="…"`).
+- **The Android namespace under another prefix** (`xmlns:a=…`, `a:layout_weight`): `check` does not
+  report these findings (it goes by the `android:` prefix), so there is nothing to fix. Where both
+  prefixes are declared, the edit is lint's (`a:baselineAligned`).
+Findings a baseline holds (greenlight's, or lint's own `lint { baseline }`) and findings imported
+from reports (`--import-lint`) are not fixed: lint fixes only the incidents it reports, and the
+imported ones are another run's.
+
 ## Parser
 
 - On invalid code only: `::Exception()` and a catch with two parameters recover differently from

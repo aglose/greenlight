@@ -77,6 +77,8 @@ pub mod lint_handoff;
 #[doc(hidden)] // internal, not semver-stable
 pub mod lintjars;
 #[doc(hidden)] // internal, not semver-stable
+pub mod lintfix;
+#[doc(hidden)] // internal, not semver-stable
 pub mod lintopts;
 #[doc(hidden)] // internal, not semver-stable
 pub mod model;

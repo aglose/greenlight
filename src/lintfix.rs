@@ -1,0 +1,425 @@
+//! lint's safe quick fixes: what `lint --apply-suggestions` writes, for the findings of the checks
+//! below.
+//!
+//! lint applies a finding's fix when the detector marked it `autoFix()` (robot and independent).
+//! Its `LintFixPerformer` (lint-api `com/android/tools/lint/client/api/LintFixPerformer.kt`) turns
+//! each fix into edits of the file's text, sorts them from the end of the file to its start, drops
+//! duplicates, skips a file whose edits overlap, and writes the text back as UTF-8. This module is
+//! a port of that for the fixes greenlight knows (`FIXES`): the edits are computed from the same
+//! text and positions lint's DOM has (`PositionXmlParser`), in the same order, so the file written
+//! is lint's byte for byte.
+//!
+//! Where greenlight cannot be sure of lint's answer it leaves the file alone, a subset of what lint
+//! changes: a file in another encoding than UTF-8 (lint writes it back as UTF-8, whatever its
+//! declaration says), text before the first `<` that lint drops, an attribute lint's position
+//! search would not find, a root element with a prefix or a default namespace.
+//!
+//! `greenlight fix --lint` (`cli.rs`) runs the checks, keeps the findings a `check` would report
+//! (suppression, `lint.xml`, the baseline), and hands each file's to `fix_file`.
+
+use crate::xml::{XmlDoc, XmlEncoding, XmlFile, ANDROID_URI, AUTO_URI, TOOLS_URI};
+
+/// A fix as a detector builds it (`LintFix`), for the kinds ported.
+#[derive(Clone, Copy, Debug)]
+pub enum Fix {
+    /// `fix().set(namespace, attribute, value)` (`LintFix.SetAttribute`), at the finding's element;
+    /// `value` `None` is `fix().unset(...)`. The value is a constant without characters XML
+    /// escapes in an attribute.
+    SetAttribute { uri: Option<&'static [u8]>, name: &'static str, value: Option<&'static str> },
+}
+
+/// The issues whose findings greenlight fixes, with the fix each one's detector reports with
+/// `autoFix()`. Each is checked against `lint --apply-suggestions` (`tests/lint_fix.rs`).
+pub static FIXES: &[(&str, Fix)] = &[
+    // InefficientWeightDetector: `fix().set(ANDROID_URI, ATTR_BASELINE_ALIGNED, VALUE_FALSE).autoFix()`.
+    ("DisableBaselineAlignment", Fix::SetAttribute { uri: Some(ANDROID_URI), name: "baselineAligned", value: Some("false") }),
+];
+
+/// The fix lint applies to a finding of this issue, if greenlight has it.
+pub fn fix_for(id: &str) -> Option<&'static Fix> {
+    FIXES.iter().find(|(i, _)| *i == id).map(|(_, f)| f)
+}
+
+/// One edit of the text (`PendingEdit`): replace `start..end` with `text`. Offsets are bytes of the
+/// file as read, where lint's are characters of the decoded text: the two agree on what they
+/// point at, since everything the edits are computed from is compared character by character.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+}
+
+impl Edit {
+    fn is_replace(&self) -> bool {
+        self.end > self.start
+    }
+}
+
+/// `PendingEdit.compareTo`: later edits first; at one offset, replacements before insertions;
+/// then the longer first. (`sortPriority` is the same for every edit of these fixes.)
+fn edit_order(a: &Edit, b: &Edit) -> std::cmp::Ordering {
+    b.start.cmp(&a.start).then_with(|| (!a.is_replace()).cmp(&!b.is_replace())).then_with(|| b.end.cmp(&a.end))
+}
+
+/// What fixing a file gives: its new bytes and the number of edits made.
+pub struct Fixed {
+    pub output: Vec<u8>,
+    pub edits: usize,
+}
+
+/// Fix the findings in one XML file: `at` holds, per finding, the 1-based line and column it was
+/// reported at (the element's start or its name, as lint's location of it) and its fix. `None` when
+/// nothing changes, or the file is one greenlight leaves alone.
+pub fn fix_file(path: &str, bytes: &[u8], at: &[(u32, u32, &Fix)]) -> Option<Fixed> {
+    let mut buf = bytes.to_vec();
+    let mut doc = XmlDoc::default();
+    doc.parse_file(&mut buf);
+    // lint reads the file as text and writes that text back as UTF-8 (without a byte order mark):
+    // only a UTF-8 file comes back as it was, the edits aside.
+    let skip = if doc.bom { 3 } else { 0 };
+    if doc.errors != 0 || doc.encoding != XmlEncoding::Utf8 || doc.text_start as usize != skip || std::str::from_utf8(&buf).is_err() {
+        return None;
+    }
+    let f = XmlFile { path, src: &buf, doc: &doc, kind: crate::rules::XmlKind::Other };
+    let mut edits: Vec<Edit> = Vec::new();
+    for &(line, col, fix) in at {
+        let Some(e) = f.elems().find(|&e| {
+            let el = f.elem(e);
+            f.line_col(el.name_start) == (line, col) || f.line_col(el.start) == (line, col)
+        }) else {
+            continue;
+        };
+        match *fix {
+            Fix::SetAttribute { uri, name, value } => {
+                // An edit lint would make that greenlight cannot tell: the whole file is left alone.
+                if !set_attribute(&f, e, uri, name, value, &mut edits)? {
+                    continue;
+                }
+            }
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    // `applyEdits`: sorted (a stable sort, as Kotlin's), duplicates dropped, and a file whose
+    // edits overlap is not edited at all.
+    edits.sort_by(edit_order);
+    let mut unique: Vec<Edit> = Vec::with_capacity(edits.len());
+    for e in edits {
+        if !unique.contains(&e) {
+            unique.push(e);
+        }
+    }
+    let edits = unique;
+    // Ascending, each must start at or after the end of the one before.
+    if edits.windows(2).any(|w| w[0].start < w[1].end) {
+        return None;
+    }
+    let mut out: Vec<u8> = buf[skip..].to_vec();
+    for e in &edits {
+        out.splice(e.start - skip..e.end - skip, e.text.bytes());
+    }
+    Some(Fixed { output: out, edits: edits.len() })
+}
+
+/// `LintFixPerformer.addSetAttribute`. Adds its edits; `Some(false)` when there is nothing to do,
+/// `None` when lint's edit is one greenlight cannot reproduce.
+fn set_attribute(f: &XmlFile, e: u32, uri: Option<&[u8]>, name: &str, value: Option<&str>, edits: &mut Vec<Edit>) -> Option<bool> {
+    let src = f.src;
+    let attr = match uri {
+        Some(uri) => f.attr_uri(e, uri, name.as_bytes()),
+        None => f.attrs(e).iter().find(|a| f.attr_name(a) == name.as_bytes()),
+    };
+    let Some(value) = value else {
+        // Delete the attribute, and the space after it.
+        let Some(a) = attr else { return Some(false) };
+        let (start, end) = lint_attr_span(f, e, f.attr_name(a))?;
+        let pad = usize::from(src.get(end) == Some(&b' '));
+        edits.push(Edit { start, end: end + pad, text: String::new() });
+        return Some(true);
+    };
+    if let Some(a) = attr {
+        // Already set: changed, unless it is set to that value already.
+        if *f.value(a) == *value.as_bytes() {
+            return Some(false);
+        }
+        let (start, end) = lint_attr_span(f, e, f.attr_name(a))?;
+        let qname = std::str::from_utf8(f.attr_name(a)).ok()?;
+        edits.push(Edit { start, end, text: format!("{qname}=\"{value}\"") });
+        return Some(true);
+    }
+    let root = f.root()?;
+    let mut prefix = String::new();
+    if let Some(uri) = uri {
+        match lookup_prefix(f, root, uri)? {
+            Some(p) => prefix = p,
+            None => {
+                // The namespace is not declared on the root element: lint declares it there,
+                // with the usual prefix for it (numbered if that one is taken).
+                let base = suggest_namespace_prefix(uri).unwrap_or("ns");
+                let mut index = 1;
+                loop {
+                    prefix = if index == 1 { base.to_string() } else { format!("{base}{index}") };
+                    let decl = format!("xmlns:{prefix}");
+                    if f.attr(root, decl.as_bytes()).is_none() {
+                        break;
+                    }
+                    index += 1;
+                }
+                let at = insertion_offset(f, root, "xmlns", &prefix)?;
+                let uri = std::str::from_utf8(uri).ok()?;
+                let (left, right) = padding(src, at);
+                edits.push(Edit { start: at, end: at, text: format!("{left}xmlns:{prefix}=\"{uri}\"{right}") });
+            }
+        }
+    }
+    let qname = if uri.is_some() { format!("{prefix}:{name}") } else { name.to_string() };
+    let at = insertion_offset(f, e, &prefix, name)?;
+    let (left, right) = padding(src, at);
+    edits.push(Edit { start: at, end: at, text: format!("{left}{qname}=\"{value}\"{right}") });
+    Some(true)
+}
+
+/// The spaces lint puts around an inserted attribute: one before it unless whitespace is there
+/// already, one after it unless the tag ends there.
+fn padding(src: &[u8], at: usize) -> (&'static str, &'static str) {
+    let left = if at > 0 && is_kotlin_whitespace(src[at - 1]) { "" } else { " " };
+    let right = if src.get(at) == Some(&b'>') { "" } else { " " };
+    (left, right)
+}
+
+/// Kotlin's `Char.isWhitespace` of the byte before an insertion point. That byte ends a quote, a
+/// space or a name, never a character outside ASCII that is whitespace, in a well-formed file.
+fn is_kotlin_whitespace(b: u8) -> bool {
+    matches!(b, b'\t'..=b'\r' | 0x1c..=b' ')
+}
+
+/// Java's `Character.isWhitespace`, for the ASCII characters that can separate attributes.
+fn is_java_whitespace(b: u8) -> bool {
+    matches!(b, b'\t'..=b'\r' | 0x1c..=b' ')
+}
+
+/// `Document.lookupPrefix(uri)` (Xerces' `lookupNamespacePrefix` on the root element): the prefix
+/// of the first declaration of the namespace on the root, in the DOM's order of its attributes
+/// (by name). `Some(None)` when the root does not declare it, `None` for a root greenlight does not
+/// answer for (one with a prefix of its own, or a default namespace).
+fn lookup_prefix(f: &XmlFile, root: u32, uri: &[u8]) -> Option<Option<String>> {
+    if f.name(root).contains(&b':') {
+        return None;
+    }
+    let mut found: Option<&[u8]> = None;
+    for a in f.attrs(root) {
+        let name = f.attr_name(a);
+        if name == b"xmlns" {
+            return None;
+        }
+        if let Some(p) = name.strip_prefix(b"xmlns:") {
+            if *f.value(a) == *uri && found.is_none_or(|q| p < q) {
+                found = Some(p);
+            }
+        }
+    }
+    match found {
+        Some(p) => Some(Some(String::from_utf8(p.to_vec()).ok()?)),
+        None => Some(None),
+    }
+}
+
+/// `LintFixPerformer.suggestNamespacePrefix`.
+fn suggest_namespace_prefix(uri: &[u8]) -> Option<&'static str> {
+    Some(match uri {
+        ANDROID_URI => "android",
+        TOOLS_URI => "tools",
+        b"urn:oasis:names:tc:xliff:document:1.2" => "xliff",
+        b"http://schemas.android.com/aapt" => "aapt",
+        b"http://schemas.android.com/apk/distribution" => "dist",
+        AUTO_URI => "app",
+        _ if uri.starts_with(b"http://schemas.android.com/apk/res/") => "app",
+        _ => return None,
+    })
+}
+
+/// `LintFixPerformer.findAttributeInsertionOffset`: before the first attribute (in source order)
+/// that sorts after the new one, else after the last attribute (and the space after it), else
+/// after the tag name.
+fn insertion_offset(f: &XmlFile, e: u32, prefix: &str, name: &str) -> Option<usize> {
+    let src = f.src;
+    let mut spans = Vec::with_capacity(f.attrs(e).len());
+    for a in f.attrs(e) {
+        let (start, end) = lint_attr_span(f, e, f.attr_name(a))?;
+        spans.push((start, end, a));
+    }
+    spans.sort_by_key(|s| s.0);
+    for &(start, _, a) in &spans {
+        let p = std::str::from_utf8(f.prefix(a)).ok()?;
+        let n = std::str::from_utf8(f.local(a)).ok()?;
+        if compare_attribute_names(prefix, name, p, n) < 0 {
+            return Some(start);
+        }
+    }
+    if let Some(&(_, end, _)) = spans.last() {
+        return Some(if src.get(end) == Some(&b' ') { end + 1 } else { end });
+    }
+    // No attributes: lint counts the tag name's length from the `<`, so it starts looking one
+    // character early, on the name's last character.
+    let el = f.elem(e);
+    let mut at = el.start as usize + f.name(e).len();
+    while at < src.len() {
+        let c = src[at];
+        if is_java_whitespace(c) || c == b'>' || c == b'/' {
+            return Some(if c == b' ' { at + 1 } else { at });
+        }
+        at += 1;
+    }
+    Some(src.len())
+}
+
+/// `LintFixPerformer.Companion.compareAttributeNames`.
+fn compare_attribute_names(prefix1: &str, n1: &str, prefix2: &str, n2: &str) -> i32 {
+    let delta = rank_attribute_name(prefix1, n1) - rank_attribute_name(prefix2, n2);
+    if delta != 0 {
+        return delta;
+    }
+    java_compare(n1, n2)
+}
+
+/// Java's `String.compareTo`: by UTF-16 code units.
+fn java_compare(a: &str, b: &str) -> i32 {
+    let (mut x, mut y) = (a.encode_utf16(), b.encode_utf16());
+    loop {
+        match (x.next(), y.next()) {
+            (Some(p), Some(q)) if p != q => return p as i32 - q as i32,
+            (Some(_), Some(_)) => {}
+            (Some(_), None) => return 1,
+            (None, Some(_)) => return -1,
+            (None, None) => return 0,
+        }
+    }
+}
+
+/// `LintFixPerformer.Companion.rankAttributeNames`: namespace declarations first, then ids and
+/// names, the layout attributes, the other `android:` ones, then the other namespaces, the
+/// attributes without one, and `tools:` last. It goes by the prefix as written.
+fn rank_attribute_name(prefix: &str, name: &str) -> i32 {
+    match prefix {
+        "xmlns" => 0,
+        "tools" => 100,
+        "" => match name {
+            "package" | "layout" | "style" => 20,
+            "color" => 95,
+            _ => 90,
+        },
+        "aapt" => 7,
+        "android" => {
+            if name == "id" || name == "name" {
+                10
+            } else if name.starts_with("layout_") {
+                match name {
+                    "layout_width" => 30,
+                    "layout_height" => 32,
+                    _ => 34,
+                }
+            } else {
+                40
+            }
+        }
+        "dist" => 45,
+        "app" => 50,
+        _ => 60,
+    }
+}
+
+/// Where lint's DOM puts an attribute (`PositionXmlParser.getPositionHelper`): it walks the
+/// element's start tag token by token, a token running from where it starts to the end of the
+/// first quoted value after it, and takes the first token that starts with the attribute's name
+/// followed by whitespace or `=`. `None` where lint would not find it (and fall back to the
+/// element's own position).
+fn lint_attr_span(f: &XmlFile, e: u32, qname: &[u8]) -> Option<(usize, usize)> {
+    let src = f.src;
+    let el = f.elem(e);
+    let end = (el.close_end as usize).min(src.len());
+    let mut curr = el.start as usize;
+    while curr < end {
+        let c = src[curr];
+        if is_java_whitespace(c) || c == b'/' || c == b'>' {
+            break;
+        }
+        curr += 1;
+    }
+    while curr < end {
+        while curr < end && is_java_whitespace(src[curr]) {
+            curr += 1;
+        }
+        if curr == end || src[curr] == b'>' || src[curr] == b'/' {
+            break;
+        }
+        let attr_start = curr;
+        let mut attr_end = None;
+        while curr < end {
+            let c = src[curr];
+            if c == b'"' || c == b'\'' {
+                attr_end = src[curr + 1..].iter().position(|&b| b == c).map(|p| curr + 1 + p);
+                break;
+            }
+            curr += 1;
+        }
+        let attr_end = attr_end? + 1;
+        let after = src.get(attr_start + qname.len()).copied();
+        if src[attr_start..].starts_with(qname) && after.is_some_and(|b| is_java_whitespace(b) || b == b'=') {
+            return Some((attr_start, attr_end));
+        }
+        curr = attr_end + 1;
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SET: Fix = Fix::SetAttribute { uri: Some(ANDROID_URI), name: "baselineAligned", value: Some("false") };
+
+    fn fix(src: &str, line: u32, col: u32) -> Option<String> {
+        fix_file("t.xml", src.as_bytes(), &[(line, col, &SET)]).map(|r| String::from_utf8(r.output).unwrap())
+    }
+
+    #[test]
+    fn inserts_in_lint_order() {
+        let ns = "xmlns:android=\"http://schemas.android.com/apk/res/android\"";
+        let src = format!("<LinearLayout {ns} android:layout_width=\"1dp\" android:orientation=\"horizontal\"/>");
+        assert_eq!(fix(&src, 1, 2).unwrap(), format!("<LinearLayout {ns} android:layout_width=\"1dp\" android:baselineAligned=\"false\" android:orientation=\"horizontal\"/>"));
+        let src = format!("<LinearLayout {ns} android:layout_width=\"1dp\">\n</LinearLayout>");
+        assert_eq!(fix(&src, 1, 2).unwrap(), format!("<LinearLayout {ns} android:layout_width=\"1dp\" android:baselineAligned=\"false\">\n</LinearLayout>"));
+    }
+
+    #[test]
+    fn declares_the_namespace_on_the_root() {
+        let src = "<merge>\n<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\">\n</LinearLayout></merge>";
+        assert_eq!(
+            fix(src, 2, 2).unwrap(),
+            "<merge xmlns:android=\"http://schemas.android.com/apk/res/android\">\n<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\" android:baselineAligned=\"false\">\n</LinearLayout></merge>"
+        );
+    }
+
+    #[test]
+    fn leaves_alone_what_it_cannot_tell() {
+        // Not UTF-8: lint would write it back as UTF-8.
+        let latin = b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"><!-- caf\xe9 --></LinearLayout>";
+        assert!(fix_file("t.xml", latin, &[(2, 2, &SET)]).is_none());
+        // A root with a default namespace.
+        assert!(fix("<LinearLayout xmlns=\"urn:x\" xmlns:android=\"http://schemas.android.com/apk/res/android\"></LinearLayout>", 1, 2).is_none());
+        // Set already.
+        assert!(fix("<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\" android:baselineAligned=\"false\"></LinearLayout>", 1, 2).is_none());
+    }
+
+    #[test]
+    fn attribute_names_sort_as_lint_sorts_them() {
+        assert!(compare_attribute_names("android", "baselineAligned", "android", "orientation") < 0);
+        assert!(compare_attribute_names("android", "baselineAligned", "android", "layout_height") > 0);
+        assert!(compare_attribute_names("android", "baselineAligned", "tools", "ignore") < 0);
+        assert!(compare_attribute_names("android", "baselineAligned", "app", "x") < 0);
+        assert!(compare_attribute_names("a", "baselineAligned", "app", "x") > 0);
+        assert!(compare_attribute_names("xmlns", "android", "xmlns", "tools") < 0);
+    }
+}

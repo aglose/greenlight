@@ -361,6 +361,12 @@ These are the constraints every track below is held to.
 
 1. **The syntactic path does not get slower.** A run with no semantic rule on does no semantic
    work. CI runs the three benchmarks above and fails on a regression of more than 5%.
+   The synthetic-monorepo benchmark (`bench/synth/`, README there) is that gate: a generated
+   400-module Hilt/KSP/Compose app (~11k main Kotlin files, ~25k generated files under `build/`),
+   BASE and HEAD in interleaved rounds over the full, `--no-types`, `--ktlint`, cold-cache, narrow,
+   `--changed-since`, baseline and `fix --dry-run` runs, failing when a scenario's median
+   same-round wall ratio passes 1.05 (and its p25 1.025). `.github/workflows/perf.yml` runs it
+   nightly (main against the latest release) and on pull requests labelled `perf`.
 2. **Budget with semantic rules on, library index warm: at most twice today's wall time** on each
    benchmark (0.2 s, 1 s, 4 s). This is a target, not a measurement: the spike in track T
    measures it before anything else is built on it.

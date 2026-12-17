@@ -1,0 +1,213 @@
+# The synthetic-monorepo benchmark (bench/synth/README.md): two release builds of greenlight on a
+# generated 400-module Hilt/KSP/Compose Android project, run in interleaved rounds, gated on the
+# same-round wall-time ratio of each scenario.
+#
+#   nightly            main's HEAD against the latest release tag; the JSON is kept 90 days for trends
+#   pull_request       only with the `perf` label: the PR head against its merge base
+#   workflow_dispatch  any two refs, module count, rounds and threshold
+name: Perf
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  pull_request:
+    types: [labeled, synchronize, opened, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'BASE ref (branch, tag or SHA); empty: the latest release tag'
+        required: false
+        default: ''
+      head:
+        description: 'HEAD ref; empty: the ref this workflow runs on'
+        required: false
+        default: ''
+      modules:
+        description: 'Modules in the generated project'
+        required: false
+        default: '400'
+      rounds:
+        description: 'Measured rounds (more is steadier and slower)'
+        required: false
+        default: '8'
+      threshold:
+        description: 'Fail when a median same-round wall ratio exceeds 1 + this'
+        required: false
+        default: '0.05'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    # On a pull request only with the `perf` label, not as a draft, and on `labeled` only when the
+    # label added is `perf` (adding another label does not run it again).
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'perf') &&
+       !github.event.pull_request.draft &&
+       (github.event.action != 'labeled' || github.event.label.name == 'perf'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      MODULES: ${{ inputs.modules || '400' }}
+      ROUNDS: ${{ inputs.rounds || '8' }}
+      PERF_THRESHOLD: ${{ inputs.threshold || '0.05' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Tags (the nightly's BASE) and the history merge-base needs.
+          fetch-depth: 0
+
+      - name: Resolve BASE and HEAD
+        id: refs
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_BASE: ${{ inputs.base }}
+          IN_HEAD: ${{ inputs.head }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          latest_tag() { git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1; }
+          case "$EVENT" in
+            pull_request)
+              head=$PR_HEAD
+              base=$(git merge-base "origin/$PR_BASE_REF" "$PR_HEAD")
+              base_label="merge base"
+              head_label="PR head"
+              ;;
+            schedule)
+              head=$GITHUB_SHA
+              base=$(latest_tag)
+              base_label="$base"
+              head_label="main"
+              ;;
+            *)
+              head=${IN_HEAD:-$GITHUB_SHA}
+              base=${IN_BASE:-$(latest_tag)}
+              base_label="$base"
+              head_label="$head"
+              ;;
+          esac
+          [ -n "$base" ] || { echo "::error::no BASE ref (no release tag?)"; exit 1; }
+          git rev-parse --verify --quiet "$base^{commit}" >/dev/null || git fetch --no-tags origin "$base"
+          git rev-parse --verify --quiet "$head^{commit}" >/dev/null || git fetch --no-tags origin "$head"
+          base_sha=$(git rev-parse "$base^{commit}")
+          head_sha=$(git rev-parse "$head^{commit}")
+          {
+            echo "base_sha=$base_sha"
+            echo "head_sha=$head_sha"
+            echo "base_label=$base_label (${base_sha:0:9})"
+            echo "head_label=$head_label (${head_sha:0:9})"
+          } >> "$GITHUB_OUTPUT"
+          echo "BASE $base_label = $base_sha, HEAD $head_label = $head_sha"
+
+      # A release build (fat LTO, one codegen unit) takes minutes and reuses nothing from an
+      # earlier build of other sources, so what is cached is the binary itself, per commit: the
+      # nightly's BASE (a release tag) and a PR's merge base are built once.
+      - name: Cached BASE binary
+        id: base-bin
+        uses: actions/cache/restore@v6
+        with:
+          path: perf-bin/${{ steps.refs.outputs.base_sha }}
+          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.base_sha }}
+      - name: Cached HEAD binary
+        id: head-bin
+        uses: actions/cache/restore@v6
+        with:
+          path: perf-bin/${{ steps.refs.outputs.head_sha }}
+          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.head_sha }}
+
+      - name: Build BASE and HEAD (release profile)
+        env:
+          BASE_SHA: ${{ steps.refs.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.refs.outputs.head_sha }}
+          CARGO_INCREMENTAL: 0
+        run: |
+          set -euo pipefail
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            if [ -x "perf-bin/$sha/greenlight" ]; then
+              echo "greenlight $sha: cached"
+              continue
+            fi
+            src="$RUNNER_TEMP/src-$sha"
+            [ -d "$src" ] || git worktree add --detach "$src" "$sha"
+            CARGO_TARGET_DIR="$RUNNER_TEMP/target" cargo build --release --locked --bin greenlight --manifest-path "$src/Cargo.toml"
+            mkdir -p "perf-bin/$sha"
+            cp "$RUNNER_TEMP/target/release/greenlight" "perf-bin/$sha/greenlight"
+          done
+          "perf-bin/$BASE_SHA/greenlight" version
+          "perf-bin/$HEAD_SHA/greenlight" version
+      # Saved right away, so that a run that then fails the gate still keeps them.
+      - name: Save BASE binary
+        if: steps.base-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: perf-bin/${{ steps.refs.outputs.base_sha }}
+          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.base_sha }}
+      - name: Save HEAD binary
+        if: steps.head-bin.outputs.cache-hit != 'true' && steps.refs.outputs.head_sha != steps.refs.outputs.base_sha
+        uses: actions/cache/save@v6
+        with:
+          path: perf-bin/${{ steps.refs.outputs.head_sha }}
+          key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.head_sha }}
+
+      # The libraries the generated model points at, as the CI test job has them: the JDK's
+      # java.base.jmod, android.jar of platform 35, and the checksummed Kotlin/AndroidX/Compose jars.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21.0.6'
+      - name: Library jars
+        uses: actions/cache@v6
+        with:
+          path: target/ci-libs
+          key: ci-libs-${{ hashFiles('tools/ci/classpath.sha256', 'tools/ci/lint-classpath.sha256') }}
+      - name: Android SDK platform 35
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -f "$SDK/platforms/android-35/android.jar" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35"
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+      - name: Fetch and verify the jars
+        run: tools/ci/lint-classpath.sh
+
+      - name: Generate the synthetic project
+        run: |
+          set -euo pipefail
+          python3 bench/synth/gen.py --out "$RUNNER_TEMP/synth" --modules "$MODULES" --seed 1 --libs target/ci-libs
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps({k: d[k] for k in ("modules","files","generated_source_lines","hand_written_kotlin_lines","model","notes","seconds")}, indent=1))' "$RUNNER_TEMP/synth/.synth/summary.json"
+
+      - name: Benchmark
+        env:
+          BASE_SHA: ${{ steps.refs.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.refs.outputs.head_sha }}
+          BASE_LABEL: ${{ steps.refs.outputs.base_label }}
+          HEAD_LABEL: ${{ steps.refs.outputs.head_label }}
+        run: |
+          set -uo pipefail
+          mkdir -p perf-results
+          python3 bench/synth/run.py \
+            --base "perf-bin/$BASE_SHA/greenlight" --head "perf-bin/$HEAD_SHA/greenlight" \
+            --project "$RUNNER_TEMP/synth" --rounds "$ROUNDS" --budget-seconds 900 \
+            --out "$RUNNER_TEMP/bench" --markdown perf-results/perf.md --json perf-results/perf.json \
+            --base-label "$BASE_LABEL" --head-label "$HEAD_LABEL"
+          status=$?
+          if [ -f perf-results/perf.md ]; then cat perf-results/perf.md >> "$GITHUB_STEP_SUMMARY"; fi
+          exit $status
+
+      - name: Keep the numbers
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-${{ github.event_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: perf-results/
+          if-no-files-found: ignore
+          retention-days: 90

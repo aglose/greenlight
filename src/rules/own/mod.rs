@@ -132,6 +132,7 @@ own_rules! {
     }
     compose_performance {
         animated_value_read_in_composition,
+        backwards_state_increment,
         collect_as_state_without_lifecycle,
         lazy_items_without_key,
     }

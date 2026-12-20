@@ -1964,7 +1964,8 @@ mod tests {
         let err = |toml: &str| own(toml).err().unwrap_or_else(|| panic!("accepted: {toml}"));
         assert!(err("[greenlight]\nseverity = \"error\"\n").contains("unknown key `severity` in [greenlight]"));
         assert!(err("[greenlight.nope]\nenabled = true\n").contains("greenlight has no rule set `nope` (its sets: leaks, collections, algorithms, compose-performance)"));
-        assert!(err("[greenlight.algorithms.Nope]\nenabled = true\n").contains("set `algorithms` has no rule `Nope` (its rules: MappedNullFiltering, RegexInLoop)"));
+        let nope = err("[greenlight.algorithms.Nope]\nenabled = true\n");
+        assert!(nope.contains("set `algorithms` has no rule `Nope` (its rules: ") && nope.contains("MappedNullFiltering, ") && nope.contains("RegexInLoop"), "{nope}");
         assert!(err("[greenlight.leaks.Nope]\nenabled = true\n").contains("it has none yet"));
         assert!(err("[greenlight.leaks.RegexInLoop]\nenabled = true\n").contains("RegexInLoop is in set `algorithms`, not `leaks`: write [greenlight.algorithms.RegexInLoop]"));
         assert!(err("[greenlight.algorithms]\nactive = true\n").contains("unknown key `active` in [greenlight.algorithms]"));

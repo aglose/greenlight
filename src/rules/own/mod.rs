@@ -126,6 +126,7 @@ macro_rules! own_rules {
 own_rules! {
     algorithms {
         mapped_null_filtering,
+        mapped_numeric_reduction,
         regex_in_loop,
     }
     collections {

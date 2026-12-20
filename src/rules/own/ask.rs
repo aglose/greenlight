@@ -241,6 +241,27 @@ pub fn in_loop(cx: &mut Typed, n: u32) -> Option<bool> {
     Some(false)
 }
 
+/// Whether a call `r.name(…)`, written where `call` is with `r` of type `recv`, could mean only
+/// the functions `name` of `packages`, and at least one: what a rename fix needs before it gives
+/// a call a new name (`map` → `sumOf`). `Some(false)`: the type has a member of that name, an
+/// extension of another package or of an implicit receiver applies, or none applies. `None`: not
+/// known (a type parameter, members or imports not all known).
+pub fn binds_only_to(cx: &mut Typed, call: u32, recv: &Ty, name: &str, packages: &[&str]) -> Option<bool> {
+    let t = ty::with_null(recv.clone(), ty::Null::NotNull);
+    if !matches!(t, Ty::Class { .. }) {
+        return None;
+    }
+    let (members, complete) = cx.sem.members(&t, name);
+    if !members.is_empty() {
+        return Some(false);
+    }
+    if !complete {
+        return None;
+    }
+    let exts = cx.sem.receiver_exts(call, name.as_bytes(), &t).ok()?;
+    Some(!exts.is_empty() && exts.iter().all(|c| c.sig.kind == SigKind::Fun && !c.sig.member && packages.contains(&&*c.sig.owner)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,5 +271,40 @@ mod tests {
         assert!(REPEATING.windows(2).all(|w| w[0] < w[1]), "REPEATING");
         assert!(IN_PLACE.windows(2).all(|w| w[0] < w[1]), "IN_PLACE");
         assert!(!REPEATING.iter().any(|r| IN_PLACE.contains(r)));
+    }
+
+    /// `binds_only_to` on `xs.map { … }` of a small file, with the standard library
+    /// (`GREENLIGHT_TEST_CLASSPATH`; skipped without it).
+    fn binds(src: &str, name: &str) -> Option<Option<bool>> {
+        use crate::classpath::Classpath;
+        use crate::config::Config;
+        use crate::kotlin::KtWorkspace;
+        use crate::sem::stub::{extract, World};
+        use crate::sem::{Cache, Sem};
+        let list = std::fs::read_to_string(std::env::var_os("GREENLIGHT_TEST_CLASSPATH")?).ok()?;
+        let entries: Vec<std::path::PathBuf> = list.lines().map(str::trim).filter(|l| !l.is_empty()).map(Into::into).collect();
+        let mut ws = KtWorkspace::default();
+        ws.parse(src.as_bytes());
+        let f = KtFile::new("Test.kt", src.as_bytes(), &ws.lexed, &ws.tree);
+        let world = World::build(vec![extract(&f, 0)], Classpath::open(&entries), true);
+        let mut sem_cache = Cache::default();
+        let mut sem = Sem::new(&f, &world, &world.files[0], &mut sem_cache);
+        let shared = crate::rules::lint::types::Shared::new(false);
+        let cfg = Config::new(".".into());
+        let mut lcache = crate::rules::lint::types::Cache::default();
+        let mut cx = Typed::new(&mut sem, &shared, &cfg, &mut lcache);
+        let call = (0..f.tree.len() as u32).find(|&n| f.tree.k(n) == K::Call && callee_name(&f, n) == Some(b"map"))?;
+        let recv = f.tree.first_child(f.tree.parent_of(call)?)?;
+        let t = type_of(&mut cx, recv)?;
+        Some(binds_only_to(&mut cx, call, &t, name, STDLIB_COLLECTIONS))
+    }
+
+    #[test]
+    fn a_new_name_binds_to_the_standard_library_only() {
+        let Some(plain) = binds("fun f(xs: List<Int>) = xs.map { it }\n", "sumOf") else { return };
+        assert_eq!(plain, Some(true));
+        assert_eq!(binds("fun f(xs: List<Int>) = xs.map { it }\n", "noSuchFunction"), Some(Some(false)));
+        assert_eq!(binds("fun List<Int>.sumOf(f: (Int) -> Int) = 0\nfun f(xs: List<Int>) = xs.map { it }\n", "sumOf"), Some(Some(false)));
+        assert_eq!(binds("class Box { fun sumOf(f: (Int) -> Int) = 0 }\nfun f(xs: Box) = xs.map { it }\n", "sumOf"), Some(Some(false)));
     }
 }

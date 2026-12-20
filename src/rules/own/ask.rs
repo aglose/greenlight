@@ -386,3 +386,110 @@ mod tests {
         assert_eq!(loop_of("fun g() {}\nfun <T> h(b: () -> T) = b()\nfun f() { h { g() } }\n"), Some(None));
     }
 }
+
+/// Whether the value of an expression (a call, or the qualified expression it ends) is certainly
+/// thrown away: detekt `IgnoredReturnValue`'s test without its `with`/`run`/`let` case. A
+/// statement of a block that is not its last; the last of a function's block body, an accessor's,
+/// an `init`, a constructor's, a loop's body, a `finally`; the last of a lambda given where every
+/// candidate expects a function returning `Unit` itself (not a type parameter that may become
+/// it); a branch of an `if`/`when`/`try` that is itself thrown away. `None` otherwise: used, or
+/// not known.
+pub fn value_unused(cx: &mut Typed, e: u32) -> Option<bool> {
+    crate::rules::detekt::ignored_return_value::value_unused(cx.sem, e, false).then_some(true)
+}
+
+/// What a call written in place of `call` with the name `name` (the same receiver, the same
+/// arguments) could mean, before a rename fix: whether every declaration it can mean is one
+/// `accept` takes. A member of the receiver's type of that name answers `Some(false)` (a member
+/// wins over every extension), except Java's `Iterable.forEach`/`Map.forEach`, which the standard
+/// library's `@HidesMembers` `forEach` extensions hide. `None`: not known (no explicit receiver,
+/// a receiver that is a class or package, its type unknown, the extensions of that name not all
+/// known).
+pub fn renamed_call_means(cx: &mut Typed, call: u32, name: &str, accept: impl Fn(&crate::sem::Sig) -> bool) -> Option<bool> {
+    let recv = cx.sem.call_receiver(call)?;
+    if !matches!(cx.sem.qualifier(recv), crate::sem::infer::Qual::Value) {
+        return None;
+    }
+    let t = type_of(cx, recv)?;
+    call_on_means(cx, call, &t, name, accept)
+}
+
+/// `renamed_call_means` with the receiver's type given: what a call `r.name(…)` written at the
+/// place of `call` means for a receiver `r` of type `t` (where a fix also changes the receiver:
+/// `x.reversed().firstOrNull()` → `x.lastOrNull()`).
+pub fn call_on_means(cx: &mut Typed, call: u32, t: &Ty, name: &str, accept: impl Fn(&crate::sem::Sig) -> bool) -> Option<bool> {
+    let (members, complete) = cx.sem.members(t, name);
+    if !complete {
+        return None;
+    }
+    let hidden = |s: &crate::sem::Sig| name == "forEach" && s.member && matches!(&*s.owner, "java.lang.Iterable" | "java.util.Map");
+    if members.iter().any(|m| m.sig.flags & crate::sem::stub::flag::STATIC == 0 && !hidden(&m.sig)) {
+        return Some(false);
+    }
+    let exts = cx.sem.receiver_exts(call, name.as_bytes(), t).ok()?;
+    Some(!exts.is_empty() && exts.iter().all(|c| accept(&c.sig)))
+}
+
+#[cfg(test)]
+mod collections_tests {
+    use super::*;
+    use crate::classpath::Classpath;
+    use crate::config::Config;
+    use crate::kotlin::KtWorkspace;
+    use crate::sem::stub::{extract, World};
+    use crate::sem::{Cache, Sem};
+
+    /// `ask(cx, call)` for the call named `name` in `src`; `None` when no libraries are given.
+    fn with_call<X>(test: &str, src: &str, name: &str, ask: impl FnOnce(&mut Typed, u32) -> X) -> Option<X> {
+        crate::test_support::classpath_file(test)?;
+        let cp = Classpath::open(&crate::test_support::classpath_entries());
+        let mut ws = KtWorkspace::default();
+        ws.parse(src.as_bytes());
+        let f = KtFile::new("Test.kt", src.as_bytes(), &ws.lexed, &ws.tree);
+        let world = World::build(vec![extract(&f, 0)], cp, true);
+        let mut sem_cache = Cache::default();
+        let mut sem = Sem::new(&f, &world, &world.files[0], &mut sem_cache);
+        let shared = crate::rules::lint::types::Shared::new(false);
+        let cfg = Config::new(".".into());
+        let mut lcache = crate::rules::lint::types::Cache::default();
+        let mut cx = Typed::new(&mut sem, &shared, &cfg, &mut lcache);
+        let call = (0..f.tree.len() as u32).find(|&n| f.tree.k(n) == K::Call && callee_name(&f, n) == Some(name.as_bytes())).expect("the call");
+        Some(ask(&mut cx, call))
+    }
+
+    fn unused(src: &str) -> Option<Option<bool>> {
+        with_call("value_unused", src, "map", |cx, call| value_unused(cx, call))
+    }
+
+    #[test]
+    fn value_unused_only_where_the_value_is_thrown_away() {
+        let Some(stmt) = unused("fun f(xs: List<Int>) { xs.map { it }; println() }") else { return };
+        assert_eq!(stmt, Some(true));
+        assert_eq!(unused("fun f(xs: List<Int>) { xs.map { it } }").unwrap(), Some(true));
+        assert_eq!(unused("fun f(xs: List<List<Int>>) { xs.forEach { x -> x.map { it } } }").unwrap(), Some(true));
+        assert_eq!(unused("fun f(xs: List<Int>, b: Boolean) { if (b) xs.map { it } else println() }").unwrap(), Some(true));
+        assert_eq!(unused("fun f(xs: List<Int>) = xs.map { it }").unwrap(), None);
+        assert_eq!(unused("fun f(xs: List<Int>) { val r = xs.map { it } }").unwrap(), None);
+        assert_eq!(unused("fun f(xs: List<Int>) { println(xs.map { it }) }").unwrap(), None);
+        assert_eq!(unused("fun f(xs: List<Int>) { xs.run { map { it } } }").unwrap(), None);
+        assert_eq!(unused("fun f(xs: List<Int>) { xs.let { l -> l.map { it } } }").unwrap(), None);
+        assert_eq!(unused("fun f(xs: List<Int>): List<Int> = run { xs.map { it } }").unwrap(), None);
+    }
+
+    fn means(src: &str, call: &str, name: &str) -> Option<Option<bool>> {
+        with_call("renamed_call_means", src, call, |cx, n| renamed_call_means(cx, n, name, |s| s.kind == SigKind::Fun && !s.member && &*s.owner == "kotlin.collections"))
+    }
+
+    #[test]
+    fn renamed_call_means_the_standard_library_only() {
+        let Some(list) = means("fun f(xs: List<Int>) = xs.distinct().size", "distinct", "toSet") else { return };
+        assert_eq!(list, Some(true));
+        assert_eq!(means("fun f(xs: List<Int>) { xs.map { it } }", "map", "forEach").unwrap(), Some(true));
+        assert_eq!(means("fun f(m: Map<Int, Int>) { m.map { it } }", "map", "forEach").unwrap(), Some(true));
+        assert_eq!(means("fun f(xs: List<Int>?) = xs?.distinct()?.size", "distinct", "toSet").unwrap(), Some(true));
+        // A member of that name, the project's own extension, an implicit receiver.
+        assert_eq!(means("class B { fun distinct() = this; fun toSet() = 1 }\nfun f(b: B) = b.distinct()", "distinct", "toSet").unwrap(), Some(false));
+        assert_eq!(means("fun <T> List<T>.toSet(): Set<T> = HashSet(this)\nfun f(xs: List<Int>) = xs.distinct().size", "distinct", "toSet").unwrap(), Some(false));
+        assert_eq!(means("fun List<Int>.f() = distinct().size", "distinct", "toSet").unwrap(), None);
+    }
+}

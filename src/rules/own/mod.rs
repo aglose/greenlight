@@ -133,6 +133,10 @@ own_rules! {
         sorted_endpoint_selection,
     }
     collections {
+        discarded_eager_map,
+        distinct_count_without_list,
+        reversed_then_first,
+        reversed_traversal_copy,
     }
     compose_performance {
     }

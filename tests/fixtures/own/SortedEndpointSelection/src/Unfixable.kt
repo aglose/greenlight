@@ -31,3 +31,9 @@ class Row(val id: Int) {
 fun best(rows: List<Row>): Row? = rows.sortedBy { it.rank }.firstOrNull()
 
 fun bestByReference(rows: List<Row>): Row? = rows.sortedBy(Row::rank).firstOrNull()
+
+// Reported, no edit: a `last` row of natural order. Of equal elements the sort puts the last one
+// there and `maxOrNull()`/`minOrNull()` keep the first: another boxed `Int` (`===` tells).
+fun largestBoxed(xs: List<Int>): Any? = xs.sorted().lastOrNull()
+
+fun smallestLastOrNull(xs: List<Char>): Char? = xs.sortedDescending().lastOrNull()

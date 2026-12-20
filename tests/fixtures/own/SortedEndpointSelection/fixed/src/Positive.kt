@@ -14,8 +14,6 @@ fun byReference(tasks: List<Task>): Task? = tasks.minByOrNull(Task::due) // EXPE
 
 fun keyExpression(tasks: List<Task>): Task? = tasks.minByOrNull { t -> -t.priority * 2 } // EXPECT
 
-fun smallestLastOrNull(xs: List<Char>): Char? = xs.minOrNull() // EXPECT
-
 fun multiline(tasks: List<Task>): Task? =
     tasks
         .minByOrNull { it.due }

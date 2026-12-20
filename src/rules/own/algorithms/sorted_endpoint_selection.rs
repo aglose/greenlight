@@ -6,7 +6,8 @@
 //! `first()`/`firstOrNull()`; `sorted()`/`sortedDescending()` then `first()`/`firstOrNull()` (not
 //! of `Double` or `Float`: `min()` propagates NaN, a sort puts it last); `sorted()`/
 //! `sortedDescending()` then `last()`/`lastOrNull()` of `Int`, `Long`, `Short`, `Byte`, `Char`,
-//! `String` only (equal values cannot be told apart). The selector must be free of effects (it
+//! `String` only (equal values are equal, but the stable sort ends on the last of them and
+//! `max()`/`min()` keep the first: another boxed object, so these rows get no edit). The selector must be free of effects (it
 //! runs about 2·n·log n times in a sort, n times in `minBy`): a property reference, or one
 //! expression of the lambda's parameter, literals, property reads, `?:`, and operators on
 //! primitives. Its type must be known and not null. Every declaration of both calls must be the
@@ -15,8 +16,8 @@
 //!
 //! Deviation from the specification: an own rule has one fix class, so the `first()`/`last()`
 //! rows, whose fix the specification makes `suggested` (on an empty collection the exception's
-//! message changes), are reported without an edit; the `OrNull` rows have the safe edit. It is
-//! withheld, too, where a comment would be lost, the chain mixes `.` and `?.`, the sort has an
+//! message changes), are reported without an edit; the `OrNull` rows have the safe edit, the
+//! natural-order ones only on the `first` rows and for primitives or `String`. It is withheld, too, where a comment would be lost, the chain mixes `.` and `?.`, the sort has an
 //! implicit receiver, or the new name could mean anything but the standard library's function
 //! there (`ask::binds_only_to`).
 
@@ -167,9 +168,11 @@ impl LintCheck for Check {
             if NOT_FLOATING.contains(&element.as_str()) || (!first && !VALUE_TYPES.contains(&element.as_str())) {
                 return;
             }
-            // `String` on a `last` row: of equal strings the sort puts the last one there, the
-            // scan keeps the first (another reference).
-            standard_order = PRIMITIVES.contains(&element.as_str()) || (element == "kotlin.String" && first);
+            // A `last` row (`sorted().last()`, `sortedDescending().last()`): of equal elements
+            // the stable sort puts the last one there, while `max()`/`min()` keep the first
+            // (`if (max < e) max = e`), another object for a boxed `Int` or a `String`. The
+            // `first` rows take the first of the equal elements either way.
+            standard_order = first && (PRIMITIVES.contains(&element.as_str()) || element == "kotlin.String");
         }
         // The key's type: known, not null, not a type parameter.
         if let Some(e) = selector {

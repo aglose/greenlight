@@ -14,8 +14,6 @@ fun byReference(tasks: List<Task>): Task? = tasks.sortedBy(Task::due).firstOrNul
 
 fun keyExpression(tasks: List<Task>): Task? = tasks.sortedBy { t -> -t.priority * 2 }.firstOrNull() // EXPECT
 
-fun smallestLastOrNull(xs: List<Char>): Char? = xs.sortedDescending().lastOrNull() // EXPECT
-
 fun multiline(tasks: List<Task>): Task? =
     tasks
         .sortedBy { it.due }

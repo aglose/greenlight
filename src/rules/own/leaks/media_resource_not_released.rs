@@ -34,6 +34,7 @@
 
 use crate::rules::lint::dataflow::{self, EscapeTracker, ResolvedRef, VarId};
 use crate::rules::own::prelude::*;
+use crate::sem::name_b;
 
 pub static META: RuleMeta = RuleMeta {
     id: "MediaResourceNotReleased",
@@ -124,7 +125,7 @@ impl LintCheck for Check {
     fn sem_node(&self, cx: &mut Typed, n: u32, out: &mut Sink) {
         let f = cx.f;
         let tree = f.tree;
-        if !callee_name(f, n).is_some_and(|c| ACQUIRING.contains(&c)) {
+        if !callee_name(f, n).is_some_and(|c| ACQUIRING.contains(&name_b(c))) {
             return;
         }
         // The acquisition as an expression: `MediaPlayer()`, `MediaPlayer.create(…)`,
@@ -135,7 +136,7 @@ impl LintCheck for Check {
         };
         // Cheap syntax next: a declaration or a statement, and no release name in the function.
         let Some(scope) = outermost_body(f, n) else { return };
-        if tree.descendants(scope).any(|d| tree.k(d) == K::NameRef && RELEASING.contains(&f.text(d))) {
+        if tree.descendants(scope).any(|d| tree.k(d) == K::NameRef && RELEASING.contains(&name_b(f.text(d)))) {
             return;
         }
         let (local, discarded) = match local_of(f, e) {
@@ -150,7 +151,7 @@ impl LintCheck for Check {
         let release = if class == HANDLER_THREAD { "quitSafely" } else { "release" };
         if let Some(prop) = local {
             let Some(uses) = plain_uses(cx, prop, scope, class) else { return };
-            if class == HANDLER_THREAD && !uses.iter().any(|&(_, sel)| callee_name(f, sel) == Some(b"start")) {
+            if class == HANDLER_THREAD && !uses.iter().any(|&(_, sel)| callee_name(f, sel).map(name_b) == Some(b"start")) {
                 return;
             }
             if !no_escape(cx, scope, e) {
@@ -173,7 +174,10 @@ impl LintCheck for Check {
             // Each call of the chain is one of the object's members.
             let mut started = false;
             for &sel in &chain {
-                let name = callee_name(f, sel);
+                let name = callee_name(f, sel).map(name_b);
+                if name.is_none_or(installs_listener) {
+                    return;
+                }
                 if class == HANDLER_THREAD && matches!(name, Some(b"getLooper" | b"getThreadHandler")) {
                     return;
                 }
@@ -284,10 +288,19 @@ fn acquired_class(cx: &mut Typed, call: u32) -> Option<&'static str> {
     .flatten()
 }
 
+/// Whether a member call installs a listener or a callback on the object
+/// (`setOnCompletionListener(l)`, `setCallback(cb)`, `addOnRoutingChangedListener`,
+/// `registerAudioDeviceCallback`): the listener gets the object and may release it, whatever the
+/// argument is (a named variable, a reference).
+fn installs_listener(name: &[u8]) -> bool {
+    let has = |w: &[u8]| name.windows(w.len()).any(|x| x == w);
+    has(b"Listener") || has(b"Callback") || name.starts_with(b"register") || name.starts_with(b"setOn")
+}
+
 /// Whether a call resolves, and every declaration it can mean is a member (not an extension:
 /// `let`, `also`, `apply` hand the object on).
 fn member_call(cx: &mut Typed, call: u32) -> bool {
-    ask::callees(cx, call, |_, c| Some(c.sig.member && c.sig.kind == SigKind::Fun)) == Some(true)
+    ask::callees(cx, call, |_, c| Some(c.sig.member && c.sig.kind == SigKind::Fun && !RELEASING.contains(&c.sig.name.as_bytes()))) == Some(true)
 }
 
 /// Every reference to the local in the function, each the receiver of a member call or a
@@ -297,11 +310,11 @@ fn member_call(cx: &mut Typed, call: u32) -> bool {
 fn plain_uses(cx: &mut Typed, prop: u32, scope: u32, class: &str) -> Option<Vec<(u32, u32)>> {
     let f = cx.f;
     let tree = f.tree;
-    let name = f.text(f.name_node(prop)?);
+    let name = name_b(f.text(f.name_node(prop)?));
     let block = tree.parent_of(prop)?;
     let mut uses = Vec::new();
     for r in tree.descendants(scope) {
-        if tree.k(r) != K::NameRef || f.text(r) != name || r < prop {
+        if tree.k(r) != K::NameRef || name_b(f.text(r)) != name || r < prop {
             continue;
         }
         match dataflow::resolve_ref(cx, r) {
@@ -324,8 +337,8 @@ fn plain_uses(cx: &mut Typed, prop: u32, scope: u32, class: &str) -> Option<Vec<
         let sel = tree.last_child(q).filter(|&s| s != r)?;
         match tree.k(sel) {
             K::Call => {
-                let callee = callee_name(f, sel)?;
-                if RELEASING.contains(&callee) || hands_out(f, sel) || !member_call(cx, sel) {
+                let callee = name_b(callee_name(f, sel)?);
+                if RELEASING.contains(&callee) || installs_listener(callee) || hands_out(f, sel) || !member_call(cx, sel) {
                     return None;
                 }
                 if class == HANDLER_THREAD && matches!(callee, b"getLooper" | b"getThreadHandler") {
@@ -333,7 +346,7 @@ fn plain_uses(cx: &mut Typed, prop: u32, scope: u32, class: &str) -> Option<Vec<
                 }
             }
             K::NameRef => {
-                if class == HANDLER_THREAD && matches!(f.text(sel), b"looper" | b"threadHandler") {
+                if class == HANDLER_THREAD && matches!(name_b(f.text(sel)), b"looper" | b"threadHandler") {
                     return None;
                 }
                 // A Java getter (`codec.name`) or a member property; an extension property
@@ -389,6 +402,21 @@ fn try_finally(f: &KtFile, prop: u32, uses: &[(u32, u32)], x: &str, release: &st
         last = last.max(Some(i));
     }
     let Some(last) = last.filter(|&l| l > decl) else { return Vec::new() };
+    // A declaration the `try` would enclose that is used after it: the edit would not compile.
+    let mut declared: Vec<&[u8]> = Vec::new();
+    for &st in &stmts[decl + 1..=last] {
+        match tree.k(st) {
+            K::Property | K::Fun | K::Class | K::ObjectDeclaration => declared.extend(f.name_node(st).map(|n| name_b(f.text(n)))),
+            K::DestructuringDeclaration => {
+                declared.extend(tree.children(st).filter(|&c| tree.k(c) == K::DestructuringEntry).filter_map(|c| f.name_node(c)).map(|n| name_b(f.text(n))));
+            }
+            _ => {}
+        }
+    }
+    let after = stmts[last + 1..].iter().flat_map(|&st| std::iter::once(st).chain(tree.descendants(st)));
+    if after.into_iter().any(|d| tree.k(d) == K::NameRef && declared.contains(&name_b(f.text(d)))) {
+        return Vec::new();
+    }
     let (first_start, _) = f.span(stmts[decl + 1]);
     let (_, last_end) = f.span(stmts[last]);
     let line_start = f.src[..first_start as usize].iter().rposition(|&b| b == b'\n').map_or(0, |p| p + 1);

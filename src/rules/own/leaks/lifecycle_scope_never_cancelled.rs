@@ -11,9 +11,12 @@
 //! parent, `Dispatchers.Main`/`Main.immediate`/`Default`/`IO`/`Unconfined`, `CoroutineName(…)` and
 //! `CoroutineExceptionHandler(…)`, joined with `+`; where the class is certainly one of those
 //! components; and where every reference to the property in the file is the receiver of
-//! `launch`/`async`/`produce` or the argument of `launchIn`, one of them starting work that may
-//! not end. Any other use (`cancel()`, `coroutineContext`, passing it on, a reference through
-//! another receiver, one the resolver cannot place) is silent, as are test sources.
+//! `launch`/`async`/`produce` or the argument of `launchIn` whose `Job` is thrown away (a kept
+//! `Job` may be cancelled: `task = scope.launch { … }` then `task.cancel()`), one of them starting
+//! work that may not end (a `while (true)` counts only with no `break`, `return` or `throw` in
+//! it). Any other use (`cancel()`, `coroutineContext`, passing it on, a reference through another
+//! receiver, one the resolver cannot place) is silent, as are test sources. Names are compared
+//! without backticks.
 //!
 //! Deviations from the reviewed specification:
 //! - The message proposes a lifecycle-owned scope only where the class has one: `lifecycleScope`
@@ -31,6 +34,7 @@
 
 use crate::rules::own::prelude::*;
 use crate::sem::infer::Val;
+use crate::sem::name_b;
 
 pub static META: RuleMeta = RuleMeta {
     id: "LifecycleScopeNeverCancelled",
@@ -103,7 +107,7 @@ impl LintCheck for Check {
             return;
         }
         let Some(name_node) = f.name_node(p) else { return };
-        let name = f.text(name_node);
+        let name = name_b(f.text(name_node));
         let Some(init) = initializer(f, p) else { return };
         let Some(make) = scope_call(f, init) else { return };
         if !is_root_scope(cx, make) || cx.is_test_source() {
@@ -124,7 +128,7 @@ impl LintCheck for Check {
         let mut forever = false;
         // A private member is seen only in its class (nested classes included).
         for r in tree.descendants(class) {
-            if tree.k(r) != K::NameRef || f.text(r) != name {
+            if tree.k(r) != K::NameRef || name_b(f.text(r)) != name {
                 continue;
             }
             match reference(cx, r, p, class) {
@@ -315,6 +319,10 @@ fn use_of(cx: &mut Typed, e: u32) -> Option<bool> {
             if !builder {
                 return None;
             }
+            // A kept `Job` may be cancelled (`task = scope.launch { … }; task.cancel()`).
+            if !discarded(f, p) {
+                return None;
+            }
             let lambda = block_of(f, call)?;
             Some(runs_forever(cx, lambda))
         }
@@ -325,10 +333,26 @@ fn use_of(cx: &mut Typed, e: u32) -> Option<bool> {
             if value_args(f, call).count() != 1 || tree.child(p, K::ValueArgumentName).is_some() {
                 return None;
             }
+            let whole = tree.parent_of(call).filter(|&q| matches!(tree.k(q), K::DotQualified | K::SafeQualified) && tree.last_child(q) == Some(call)).unwrap_or(call);
+            if !discarded(f, whole) {
+                return None;
+            }
             ask::calls_fun_in(cx, call, "launchIn", &["kotlinx.coroutines.flow"]).filter(|&b| b)
         }
         _ => None,
     }
+}
+
+/// Whether an expression's value (a coroutine's `Job`) is thrown away: a statement of a block,
+/// not the last one of a block whose value is used (a lambda's, an `if` branch's). A function's,
+/// an initializer's or an accessor's block body discards its last statement too.
+fn discarded(f: &KtFile, e: u32) -> bool {
+    let tree = f.tree;
+    let Some(block) = tree.parent_of(e).filter(|&b| tree.k(b) == K::Block) else { return false };
+    if tree.last_child(block) != Some(e) {
+        return true;
+    }
+    tree.parent_of(block).is_some_and(|q| matches!(tree.k(q), K::Fun | K::PropertyAccessor | K::ClassInitializer | K::SecondaryConstructor))
 }
 
 /// The lambda literal a coroutine builder is given as its block (trailing, or the last value
@@ -362,7 +386,9 @@ fn runs_forever(cx: &mut Typed, lambda: u32) -> bool {
                 }
             }
             K::While => {
-                if tree.child(i, K::Condition).and_then(|c| tree.first_child(c)).is_some_and(|c| tree.k(c) == K::BoolConst && f.text(c) == b"true") {
+                if tree.child(i, K::Condition).and_then(|c| tree.first_child(c)).is_some_and(|c| tree.k(c) == K::BoolConst && f.text(c) == b"true")
+                    && !tree.descendants(i).any(|d| matches!(tree.k(d), K::Break | K::Return | K::Throw))
+                {
                     return true;
                 }
             }

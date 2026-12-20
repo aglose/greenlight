@@ -333,8 +333,9 @@ options are not listed yet.
 
 ### greenlight's own rules
 
-Rules no upstream tool has, in four sets: `leaks`, `collections`, `algorithms` (today
-`MappedNullFiltering`, with a safe fix, and the heuristic `RegexInLoop`) and `compose-performance`.
+Rules no upstream tool has, in four sets: `leaks`, `collections`, `algorithms` and
+`compose-performance` (21 rules; the list is in [docs/OWN-RULES.md](docs/OWN-RULES.md) and in
+`greenlight rules`).
 They are off until `greenlight.toml` turns a set (`[greenlight.<set>] enabled = true`) or a rule
 (`[greenlight.<set>.<Rule>] enabled = true`) on; a heuristic rule runs only when named. Each says
 why and how to fix it (`greenlight explain RULE`); `greenlight fix --greenlight` applies the fixes

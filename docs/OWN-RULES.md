@@ -6,12 +6,34 @@ Compose performance. They are `Origin::Greenlight` (`"origin":"greenlight"` in e
 `rules`/`explain`), and **off unless `greenlight.toml` turns them on**: a project that does not
 mention them gets exactly the output it got before.
 
-| Set | Rust module | Rules |
-|---|---|---|
-| `leaks` | `src/rules/own/leaks/` | none yet |
-| `collections` | `src/rules/own/collections/` | none yet |
-| `algorithms` | `src/rules/own/algorithms/` | `MappedNullFiltering` (safe fix), `RegexInLoop` (heuristic) |
-| `compose-performance` | `src/rules/own/compose_performance/` | none yet |
+The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `algorithms`,
+`compose_performance`), and their rules:
+
+| Rule | Set | State | Fix | What it finds |
+|---|---|---|---|---|
+| `MappedNullFiltering` | algorithms | on with its set | safe | `map { … }.filterNotNull()` is one `mapNotNull { … }` |
+| `MappedNumericReduction` | algorithms | on with its set | safe | `map { }` then `sum()`/`max()`/`min()`: fold with `sumOf`/`maxOf`/`minOf` |
+| `ProjectedJoin` | algorithms | on with its set | safe | `map { }` before `joinToString()`: give the projection to `joinToString` |
+| `SortedEndpointSelection` | algorithms | on with its set | safe | sorting to take one element: `minBy`/`maxBy`/`min`/`max` |
+| `RegexInLoop` | algorithms | heuristic | none | a constant regular expression compiled on every iteration |
+| `RepeatedListAppend` | algorithms | heuristic | none | a `List` or `String` rebuilt from itself plus one piece on every iteration |
+| `DiscardedEagerMap` | collections | on with its set | safe | a `map` whose result is never used: `forEach` |
+| `DistinctCountWithoutList` | collections | on with its set | safe | `distinct().size`: `toSet().size` |
+| `ReversedThenFirst` | collections | on with its set | safe | `reversed().firstOrNull { }`: `lastOrNull { }` |
+| `ReversedTraversalCopy` | collections | heuristic | suggested | `reversed()` only to iterate backwards: `asReversed()` |
+| `BackwardsStateIncrement` | compose-performance | on with its set | none | a state written in composition after it was read |
+| `FreshObjectEffectKey` | compose-performance | on with its set | none | an effect or `remember` key that is a new object on every recomposition |
+| `AnimatedValueReadInComposition` | compose-performance | heuristic | suggested | an animated value read by a value-form modifier (`alpha(x)`, `rotate(x)`, `background(c)`) |
+| `CollectAsStateWithoutLifecycle` | compose-performance | heuristic | suggested | `collectAsState()` in Android UI where `collectAsStateWithLifecycle()` is available |
+| `LazyItemsWithoutKey` | compose-performance | heuristic | suggested | lazy `items` without a `key` whose content holds state |
+| `AwaitCloseWithoutCleanup` | leaks | on with its set | suggested | a `callbackFlow` that registers a callback and does not undo it in `awaitClose { }` |
+| `CallbackFlowWithoutAwaitClose` | leaks | on with its set | suggested | a `callbackFlow` block that can end without `awaitClose` |
+| `DisposableEffectWithoutUnregister` | leaks | on with its set | suggested | a `DisposableEffect` that registers a callback and does not undo it in `onDispose` |
+| `MediaResourceNotReleased` | leaks | on with its set | suggested | a local media codec, player, recorder or handler thread never released |
+| `LifecycleScopeNeverCancelled` | leaks | heuristic | none | a coroutine scope created by a lifecycle component and never cancelled |
+| `RegisteredNeverUnregistered` | leaks | heuristic | none | a component that registers a system callback and never unregisters it |
+
+All of them need resolved types: without a classpath or `.greenlight/model` they say nothing.
 
 `greenlight rules` lists them (last column `on with its set` or `heuristic`), `greenlight explain
 RULE` says what each finds, why it matters, how to fix it, with an example before and after.
@@ -45,8 +67,8 @@ enabled = true               # a heuristic rule runs only when its own table (or
   set's rules that are not heuristic.
 - **Errors.** An unknown key, set or rule, or a rule under another set than its own, fails the run
   (exit 2) with the file and line: `greenlight.toml:6: [greenlight.algorithms.Nope]: set
-  `algorithms` has no rule `Nope` (its rules: MappedNullFiltering, RegexInLoop)`.
-- **Types.** Rules that resolve calls (both of today's) need the libraries, as detekt's type rules
+  `algorithms` has no rule `Nope` (its rules: MappedNullFiltering, …)`.
+- **Types.** Rules that resolve calls (all of today's) need the libraries, as detekt's type rules
   do: `.greenlight/model` or `--classpath`. Without them, with `--no-types` or `[types] enabled =
   false`, they are silent; never wrong. While `[[detekt.sets]]` take Kotlin files the second pass
   is off for lint checks, and for own rules with them (a known limitation). They do not look at
@@ -266,6 +288,9 @@ byte ranges of the file as the engine read it; several edits of one fix must not
   kill switch, the baseline, the JSON and SARIF shapes, `rules`/`explain`, and that each rule's
   `Remedy::before` is reported, `after` is not and, for a safe fix, fixing `before` gives `after`.
   The typed runs read `GREENLIGHT_TEST_CLASSPATH` (`tools/ci/classpath.sh`), required under CI.
+  A fixture of a rule about Android or Compose holds an empty file `lint-classpath`: its runs read
+  `GREENLIGHT_TEST_LINT_CLASSPATH` (`tools/ci/lint-classpath.sh`: android.jar, AndroidX, Compose) and
+  are skipped where that is not set (no Android SDK).
 
 To make `expected.txt`: `greenlight check tests/fixtures/own/<Rule> --classpath
 "$(tools/ci/classpath.sh)" --no-cache | grep -v '^greenlight:'`, and read every line.

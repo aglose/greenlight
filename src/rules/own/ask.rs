@@ -277,7 +277,14 @@ pub fn renamed_call_means(cx: &mut Typed, call: u32, name: &str, accept: impl Fn
         return None;
     }
     let t = type_of(cx, recv)?;
-    let (members, complete) = cx.sem.members(&t, name);
+    call_on_means(cx, call, &t, name, accept)
+}
+
+/// `renamed_call_means` with the receiver's type given: what a call `r.name(…)` written at the
+/// place of `call` means for a receiver `r` of type `t` (where a fix also changes the receiver:
+/// `x.reversed().firstOrNull()` → `x.lastOrNull()`).
+pub fn call_on_means(cx: &mut Typed, call: u32, t: &Ty, name: &str, accept: impl Fn(&crate::sem::Sig) -> bool) -> Option<bool> {
+    let (members, complete) = cx.sem.members(t, name);
     if !complete {
         return None;
     }
@@ -285,7 +292,7 @@ pub fn renamed_call_means(cx: &mut Typed, call: u32, name: &str, accept: impl Fn
     if members.iter().any(|m| m.sig.flags & crate::sem::stub::flag::STATIC == 0 && !hidden(&m.sig)) {
         return Some(false);
     }
-    let exts = cx.sem.receiver_exts(call, name.as_bytes(), &t).ok()?;
+    let exts = cx.sem.receiver_exts(call, name.as_bytes(), t).ok()?;
     Some(!exts.is_empty() && exts.iter().all(|c| accept(&c.sig)))
 }
 

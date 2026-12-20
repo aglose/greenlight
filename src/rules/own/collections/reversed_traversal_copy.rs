@@ -147,6 +147,15 @@ impl LintCheck for Check {
     }
 }
 
+/// Whether nothing but expression `x` can reach the list it is (`fresh`), for another rule of the
+/// set (`ReversedThenFirst`). `None`: not known.
+pub(crate) fn unreachable_list(cx: &mut Typed, x: u32) -> Option<bool> {
+    if !fresh_syntax(cx.f, x) {
+        return None;
+    }
+    fresh(cx, x)
+}
+
 /// The call an expression's value is: `f(…)` or `r.f(…)`.
 fn call_of(f: &KtFile, e: u32) -> Option<u32> {
     let tree = f.tree;

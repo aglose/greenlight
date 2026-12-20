@@ -91,7 +91,7 @@ A rule may offer an edit with a finding (`Sink::fix`). Its `Remedy::autofix` say
 with it:
 
 - `safe`: `greenlight fix --greenlight` applies it. The code means the same after it, wherever the
-  rule reports. `MappedNullFiltering` is one.
+  rule reports, under the contract below. `MappedNullFiltering` is one.
 - `suggested`: shown in the JSON and SARIF reports, never applied.
 - `none`: the finding carries `how_to_fix` only.
 
@@ -104,6 +104,24 @@ with `\r\n` line ends are left alone, with a note. `--dry-run`, `--only`, `--thr
 `--quiet` and the targeted-run options work as with `fix --lint`; `--lint` and `--greenlight`
 together are a usage error. Edits replace tokens and never re-indent: run `greenlight fix` (ktlint)
 afterwards if the project formats with it. Plain `fix` never applies own fixes.
+
+**What a safe fix promises.** The same result, the same exceptions, and the project's own
+lambdas called on the same elements in the same order, provided that:
+
+- collections are ordinary implementations: reading `size` or an element has no side effect and
+  does not fail (a list that computes or throws lazily is not);
+- library property getters, `equals`, `hashCode` and `compareTo` have no side effects.
+
+Where a rewrite would go beyond that, the edit is withheld and the finding stays: when it would
+reorder the effects of the lambdas themselves (a `sortedBy` selector with a custom getter, a
+`joinToString` projection that is not a `String`), change which of two equal objects comes back
+(`sorted().last()` on strings), rebind a label (`return@map`), lose a comment or a type argument,
+or when the new name would mean something other than the standard library's function there (then
+the rule says nothing at all).
+
+A fix can leave code another own rule reports: `xs.map { … }.filterNotNull()` as a statement
+becomes `xs.mapNotNull { … }`, whose unused result `DiscardedEagerMap` then turns into `forEach`.
+Run `fix --greenlight` again until it changes nothing.
 
 ## For agents: JSON and SARIF
 
@@ -140,6 +158,9 @@ There is no upstream tool to match, so the fixtures are the specification. A rul
   `suggested`.
 - **Is heuristic when a finding can be right and still not worth changing** (a regex in a loop of
   three): `info`, off unless named.
+- **Does not repeat an upstream rule that is on by default.** One known overlap is left: detekt's
+  `IgnoredReturnValue` with `restrictToConfig: false` (not its default) reports the same call as
+  `DiscardedEagerMap`.
 - **Has an id no other origin has** (a test checks every id of detekt, lint, ktlint and their
   aliases, ported or not), UpperCamelCase, and no aliases at first.
 

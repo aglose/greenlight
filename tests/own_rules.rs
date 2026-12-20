@@ -9,7 +9,7 @@
 //!
 //! The rules need types: the runs read `GREENLIGHT_TEST_CLASSPATH` (`tools/ci/classpath.sh`:
 //! kotlin-stdlib, kotlinx-coroutines, java.base). Without it they are skipped, unless CI requires
-//! it (`GREENLIGHT_REQUIRE_CLASSPATH`).
+//! it (`CI` or `GREENLIGHT_REQUIRE_CLASSPATH`).
 
 use greenlight::rules::own::{self, Autofix};
 use std::path::{Path, PathBuf};
@@ -54,7 +54,8 @@ fn classpath(test: &str) -> Option<PathBuf> {
     match std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from).filter(|p| p.is_file()) {
         Some(p) => Some(p),
         None => {
-            assert!(std::env::var_os("GREENLIGHT_REQUIRE_CLASSPATH").is_none(), "{test}: GREENLIGHT_TEST_CLASSPATH is required");
+            let required = ["CI", "GREENLIGHT_REQUIRE_CLASSPATH"].iter().any(|v| std::env::var(v).is_ok_and(|v| !matches!(v.trim(), "" | "0" | "false")));
+            assert!(!required, "{test}: GREENLIGHT_TEST_CLASSPATH is not set, and the libraries are required here (CI or GREENLIGHT_REQUIRE_CLASSPATH is set); run tools/ci/classpath.sh");
             eprintln!("{test}: skipped (GREENLIGHT_TEST_CLASSPATH is not set)");
             None
         }

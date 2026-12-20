@@ -124,6 +124,7 @@ cargo build --release
 ./target/release/greenlight check PROJECT_DIR --no-types      # syntax only: no type rules, no libraries read
 ./target/release/greenlight fix PROJECT_DIR --dry-run         # files ktlint's fixers would change; exit 1 if any
 ./target/release/greenlight fix --lint PROJECT_DIR            # lint's safe quick fixes, as lint --apply-suggestions writes them
+./target/release/greenlight fix --greenlight PROJECT_DIR      # the safe fixes of greenlight's own rules (when on)
 ./target/release/greenlight --version                         # greenlight 0.1.0 (<commit> <target>)
 ```
 
@@ -207,6 +208,13 @@ lint = ["build/reports/lint-results-debug.xml"]   # literal paths; the --import-
 
 [model]
 # stale = "hold"                      # what an out-of-date model does: "hold", "drop" or "fail" (--stale-model)
+
+[greenlight.algorithms]               # greenlight's own rules, off unless a table turns them on
+enabled = true                        # a set: its rules that are not heuristic (docs/OWN-RULES.md)
+# [greenlight.algorithms.RegexInLoop] # one rule: a heuristic one runs only when named
+# enabled = true
+# [greenlight]                        # the family: enabled = false turns every own rule off;
+# exclude = ["**/generated/**"]       # include / exclude for all of them
 ```
 
 With a classpath (the model's, or one named by hand; see Library types below), what a run reads
@@ -306,17 +314,32 @@ wants the report.
 | Field | |
 |---|---|
 | `rule` | The rule's id (detekt's rule name, lint's issue id, ktlint's rule id) |
-| `origin` | `detekt`, `lint`, `ktlint` or `custom` |
+| `origin` | `detekt`, `lint`, `ktlint`, `custom` or `greenlight` |
 | `file` | The path, relative to the project root, with `/` |
 | `line`, `col` | 1-based; `0` for a finding about a whole file or folder |
 | `severity` | `error`, `warning` or `note` |
 | `message` | The original tool's message |
+
+A finding of one of greenlight's own rules has two more fields: `fix` (`null`, or the edits that
+fix it: `{"autofix":"safe","edits":[{"start":{"line","col"},"end":{"line","col"},"old","new"}]}`)
+and `remediation` (`how_to_fix`, the `explain` command for more, the `@Suppress` that silences it);
+see [docs/OWN-RULES.md](docs/OWN-RULES.md).
 
 Fields may be added; none is renamed or removed without a note here. `rules --json` and
 `explain RULE --json` describe rules the same way: `id`, `origin`, `set`, `implemented`,
 `default_active`, `severity`, `requires_types` (`null` for a rule not implemented), `aliases` (other
 names `@Suppress` accepts) and `default_excludes` (the paths it skips by default). The rules'
 options are not listed yet.
+
+### greenlight's own rules
+
+Rules no upstream tool has, in four sets: `leaks`, `collections`, `algorithms` (today
+`MappedNullFiltering`, with a safe fix, and the heuristic `RegexInLoop`) and `compose-performance`.
+They are off until `greenlight.toml` turns a set (`[greenlight.<set>] enabled = true`) or a rule
+(`[greenlight.<set>.<Rule>] enabled = true`) on; a heuristic rule runs only when named. Each says
+why and how to fix it (`greenlight explain RULE`); `greenlight fix --greenlight` applies the fixes
+that are safe. `@Suppress("Rule")`, `"greenlight:Rule"`, the set's name or `"all"` silence them;
+the baseline holds them as any finding. See [docs/OWN-RULES.md](docs/OWN-RULES.md).
 
 ### A separate detekt configuration for some files
 
@@ -748,6 +771,7 @@ them and prints why. Tests that need an Android SDK or a Gradle cache skip the s
 ## Docs
 
 - [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md): your own rules (YAML rule packs, Rust rule crates, plugins, your detekt rules read from their Kotlin source: 170 of the 325 rules of a 46-repository corpus run), scaffolding a lint detector port from its Kotlin source (`cargo run --example lint_scaffold`), and keeping detekt and lint jars
+- [docs/OWN-RULES.md](docs/OWN-RULES.md): greenlight's own rules: configuration, fixes, the JSON for agents, and writing one
 - [docs/PORTING.md](docs/PORTING.md): the Kotlin tree, and porting a detekt rule
 - [docs/PORTING-LINT.md](docs/PORTING-LINT.md): porting an Android lint detector
 - [docs/TRYING-IT-OUT.md](docs/TRYING-IT-OUT.md): checklist for trying greenlight on another repository

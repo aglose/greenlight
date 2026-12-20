@@ -8,21 +8,29 @@
 //! - a name `awaitClose`, `close`, `cancel`, `awaitCancellation`, `invokeOnClose`,
 //!   `suspendCancellableCoroutine`, `suspendCoroutine`, `close0` or `cancelAndJoin` anywhere in
 //!   the block (nested lambdas, listener objects and local functions included; a callable
-//!   reference too);
+//!   reference too; backticks aside), or a call resolving to one of them under an import alias;
 //! - in what the block runs itself (`if`/`when`/`try` and the lambdas of `let`, `run`, `with`,
 //!   `apply`, `also`, `takeIf`, `takeUnless`, `repeat(<literal>)` and `withContext`): a loop, a
 //!   call that does not resolve, a call through a function value, a lambda given to another
 //!   inline function (it may suspend in place), or a suspend call other than `SendChannel.send`,
-//!   `delay`, `yield` and `withContext`;
-//! - `this` (any label) or `channel` used other than as the receiver of a library call or
-//!   property (`this.trySend(x)`, `channel.isClosedForSend`): passed on, stored, or given to a
-//!   scope function, the producer could be closed by whoever gets it;
-//! - an implicit-receiver call (or one on `this`/`channel`) anywhere in the block that does not
-//!   resolve, or that means a project extension whose receiver the producer may be (a type
-//!   parameter, `Any`, `CoroutineScope`, `SendChannel`, `ProducerScope`, …);
+//!   `yield`, `withContext` and `delay` of a decimal literal below `Long.MAX_VALUE`
+//!   (`delay(Long.MAX_VALUE)`, `delay(timeout)`, `join()`, `collect`, `awaitCancellation()`
+//!   may never return);
+//! - `this` (any label) or `channel` used other than as the receiver of a library call or of
+//!   `isActive`/`isClosedForSend`/`coroutineContext`/`channel`: passed on, stored, given to a
+//!   scope function or read through another property, the producer could be closed by whoever
+//!   gets it;
+//! - a call or a name read anywhere in the block (on the implicit receivers, `this` or
+//!   `channel`) that does not resolve, or that means a project extension function or property
+//!   (top-level or member) whose receiver the producer may be (a type parameter, `Any`,
+//!   `CoroutineScope`, `SendChannel`, `ProducerScope`, …): its body or getter could close the
+//!   channel; and any callable reference;
 //! - a block whose last statement is a `throw` or of type `Nothing` (`error(…)`, `TODO()`), or an
 //!   `if`/`when`/`try` with such a branch last;
 //! - a block that is not a lambda literal, and code in a function annotated `@Test`.
+//!
+//! So what is reported: blocks that, after whatever they register, only send (`send`, `trySend`),
+//! yield, wait a literal finite `delay`, or switch context to do the same, and then return.
 //!
 //! Deviations from the reviewed specification:
 //! - The suggested fix inserts `awaitClose()` (and its import) after the last statement, on its
@@ -36,6 +44,8 @@
 //!   seen; such operators are vanishingly rare and noted here.
 
 use crate::rules::own::prelude::*;
+use crate::sem::infer::Val;
+use crate::sem::name_b;
 use crate::sem::stub::flag;
 
 pub static META: RuleMeta = RuleMeta {
@@ -65,6 +75,9 @@ static ISSUES: &[&RuleMeta] = &[&META];
 const CLOSING: &[&[u8]] = &[b"awaitCancellation", b"awaitClose", b"cancel", b"cancelAndJoin", b"close", b"close0", b"invokeOnClose", b"suspendCancellableCoroutine", b"suspendCoroutine"];
 
 /// Standard library functions whose lambda the block runs in place, once.
+/// The producer's own properties, read on `this` or `channel`.
+const PRODUCER_PROPERTIES: &[&[u8]] = &[b"channel", b"coroutineContext", b"isActive", b"isClosedForSend"];
+
 const IN_PLACE: &[&str] = &["also", "apply", "let", "run", "takeIf", "takeUnless", "with"];
 
 /// Types the producer (`ProducerScope<T>`) is: a project extension on one of them may close it.
@@ -92,7 +105,7 @@ impl LintCheck for Check {
         let Some(lambda) = block_lambda(f, n) else { return };
         let Some(body) = tree.child(lambda, K::FunctionLiteral).and_then(|l| tree.child(l, K::Block)) else { return };
         // Cheap syntax first: a closing or waiting name anywhere in the block.
-        if tree.descendants(lambda).any(|d| tree.k(d) == K::NameRef && CLOSING.contains(&f.text(d))) {
+        if tree.descendants(lambda).any(|d| tree.k(d) == K::NameRef && CLOSING.contains(&name_b(f.text(d)))) {
             return;
         }
         if in_test_fun(f, n) || abrupt_end(cx, body) {
@@ -109,7 +122,7 @@ impl LintCheck for Check {
             &META,
             n,
             f.span(name).0,
-            "This `callbackFlow` block can return without `awaitClose` or `close()`: collecting it throws `IllegalStateException` and leaves the callback registered",
+            "This `callbackFlow` block can return without `awaitClose` or `close()`: collecting it throws `IllegalStateException`, and any callback it registered stays registered",
         );
         for e in fix(f, body) {
             out.fix(e);
@@ -135,7 +148,7 @@ fn in_test_fun(f: &KtFile, n: u32) -> bool {
     let tree = f.tree;
     let mut cur = n;
     while let Some(p) = tree.ancestor(cur, &[K::Fun]) {
-        if f.annotations(p).any(|a| f.annotation_name(a) == b"Test") {
+        if f.annotations(p).any(|a| name_b(f.annotation_name(a)) == b"Test") {
             return true;
         }
         cur = p;
@@ -185,10 +198,10 @@ fn producer_ref(f: &KtFile, n: u32) -> Option<u32> {
     let q = tree.parent_of(n).filter(|&q| matches!(tree.k(q), K::DotQualified | K::SafeQualified));
     match tree.k(n) {
         K::This => {
-            let channel = q.filter(|&q| tree.first_child(q) == Some(n)).and_then(|q| tree.last_child(q)).is_some_and(|s| tree.k(s) == K::NameRef && f.text(s) == b"channel");
+            let channel = q.filter(|&q| tree.first_child(q) == Some(n)).and_then(|q| tree.last_child(q)).is_some_and(|s| tree.k(s) == K::NameRef && name_b(f.text(s)) == b"channel");
             (!channel).then_some(n)
         }
-        K::NameRef if f.text(n) == b"channel" => match q {
+        K::NameRef if name_b(f.text(n)) == b"channel" => match q {
             None => Some(n),
             Some(q) if tree.first_child(q) == Some(n) => Some(n),
             // `this.channel`, or `x.channel` (someone else's).
@@ -214,9 +227,15 @@ fn hands_off_producer(cx: &mut Typed, lambda: u32) -> bool {
             };
             let Some(sel) = tree.last_child(q).filter(|&s| s != e) else { return true };
             match tree.k(sel) {
-                K::NameRef => {}
+                // The producer's own properties; any other (a project extension property's
+                // getter) could close it.
+                K::NameRef => {
+                    if !PRODUCER_PROPERTIES.contains(&name_b(f.text(sel))) {
+                        return true;
+                    }
+                }
                 K::Call => {
-                    if callee_name(f, sel).is_some_and(|c| IN_PLACE.iter().any(|s| s.as_bytes() == c)) || !library_or_unrelated(cx, sel) {
+                    if callee_name(f, sel).is_some_and(|c| IN_PLACE.iter().any(|s| s.as_bytes() == name_b(c))) || !library_or_unrelated(cx, sel) {
                         return true;
                     }
                 }
@@ -224,11 +243,51 @@ fn hands_off_producer(cx: &mut Typed, lambda: u32) -> bool {
             }
             continue;
         }
-        if tree.k(d) == K::Call && !is_selector(f, d) && !library_or_unrelated(cx, d) {
-            return true;
+        match tree.k(d) {
+            K::Call if !is_selector(f, d) && !library_or_unrelated(cx, d) => return true,
+            // A reference (`::finished`, `this::close`) may be called by whoever gets it.
+            K::CallableRef => return true,
+            K::NameRef if plain_read(f, d) && !value_unrelated(cx, d) => return true,
+            _ => {}
         }
     }
     false
+}
+
+/// Whether a name reference reads a value by its simple name, on the implicit receivers or in
+/// scope (not a call's callee, a selector, a label, a type, an argument's name).
+fn plain_read(f: &KtFile, n: u32) -> bool {
+    let tree = f.tree;
+    let Some(p) = tree.parent_of(n) else { return false };
+    match tree.k(p) {
+        K::Call => tree.first_child(p) != Some(n),
+        K::DotQualified | K::SafeQualified => tree.first_child(p) == Some(n),
+        K::LabelQualifier | K::UserType | K::ValueArgumentName | K::CallableRef | K::TypeReference => false,
+        _ => true,
+    }
+}
+
+/// Whether a name read means a local, a class, or a property that is not a project extension
+/// the producer could be the receiver of (its getter could close the channel).
+fn value_unrelated(cx: &mut Typed, n: u32) -> bool {
+    let f = cx.f;
+    match cx.sem.resolve_value(n, f.text(n)) {
+        Val::Member(m) => !producer_extension(cx, &m.sig),
+        Val::Top(sigs) => sigs.iter().all(|s| !producer_extension(cx, s)),
+        Val::Unknown(_) => false,
+        Val::Local(_) | Val::NodeMember(_) | Val::Classifier(_) | Val::EnumEntry(_) | Val::Package(_) => true,
+    }
+}
+
+/// Whether a declaration is a project extension (function or property, member or top-level)
+/// whose receiver the producer (`ProducerScope<T>`) may be.
+fn producer_extension(cx: &mut Typed, sig: &Sig) -> bool {
+    if sig.decl.is_none() {
+        return false;
+    }
+    let Some(recv) = &sig.recv else { return false };
+    let Some(fq) = ty::fq_of(recv) else { return true };
+    !matches!(cx.sem.as_super(&ty::cls(PRODUCER), fq), Err(()))
 }
 
 /// Whether a call is the selector of a qualified expression (`x.call()`).
@@ -244,18 +303,9 @@ fn library_or_unrelated(cx: &mut Typed, call: u32) -> bool {
     if callees.is_empty() {
         return false;
     }
-    for c in callees.iter() {
-        if c.sig.decl.is_none() || c.sig.member || c.sig.kind != SigKind::Fun {
-            continue;
-        }
-        let Some(recv) = &c.sig.recv else { continue };
-        let Some(fq) = ty::fq_of(recv) else { return false };
-        // `ProducerScope<T>` is a subtype of the receiver (or may be): it may be the producer.
-        if !matches!(cx.sem.as_super(&ty::cls(PRODUCER), fq), Err(())) {
-            return false;
-        }
-    }
-    true
+    // `ProducerScope<T>` is a subtype of the receiver (or may be): it may be the producer. A
+    // closing function under an import alias (`import kotlinx.coroutines.cancel as stop`).
+    callees.iter().all(|c| !producer_extension(cx, &c.sig) && !CLOSING.contains(&c.sig.name.as_bytes()))
 }
 
 /// Whether what the block runs itself certainly returns: every call resolves, no loop, every
@@ -305,6 +355,7 @@ fn call_ok(cx: &mut Typed, call: u32) -> bool {
     if callees.is_empty() {
         return false;
     }
+    let finite_delay = finite_literal(cx.f, call);
     callees.iter().all(|c| {
         let sig = &c.sig;
         if sig.flags & flag::FN_INVOKE != 0 {
@@ -315,10 +366,27 @@ fn call_ok(cx: &mut Typed, call: u32) -> bool {
         }
         match &*sig.name {
             "send" => sig.member && matches!(&*sig.owner, "kotlinx.coroutines.channels.SendChannel" | "kotlinx.coroutines.channels.ProducerScope" | "kotlinx.coroutines.channels.Channel"),
-            "delay" | "yield" | "withContext" => !sig.member && &*sig.owner == "kotlinx.coroutines",
+            // `delay(Long.MAX_VALUE)` waits for cancellation: only a literal that is less.
+            "delay" => !sig.member && &*sig.owner == "kotlinx.coroutines" && finite_delay,
+            "yield" | "withContext" => !sig.member && &*sig.owner == "kotlinx.coroutines",
             _ => false,
         }
     })
+}
+
+/// Whether a call's only argument is a decimal integer literal below `Long.MAX_VALUE`
+/// (`delay(10)`, `delay(1_000L)`): a duration that certainly ends.
+fn finite_literal(f: &KtFile, call: u32) -> bool {
+    let tree = f.tree;
+    let args: Vec<u32> = value_args(f, call).collect();
+    let [a] = args.as_slice() else { return false };
+    if tree.child(call, K::LambdaArgument).is_some() || tree.child(*a, K::ValueArgumentName).is_some() {
+        return false;
+    }
+    let Some(e) = tree.last_child(*a).filter(|&e| tree.k(e) == K::IntConst) else { return false };
+    let digits: String = f.text(e).iter().filter(|&&b| b != b'_').map(|&b| b as char).collect();
+    let digits = digits.strip_suffix(['L', 'l']).unwrap_or(&digits);
+    digits.bytes().all(|b| b.is_ascii_digit()) && digits.parse::<i64>().is_ok_and(|v| v < i64::MAX)
 }
 
 /// A lambda (or anonymous function) in what the block runs: one run in place by a standard

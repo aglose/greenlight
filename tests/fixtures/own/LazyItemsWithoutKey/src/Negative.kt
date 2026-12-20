@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import fixture.lazykey.PreviewLightDark as Demo
 
 enum class Tab { Home, Search }
 
@@ -21,6 +22,7 @@ annotation class PreviewLightDark
 
 @Composable
 fun Negatives(notes: List<Note>, flag: MutableState<Boolean>) {
+    val labels = listOf("A", "B", "C")
     LazyColumn {
         // count overload: no item identity
         items(notes.size) { i -> var x by remember { mutableStateOf(i) }; Text("$x") }
@@ -39,6 +41,7 @@ fun Negatives(notes: List<Note>, flag: MutableState<Boolean>) {
         // enum entries never reorder
         items(Tab.entries) { var x by remember { mutableStateOf(0) }; Text("$x") }
         // literal list never reorders
+        items(labels) { var x by rememberSaveable { mutableStateOf(0) }; Text(it + x) } // review 42: through a local val
         items(listOf("a", "b")) { var x by rememberSaveable { mutableStateOf(0) }; Text(it + x) }
         // stateful callee in another file is not followed
         items(notes) { OtherFileRow(it) }
@@ -54,4 +57,11 @@ fun Negatives(notes: List<Note>, flag: MutableState<Boolean>) {
 fun PreviewList() {
     // preview data is static
     LazyColumn { items(listOf(Note(1, "a"))) { var x by remember { mutableStateOf(1) }; Text("$x") } }
+}
+
+// Review 43's case for this rule: a preview annotation through an import alias.
+@Demo
+@Composable
+fun AliasedPreview(notes: List<Note>) {
+    LazyColumn { items(notes) { var x by remember { mutableStateOf(1) }; Text("$x") } }
 }

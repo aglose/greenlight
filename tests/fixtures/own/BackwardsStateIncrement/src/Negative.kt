@@ -8,6 +8,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SnapshotMutationPolicy
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,4 +72,57 @@ fun AfterThrow(n0: Int) {
     Text("$n")
     error("stop")
     n++                                               // never reached
+}
+
+// Review 39: the exit depends on the state, so the loop stops after one more pass.
+@Composable
+fun Once() {
+    var n by remember { mutableIntStateOf(0) }
+    Text("$n")
+    if (n >= 1) return
+    n++
+}
+
+// The same through a local: the condition reads something other than parameters.
+@Composable
+fun OnceThroughLocal() {
+    var n by remember { mutableIntStateOf(0) }
+    Text("$n")
+    val done = n >= 1
+    if (done) return
+    n++
+}
+
+// Review 40: a Float (or Double) increment can round back to the same value.
+@Composable
+fun Big() {
+    val n = remember { mutableFloatStateOf(16777216f) }
+    Text("${n.floatValue}")
+    n.floatValue++
+}
+
+@Composable
+fun BigDouble() {
+    var d by remember { mutableDoubleStateOf(1.0) }
+    Text("$d")
+    d += 1.0
+}
+
+@Composable
+fun FloatState() {
+    var f by remember { mutableStateOf(1f) }
+    Text("$f")
+    f -= 0.5f
+}
+
+// Review 41: an explicit policy may take every change as equivalent.
+@Composable
+fun Policy() {
+    val n = remember {
+        mutableStateOf(0, object : SnapshotMutationPolicy<Int> {
+            override fun equivalent(a: Int, b: Int): Boolean = true
+        })
+    }
+    Text("${n.value}")
+    n.value++
 }

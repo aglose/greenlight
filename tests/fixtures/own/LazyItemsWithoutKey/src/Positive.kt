@@ -23,6 +23,8 @@ data class Note(val id: Long, val title: String)
 
 class Untitled(val name: String)
 
+class Hidden(private val id: Int, val title: String)
+
 @Composable
 fun Expandable(notes: List<Note>) {
     LazyColumn {
@@ -94,5 +96,16 @@ fun androidx.compose.foundation.lazy.LazyListScope.noteRows(notes: List<Note>) {
     items(notes) { note -> // EXPECT
         var expanded by rememberSaveable { mutableStateOf(false) }
         Text(if (expanded) note.title else "…")
+    }
+}
+
+// Review 24: the element's `id` is private: reported, but no `key = { it.id }` edit.
+@Composable
+fun HiddenIds(rows: List<Hidden>) {
+    LazyColumn {
+        items(rows) { row -> // EXPECT (no fix: `id` is private)
+            var open by remember { mutableStateOf(false) }
+            Text(if (open) row.title else "…")
+        }
     }
 }

@@ -20,8 +20,8 @@
 //!
 //! The fix is `suggested`: the call becomes its lambda form (`this.` on every property, since a
 //! local of the same name would shadow it), and the import is added. It is left out (the finding
-//! kept) for `background` with a shape, for `scale(E)` with an `E` that is not a plain read (it
-//! would be evaluated twice), and where an argument holds anything but literals, operators, locals,
+//! kept) where a comment lies in the call it replaces, for `background` with a shape, for
+//! `scale(E)` with an `E` that is not a plain read (it would be evaluated twice), and where an argument holds anything but literals, operators, locals,
 //! `.value` reads and calls known not to be `@Composable` (a name the lambda's receiver could take,
 //! `this`, `MaterialTheme.colors`, a call the resolver cannot pin down).
 //!
@@ -430,6 +430,10 @@ fn fix(cx: &mut Typed, call: u32, form: Form) -> Option<Vec<Edit>> {
             (format!("drawBehind {{ drawRect({}) }}", text(*e)), DRAW_BEHIND)
         }
     };
+    // The whole call is replaced: a comment anywhere in it would be lost.
+    if has_comment(f, call) {
+        return None;
+    }
     let (start, end) = f.span(call);
     let mut edits = vec![Edit { start, end, text: body }];
     edits.extend(edit::add_import(f, import)?);
@@ -487,4 +491,14 @@ fn movable_call(cx: &mut Typed, call: u32) -> bool {
         return false;
     }
     arg_exprs(f, call).into_iter().all(|a| movable(cx, a))
+}
+
+/// Whether a comment lies between the first and the last token of a node.
+fn has_comment(f: &KtFile, n: u32) -> bool {
+    let toks = f.toks();
+    let (s, e) = (f.tree.tok_start[n as usize] as usize, f.tree.tok_end[n as usize] as usize);
+    if e > toks.len() || e <= s + 1 {
+        return false;
+    }
+    toks[s..e].windows(2).any(|w| !f.src[w[0].end as usize..w[1].start as usize].iter().all(|b| b.is_ascii_whitespace()))
 }

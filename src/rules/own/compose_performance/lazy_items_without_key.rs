@@ -16,10 +16,12 @@
 //!   the same file whose body has one of those (one level). The content of a lazy scope nested in
 //!   the item (`items`, `item`, `stickyHeader` inside it) is left to that scope's own call;
 //! - the list is not fixed: `listOf`/`arrayOf`/`listOfNotNull` of literals or enum entries, and
-//!   `E.entries`/`E.values()`, are silent; so are a `*Preview` function and test sources.
+//!   `E.entries`/`E.values()`, written there or held by a local `val`, are silent; so are a
+//!   `*Preview` function (an import alias resolved) and test sources.
 //!
 //! The fix is `suggested`: `key = { it.id }` (`{ _, item -> item.id }` for `itemsIndexed`) when
-//! the element type has exactly one property `id`, a non-null `String`, `Int` or `Long`; the edit
+//! the element type has exactly one property `id`, a non-null `String`, `Int` or `Long`, that the
+//! call site can read (not `private` or `protected`; `internal` only from its own file); the edit
 //! is left out otherwise (the key needs domain knowledge) and where a positional argument follows
 //! the list.
 //!
@@ -146,14 +148,16 @@ fn is_lazy_items(cx: &mut Typed, call: u32) -> bool {
     }) == Some(true)
 }
 
-/// Whether the named function around a node is a preview: an annotation whose simple name has
-/// `Preview` in it (`@Preview`, `@PreviewLightDark`, `@PreviewsDayNight`).
+/// Whether the named function around a node is a preview: an annotation whose simple name (or,
+/// for an import alias, the imported name's) has `Preview` in it (`@Preview`, `@PreviewLightDark`, `@PreviewsDayNight`).
 fn in_preview(f: &KtFile, n: u32) -> bool {
     let mut cur = f.tree.parent_of(n);
     while let Some(p) = cur {
         if f.tree.k(p) == K::Fun && f.name(p).is_some() && !is_local(f, p) {
             return f.annotations(p).any(|a| {
                 let name = f.tree.child(a, K::TypeReference).map(|t| f.text(t)).unwrap_or_default();
+                // Through an import's alias (`import …Preview as Demo`) to the name it stands for.
+                let name = imported(f, name).unwrap_or(name);
                 let simple = name.rsplit(|&b| b == b'.').next().unwrap_or_default();
                 simple.windows(7).any(|w| w == b"Preview")
             });
@@ -166,9 +170,21 @@ fn in_preview(f: &KtFile, n: u32) -> bool {
 /// A list that never changes order: `listOf(…)`/`arrayOf(…)`/`listOfNotNull(…)` of literals or
 /// enum entries, `E.entries`, `E.values()`.
 fn fixed_list(cx: &mut Typed, list: u32) -> bool {
+    fixed_list_at(cx, list, true)
+}
+
+/// `fixed_list`; `follow`: a local non-delegated `val` is followed to its initializer (once).
+fn fixed_list_at(cx: &mut Typed, list: u32, follow: bool) -> bool {
     let f = cx.f;
     let tree = f.tree;
     let e = deparenthesize(f, list);
+    if follow && tree.k(e) == K::NameRef {
+        let crate::sem::infer::Val::Local(crate::sem::Local::Var(decl)) = cx.sem.resolve_value(e, f.text(e)) else { return false };
+        if tree.k(decl) != K::Property || !is_local(f, decl) || f.own_token(decl, T::Val).is_none() || tree.child(decl, K::PropertyDelegate).is_some() {
+            return false;
+        }
+        return initializer(f, decl).is_some_and(|init| fixed_list_at(cx, init, false));
+    }
     match tree.k(e) {
         K::Call => {
             let Some(name @ (b"listOf" | b"arrayOf" | b"listOfNotNull")) = callee_name(f, e) else { return false };
@@ -317,6 +333,16 @@ fn same_file_composable_holds(cx: &mut Typed, call: u32) -> bool {
     holds_position_state(cx, body, false)
 }
 
+/// Whether the call site can read a property: not `private` or `protected`, and `internal` only
+/// when it is declared in this file (so in this module).
+fn accessible(cx: &mut Typed, sig: &Sig) -> bool {
+    use crate::sem::stub::flag;
+    if sig.flags & (flag::PRIVATE | flag::PROTECTED) != 0 {
+        return false;
+    }
+    sig.flags & flag::INTERNAL == 0 || cx.sem.node_of_sig(sig).is_some()
+}
+
 /// The edit adding `key = { it.id }` when the element type has one `id` of a key type.
 fn fix(cx: &mut Typed, call: u32, list_arg: u32, list: u32, key: Option<u32>, indexed: bool) -> Option<Edit> {
     let f = cx.f;
@@ -329,7 +355,7 @@ fn fix(cx: &mut Typed, call: u32, list_arg: u32, list: u32, key: Option<u32>, in
     let fits = complete
         && id.sig.kind == SigKind::Prop
         && matches!(&id.sig.ret, Ty::Class { fq, null: ty::Null::NotNull, .. } if matches!(&**fq, "kotlin.String" | "kotlin.Int" | "kotlin.Long"));
-    if !fits {
+    if !fits || !accessible(cx, &id.sig) {
         return None;
     }
     let lambda = if indexed { "{ _, item -> item.id }" } else { "{ it.id }" };

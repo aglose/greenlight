@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fixture.flows.PreviewLightDark as Demo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,3 +75,11 @@ fun Own(repo: Repo) {
 
 @Composable
 fun <T> StateFlow<T>.collectAsStateOwn(): State<T> = collectAsStateWithLifecycle()
+
+// Review 43: a preview annotation through an import alias.
+@Demo
+@Composable
+fun AliasedPreview(f: StateFlow<Int>) {
+    val x by f.collectAsState()
+    Text("$x")
+}

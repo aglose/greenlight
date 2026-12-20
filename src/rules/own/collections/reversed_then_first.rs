@@ -99,7 +99,7 @@ impl LintCheck for Check {
         let at = tree.first_child(n).unwrap_or(n);
         out.report(&META, n, f.span(at).0, format!("`reversed().{old}` copies the list to search it from the end: use `{new}`"));
         // `first { p }` → `last { p }` throws with another message.
-        if (old == "first" && lambda.is_some()) || tree.child(search, K::TypeArgumentList).is_some() || names_label(f, search, old.as_bytes()) {
+        if (old == "first" && lambda.is_some()) || tree.child(search, K::TypeArgumentList).is_some() {
             return;
         }
         // The new call's receiver is `x`: what `new` means on `x`'s type.
@@ -215,12 +215,4 @@ fn plain_read(cx: &mut Typed, recv: u32, sel: u32) -> bool {
     }
     let Ok(props) = cx.sem.selector_props(recv, sel) else { return false };
     props.first().is_some_and(|s| s.kind == SigKind::Prop && s.member && s.decl.is_some() && s.recv.is_none() && s.flags & (flag::GETTER | flag::DELEGATED | flag::EXPECT) == 0)
-}
-
-/// Whether the code of a call names the label its name gives a lambda (`return@firstOrNull`).
-fn names_label(f: &KtFile, call: u32, name: &[u8]) -> bool {
-    let (s, e) = f.span(call);
-    let text = &f.src[s as usize..e as usize];
-    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-    text.windows(name.len() + 1).enumerate().any(|(i, w)| w[0] == b'@' && &w[1..] == name && text.get(i + name.len() + 1).is_none_or(|&b| !ident(b)))
 }

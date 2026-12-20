@@ -259,7 +259,7 @@ pub fn binds_only_to(cx: &mut Typed, call: u32, recv: &Ty, name: &str, packages:
         return None;
     }
     let exts = cx.sem.receiver_exts(call, name.as_bytes(), &t).ok()?;
-    Some(!exts.is_empty() && exts.iter().all(|c| c.sig.kind == SigKind::Fun && !c.sig.member && packages.contains(&&*c.sig.owner)))
+    Some(!exts.is_empty() && exts.iter().all(|c| c.sig.kind == SigKind::Fun && !c.sig.member && &*c.sig.name == name && packages.contains(&&*c.sig.owner)))
 }
 
 /// The loop node `n` runs once per iteration of, in the same function (what `in_loop` answers,
@@ -483,7 +483,7 @@ pub fn call_on_means(cx: &mut Typed, call: u32, t: &Ty, name: &str, accept: impl
         return Some(false);
     }
     let exts = cx.sem.receiver_exts(call, name.as_bytes(), t).ok()?;
-    Some(!exts.is_empty() && exts.iter().all(|c| accept(&c.sig)))
+    Some(!exts.is_empty() && exts.iter().all(|c| &*c.sig.name == name && accept(&c.sig)))
 }
 
 #[cfg(test)]

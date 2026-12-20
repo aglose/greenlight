@@ -32,8 +32,8 @@ pub static META: RuleMeta = RuleMeta {
 };
 
 pub static REMEDY: Remedy = Remedy {
-    summary: "`map { }` followed by `sum()`/`max()`/`min()` builds a throwaway list; fold with `sumOf`/`maxOf`/`minOf` instead.",
-    rationale: "`map` allocates an `ArrayList` holding every projected (boxed) value only for `sum()` or `max()` to read it once. In the Kotlin standard library (`_Collections.kt`), `sumOf`, `maxOf` and `minOf` run the same loop over the selector's values, so the result, the order of selector calls and the empty-input behaviour are unchanged, without the list.",
+    summary: "`map { }` followed by `sum()`/`max()`/`min()` builds a throwaway list (or, on a sequence, adds a step); fold with `sumOf`/`maxOf`/`minOf` instead.",
+    rationale: "On a collection or an array, `map` allocates an `ArrayList` holding every projected (boxed) value only for `sum()` or `max()` to read it once; on a `Sequence` it adds a lazy step (a `TransformingSequence`) that every value is pulled through. In the Kotlin standard library (`_Collections.kt`, `_Sequences.kt`), `sumOf`, `maxOf` and `minOf` run the same loop over the selector's values, so the result, the order of selector calls and the empty-input behaviour are unchanged, without the list or the extra step.",
     how_to_fix: "Rename the `map` call to `sumOf` (for `sum()`), `maxOf`/`minOf` (for `max()`/`min()`) or `maxOfOrNull`/`minOfOrNull` (for the `OrNull` forms), keep its lambda or reference as it is, and delete the following `.sum()`/`.max()`/… call. If the lambda contains `return@map`, rename that label to the new function name. For a `Map` receiver and `sum()`, write `entries.sumOf { … }`.",
     before: "data class Item(val name: String, val price: Int)\n\nfun total(items: List<Item>): Int = items.map { it.price }.sum()\n\nfun longestName(items: List<Item>): Int = items.map { it.name.length }.max()\n",
     after: "data class Item(val name: String, val price: Int)\n\nfun total(items: List<Item>): Int = items.sumOf { it.price }\n\nfun longestName(items: List<Item>): Int = items.maxOf { it.name.length }\n",
@@ -147,21 +147,22 @@ impl LintCheck for Check {
         if !map_sum && !replacement_exists(cx, new, &receiver) {
             return;
         }
+        // The name the message gives must mean the standard library's function there (the
+        // receiver's own, or a project's extension of that name, would be another call): a
+        // receiver written out, of a known type.
+        let Some(inner) = inner else { return };
+        let Some(recv_expr) = tree.first_child(inner) else { return };
+        let Some(recv_ty) = ask::type_of(cx, recv_expr) else { return };
+        let binds = if map_sum { entries_type(cx, &recv_ty).and_then(|t| ask::binds_only_to(cx, map, &t, "sumOf", PACKAGES)) } else { ask::binds_only_to(cx, map, &recv_ty, new, PACKAGES) };
+        if binds != Some(true) {
+            return;
+        }
         let at = tree.first_child(map).unwrap_or(map);
         let shown = if map_sum { "entries.sumOf" } else { new };
         out.report(&META, map, f.span(at).0, format!("Use `{shown} {{ … }}` instead of `map {{ … }}.{term_name}()`"));
         // The edit: a lambda (not a reference), not `Map` with `sum`, the chain all `.` or all
-        // `?.`, and the new name the standard library's function there.
-        if lambda.is_none() || map_sum || names_label(f, map, b"map") {
-            return;
-        }
-        let Some(inner) = inner else { return };
-        if (tree.k(inner) == K::SafeQualified) != (tree.k(outer) == K::SafeQualified) {
-            return;
-        }
-        let Some(recv_expr) = tree.first_child(inner) else { return };
-        let Some(recv_ty) = ask::type_of(cx, recv_expr) else { return };
-        if ask::binds_only_to(cx, map, &recv_ty, new, PACKAGES) != Some(true) {
+        // `?.` (`edit::rename_call` withholds it where a label names `map` or the new name).
+        if lambda.is_none() || map_sum || (tree.k(inner) == K::SafeQualified) != (tree.k(outer) == K::SafeQualified) {
             return;
         }
         if let (Some(rename), Some(delete)) = (edit::rename_call(f, map, new), edit::delete_chained_call(f, n)) {
@@ -169,6 +170,14 @@ impl LintCheck for Check {
             out.fix(delete);
         }
     }
+}
+
+/// The type of a `Map`'s `entries` (`Set<Map.Entry<K, V>>`), from the member.
+fn entries_type(cx: &mut Typed, map: &Ty) -> Option<Ty> {
+    let t = ty::with_null(map.clone(), ty::Null::NotNull);
+    let (members, complete) = cx.sem.members(&t, "entries");
+    let [m] = &members[..] else { return None };
+    (complete && m.sig.kind == SigKind::Prop).then(|| ty::subst(&m.sig.ret, &m.env))
 }
 
 /// The class of `map`'s result (`List` or `Sequence`) and its element type (`R` of `List<R>`),
@@ -311,13 +320,4 @@ fn int_arithmetic(f: &KtFile, e: u32) -> bool {
         }
         _ => false,
     }
-}
-
-/// Whether the code of a call names the label its name gives a lambda (`return@map`,
-/// `this@map`), which renaming the call would break.
-fn names_label(f: &KtFile, call: u32, name: &[u8]) -> bool {
-    let (s, e) = f.span(call);
-    let text = &f.src[s as usize..e as usize];
-    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-    text.windows(name.len() + 1).enumerate().any(|(i, w)| w[0] == b'@' && &w[1..] == name && text.get(i + name.len() + 1).is_none_or(|&b| !ident(b)))
 }

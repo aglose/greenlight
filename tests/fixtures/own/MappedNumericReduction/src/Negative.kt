@@ -75,3 +75,6 @@ fun byReference(names: List<String>): Int = names.map(String::length).sum()
 
 // A safe call: the resolver does not type `it` in `items?.map { … }`.
 fun safeCall(items: List<Item>?): Int? = items?.map { it.price }?.sum()
+
+// An implicit receiver: what `sumOf` would mean there is not known.
+fun List<Item>.implicit(): Int = map { it.price }.sum()

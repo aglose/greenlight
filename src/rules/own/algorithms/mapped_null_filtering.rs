@@ -6,9 +6,13 @@
 //! parameter): a function of the project's or a library's of the same name, a `Flow`, or a call
 //! the resolver cannot pin down is silent. `xs?.map { … }?.filterNotNull()` is reported too and
 //! becomes `xs?.mapNotNull { … }`, of the same type; a chain that mixes `.` and `?.` is not (the
-//! fix would change the expression's type). The edit is left out, and the finding kept, where it
-//! would lose a comment, where the lambda names its label (`return@map`), and where `map` is
-//! given type arguments (`mapNotNull`'s are bounded).
+//! fix would change the expression's type). Silent, too, where `mapNotNull` written there would
+//! not mean the standard library's function only (a member, a project's extension, an import
+//! under that name of another function, an implicit receiver: `ask::binds_only_to`). The edit is
+//! left out, and the finding kept, where it would lose a comment, where a label in the call names
+//! `map` or `mapNotNull` (`return@map`, `` return@`map` ``, an outer `return@mapNotNull`:
+//! `edit::rename_call`), and where either call is given type arguments (`mapNotNull`'s are
+//! bounded; `filterNotNull<Number>()` widens the result).
 
 use crate::rules::own::prelude::*;
 
@@ -88,9 +92,19 @@ impl LintCheck for Check {
         if ask::callees(cx, n, |_, c| Some(stdlib(c, "filterNotNull", FILTER_RECEIVERS))) != Some(true) {
             return;
         }
+        // `mapNotNull` must mean the standard library's function there (a member, or a project's
+        // more specific extension, would be another call): a receiver written out, of a known
+        // type.
+        let Some(recv_expr) = inner.and_then(|q| tree.first_child(q)) else { return };
+        let Some(recv_ty) = ask::type_of(cx, recv_expr) else { return };
+        if ask::binds_only_to(cx, map, &recv_ty, "mapNotNull", ask::STDLIB_COLLECTIONS) != Some(true) {
+            return;
+        }
         let at = tree.first_child(map).unwrap_or(map);
         out.report(&META, map, f.span(at).0, "`map { … }.filterNotNull()` can be one `mapNotNull { … }` call");
-        if tree.child(map, K::TypeArgumentList).is_some() || names_label(f, map, b"map") {
+        // Type arguments on either call fix a type the edit would leave to inference
+        // (`filterNotNull<Number>()` makes a `List<Number>`).
+        if tree.child(map, K::TypeArgumentList).is_some() || tree.child(n, K::TypeArgumentList).is_some() {
             return;
         }
         if let (Some(rename), Some(delete)) = (edit::rename_call(f, map, "mapNotNull"), edit::delete_chained_call(f, n)) {
@@ -110,13 +124,4 @@ fn arg_count(f: &KtFile, call: u32) -> usize {
             _ => 0,
         })
         .sum()
-}
-
-/// Whether the code of a call names the label its name gives a lambda (`return@map`,
-/// `this@map`), which renaming the call would break.
-fn names_label(f: &KtFile, call: u32, name: &[u8]) -> bool {
-    let (s, e) = f.span(call);
-    let text = &f.src[s as usize..e as usize];
-    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-    text.windows(name.len() + 1).enumerate().any(|(i, w)| w[0] == b'@' && &w[1..] == name && text.get(i + name.len() + 1).is_none_or(|&b| !ident(b)))
 }

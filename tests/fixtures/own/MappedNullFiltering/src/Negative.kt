@@ -37,3 +37,6 @@ fun user(b: Box<String>): List<Int?> = b.map { it.toIntOrNull() }.filterNotNull(
 
 // Not resolved: silent.
 fun unknown(xs: NoSuchType) = xs.map { it }.filterNotNull()
+
+// An implicit receiver: what `mapNotNull` would mean there is not known.
+fun implicitReceiver(xs: List<String>): List<Int> = with(xs) { map { it.toIntOrNull() }.filterNotNull() }

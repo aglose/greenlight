@@ -105,7 +105,7 @@ impl LintCheck for Check {
         }
         let at = tree.first_child(n).unwrap_or(n);
         out.report(&META, n, f.span(at).0, format!("The list built by `{name}` is never used: call `{new}` instead"));
-        if lambda.is_none() || tree.child(n, K::TypeArgumentList).is_some() || names_label(f, n, name.as_bytes()) {
+        if lambda.is_none() || tree.child(n, K::TypeArgumentList).is_some() {
             return;
         }
         if ask::renamed_call_means(cx, n, new, |s| s.kind == SigKind::Fun && !s.member && &*s.name == new && PACKAGES.contains(&&*s.owner)) != Some(true) {
@@ -156,13 +156,4 @@ fn returns_own_parameter(f: &KtFile, lambda: u32) -> bool {
         None => text == b"it",
         Some(ps) => tree.children(ps).filter(|&p| tree.k(p) == K::ValueParameter).any(|p| f.name(p) == Some(text)),
     }
-}
-
-/// Whether the code of a call names the label its name gives a lambda (`return@map`,
-/// `this@map`), which renaming the call would break.
-fn names_label(f: &KtFile, call: u32, name: &[u8]) -> bool {
-    let (s, e) = f.span(call);
-    let text = &f.src[s as usize..e as usize];
-    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-    text.windows(name.len() + 1).enumerate().any(|(i, w)| w[0] == b'@' && &w[1..] == name && text.get(i + name.len() + 1).is_none_or(|&b| !ident(b)))
 }

@@ -120,7 +120,10 @@ impl LintCheck for Check {
         if tree.child(sort, K::TypeArgumentList).is_some() || arg_count(f, sort) != usize::from(keyed) {
             return;
         }
-        // The selector: a property reference, or a lambda of one expression without effects.
+        // The selector: a property reference, or a lambda of one expression without effects. A
+        // project property with a getter or a delegate of its own is still read once per element
+        // by the scan, but in another order than by the sort: no edit (the advice still holds).
+        let mut plain = true;
         let selector = if keyed {
             let Some(arg) = only_argument(f, sort).and_then(|a| unlabeled(f, a)) else { return };
             match tree.k(arg) {
@@ -130,12 +133,14 @@ impl LintCheck for Check {
                     if !quiet(cx, e, param) {
                         return;
                     }
+                    plain = !reads_written_getter(cx, e);
                     Some(e)
                 }
                 K::CallableRef => {
                     if !property_reference(cx, arg) {
                         return;
                     }
+                    plain = !reads_written_getter(cx, arg);
                     None
                 }
                 _ => return,
@@ -153,19 +158,38 @@ impl LintCheck for Check {
         let Some(receiver) = ask::callees(cx, sort, |_, c| stdlib(c, sort_str, SORT_RECEIVERS).then(|| ask::receiver_class(c).map(String::from)).flatten()) else {
             return;
         };
+        // Whether the comparisons are the standard library's own (a primitive's or a `String`'s
+        // `compareTo`): elsewhere the sort and the scan call a class's `compareTo` in another
+        // order, so the edit is left out (the advice still holds).
+        let mut standard_order = true;
         if !keyed {
             let Some(element) = element_type(cx, sort) else { return };
             if NOT_FLOATING.contains(&element.as_str()) || (!first && !VALUE_TYPES.contains(&element.as_str())) {
                 return;
             }
+            // `String` on a `last` row: of equal strings the sort puts the last one there, the
+            // scan keeps the first (another reference).
+            standard_order = PRIMITIVES.contains(&element.as_str()) || (element == "kotlin.String" && first);
         }
         // The key's type: known, not null, not a type parameter.
         if let Some(e) = selector {
-            if !ask::type_of(cx, e).is_some_and(|t| matches!(t, Ty::Class { null: ty::Null::NotNull, .. })) && !primitive(cx, e) {
-                return;
+            match ask::type_of(cx, e) {
+                Some(Ty::Class { fq, null: ty::Null::NotNull, .. }) => standard_order = PRIMITIVES.contains(&&*fq) || &*fq == "kotlin.String",
+                _ if primitive(cx, e) => {}
+                _ => return,
             }
+        } else if keyed {
+            standard_order = reference_key_standard(cx, sort);
         }
         if !replacement_exists(cx, &new, &receiver, or_null) {
+            return;
+        }
+        // The name the message gives must mean the standard library's function there: a receiver
+        // written out, of a known type.
+        let Some(inner) = inner else { return };
+        let Some(recv_expr) = tree.first_child(inner) else { return };
+        let Some(recv_ty) = ask::type_of(cx, recv_expr) else { return };
+        if ask::binds_only_to(cx, sort, &recv_ty, &new, ask::STDLIB_COLLECTIONS) != Some(true) {
             return;
         }
         let at = tree.first_child(sort).unwrap_or(sort);
@@ -175,17 +199,10 @@ impl LintCheck for Check {
             format!("Use `{new}()` instead of sorting with `{sort_str}()` to take `{end_name}()`")
         };
         out.report(&META, sort, f.span(at).0, message);
-        // The edit, for the `OrNull` rows only (the others change the exception's message).
-        if !or_null || names_label(f, sort, sort_name) {
-            return;
-        }
-        let Some(inner) = inner else { return };
-        if (tree.k(inner) == K::SafeQualified) != (tree.k(outer) == K::SafeQualified) {
-            return;
-        }
-        let Some(recv_expr) = tree.first_child(inner) else { return };
-        let Some(recv_ty) = ask::type_of(cx, recv_expr) else { return };
-        if ask::binds_only_to(cx, sort, &recv_ty, &new, ask::STDLIB_COLLECTIONS) != Some(true) {
+        // The edit, for the `OrNull` rows only (the others change the exception's message), of
+        // standard comparisons, the chain all `.` or all `?.` (`edit::rename_call` withholds it
+        // where a label names the old or the new name).
+        if !or_null || !standard_order || !plain || (tree.k(inner) == K::SafeQualified) != (tree.k(outer) == K::SafeQualified) {
             return;
         }
         if let (Some(rename), Some(delete)) = (edit::rename_call(f, sort, &new), edit::delete_chained_call(f, n)) {
@@ -193,6 +210,44 @@ impl LintCheck for Check {
             out.fix(delete);
         }
     }
+}
+
+/// Whether a selector reads a project property whose getter or delegate the project writes.
+fn reads_written_getter(cx: &mut Typed, e: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    (e..tree.end[e as usize]).any(|x| {
+        let (recv, sel) = match tree.k(x) {
+            K::DotQualified | K::SafeQualified | K::CallableRef => (tree.first_child(x), tree.last_child(x)),
+            _ => return false,
+        };
+        let (Some(recv), Some(sel)) = (recv, sel) else { return false };
+        if tree.k(sel) != K::NameRef {
+            return false;
+        }
+        let written = |p: &crate::sem::Sig| p.decl.is_some() && p.flags & (crate::sem::stub::flag::GETTER | crate::sem::stub::flag::DELEGATED) != 0;
+        if tree.k(x) == K::CallableRef {
+            let crate::sem::infer::Qual::Class(fq) = cx.sem.qualifier(recv) else { return true };
+            let (members, _) = cx.sem.members(&ty::cls(&fq), std::str::from_utf8(f.text(sel)).unwrap_or_default());
+            return members.iter().any(|m| written(&m.sig));
+        }
+        match cx.sem.selector_props(recv, sel) {
+            Ok(props) => props.iter().any(|p| written(p)),
+            Err(_) => true,
+        }
+    })
+}
+
+/// Whether the property a `sortedBy(X::p)` reference reads is of a primitive type or `String`.
+fn reference_key_standard(cx: &mut Typed, sort: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let Some(r) = only_argument(f, sort).and_then(|a| unlabeled(f, a)).filter(|&r| tree.k(r) == K::CallableRef) else { return false };
+    let names: Vec<u32> = tree.children(r).collect();
+    let [class, prop] = names[..] else { return false };
+    let crate::sem::infer::Qual::Class(fq) = cx.sem.qualifier(class) else { return false };
+    let (members, _) = cx.sem.members(&ty::cls(&fq), std::str::from_utf8(f.text(prop)).unwrap_or_default());
+    !members.is_empty() && members.iter().all(|m| ty::fq_of(&m.sig.ret).is_some_and(|t| PRIMITIVES.contains(&t) || t == "kotlin.String"))
 }
 
 /// The element type of a sort's result (`T` of `List<T>` or `Sequence<T>`), when it is a class
@@ -357,13 +412,4 @@ fn lambda_param<'a>(f: &KtFile<'a>, lambda: u32) -> Option<&'a [u8]> {
             f.name(p)
         }
     }
-}
-
-/// Whether the code of a call names the label its name gives a lambda (`return@sortedBy`), which
-/// renaming the call would break.
-fn names_label(f: &KtFile, call: u32, name: &[u8]) -> bool {
-    let (s, e) = f.span(call);
-    let text = &f.src[s as usize..e as usize];
-    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-    text.windows(name.len() + 1).enumerate().any(|(i, w)| w[0] == b'@' && &w[1..] == name && text.get(i + name.len() + 1).is_none_or(|&b| !ident(b)))
 }

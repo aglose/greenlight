@@ -14,7 +14,7 @@ fun named(xs: List<String>): List<Int> = xs.map(transform = { it.toIntOrNull() }
 
 fun safeCalls(xs: List<String>?): List<Int>? = xs?.map { it.toIntOrNull() }?.filterNotNull()
 
-fun implicitReceiver(xs: List<String>): List<Int> = with(xs) { map { it.toIntOrNull() }.filterNotNull() }
+fun explicitReceiver(xs: List<String>): List<Int> = with(xs) { this.map { it.toIntOrNull() }.filterNotNull() }
 
 fun multiline(xs: List<String>): Int = xs
     .map { it.toIntOrNull() }

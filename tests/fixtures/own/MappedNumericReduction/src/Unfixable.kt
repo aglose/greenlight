@@ -15,8 +15,13 @@ fun doubled(items: List<Item>): Int =
 // Reported, no edit: `.` then `?.` (the fixed expression would change type).
 fun mixed(items: List<Item>): Int? = items.map { it.price }?.sum()
 
-// Reported, no edit: an implicit receiver.
-fun List<Item>.implicit(): Int = map { it.price }.sum()
-
 // Reported, no edit: a Map's `sum` needs `entries.sumOf`.
 fun mapSum(prices: Map<String, Int>): Int = prices.map { it.value }.sum()
+
+// Reported, no edit: `return@sumOf` means the outer `sumOf`; renaming the inner `map` to `sumOf`
+// would capture it (review item 6).
+fun nested(xs: List<String>): Int {
+    return xs.sumOf { n ->
+        xs.map { if (it.length == 1) return@sumOf n.length; it.length }.sum()
+    }
+}

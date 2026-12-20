@@ -18,11 +18,33 @@ fn no_comment_between(f: &KtFile, range: std::ops::Range<u32>) -> bool {
 }
 
 /// Rename a call: its callee's name becomes `new` (`map { … }` → `mapNotNull { … }`). `None` when
-/// the call's callee is not a plain name.
+/// the call's callee is not a plain name, or when a label in the call names its old or its new
+/// name (`return@map`, `return@mapNotNull`, ``break@`forEach` ``, `this@map`): the rename would
+/// move the implicit label of its lambda, so that one of them would mean another lambda or none.
 pub fn rename_call(f: &KtFile, call: u32, new: &str) -> Option<Edit> {
     let callee = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef)?;
+    let old = String::from_utf8_lossy(f.text(callee)).replace('`', "");
+    if names_label(f, call, &[&old, new]) {
+        return None;
+    }
     let (start, end) = f.span(callee);
     Some(Edit { start, end, text: new.to_string() })
+}
+
+/// Whether a label in node `n` (a reference, `return@x`, `break@x`, `continue@x`, `this@x`,
+/// `super@x`, or a definition `x@`) is one of `names`, backticks aside. A fix that renames a call
+/// or moves a lambda to another call changes which lambda an implicit label (the call's name)
+/// means, and must not be offered where one of the names is used.
+pub fn names_label(f: &KtFile, n: u32, names: &[&str]) -> bool {
+    let tree = f.tree;
+    (n..tree.end[n as usize]).any(|x| {
+        if tree.k(x) != K::LabelQualifier {
+            return false;
+        }
+        let text = String::from_utf8_lossy(f.text(x)).replace(['`', '@'], "");
+        let text = text.trim();
+        names.iter().any(|m| *m == text)
+    })
 }
 
 /// Delete a call from a chain: `recv.call(…)` or `recv?.call(…)` becomes `recv`, the `.` or `?.`
@@ -75,6 +97,16 @@ mod tests {
         assert_eq!(fixed("val a = xs.map { f(it) }.filterNotNull()\n").as_deref(), Some("val a = xs.mapNotNull { f(it) }\n"));
         assert_eq!(fixed("val a = xs?.map(::f)?.filterNotNull()\n").as_deref(), Some("val a = xs?.mapNotNull(::f)\n"));
         assert_eq!(fixed("val a = xs\n    .map { f(it) }\n    .filterNotNull()\n    .size\n").as_deref(), Some("val a = xs\n    .mapNotNull { f(it) }\n    .size\n"));
+    }
+
+    #[test]
+    fn a_label_naming_the_old_or_the_new_name_withholds_the_rename() {
+        assert_eq!(fixed("val a = xs.map { if (it == 1) return@`map` null else it }.filterNotNull()\n"), None);
+        assert_eq!(fixed("val a = xs.map { if (it == 1) return@map null else it }.filterNotNull()\n"), None);
+        assert_eq!(fixed("val a = ys.mapNotNull { y -> xs.map { if (it == 1) return@mapNotNull null; it }.filterNotNull().size }\n").map(|_| ()), None);
+        assert_eq!(fixed("val a = xs.map { this@map; it }.filterNotNull()\n"), None);
+        assert_eq!(fixed("val a = xs.map { for (y in it) break@`mapNotNull`; it }.filterNotNull()\n"), None);
+        assert!(fixed("val a = xs.map { if (it == 1) return@forEach; it }.filterNotNull()\n").is_some());
     }
 
     #[test]

@@ -177,3 +177,65 @@ yielded static candidates, of which 5 rules are built. The rest are in items 2, 
 - Whether any set should be on by default in a later release, once an adopter has run it.
 - Whether to keep `CollectAsStateWithoutLifecycle` heuristic: all 27 Element X findings are UI
   code where the lifecycle-aware collector applies, but changing them is a product decision.
+
+## 9. Batch 2 & Compose Stability Inference (2026-12-20)
+
+Added shared deterministic engine helpers and expanded the family from **21 to 42 rules** (27
+non-heuristic warnings + 15 opt-in heuristics; 12 safe autofixes, 11 suggested fixes, 19
+instruction-only):
+
+- **Deterministic effect/purity engine (`src/rules/own/pure.rs`):** `stable_target`,
+  `no_effect_before` (evaluation-order proof that no side-effecting call or write runs before a
+  target read), `is_effect_free_expr`, and `is_fresh_collection`.
+- **12-phase Compose stability inference engine (`src/rules/own/stability.rs`):** primitives/String/
+  functions, type-parameter substitution, nullable unwrap, `value` class unwrap, `@Stable`/
+  `@Immutable`/`@StableMarker` meta-annotations, cycle detection, `KnownStableConstructs` bitmask
+  registry, automatic discovery/parsing of `stability_config.conf` / `compose_stability_config.conf`
+  from `*.gradle.kts` (`*`, `**`, `<*,_>` bitmasks) plus `StrongSkipping.disabled()` detection,
+  `@StabilityInferred(parameters = …)` (`RuntimeStable`), Java classes, collection interfaces, and
+  linearized superclass field-by-field analysis. Memoized per worker on `Cache` and parsed once per
+  run on `Shared`.
+- **Batch 2 rules (17):** `FlatProjectionFusion`, `FirstSuccessfulProjection`, `CountForExistence`,
+  `SortedCardinality`, `MapKeyIterationLookup`, `DuplicateMapProbe`, `MappedToSet`,
+  `BuilderSnapshotForLength`, `EnumValuesAllocation`, `RedundantCollectionCopy`,
+  `UnboundedNestedLazyLayout`, `RandomLazyItemKey`, `SnapshotFlowConstantCapture`,
+  `DerivedStateInputAsRememberKey`, `UpdatedStateValueAsEffectKey`, `UnclosedFilesStream`,
+  `FragmentViewFieldNotCleared`.
+- **Compose stability rules (4):** `UnstableComposableParameter`, `FreshUnstableComposableArg`,
+  `MisleadingComposeStabilityAnnotation`, `UnstableComposeLambdaCapture`.
+
+### Measured performance & corpus audit (release binary, median of 5 warm runs)
+
+| Corpus | Command | Own rules OFF | 27 definite own rules ON | All 42 own rules ON (incl. stability) |
+|---|---|---:|---:|---:|
+| HomeSafe (1,301 `.kt`, 259K LOC) | Full PR `check` (warm) | 526 ms | 502 ms (-23 ms / noise) | 539 ms (+13 ms / +2.5%) |
+| HomeSafe | Full PR `check` (cold `--no-cache`) | 1,545 ms | 1,818 ms (+273 ms) | 1,634 ms (+88 ms) |
+| HomeSafe | Full `baseline` (warm) | 539 ms | 589 ms (+50 ms) | 520 ms (-19 ms / noise) |
+| Element X (4,488 `.kt`, 502K LOC) | Full PR `check` (warm) | 1,193 ms | 1,132 ms (-61 ms / noise) | 1,260 ms (+67 ms / +5.6%) |
+| Element X | Full PR `check` (cold `--no-cache`) | 2,036 ms | 2,104 ms (+68 ms) | 2,888 ms (+852 ms) |
+| Element X | Full `baseline` (warm) | 1,309 ms | 1,396 ms (+87 ms) | 1,300 ms (-9 ms / noise) |
+
+- All 42 own rules alone (warm library cache): **126 ms** on HomeSafe (second pass 85 ms) and
+  **414 ms** on Element X (second pass 90 ms).
+- Findings (post-audit, zero false positives observed in spot checks):
+  - **HomeSafe:** 52 findings with 27 definite rules (`46 FreshUnstableComposableArg`,
+    `5 DistinctCountWithoutList`, `1 DerivedStateInputAsRememberKey`); 264 findings with all 42
+    rules (`+142 UnstableComposableParameter`, `+32 UnstableComposeLambdaCapture`,
+    `+30 MappedToSet`, `+5 AnimatedValueReadInComposition`, `+2 ReversedTraversalCopy`,
+    `+1 RegexInLoop`). `compose_stability_config.conf` was auto-discovered from `build.gradle.kts`,
+    giving zero false positives on `kotlinx.datetime.*` and `kotlin.time.Instant`/`Duration`.
+  - **Element X:** 13 findings with 27 definite rules (`6 DerivedStateInputAsRememberKey`,
+    `2 FlatProjectionFusion`, `2 ReversedThenFirst`, `2 UpdatedStateValueAsEffectKey`,
+    `1 FreshUnstableComposableArg`); 113 findings with all 42 rules (`+59 UnstableComposableParameter`
+    — including tracing `SnackbarMessage.isDisplayed: AtomicBoolean` transitively poisoning
+    `RoomDetailsState`, `PreferencesRootState`, `PreferencesAccountState`, and `BlockedUsersState` —
+    `+27 CollectAsStateWithoutLifecycle`, `+6 MappedToSet`, `+5 AnimatedValueReadInComposition`,
+    `+2 UnstableComposeLambdaCapture`, `+1 ReversedTraversalCopy`).
+- Two precision refinements from the real-corpus audit: `MisleadingComposeStabilityAnnotation`
+  permits idiomatic `@Immutable` wrappers over packed primitive arrays (`ByteArray`/`FloatArray`/
+  `LongArray`/`IntArray`, matching `List`/`Set`/`Map`), and `UpdatedStateValueAsEffectKey` stays
+  silent when the `rememberUpdatedState` local is also read outside the effect (e.g. inside a
+  remembered callback).
+- **Full CI suite:** `tools/ci/test.sh` with the Android SDK and `RUSTFLAGS="-D warnings"`:
+  **1,061 passed, 0 failed, 7 ignored** (32 test binaries, exit 0).
+

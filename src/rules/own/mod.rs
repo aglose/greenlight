@@ -20,6 +20,8 @@ pub mod ask;
 pub mod edit;
 pub mod pairs;
 pub mod prelude;
+pub mod pure;
+pub mod stability;
 
 /// The sets, in the order `rules` lists them. A set's Rust module is its name with `_` for `-`.
 pub const SETS: &[&str] = &["leaks", "collections", "algorithms", "compose-performance"];
@@ -126,16 +128,26 @@ macro_rules! own_rules {
 
 own_rules! {
     algorithms {
+        count_for_existence,
+        duplicate_map_probe,
+        first_successful_projection,
+        flat_projection_fusion,
+        map_key_iteration_lookup,
         mapped_null_filtering,
         mapped_numeric_reduction,
         projected_join,
         regex_in_loop,
         repeated_list_append,
+        sorted_cardinality,
         sorted_endpoint_selection,
     }
     collections {
+        builder_snapshot_for_length,
         discarded_eager_map,
         distinct_count_without_list,
+        enum_values_allocation,
+        mapped_to_set,
+        redundant_collection_copy,
         reversed_then_first,
         reversed_traversal_copy,
     }
@@ -143,16 +155,27 @@ own_rules! {
         animated_value_read_in_composition,
         backwards_state_increment,
         collect_as_state_without_lifecycle,
+        derived_state_input_as_remember_key,
         fresh_object_effect_key,
+        fresh_unstable_composable_arg,
         lazy_items_without_key,
+        misleading_compose_stability_annotation,
+        random_lazy_item_key,
+        snapshot_flow_constant_capture,
+        unbounded_nested_lazy_layout,
+        unstable_composable_parameter,
+        unstable_compose_lambda_capture,
+        updated_state_value_as_effect_key,
     }
     leaks {
         await_close_without_cleanup,
         callback_flow_without_await_close,
         disposable_effect_without_unregister,
+        fragment_view_field_not_cleared,
         lifecycle_scope_never_cancelled,
         media_resource_not_released,
         registered_never_unregistered,
+        unclosed_files_stream,
     }
 }
 

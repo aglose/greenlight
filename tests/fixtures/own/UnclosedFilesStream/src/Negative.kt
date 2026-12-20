@@ -1,0 +1,8 @@
+package fixtures.unclosedfilesstream
+
+import java.nio.file.Files
+import java.nio.file.Path
+
+fun safeCount(dir: Path): Long = Files.list(dir).use { it.count() }
+
+fun safeLines(file: Path): String = Files.lines(file).use { s -> s.filter { it.isNotEmpty() }.findFirst().orElse("") }

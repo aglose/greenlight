@@ -11,27 +11,48 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 
 | Rule | Set | State | Fix | What it finds |
 |---|---|---|---|---|
+| `CountForExistence` | algorithms | on with its set | suggested | `count { … } > 0` / `== 0` scans every element instead of `any` / `none` |
+| `DuplicateMapProbe` | algorithms | heuristic | none | `if (m.containsKey(k)) … m[k]` hashes the same key twice on non-null value maps |
+| `FirstSuccessfulProjection` | algorithms | on with its set | suggested | `mapNotNull { … }.firstOrNull()` maps every element instead of `firstNotNullOfOrNull` |
+| `FlatProjectionFusion` | algorithms | on with its set | safe | `map { … }.flatten()` is one `flatMap { … }` |
+| `MapKeyIterationLookup` | algorithms | heuristic | none | `for (k in m.keys) … m[k]` hashes every key again instead of iterating entries |
 | `MappedNullFiltering` | algorithms | on with its set | safe | `map { … }.filterNotNull()` is one `mapNotNull { … }` |
 | `MappedNumericReduction` | algorithms | on with its set | safe | `map { }` then `sum()`/`max()`/`min()`: fold with `sumOf`/`maxOf`/`minOf` |
 | `ProjectedJoin` | algorithms | on with its set | safe | `map { }` before `joinToString()`: give the projection to `joinToString` |
-| `SortedEndpointSelection` | algorithms | on with its set | safe | sorting to take one element: `minBy`/`maxBy`/`min`/`max` |
 | `RegexInLoop` | algorithms | heuristic | none | a constant regular expression compiled on every iteration |
 | `RepeatedListAppend` | algorithms | heuristic | none | a `List` or `String` rebuilt from itself plus one piece on every iteration |
+| `SortedCardinality` | algorithms | on with its set | safe | `sorted().size` / `.count()` / `.isEmpty()` sorts only to check cardinality |
+| `SortedEndpointSelection` | algorithms | on with its set | safe | sorting to take one element: `minBy`/`maxBy`/`min`/`max` |
+| `BuilderSnapshotForLength` | collections | on with its set | safe | `StringBuilder.toString().length` / `.isEmpty()` allocates a throwaway `String` |
 | `DiscardedEagerMap` | collections | on with its set | safe | a `map` whose result is never used: `forEach` |
 | `DistinctCountWithoutList` | collections | on with its set | safe | `distinct().size`: `toSet().size` |
+| `EnumValuesAllocation` | collections | on with its set | safe | `MyEnum.values()` allocates a new array on every call: use `MyEnum.entries` |
+| `MappedToSet` | collections | heuristic | suggested | `map { … }.toSet()` allocates an intermediate list before building the set |
+| `RedundantCollectionCopy` | collections | on with its set | safe | chained copies like `toList().toSet()` or `toList().toMutableList()` copy twice |
 | `ReversedThenFirst` | collections | on with its set | safe | `reversed().firstOrNull { }`: `lastOrNull { }` |
 | `ReversedTraversalCopy` | collections | heuristic | suggested | `reversed()` only to iterate backwards: `asReversed()` |
-| `BackwardsStateIncrement` | compose-performance | on with its set | none | a state written in composition after it was read |
-| `FreshObjectEffectKey` | compose-performance | on with its set | none | an effect or `remember` key that is a new object on every recomposition |
 | `AnimatedValueReadInComposition` | compose-performance | heuristic | suggested | an animated value read by a value-form modifier (`alpha(x)`, `rotate(x)`, `background(c)`) |
+| `BackwardsStateIncrement` | compose-performance | on with its set | none | a state written in composition after it was read |
 | `CollectAsStateWithoutLifecycle` | compose-performance | heuristic | suggested | `collectAsState()` in Android UI where `collectAsStateWithLifecycle()` is available |
+| `DerivedStateInputAsRememberKey` | compose-performance | on with its set | none | keying `remember` around `derivedStateOf` on a snapshot `State` read |
+| `FreshObjectEffectKey` | compose-performance | on with its set | none | an effect or `remember` key that is a new object on every recomposition |
+| `FreshUnstableComposableArg` | compose-performance | on with its set | none | passing a fresh `listOf(…)` or unstable model constructor to a `@Composable`, defeating Strong Skipping |
 | `LazyItemsWithoutKey` | compose-performance | heuristic | suggested | lazy `items` without a `key` whose content holds state |
+| `MisleadingComposeStabilityAnnotation` | compose-performance | on with its set | none | `@Immutable` class declaring a mutable `var` or `MutableList`/`HashMap`/`StringBuilder` field |
+| `RandomLazyItemKey` | compose-performance | on with its set | none | `UUID.randomUUID()` / `Random` / `System.nanoTime()` inside a lazy item `key` |
+| `SnapshotFlowConstantCapture` | compose-performance | on with its set | none | `snapshotFlow { … }` block that reads no Compose `State` and never re-emits |
+| `UnboundedNestedLazyLayout` | compose-performance | on with its set | none | lazy layout inside a same-axis scrollable parent without a size bound (measure-time crash) |
+| `UnstableComposableParameter` | compose-performance | heuristic | none | restartable `@Composable` parameter whose 12-phase Compose stability is unstable |
+| `UnstableComposeLambdaCapture` | compose-performance | heuristic | none | lambda passed to a `@Composable` capturing a freshly allocated unstable local |
+| `UpdatedStateValueAsEffectKey` | compose-performance | on with its set | none | `rememberUpdatedState` value passed as a `LaunchedEffect`/`DisposableEffect`/`produceState` key |
 | `AwaitCloseWithoutCleanup` | leaks | on with its set | suggested | a `callbackFlow` that registers a callback and does not undo it in `awaitClose { }` |
 | `CallbackFlowWithoutAwaitClose` | leaks | on with its set | suggested | a `callbackFlow` block that can end without `awaitClose` |
 | `DisposableEffectWithoutUnregister` | leaks | on with its set | suggested | a `DisposableEffect` that registers a callback and does not undo it in `onDispose` |
-| `MediaResourceNotReleased` | leaks | on with its set | suggested | a local media codec, player, recorder or handler thread never released |
+| `FragmentViewFieldNotCleared` | leaks | heuristic | none | `Fragment` `View`/`ViewBinding` field assigned in view creation and never cleared in `onDestroyView` |
 | `LifecycleScopeNeverCancelled` | leaks | heuristic | none | a coroutine scope created by a lifecycle component and never cancelled |
+| `MediaResourceNotReleased` | leaks | on with its set | suggested | a local media codec, player, recorder or handler thread never released |
 | `RegisteredNeverUnregistered` | leaks | heuristic | none | a component that registers a system callback and never unregisters it |
+| `UnclosedFilesStream` | leaks | on with its set | none | `Files.list`/`lines`/`walk`/`find` stream consumed without `.use { … }` |
 
 All of them need resolved types: without a classpath or `.greenlight/model` they say nothing.
 
@@ -221,9 +242,19 @@ existing rule. A rule that needs no types implements `kinds`/`node` (syntax only
 Options: implement `configure(&mut self, cfg: &RuleConfig)` and read them from `cfg` as any lint
 check does; they come from the rule's own table.
 
-### What a rule can ask (`rules::own::ask`)
+### What a rule can ask (`rules::own::ask`, `rules::own::pure`, `rules::own::stability`)
 
-Every answer is `Option<…>`: `None` is "not known", and a rule reports only on `Some(true)`.
+Every answer is `Option<…>` (or `Stability::Unknown`): `None` / `Unknown` is "not known", and a
+rule reports only on a certain yes.
+
+- **`rules::own::pure`** provides deterministic effect-freedom helpers: `stable_target` (resolves a
+  variable/property/literal to a stable reference), `no_effect_before` (proves no side-effecting
+  call, assignment, or control-flow step runs before a read in evaluation order),
+  `is_effect_free_expr`, and `is_fresh_collection`.
+- **`rules::own::stability`** implements Jetpack Compose's 12-phase stability inference algorithm
+  (`stability_of(cx, &ty) -> Stability`), memoized per worker thread on `Cache`, with automatic
+  discovery and parsing of `composeCompiler { stabilityConfigurationFile(s) }` (`*`, `**`,
+  `<*,_>` bitmasks) and Strong Skipping disable flags from the project's `*.gradle.kts` scripts.
 
 ```rust
 fn callees<X: PartialEq>(cx: &mut Typed, call: u32, ask: impl FnMut(&mut Typed, &Callee) -> Option<X>) -> Option<X>

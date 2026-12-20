@@ -35,6 +35,7 @@ Exists on the branch:
 | Adversarial review of a 20-rule shortlist | 2 Opus agents | 22 specifications (two rules split off, `EmptyOnDispose` dropped: its 4 Element X hits were all correct code) |
 | Engine and rules | 6 Opus agents | the branch |
 | Adversarial review of the implementation | 1 Astra agent | 49 confirmed defects, each with a reproduction (section 5) |
+| Fixes, then a second review by the same agent | 4 Opus agents, 1 Astra agent | 45 fixed, 4 kept as the documented contract; 6 new, smaller defects found and fixed |
 
 The raw research (candidate lists, specifications, design, capability map, review) is kept outside
 the repository in `/Users/aglose/greenlight-wt/own-rules-research/`.
@@ -64,7 +65,8 @@ Corpora: Element X (`~/scratch/element-x-android`, 4,462 Kotlin files) and a clo
 
 - **Family off:** `check` output of the branch and of v0.5.4 is byte-identical on both corpora in
   text, JSON and SARIF, and on 1,107 fixture directories.
-- **Full suite:** `tools/ci/test.sh` with the Android SDK: 1,057 passed, 0 failed, 7 ignored.
+- **Full suite:** `tools/ci/test.sh` with the Android SDK, on the final commit: 1,058 passed, 0
+  failed, 7 ignored.
 - **All 21 rules on** (heuristic ones included), judged one by one by the implementers and again
   by the reviewer: 48 findings, 0 false positives.
 
@@ -109,6 +111,27 @@ automatic edits, 5 suggested edits that did not compile, 20 false positives, 3 w
   ordinary implementations and getters, `equals`, `hashCode`, `compareTo` and `size` have no side
   effects.** Where a rewrite would reorder the lambda's own effects or change which of two equal
   objects is returned, the edit is withheld.
+
+**Second review.** The same reviewer replayed all 49 reproductions against the fixed branch: 45
+no longer reproduce, none still does, and 4 are the contract above or the overlap below (a list whose
+`get` throws, a `hashCode` that throws, a `size` getter read one time fewer, the
+`IgnoredReturnValue` overlap). The 48 corpus findings were unchanged. It then attacked the fixes
+and confirmed 6 new defects, all fixed since:
+
+- `sorted().lastOrNull()` on `List<Int>` rewritten to `maxOrNull()` returns another boxed object
+  among equal values. The natural-order "last" rows are now reported without an edit.
+- `BackwardsStateIncrement` trusted an exit condition built on an overloaded `!` of a project
+  type. Operators now count only on primitives and `Boolean`, or `==`/`!=` with `null`.
+- Three pairing rules compared names as written, so a backticked reference (`` `cb` ``) to a
+  callback handed to a helper was missed and the rule reported. Every name comparison in the own
+  rules now ignores backticks.
+- `CallbackFlowWithoutAwaitClose` said "collecting it throws", which is not true when the collector
+  cancels first. The message now says collection fails when the block returns with the channel
+  open.
+
+These six fixes were checked with the own-rule tests, both corpora and the full suite, but have
+not had a third adversarial pass. The full suite also showed one race in a test helper of the
+configuration tests (two parallel tests sharing a temp directory), fixed.
 
 Known and left: with detekt's `IgnoredReturnValue` configured `restrictToConfig: false`, it and
 `DiscardedEagerMap` report the same call. A fix can expose a new finding (`mapNotNull` whose

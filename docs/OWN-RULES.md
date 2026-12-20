@@ -115,7 +115,8 @@ lambdas called on the same elements in the same order, provided that:
 Where a rewrite would go beyond that, the edit is withheld and the finding stays: when it would
 reorder the effects of the lambdas themselves (a `sortedBy` selector with a custom getter, a
 `joinToString` projection that is not a `String`), change which of two equal objects comes back
-(`sorted().last()` on strings), rebind a label (`return@map`), lose a comment or a type argument,
+(`sorted().lastOrNull()`: the sort ends on the last of equal elements, `maxOrNull()` keeps the
+first), rebind a label (`return@map`), lose a comment or a type argument,
 or when the new name would mean something other than the standard library's function there (then
 the rule says nothing at all).
 

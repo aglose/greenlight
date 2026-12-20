@@ -166,6 +166,8 @@ pub struct Shared {
     pub(crate) has_view_model: OnceLock<bool>,
     /// Whether Error Prone's `@Immutable` is on the classpath or in the project (`Immutable`).
     pub(crate) has_immutable: OnceLock<bool>,
+    /// Discovered Compose stability configuration (`stability_config.conf` + compiler flags).
+    pub(crate) compose_stability_config: OnceLock<Arc<crate::rules::own::stability::StabilityConfig>>,
     /// In lint's command-line layout: what the root `AndroidManifest.xml` holds (lint's merged
     /// manifest there), read once. `None`: no such file.
     cli_manifest: OnceLock<Option<Arc<super::permission::GradleManifest>>>,
@@ -284,6 +286,7 @@ impl Shared {
             has_fragment_obs_roots: OnceLock::new(),
             has_view_model: OnceLock::new(),
             has_immutable: OnceLock::new(),
+            compose_stability_config: OnceLock::new(),
             cli_manifest: OnceLock::new(),
             gradle_manifests: Mutex::new(FxMap::default()),
             main_manifests: Mutex::new(FxMap::default()),
@@ -489,6 +492,8 @@ pub struct Cache {
     reach: Vec<ReachEntry>,
     /// What `Immutable` has worked out about classes.
     pub(crate) immutable: super::immutable::Memo,
+    /// What Compose stability inference has worked out about classes.
+    pub(crate) compose_stability: crate::rules::own::stability::Memo,
 }
 
 pub struct Typed<'s, 'a> {
@@ -871,6 +876,23 @@ impl<'s, 'a> Typed<'s, 'a> {
     /// The worker's memo of `Immutable`'s answers about classes.
     pub(crate) fn immutable_memo(&mut self) -> &mut super::immutable::Memo {
         &mut self.cache.immutable
+    }
+
+    /// The worker's memo of Compose stability inference answers.
+    pub(crate) fn compose_stability_memo(&mut self) -> &mut crate::rules::own::stability::Memo {
+        &mut self.cache.compose_stability
+    }
+
+    /// The project's Compose stability configuration (`stability_config.conf` + compiler flags),
+    /// discovered lazily once per run.
+    pub(crate) fn compose_stability_config(&self) -> Arc<crate::rules::own::stability::StabilityConfig> {
+        let (shared, cfg) = (self.shared, self.cfg);
+        shared.compose_stability_config.get_or_init(|| Arc::new(crate::rules::own::stability::StabilityConfig::discover(&cfg.root))).clone()
+    }
+
+    /// An annotation class's own annotations (meta-annotations), memoized per worker.
+    pub(crate) fn annotation_metas(&mut self, fq: &str) -> Option<Rc<Vec<Arc<Ann>>>> {
+        self.metas(fq)
     }
 
     /// lint's API database for the classpath's `android.jar`; `None` without one.

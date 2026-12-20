@@ -1,0 +1,7 @@
+src/Positive.kt:34:59: note: NetActivity calls `registerDefaultNetworkCallback` but never `unregisterNetworkCallback`; the registration outlives this Activity [RegisteredNeverUnregistered]
+src/Positive.kt:42:12: note: SensorFragment calls `registerListener` but never `unregisterListener`; the registration outlives this Fragment [RegisteredNeverUnregistered]
+src/Positive.kt:56:23: note: AppReceiverActivity calls `registerReceiver` but never `unregisterReceiver`; the registration outlives this Activity [RegisteredNeverUnregistered]
+src/Positive.kt:66:18: note: ObserverService calls `registerContentObserver` but never `unregisterContentObserver`; the registration outlives this Service [RegisteredNeverUnregistered]
+src/Positive.kt:84:13: note: TrackingViewModel calls `registerActivityLifecycleCallbacks` but never `unregisterActivityLifecycleCallbacks`; the registration outlives this ViewModel [RegisteredNeverUnregistered]
+src/Positive.kt:93:12: note: LocalCallbackActivity calls `registerDefaultNetworkCallback` but never `unregisterNetworkCallback`; the registration outlives this Activity [RegisteredNeverUnregistered]
+src/Suppressed.kt:29:97: note: E calls `registerDefaultNetworkCallback` but never `unregisterNetworkCallback`; the registration outlives this Activity [RegisteredNeverUnregistered]

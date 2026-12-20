@@ -8,6 +8,9 @@ use crate::rules::{Origin, RuleMeta, Severity};
 use crate::yaml::{self, Yaml};
 use std::path::{Path, PathBuf};
 
+pub mod own;
+pub use own::OwnConfig;
+
 /// Whether a `LintCheck`'s semantic hooks need external libraries, or detekt's type-resolution
 /// policy (`[detekt] type-resolution`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -262,6 +265,10 @@ pub struct Config {
     /// the rules that stopped, the warnings), shared by the main run and its `[[detekt.sets]]`
     /// runs (`detekt_set_config` clones the handle).
     pub rulesrc_session: crate::rulesrc::run::Session,
+    /// `[greenlight]`, `[greenlight.<set>]`, `[greenlight.<set>.<Rule>]`: greenlight's own rules
+    /// (`rules::own`), all off without them. Not copied into a `[[detekt.sets]]` run's
+    /// configuration: own rules run once, in the main run.
+    pub own: OwnConfig,
 }
 
 impl Config {
@@ -332,6 +339,7 @@ impl Config {
             rule_source_sets: Vec::new(),
             rule_source_configs: Default::default(),
             rulesrc_session: Default::default(),
+            own: OwnConfig::default(),
         }
     }
 
@@ -523,8 +531,12 @@ impl Config {
                     let p = cfg.root.join(toml_str(value));
                     cfg.load_lint_xml(&p)?;
                 }
+                (s, k) if s == "greenlight" || s.starts_with("greenlight.") => cfg.own.set_key(s, k, value).map_err(|e| format!("{}:{}: {e}", path.display(), n + 1))?,
                 _ => return Err(format!("{}:{}: unknown key `{key}` in [{section}]", path.display(), n + 1)),
             }
+        }
+        if cfg.own.enabled == Some(true) && !cfg.own.any_on() {
+            cfg.warnings.push("[greenlight] enabled = true turns no rule on by itself: turn a set on (`[greenlight.<set>] enabled = true`) or a rule (`[greenlight.<set>.<Rule>] enabled = true`)".to_string());
         }
         if let Some(m) = cfg.lint_modules.iter().find(|m| m.paths.is_empty()) {
             return Err(format!("{}:{}: [[lint.modules]] has no `path`: it would name no module", path.display(), m.line));
@@ -864,7 +876,7 @@ impl Config {
     pub fn rule_place(&self, meta: &RuleMeta) -> (Option<&'static str>, bool) {
         match meta.origin {
             Origin::Detekt => self.detekt_version.place(meta.id, meta.set, meta.default_active),
-            Origin::Lint | Origin::Custom | Origin::Ktlint => (Some(meta.set), meta.default_active),
+            Origin::Lint | Origin::Custom | Origin::Ktlint | Origin::Greenlight => (Some(meta.set), meta.default_active),
         }
     }
 
@@ -994,6 +1006,39 @@ impl Config {
                     st.active = self.ktlint_enabled || !matches!(meta.set, "standard" | "internal");
                 }
             }
+            Origin::Greenlight => {
+                // greenlight's own rules (`config::own`): off unless a `[greenlight.<set>]` table
+                // turns their set on (a heuristic rule, `default_active: false`, not even then),
+                // or their own table, or `--only`, turns them on. The most specific wins, and
+                // `[greenlight] enabled = false` over all of them. `--only-set` lifts the set's
+                // gate, as it does for compose-rules' `Compose`.
+                let set = self.own.set(meta.set);
+                let rule = self.own.rule(meta.id);
+                if self.only.is_empty() {
+                    st.active = if self.own.enabled == Some(false) {
+                        false
+                    } else if let Some(on) = rule.and_then(|r| r.enabled) {
+                        on
+                    } else {
+                        match set.and_then(|s| s.enabled) {
+                            Some(on) => on && default_active,
+                            None => !self.only_sets.is_empty() && default_active,
+                        }
+                    };
+                }
+                st.severity = rule.and_then(|r| r.severity).or(set.and_then(|s| s.severity));
+                if let Some(s) = set {
+                    st.excludes.extend(s.exclude.iter().cloned());
+                    st.includes = s.include.clone();
+                }
+                if let Some(r) = rule {
+                    st.excludes.extend(r.exclude.iter().cloned());
+                    if !r.include.is_empty() {
+                        st.includes = r.include.clone();
+                    }
+                }
+                st.aliases = meta.aliases.iter().map(|a| a.to_string()).collect();
+            }
             Origin::Lint => {
                 if !self.lint_enabled {
                     st.active = false;
@@ -1084,6 +1129,8 @@ impl Config {
                 (sn.and_then(|s| s.get(meta.id)), sn, None)
             }
             Origin::Lint | Origin::Ktlint => (None, None, None),
+            // The keys of its `[greenlight.<set>.<Rule>]` table other than the common ones.
+            Origin::Greenlight => (self.own.rule(meta.id).map(|r| &r.options), None, None),
         };
         RuleConfig {
             node,
@@ -1851,5 +1898,83 @@ mod tests {
         let mut no_def = config(ALPHA7, "potential-bugs:\n  ImplicitUnitReturnType:\n    active: true\n");
         no_def.detekt_defaults = false;
         assert_eq!(no_def.rule_state(m).ignore_annotated, Vec::<String>::new());
+    }
+
+    /// greenlight's own rules: `[greenlight]`, `[greenlight.<set>]`, `[greenlight.<set>.<Id>]`.
+    fn own(toml: &str) -> Result<Config, String> {
+        // One directory per call: tests run in parallel and may load the same text.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("greenlight-own-config-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("greenlight.toml");
+        std::fs::write(&path, toml).unwrap();
+        let cfg = Config::load(dir.clone(), &path);
+        let _ = std::fs::remove_dir_all(&dir);
+        cfg
+    }
+
+    #[test]
+    fn own_rules_are_off_until_a_table_turns_them_on() {
+        let (mapped, _) = crate::rules::own::by_id("MappedNullFiltering").unwrap();
+        let (regex, _) = crate::rules::own::by_id("RegexInLoop").unwrap();
+        let on = |toml: &str, m: &RuleMeta| own(toml).unwrap().rule_state(m).active;
+        // No table: off, both.
+        assert!(!on("", mapped) && !on("", regex));
+        assert!(!on("[detekt]\nall-rules = true\n", mapped));
+        // The set: its rules that are not heuristic.
+        let set = "[greenlight.algorithms]\nenabled = true\n";
+        assert!(on(set, mapped) && !on(set, regex));
+        // The rule's own table, heuristic or not, and over the set's.
+        assert!(on(&format!("{set}[greenlight.algorithms.RegexInLoop]\nenabled = true\n"), regex));
+        assert!(on("[greenlight.algorithms.RegexInLoop]\nenabled = true\n", regex));
+        assert!(!on(&format!("{set}[greenlight.algorithms.MappedNullFiltering]\nenabled = false\n"), mapped));
+        assert!(on("[greenlight.algorithms]\nenabled = false\n[greenlight.algorithms.MappedNullFiltering]\nenabled = true\n", mapped));
+        // The kill switch over all of them; `--only` over the kill switch.
+        let killed = format!("[greenlight]\nenabled = false\n{set}[greenlight.algorithms.RegexInLoop]\nenabled = true\n");
+        assert!(!on(&killed, mapped) && !on(&killed, regex));
+        let mut only = own(&killed).unwrap();
+        only.only = vec!["RegexInLoop".into()];
+        assert!(only.rule_state(regex).active && !only.rule_state(mapped).active);
+        // `--only-set algorithms` lifts the set's gate (not a heuristic rule's).
+        let mut sets = own("").unwrap();
+        sets.only_sets = vec!["algorithms".into()];
+        assert!(sets.rule_state(mapped).active && !sets.rule_state(regex).active);
+    }
+
+    #[test]
+    fn own_rules_take_severity_and_paths_from_the_most_specific_table() {
+        let (mapped, _) = crate::rules::own::by_id("MappedNullFiltering").unwrap();
+        let cfg = own("[greenlight]\nexclude = [\"**/gen/**\"]\n[greenlight.algorithms]\nenabled = true\nseverity = \"error\"\ninclude = [\"app/**\"]\nexclude = [\"**/test/**\"]\n").unwrap();
+        assert_eq!(cfg.own.exclude, ["**/gen/**"]);
+        let st = cfg.rule_state(mapped);
+        assert_eq!(st.severity, Some(Severity::Error));
+        assert_eq!(st.includes, ["app/**"]);
+        assert_eq!(st.excludes, ["**/test/**"]);
+        assert_eq!(st.set, "algorithms");
+        let cfg = own("[greenlight.algorithms]\nenabled = true\nseverity = \"error\"\ninclude = [\"app/**\"]\n[greenlight.algorithms.MappedNullFiltering]\nseverity = \"info\"\ninclude = [\"lib/**\"]\nexclude = [\"**/x/**\"]\n").unwrap();
+        let st = cfg.rule_state(mapped);
+        assert!(st.active);
+        assert_eq!(st.severity, Some(Severity::Info));
+        assert_eq!(st.includes, ["lib/**"]);
+        assert_eq!(st.excludes, ["**/x/**"]);
+        // No table: the rule's own severity.
+        assert_eq!(own("").unwrap().rule_state(mapped).severity, None);
+    }
+
+    #[test]
+    fn own_tables_refuse_what_greenlight_does_not_have() {
+        let err = |toml: &str| own(toml).err().unwrap_or_else(|| panic!("accepted: {toml}"));
+        assert!(err("[greenlight]\nseverity = \"error\"\n").contains("unknown key `severity` in [greenlight]"));
+        assert!(err("[greenlight.nope]\nenabled = true\n").contains("greenlight has no rule set `nope` (its sets: leaks, collections, algorithms, compose-performance)"));
+        let nope = err("[greenlight.algorithms.Nope]\nenabled = true\n");
+        assert!(nope.contains("set `algorithms` has no rule `Nope` (its rules: ") && nope.contains("MappedNullFiltering, ") && nope.contains("RegexInLoop"), "{nope}");
+        assert!(err("[greenlight.leaks.Nope]\nenabled = true\n").contains("set `leaks` has no rule `Nope`"));
+        assert!(err("[greenlight.leaks.RegexInLoop]\nenabled = true\n").contains("RegexInLoop is in set `algorithms`, not `leaks`: write [greenlight.algorithms.RegexInLoop]"));
+        assert!(err("[greenlight.algorithms]\nactive = true\n").contains("unknown key `active` in [greenlight.algorithms]"));
+        assert!(err("[greenlight.algorithms.RegexInLoop]\nthreshold = 3\n").contains("unknown key `threshold` in [greenlight.algorithms.RegexInLoop] (known: enabled, severity, include, exclude)"));
+        assert!(err("[greenlight.algorithms]\nseverity = \"fatal\"\n").contains("severity must be \"info\", \"warning\" or \"error\""));
+        assert!(err("[greenlight.algorithms]\nenabled = yes\n").contains("enabled must be true or false"));
+        // The error names the file and the line.
+        assert!(err("\n\n[greenlight.algorithms]\nenabled = true\nfoo = 1\n").contains("greenlight.toml:5: "));
     }
 }

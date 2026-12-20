@@ -1,0 +1,3 @@
+src/Positive.kt:6:40: warning: `Files.list(…)` stream is consumed by `.count(…)` without `.use { … }` and leaks its OS file handle [UnclosedFilesStream]
+src/Positive.kt:8:43: warning: `Files.lines(…)` stream is consumed by `.findFirst(…)` without `.use { … }` and leaks its OS file handle [UnclosedFilesStream]
+src/Positive.kt:10:40: warning: `Files.walk(…)` stream is consumed by `.count(…)` without `.use { … }` and leaks its OS file handle [UnclosedFilesStream]

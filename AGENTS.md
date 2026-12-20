@@ -35,3 +35,4 @@
 - `docs/PORTING-TYPES.md` — rules that require resolved types / classpath
 - `docs/KNOWN-GAPS.md` — tracked fidelity gaps
 - `docs/CUSTOM-RULES.md` — custom rule packs and plugins
+- `docs/OWN-RULES.md` — greenlight's own rules (no upstream tool): configuration, quality bar, writing one

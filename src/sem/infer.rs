@@ -710,6 +710,28 @@ impl<'a> Sem<'a> {
     }
 
     /// A class name used as a value: the object itself, or the class's companion.
+    /// The type of `E.entries` for an enum class `E` (Kotlin 1.9's synthetic property, of Kotlin
+    /// and Java enums): `kotlin.enums.EnumEntries<E>`. `None` where `fq` is not an enum class, the
+    /// libraries have no `EnumEntries`, or its companion may have a member `entries` (an enum
+    /// entry of that name is found before this).
+    fn enum_entries_type(&mut self, fq: &str) -> Option<Ty> {
+        let is_enum = match self.class(fq)? {
+            Cls::Proj(id) => self.w.files[id.0 as usize].decls[id.1 as usize].kind == DeclKind::EnumClass,
+            Cls::Lib(l) => l.kind == cp::ClassKind::EnumClass,
+        };
+        if !is_enum || self.class("kotlin.enums.EnumEntries").is_none() {
+            return None;
+        }
+        let companion = self.object_type(fq);
+        if !matches!(companion, Ty::Unknown) {
+            let (mems, complete) = self.members(&companion, "entries");
+            if !complete || !mems.is_empty() {
+                return None;
+            }
+        }
+        Some(ty::cls_args("kotlin.enums.EnumEntries", vec![cls(fq)]))
+    }
+
     pub(crate) fn object_type(&mut self, fq: &str) -> Ty {
         match self.class(fq) {
             Some(Cls::Proj(id)) => {
@@ -1153,6 +1175,11 @@ impl<'a> Sem<'a> {
                     Some(Val::EnumEntry(fq)) => return cls(&fq),
                     Some(Val::Classifier(fq)) => return self.object_type(&fq),
                     _ => {}
+                }
+                if n == "entries" {
+                    if let Some(t) = self.enum_entries_type(&c) {
+                        return t;
+                    }
                 }
                 // A member of the object or companion, or a Java static field.
                 if let Some(Cls::Lib(l)) = self.class(&c) {
@@ -2542,6 +2569,22 @@ mod tests {
     use crate::kotlin::{KtFile, KtWorkspace, K};
     use crate::sem::stub::extract;
     use crate::sem::{Cache, Sem, World};
+
+    /// `E.entries` of a project's or a library's enum is `kotlin.enums.EnumEntries<E>`; a
+    /// companion's own `entries` and an enum entry named so are not it.
+    #[test]
+    fn enum_entries_is_typed() {
+        let Some(_) = crate::test_support::classpath_file("enum_entries_is_typed") else { return };
+        let src = "enum class Z { A }\nenum class C { A; companion object { val entries = 1 } }\nenum class N { entries }\nval z = Z.entries\nval l = DeprecationLevel.entries\nval c = C.entries\nval n = N.entries\n";
+        let mut ws = KtWorkspace::default();
+        ws.parse(src.as_bytes());
+        let f = KtFile::new("Test.kt", src.as_bytes(), &ws.lexed, &ws.tree);
+        let world = World::build(vec![extract(&f, 0)], Classpath::open(&crate::test_support::classpath_entries()), true);
+        let mut cache = Cache::default();
+        let mut sem = Sem::new(&f, &world, &world.files[0], &mut cache);
+        let types: Vec<String> = (0..f.tree.len() as u32).filter(|&n| f.tree.k(n) == K::Property).filter_map(|n| psi::initializer(&f, n)).map(|i| format!("{:?}", ty::fq_of(&sem.type_of(i)))).collect();
+        assert_eq!(types, ["Some(\"kotlin.Int\")", "Some(\"kotlin.enums.EnumEntries\")", "Some(\"kotlin.enums.EnumEntries\")", "Some(\"kotlin.Int\")", "Some(\"N\")"]);
+    }
 
     #[test]
     fn long_string_plus_chain_does_not_go_exponential() {

@@ -214,6 +214,10 @@ pub struct Run {
     pub severities: Vec<Severity>,
     /// The entries of lint's own baselines (`lint { baseline }`) that held a finding of this run.
     pub lint_held: Vec<crate::lintopts::Held>,
+    /// The fixes greenlight's own rules offered with their findings (`Sink::fix`), sorted by
+    /// file, line, column and rule; kept beside the findings, which they are found by
+    /// (`fix_of`). Empty unless an own rule is on.
+    pub fixes: Vec<FixEntry>,
 }
 
 impl Run {
@@ -221,6 +225,67 @@ impl Run {
     pub fn severity(&self, f: &Finding) -> Severity {
         f.severity.unwrap_or(self.severities[f.rule as usize])
     }
+
+    /// The fix offered with a finding: the one entry of its rule at its place. `None` for a
+    /// finding with none, and where two findings of one rule share the place (which one an entry
+    /// is of cannot be told, so neither is fixed).
+    pub fn fix_of(&self, f: &Finding) -> Option<&FixEntry> {
+        if self.fixes.is_empty() {
+            return None;
+        }
+        let key = (f.file, f.line, f.col, f.rule);
+        let at = self.fixes.partition_point(|e| e.key() < key);
+        let entry = self.fixes.get(at).filter(|e| e.key() == key)?;
+        let twice = self.fixes.get(at + 1).is_some_and(|e| e.key() == key);
+        (!twice).then_some(entry)
+    }
+}
+
+/// The fix one finding of an own rule offers (`Sink::fix`): kept beside the findings
+/// (`Run::fixes`), so `Finding` stays as it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FixEntry {
+    pub file: u32,
+    pub line: u32,
+    pub col: u32,
+    pub rule: u16,
+    pub edits: Vec<FixEdit>,
+}
+
+impl FixEntry {
+    fn key(&self) -> (u32, u32, u32, u16) {
+        (self.file, self.line, self.col, self.rule)
+    }
+}
+
+/// One edit of a fix: bytes `start..end` of the file as the engine read it (line ends normalized
+/// to `\n`), at 1-based lines and columns `from`..`to` (UTF-16 units, as `Finding::col`; `to` is
+/// exclusive), whose text `old` becomes `new`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FixEdit {
+    pub start: u32,
+    pub end: u32,
+    pub from: (u32, u32),
+    pub to: (u32, u32),
+    pub old: String,
+    pub new: String,
+}
+
+/// The edits offered with raw finding `index` of a file (`Sink::fix`), placed in its text. `None`
+/// when it offers none, or when one is not a range of whole characters of the text (the rule's
+/// mistake: the finding is then reported without a fix).
+fn fix_edits(src: &[u8], lexed: &crate::kotlin::Lexed, fixes: &[(u32, crate::rules::Edit)], index: u32) -> Option<Vec<FixEdit>> {
+    let mut out = Vec::new();
+    for (_, e) in fixes.iter().filter(|(i, _)| *i == index) {
+        let (start, end) = (e.start as usize, e.end as usize);
+        let boundary = |at: usize| at == src.len() || src.get(at).is_some_and(|&b| (b & 0xC0) != 0x80);
+        if start > end || end > src.len() || !boundary(start) || !boundary(end) {
+            return None;
+        }
+        let old = std::str::from_utf8(&src[start..end]).ok()?.to_string();
+        out.push(FixEdit { start: e.start, end: e.end, from: lexed.line_col(src, e.start), to: lexed.line_col(src, e.end), old, new: e.text.clone() });
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 /// What listing the project's files found.
@@ -303,6 +368,10 @@ pub struct Engine {
     issue_base: Vec<u16>,
     /// Per lint check: whether any of its issues is active.
     check_active: Vec<bool>,
+    /// Per lint check: whether it is one of greenlight's own (`Origin::Greenlight`), which none of
+    /// lint's own gates applies to: it sees every Kotlin file, not only those lint's model has
+    /// (`lint_sees`).
+    check_own: Vec<bool>,
     /// Per lint check: the kinds of XML file it looks at, as bits.
     xml_mask: Vec<u32>,
     /// XML kinds needed by any active check. Only restrict file discovery for isolated fixes.
@@ -348,7 +417,7 @@ pub struct Engine {
     n_active_scopes: usize,
     rule_scope: Vec<u16>,
     /// Per tool (`tool_slot`): its own `include` / `exclude`, once for all its rules.
-    tool_paths: [ToolPaths; 3],
+    tool_paths: [ToolPaths; 4],
     /// `GREENLIGHT_SLOW_MS=n`: name each file that takes longer than this to check, on stderr.
     slow_ms: Option<u128>,
     /// The root as text, for `KtFile::root`.
@@ -407,6 +476,9 @@ pub struct Engine {
     /// What a run found worth saying once (checks that are silent for want of a setting, lint
     /// checks the build adds that do not run): `check` prints them after the run.
     pub notes: std::sync::Mutex<Vec<String>>,
+    /// The fixes own rules offered with the findings of this run (`Run::fixes`), as the workers
+    /// found them. Empty unless an own rule with a fix is on.
+    own_fixes: Mutex<Vec<FixEntry>>,
 }
 
 /// What lint's Gradle model knows of the build at the root.
@@ -941,6 +1013,8 @@ impl Engine {
                 ToolPaths { exclude: GlobSet::new(&detekt_ex), within: GlobSet::new(&cfg.detekt_include) },
                 ToolPaths { exclude: GlobSet::new(&cfg.lint_exclude), within: GlobSet::new(&cfg.lint_include) },
                 ToolPaths { exclude: GlobSet::new(&cfg.ktlint_exclude), within: GlobSet::new(&cfg.ktlint_include) },
+                // greenlight's own rules: `[greenlight] include` / `exclude`.
+                ToolPaths { exclude: GlobSet::new(&cfg.own.exclude), within: GlobSet::new(&cfg.own.include) },
             ]
         };
         let mut enabled: Vec<bool> = states.iter().map(|s| s.active).collect();
@@ -1243,6 +1317,7 @@ impl Engine {
         let aux_include = aux_include_globs(&cfg.include);
         let include_mentions_gradle = cfg.include.iter().any(|g| g.contains(".gradle") || g.contains(".kts"));
         let any_tok_rule = tok_dispatch.iter().any(|d| !d.is_empty()) || !gap_rules.is_empty();
+        let check_own: Vec<bool> = registry.checks.iter().map(|c| !c.issues().is_empty() && c.issues().iter().all(|m| m.origin == Origin::Greenlight)).collect();
         let mut engine = Engine {
             cfg,
             registry,
@@ -1268,6 +1343,7 @@ impl Engine {
             // In lint's command-line layout no source folder is a test folder.
             lint_types: crate::rules::lint::types::Shared::new(gradle_root),
             issue_base,
+            check_own,
             check_active,
             all_xml_mask: xml_mask.iter().fold(0, |mask, bit| mask | bit),
             xml_mask,
@@ -1314,6 +1390,7 @@ impl Engine {
             lint_on,
             detekt_types_only,
             notes: std::sync::Mutex::new(Vec::new()),
+            own_fixes: Mutex::new(Vec::new()),
         };
         engine.narrow = engine.cfg.targets.as_ref().is_some_and(|t| !t.everything()) && engine.files_independent();
         engine.configured_classpath = engine.cfg.classpath.clone();
@@ -2177,7 +2254,11 @@ impl Engine {
         // with which severity.
         let (findings, lint_held) = crate::lintopts::apply(&self.cfg, &files, &metas, findings);
         let severities = self.metas.iter().zip(&self.states).map(|(m, s)| s.severity.unwrap_or(m.severity)).collect();
-        Run { files, findings, stats, metas, severities, lint_held }
+        let mut fixes = std::mem::take(&mut *self.own_fixes.lock().unwrap_or_else(|e| e.into_inner()));
+        fixes.sort_by(|a, b| a.key().cmp(&b.key()));
+        // The second pass run again (`GREENLIGHT_SEM_REPEAT`) offers each fix again.
+        fixes.dedup();
+        Run { files, findings, stats, metas, severities, lint_held, fixes }
     }
 
     /// Run the project checks over the joined facts, in parallel across worker threads.
@@ -2285,6 +2366,11 @@ fn merge_run(main: &mut Run, sub: Run) {
     for f in &mut main.findings {
         f.file = main_at[f.file as usize];
     }
+    // Only the main run has own rules, so only its fixes.
+    for e in &mut main.fixes {
+        e.file = main_at[e.file as usize];
+    }
+    main.fixes.sort_by(|a, b| a.key().cmp(&b.key()));
     for f in &sub.findings {
         let Some(rule) = rule_at[f.rule as usize] else { continue };
         let mut g = f.clone();
@@ -2395,6 +2481,7 @@ fn tool_slot(meta: &RuleMeta) -> Option<usize> {
         Origin::Lint => Some(1),
         Origin::Ktlint => Some(2),
         Origin::Custom => None,
+        Origin::Greenlight => Some(3),
     }
 }
 
@@ -2409,8 +2496,8 @@ struct Scope {
 impl Engine {
     /// Per tool: whether the tool's own paths leave a file out.
     #[inline]
-    fn tool_off(&self, rel: &[u8]) -> [bool; 3] {
-        let mut off = [false; 3];
+    fn tool_off(&self, rel: &[u8]) -> [bool; 4] {
+        let mut off = [false; 4];
         for (o, t) in off.iter_mut().zip(&self.tool_paths) {
             *o = t.exclude.any(rel) || (!t.within.is_empty() && !t.within.any(rel));
         }
@@ -2420,7 +2507,7 @@ impl Engine {
     /// Whether a file is in a scope (`tool_off` is the file's): no exclude matches, and an
     /// include (if any) and the tool's include (if any) do.
     #[inline]
-    fn in_scope(&self, scope: &Scope, tool_off: &[bool; 3], rel: &[u8]) -> bool {
+    fn in_scope(&self, scope: &Scope, tool_off: &[bool; 4], rel: &[u8]) -> bool {
         !scope.tool.is_some_and(|t| tool_off[t]) && !scope.exclude.any(rel) && (scope.include.is_empty() || scope.include.any(rel))
     }
 
@@ -2695,9 +2782,11 @@ impl<'e> Worker<'e> {
         }
         // The lint checks of this pass: on where one of their issues is, in files lint sees.
         let mut any_lint = false;
-        if run_lint_sem && !e.lint_sem_active.is_empty() && e.lint_sees(&file.rel, &mut self.projects) {
+        if run_lint_sem && !e.lint_sem_active.is_empty() {
+            // lint's checks only in the files lint's model has; greenlight's own in every file.
+            let sees = e.lint_sees(&file.rel, &mut self.projects);
             for &ci in &e.lint_sem_active {
-                if (!has_cp && !e.lint_sem_no_cp[ci as usize]) || (is_script && !e.lint_sem_scripts[ci as usize]) {
+                if (!sees && !e.check_own[ci as usize]) || (!has_cp && !e.lint_sem_no_cp[ci as usize]) || (is_script && !e.lint_sem_scripts[ci as usize]) {
                     self.check_on[ci as usize] = false;
                     continue;
                 }
@@ -2736,7 +2825,7 @@ impl<'e> Worker<'e> {
         self.stats.sem_files += 1;
         let t1 = std::time::Instant::now();
         let kf = KtFile::with_root(&file.rel, src, lexed, tree, &e.root_str, is_script);
-        self.sink.raw.clear();
+        self.sink.clear_raw();
         self.sink.psi_view = None;
         let first_fact = self.sink.facts.facts.len();
         {
@@ -2818,7 +2907,7 @@ impl<'e> Worker<'e> {
         }
         let suppressions = may_suppress(src);
         let comments = any_lint && has_noinspection(src);
-        for raw in self.sink.raw.drain(..) {
+        for (ri, raw) in self.sink.raw.drain(..).enumerate() {
             let meta = e.metas[raw.rule as usize];
             let st = &e.states[raw.rule as usize];
             // A lint check reports any of its issues: one that is off for this file says nothing.
@@ -2837,6 +2926,11 @@ impl<'e> Worker<'e> {
                 l => (l, raw.col),
             };
             let anchor = if line == 0 { 0 } else { anchor_hash(src, &lexed.line_starts, line) };
+            if !self.sink.fixes.is_empty() && meta.origin == Origin::Greenlight {
+                if let Some(edits) = fix_edits(src, lexed, &self.sink.fixes, ri as u32) {
+                    e.own_fixes.lock().unwrap_or_else(|p| p.into_inner()).push(FixEntry { file: id, line, col, rule: raw.rule, edits });
+                }
+            }
             self.findings.push(Finding { rule: raw.rule, file: id, line, col, msg: raw.msg, anchor, severity: raw.severity, node: raw.node, sig: raw.sig, alt: raw.alt });
         }
         if has_facts {
@@ -2976,7 +3070,7 @@ impl<'e> Worker<'e> {
         // and the project checks' facts). Which rules are on still decides whether the second
         // pass wants its syntax tree.
         let quiet = !e.reports(&file.rel);
-        self.sink.raw.clear();
+        self.sink.clear_raw();
         self.sink.psi_view = None;
         let first_fact = self.sink.facts.facts.len();
         let kt_count = e.registry.kt.len();
@@ -3031,9 +3125,9 @@ impl<'e> Worker<'e> {
                     let has_cp = e.has_libraries();
                     let detekt_sem = run_detekt_sem && e.sem_active.iter().any(|&r| self.on[r as usize] && (!is_script || e.sem_scripts[r as usize]));
                     let lint_sem = run_lint_sem
-                        && !hidden
                         && e.lint_sem_active.iter().any(|&ci| {
-                            self.check_on[ci as usize]
+                            (!hidden || e.check_own[ci as usize])
+                                && self.check_on[ci as usize]
                                 && (has_cp || e.lint_sem_no_cp[ci as usize])
                                 && (!is_script || e.lint_sem_scripts[ci as usize])
                                 && (!e.check_gated[ci as usize] || e.gate_open(ci as usize, &self.on, |p| p.typed))
@@ -3172,7 +3266,7 @@ impl<'e> Worker<'e> {
                     let ktlint_may_suppress = suppressions || crate::rules::ktlint::formatter_tags(kprops).is_some();
                     let first_finding = self.findings.len();
                     let mut any_ktlint = false;
-                    for raw in self.sink.raw.drain(..) {
+                    for (ri, raw) in self.sink.raw.drain(..).enumerate() {
                         if !self.on[raw.rule as usize] {
                             continue;
                         }
@@ -3199,6 +3293,11 @@ impl<'e> Worker<'e> {
                             l => (l, raw.col),
                         };
                         let anchor = if line == 0 { 0 } else { anchor_hash(&self.buf, &self.kt.lexed.line_starts, line) };
+                        if !self.sink.fixes.is_empty() && meta.origin == Origin::Greenlight {
+                            if let Some(edits) = fix_edits(&self.buf, &self.kt.lexed, &self.sink.fixes, ri as u32) {
+                                e.own_fixes.lock().unwrap_or_else(|p| p.into_inner()).push(FixEntry { file: id, line, col, rule: raw.rule, edits });
+                            }
+                        }
                         self.findings.push(Finding { rule: raw.rule, file: id, line, col, msg: raw.msg, anchor, severity: raw.severity, node: raw.node, sig: raw.sig, alt: raw.alt });
                     }
                     if any_ktlint {
@@ -3550,7 +3649,8 @@ fn is_suppress_annotation(f: &KtFile, a: u32, origin: Origin) -> bool {
         // A pack's rules are suppressed as detekt's are.
         // ktlint's own suppression is by offset (`crate::rules::ktlint::Suppressions`); it never
         // comes here, but if it did it would read the same annotations.
-        Origin::Detekt | Origin::Custom | Origin::Ktlint => {
+        // greenlight's own rules too: `@Suppress("Id")` as written (`own_suppresses`).
+        Origin::Detekt | Origin::Custom | Origin::Ktlint | Origin::Greenlight => {
             let written = match f.tree.child(a, K::TypeReference) {
                 Some(t) => f.text(t),
                 None => f.annotation_name(a),
@@ -3767,7 +3867,25 @@ fn suppresses(arg: &[u8], meta: &RuleMeta, st: &RuleState) -> bool {
         Origin::Custom => detekt_suppresses(arg, meta.id, meta.set, &st.aliases),
         Origin::Lint => lint_suppresses(arg, meta),
         Origin::Ktlint => false,
+        Origin::Greenlight => own_suppresses(arg, meta.id, st.set, &st.aliases),
     }
+}
+
+/// Whether one `@Suppress` string names one of greenlight's own rules: its id, `greenlight:Id`,
+/// its set (`algorithms`), `set:Id`, `all` (`ALL`, `All`), or an alias (a former id). Exactly as
+/// written: no other prefix is taken off (`detekt:Id` does not name it).
+fn own_suppresses(arg: &[u8], id: &str, set: &str, aliases: &[String]) -> bool {
+    let (id, set) = (id.as_bytes(), set.as_bytes());
+    if arg == id || arg == set || arg == b"all" || arg == b"ALL" || arg == b"All" {
+        return true;
+    }
+    if let Some(rest) = arg.strip_prefix(b"greenlight:".as_slice()) {
+        return rest == id;
+    }
+    if arg.len() == set.len() + 1 + id.len() && arg.starts_with(set) && arg[set.len()] == b':' && arg.ends_with(id) {
+        return true;
+    }
+    aliases.iter().any(|a| a.as_bytes() == arg)
 }
 
 /// detekt's `isSuppressedBy`: every `detekt.` / `detekt:` (any case) and every `"` is removed from
@@ -3919,6 +4037,12 @@ fn trim_ascii(mut p: &[u8]) -> &[u8] {
 /// `tools:ignore` or `@Suppress`/`@SuppressLint`, and `!`-prefixed `<!--suppress -->` directives)
 /// silence an issue, matched as lint matches them.
 pub(crate) fn fact_suppressed(ignore: &[u8], meta: &RuleMeta) -> bool {
+    // greenlight's own rules take the names their findings in a file take (`own_suppresses`), not
+    // lint's; a `<!--suppress -->` directive is lint's alone.
+    if meta.origin == Origin::Greenlight {
+        let aliases: Vec<String> = meta.aliases.iter().map(|a| a.to_string()).collect();
+        return ignore.split(|&b| b == b',').any(|part| !part.is_empty() && !part.starts_with(b"!") && own_suppresses(part, meta.id, meta.set, &aliases));
+    }
     !ignore.is_empty()
         && ignore.split(|&b| b == b',').any(|part| match part.strip_prefix(b"!") {
             Some(dir) => lint_names(meta, |n| crate::xml::directive_names(dir, n)) || crate::xml::directive_names(dir, "all"),
@@ -3931,6 +4055,20 @@ mod tests {
     use super::*;
     use crate::rules::Severity;
 
+    /// What `@Suppress` names turn off an own rule: its id, `greenlight:Id`, its set, `set:Id`,
+    /// `all`; nothing loose (`detekt:Id`, another case, a prefix).
+    #[test]
+    fn own_rules_are_suppressed_by_id_prefix_set_and_all() {
+        let yes = |arg: &str| own_suppresses(arg.as_bytes(), "RegexInLoop", "algorithms", &[]);
+        for arg in ["RegexInLoop", "greenlight:RegexInLoop", "algorithms", "algorithms:RegexInLoop", "all", "ALL", "All"] {
+            assert!(yes(arg), "{arg}");
+        }
+        for arg in ["regexinloop", "detekt:RegexInLoop", "greenlight:algorithms", "greenlight.RegexInLoop", "algorithms.RegexInLoop", "Regex", "leaks:RegexInLoop", "greenlight", ""] {
+            assert!(!yes(arg), "{arg}");
+        }
+        assert!(own_suppresses(b"Old", "RegexInLoop", "algorithms", &["Old".to_string()]));
+    }
+
     /// A `[[detekt.sets]]` run's finding of a source rule lands on the main run's rule of the same
     /// rule set, not on another set's rule of the same id, and a stop of that rule drops it.
     #[test]
@@ -3939,9 +4077,9 @@ mod tests {
         let (rv, other) = (meta("MergeRv", Severity::Warning), meta("MergeOther", Severity::Info));
         let finding = |rule: u16, file: u32| Finding { rule, file, line: 3, col: 7, msg: format!("rule {rule}"), anchor: 0, severity: None, node: u32::MAX, sig: crate::rules::NO_SIG, alt: crate::rules::NO_SIG };
         let file = |rel: &str| SourceFile { rel: rel.into(), kind: FileKind::Kotlin };
-        let mut main = Run { files: vec![file("src/main/Main.kt")], findings: vec![finding(0, 0)], stats: Stats::default(), metas: vec![rv, other], severities: vec![Severity::Warning, Severity::Info], lint_held: Vec::new() };
+        let mut main = Run { files: vec![file("src/main/Main.kt")], findings: vec![finding(0, 0)], stats: Stats::default(), metas: vec![rv, other], severities: vec![Severity::Warning, Severity::Info], lint_held: Vec::new(), fixes: Vec::new() };
         // The set run registers the same rules (in another order here) and only `MergeOther`'s reports.
-        let sub = Run { files: vec![file("src/test/MainTest.kt")], findings: vec![finding(0, 0)], stats: Stats::default(), metas: vec![other, rv], severities: vec![Severity::Info, Severity::Warning], lint_held: Vec::new() };
+        let sub = Run { files: vec![file("src/test/MainTest.kt")], findings: vec![finding(0, 0)], stats: Stats::default(), metas: vec![other, rv], severities: vec![Severity::Info, Severity::Warning], lint_held: Vec::new(), fixes: Vec::new() };
         merge_run(&mut main, sub);
         let rules: Vec<(&str, Severity)> = main.findings.iter().map(|f| (main.metas[f.rule as usize].set, main.severity(f))).collect();
         assert_eq!(rules, [("MergeRv", Severity::Warning), ("MergeOther", Severity::Info)]);
@@ -3997,6 +4135,8 @@ mod tests {
             cfg.lint_exclude = globs(&["features/y/**"]);
             cfg.ktlint_include = globs(&["features/**"]);
             cfg.ktlint_exclude = globs(&["**/Vendored.kt"]);
+            cfg.own.include = globs(&["features/**", "lib/**"]);
+            cfg.own.exclude = globs(&["**/x/**"]);
             cfg
         };
         let probe = make();
@@ -4017,7 +4157,7 @@ mod tests {
             "",
         ];
         let linear = |l: &[String], rel: &str| l.iter().any(|g| glob_match(g.as_bytes(), rel.as_bytes()));
-        let mut seen = [false; 3];
+        let mut seen = [false; 4];
         for (i, m) in engine.metas.iter().enumerate() {
             let st = probe.rule_state(m);
             let (inc, ex): (&[String], &[String]) = match m.origin {
@@ -4025,10 +4165,11 @@ mod tests {
                 Origin::Lint => (&probe.lint_include, &probe.lint_exclude),
                 Origin::Ktlint => (&probe.ktlint_include, &probe.ktlint_exclude),
                 Origin::Custom => (&[], &[]),
+                Origin::Greenlight => (&probe.own.include, &probe.own.exclude),
             };
             // The scope of an inactive rule is for the project checks' `ignored_at_file`.
             assert_eq!(engine.states[i].active, st.active);
-            if i % 7 != 0 {
+            if i % 7 != 0 && m.origin != Origin::Greenlight {
                 continue;
             }
             if let Some(slot) = tool_slot(m) {
@@ -4045,7 +4186,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen, [true; 3]);
+        assert_eq!(seen, [true; 4]);
         // The active rules' scopes come first, and the tool's globs are in none of the rules'.
         assert!(engine.n_active_scopes <= engine.scopes.len());
         assert!(engine.states.iter().all(|st| !st.excludes.iter().any(|g| g == "app/build/")));

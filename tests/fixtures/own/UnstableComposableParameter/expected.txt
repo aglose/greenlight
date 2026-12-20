@@ -1,0 +1,5 @@
+src/Positive.kt:12:24: note: Parameter `filter: MutableFilter` is unstable for Compose skipping: `MutableFilter` has mutable `var query` [UnstableComposableParameter]
+src/Positive.kt:15:26: note: Parameter `holder: ListHolder` is unstable for Compose skipping: `ListHolder.tags` is unstable (`List` is treated as unstable by the Compose compiler) [UnstableComposableParameter]
+src/Positive.kt:18:21: note: Parameter `holder: JavaHolder` is unstable for Compose skipping: `JavaHolder.createdAt` is unstable (Java class `java.util.Date` has no Compose stability config entry) [UnstableComposableParameter]
+src/Positive.kt:21:16: note: Parameter `p: Pair<String, List<Int>>` is unstable for Compose skipping: `Pair` has an unstable type argument (`List` is treated as unstable by the Compose compiler) [UnstableComposableParameter]
+src/Positive.kt:24:20: note: Parameter `node: Node` is unstable for Compose skipping: `Node.child` is unstable (`Pair` has an unstable type argument (recursive type `Node` without `@Stable`/`@Immutable`)) [UnstableComposableParameter]

@@ -14,7 +14,8 @@
 //! - the nearest named function is UI: a `@Composable` function returning `Unit` (a declared
 //!   `: Unit`, or none with a block body), or a function that is not composable (`onCreate`) around
 //!   the composable lambda the call is in. A composable returning a value (a Molecule presenter's
-//!   `present()`, a `rememberX()`) may run with no `LifecycleOwner`: silent. So is a `*Preview`;
+//!   `present()`, a `rememberX()`) may run with no `LifecycleOwner`: silent. So is a `*Preview`
+//!   (an import alias resolved: `import …Preview as Demo`);
 //! - the flow is not owned by the composition: an explicit receiver (none, or `this`: silent)
 //!   whose chain does not start with `snapshotFlow`, `flowOf`, `emptyFlow`, `flow` or
 //!   `MutableStateFlow` (inside `remember { }` or not), is not a `remember…` call's result kept in a
@@ -135,6 +136,8 @@ fn named_function(f: &KtFile, n: u32) -> Option<u32> {
 fn ui_function(f: &KtFile, fun: u32) -> bool {
     let preview = f.annotations(fun).any(|a| {
         let name = f.tree.child(a, K::TypeReference).map(|t| f.text(t)).unwrap_or_default();
+        // Through an import's alias (`import …Preview as Demo`) to the name it stands for.
+        let name = imported(f, name).unwrap_or(name);
         name.rsplit(|&b| b == b'.').next().unwrap_or_default().windows(7).any(|w| w == b"Preview")
     });
     if preview {

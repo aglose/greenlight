@@ -63,3 +63,10 @@ fun Flash(on: Boolean) {
     val c by tr.animateColor(label = "c") { if (it) Color.White else Color.Black }
     Box(Modifier.size(4.dp).background(c, androidx.compose.foundation.shape.CircleShape)) // EXPECT (no fix: shape)
 }
+
+// Review 25: a comment inside the call: reported, but no edit (it would drop the comment).
+@Composable
+fun Commented(on: Boolean) {
+    val a by animateFloatAsState(if (on) 1f else 0f, label = "a")
+    Box(Modifier.alpha(/* opacity */ a)) // EXPECT (no fix: comment)
+}

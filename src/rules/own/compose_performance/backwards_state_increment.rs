@@ -6,18 +6,25 @@
 //! - a statement of the body declares a holder: `val h = remember { F(…) }` or `var h by remember
 //!   { F(…) }` (`rememberSaveable` too, any keys), where every declaration `remember` can mean is
 //!   `androidx.compose.runtime`'s (`rememberSaveable`: `androidx.compose.runtime.saveable`'s) and
-//!   the calculation is one call `F` meaning `mutableStateOf`, `mutableIntStateOf`,
-//!   `mutableLongStateOf`, `mutableFloatStateOf` or `mutableDoubleStateOf` (the delegate is
-//!   resolved through its call, since a delegated property's type is unknown to the type layer);
+//!   the calculation is one call `F` meaning `mutableIntStateOf`, `mutableLongStateOf`, or
+//!   `mutableStateOf` of an `Int`, a `Long` or a `Boolean` literal, with no other argument (an
+//!   explicit `policy` may take any change as equivalent). `Float`/`Double` states are left out:
+//!   an increment can round back to the same value. (The delegate is resolved through its call,
+//!   since a delegated property's type is unknown to the type layer);
 //! - a later statement of the body reads it (`h`, or `h.value` / `h.intValue` / …), where it is
 //!   always evaluated: not in a lambda, an object or an anonymous function, not in a branch of an
 //!   `if`/`when`, not right of `&&`, `||`, `?:`, not after `?.`;
 //! - a statement after that one is exactly a write that always changes the value: `h++`, `h--`,
 //!   `++h`, `--h`, `h += L`, `h -= L`, `h = h + L`, `h = h - L`, `h = L + h` (`L` a non-zero number
-//!   literal), or `h = !h` for `mutableStateOf` of a `Boolean` literal; the same on `h.<property>`;
+//!   literal) for a whole number, or `h = !h` for a `Boolean`; the same on `h.<property>`;
 //! - no statement of the body before the write is a `return`, a `throw` or a call returning
-//!   `Nothing`, the flow analysis does not find the write unreachable, and no loop statement lies
-//!   between the read and the write.
+//!   `Nothing`, the flow analysis does not find the write unreachable, no loop statement lies
+//!   between the read and the write, and any statement after the declaration that may exit
+//!   (`return`, `throw`, `error(…)`, also nested) is `if (C) return` / `throw` with a condition of
+//!   the function's parameters, literals and operators only: the same on every run.
+//!
+//! What is then guaranteed: while the composable is shown, each run reads the state and writes a
+//! different value, which invalidates it again, so it recomposes on every frame.
 //!
 //! A write in a lambda (an event handler, an effect, `remember { }`, a content lambda), a write
 //! before the read, a conditional write and a write of a constant are silent. No fix: the write
@@ -25,7 +32,9 @@
 //!
 //! Deviations from the specification: `h = L - h` is not a trigger (it keeps the value when `h`
 //! is `L / 2`); a call returning `Nothing` that the resolver cannot pin down is not seen (as the
-//! specification has it), but code the flow analysis knows to be dead is silent.
+//! specification has it), but code the flow analysis knows to be dead is silent. Review: only
+//! whole-number and `Boolean` states, no explicit `policy`, and no conditional exit that can
+//! change between runs.
 
 use crate::rules::own::prelude::*;
 use crate::rules::lint::composable;
@@ -56,14 +65,10 @@ pub static REMEDY: Remedy = Remedy {
 
 static ISSUES: &[&RuleMeta] = &[&META];
 
-/// The snapshot state factories, with the property of the holder each makes.
-const FACTORIES: &[(&str, &str)] = &[
-    ("mutableStateOf", "value"),
-    ("mutableIntStateOf", "intValue"),
-    ("mutableLongStateOf", "longValue"),
-    ("mutableFloatStateOf", "floatValue"),
-    ("mutableDoubleStateOf", "doubleValue"),
-];
+/// The snapshot state factories, with the property of the holder each makes. Only whole numbers
+/// (and `Boolean`s, toggled) always change: `Float`/`Double` increments can round back to the same
+/// value (`16777216f + 1`).
+const FACTORIES: &[(&str, &str)] = &[("mutableStateOf", "value"), ("mutableIntStateOf", "intValue"), ("mutableLongStateOf", "longValue")];
 
 /// A remembered state of the function's body.
 struct Holder {
@@ -72,7 +77,7 @@ struct Holder {
     delegated: bool,
     /// The holder's primitive property (`intValue`), besides `value`.
     prop: &'static str,
-    /// `mutableStateOf(true)` / `(false)`: `h = !h` changes it.
+    /// `mutableStateOf(true)` / `(false)`: `h = !h` changes it, nothing else is a trigger.
     boolean: bool,
 }
 
@@ -106,8 +111,13 @@ impl LintCheck for Check {
                 if cx.sem.reach(s2) == Reach::Dead || statements[..k].iter().any(|&b| exits(cx, b)) {
                     break;
                 }
+                // A conditional exit before the write must not depend on anything that can change
+                // between runs (it could stop the loop after one more pass).
+                if statements[i + 1..k].iter().any(|&b| !exit_free_or_fixed(cx, fun, b)) {
+                    break;
+                }
                 let name = String::from_utf8_lossy(f.name(h.decl).unwrap_or_default()).into_owned();
-                out.report(&META, s2, f.span(at).0, &format!("Backwards write: `{name}` is changed in composition after this composable read it, so it recomposes again on every frame"));
+                out.report(&META, s2, f.span(at).0, &format!("Backwards write: `{name}` is changed in composition after this composable read it, so each run invalidates it again and it recomposes on every frame while it is shown"));
                 break;
             }
         }
@@ -125,6 +135,61 @@ fn exits(cx: &mut Typed, s: u32) -> bool {
             let call = if f.tree.k(s) == K::Call { Some(s) } else { f.tree.last_child(s).filter(|&c| f.tree.k(c) == K::Call) };
             call.is_some_and(|c| ask::callees(cx, c, |_, c| Some(ty::fq_of(&c.sig.ret) == Some("kotlin.Nothing"))) == Some(true))
         }
+        _ => false,
+    }
+}
+
+/// Whether a statement holds no exit from the function (`return`, `throw`, a call returning
+/// `Nothing`), or is `if (C) return` / `if (C) throw …` whose condition reads only the function's
+/// parameters, literals and operators: the same on every run of the loop.
+fn exit_free_or_fixed(cx: &mut Typed, fun: u32, s: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut has_exit = false;
+    for n in std::iter::once(s).chain(tree.descendants(s)) {
+        match tree.k(n) {
+            // `return@label` in a lambda returns from the lambda only.
+            K::Return if tree.child(n, K::LabelQualifier).is_some() && tree.ancestor(n, &[K::Lambda, K::Fun]).is_some_and(|a| tree.k(a) == K::Lambda) => {}
+            K::Return | K::Throw => has_exit = true,
+            K::Call => match ask::callees(cx, n, |_, c| Some(ty::fq_of(&c.sig.ret) == Some("kotlin.Nothing"))) {
+                Some(true) => has_exit = true,
+                None if may_be_nothing(f, n) => has_exit = true,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    if !has_exit {
+        return true;
+    }
+    // `if (C) return`, no `else`.
+    if tree.k(s) != K::If || tree.child(s, K::Else).is_some() {
+        return false;
+    }
+    let then = tree.child(s, K::Then).and_then(|t| tree.first_child(t)).map(|e| deparenthesize(f, e));
+    let then_exits = then.is_some_and(|e| (tree.k(e) == K::Return && tree.first_child(e).is_none()) || tree.k(e) == K::Throw);
+    let Some(cond) = tree.child(s, K::Condition) else { return false };
+    then_exits && fixed_condition(cx, fun, cond)
+}
+
+/// Calls the resolver could not answer for are taken as possibly returning `Nothing` only when
+/// they are named like the standard library's (`error`, `TODO`, `throw…`): any other unresolved
+/// call is assumed to return.
+fn may_be_nothing(f: &KtFile, call: u32) -> bool {
+    callee_name(f, call).is_some_and(|n| matches!(n, b"error" | b"TODO" | b"exitProcess") || n.starts_with(b"throw") || n.starts_with(b"fail"))
+}
+
+/// Whether an expression reads only the function's parameters, literals and operators.
+fn fixed_condition(cx: &mut Typed, fun: u32, e: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    match tree.k(e) {
+        K::IntConst | K::FloatConst | K::BoolConst | K::CharConst | K::Null | K::OperationRef => true,
+        K::Condition | K::Parenthesized | K::Binary | K::Prefix => tree.children(e).all(|c| fixed_condition(cx, fun, c)),
+        K::NameRef => match cx.sem.resolve_value(e, f.text(e)) {
+            Val::Local(Local::Var(p)) => tree.k(p) == K::ValueParameter && tree.parent_of(p).and_then(|l| tree.parent_of(l)) == Some(fun),
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -166,7 +231,21 @@ fn holder(cx: &mut Typed, s: u32) -> Option<Holder> {
         let found = FACTORIES.iter().find(|(n, _)| *n == &*c.sig.name).filter(|_| ask::is_fun_in(c, &c.sig.name, &["androidx.compose.runtime"]));
         Some(found.map(|(_, p)| *p))
     })??;
-    let boolean = prop == "value" && value_args(f, factory).next().and_then(|a| arg_expression(f, a)).is_some_and(|e| f.tree.k(deparenthesize(f, e)) == K::BoolConst);
+    // One argument, the initial value: an explicit `policy` may call any change equivalent.
+    let args: Vec<u32> = value_args(f, factory).collect();
+    let [arg] = args.as_slice() else { return None };
+    if is_named_arg(f, *arg) && f.tree.child(*arg, K::ValueArgumentName).is_some_and(|m| f.text(m) != b"value") {
+        return None;
+    }
+    let initial = deparenthesize(f, arg_expression(f, *arg)?);
+    let boolean = prop == "value" && f.tree.k(initial) == K::BoolConst;
+    // `mutableStateOf` of anything but an `Int`, a `Long` or a `Boolean` literal is no trigger.
+    if prop == "value" && !boolean {
+        let t = ask::type_of(cx, initial)?;
+        if !matches!(ty::fq_of(&t), Some("kotlin.Int" | "kotlin.Long")) || f.tree.child(factory, K::TypeArgumentList).is_some() {
+            return None;
+        }
+    }
     Some(Holder { decl: s, delegated, prop, boolean })
 }
 
@@ -241,6 +320,8 @@ fn changing_write(cx: &mut Typed, h: &Holder, s: u32) -> Option<u32> {
     let f = cx.f;
     let tree = f.tree;
     let target = match tree.k(s) {
+        // A `Boolean` holder changes by `!h` only.
+        K::Postfix | K::Prefix | K::Binary if h.boolean && f.op_kind(s) != T::Eq => return None,
         K::Postfix | K::Prefix if matches!(f.op_kind(s), T::PlusPlus | T::MinusMinus) => tree.children(s).find(|&c| tree.k(c) != K::OperationRef)?,
         K::Binary => {
             let lhs = tree.first_child(s)?;
@@ -250,7 +331,7 @@ fn changing_write(cx: &mut Typed, h: &Holder, s: u32) -> Option<u32> {
                 T::Eq => {
                     let rhs = deparenthesize(f, rhs);
                     match tree.k(rhs) {
-                        K::Binary => {
+                        K::Binary if !h.boolean => {
                             let a = tree.first_child(rhs)?;
                             let b = tree.last_child(rhs)?;
                             match f.op_kind(rhs) {

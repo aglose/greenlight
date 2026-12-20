@@ -3,7 +3,6 @@ package fixture.backwards
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,10 +40,10 @@ fun D() {
 
 @Composable
 fun E() {
-    var f by remember { mutableFloatStateOf(1f) }
+    var f by remember { mutableIntStateOf(1) }
     val label = "f=$f"
     Text(label)
-    f -= 0.5f // EXPECT
+    f -= 2 // EXPECT
 }
 
 @Composable

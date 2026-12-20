@@ -1902,7 +1902,9 @@ mod tests {
 
     /// greenlight's own rules: `[greenlight]`, `[greenlight.<set>]`, `[greenlight.<set>.<Id>]`.
     fn own(toml: &str) -> Result<Config, String> {
-        let dir = std::env::temp_dir().join(format!("greenlight-own-config-{}-{:x}", std::process::id(), toml.len() * 31 + toml.bytes().map(|b| b as usize).sum::<usize>()));
+        // One directory per call: tests run in parallel and may load the same text.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("greenlight-own-config-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("greenlight.toml");
         std::fs::write(&path, toml).unwrap();

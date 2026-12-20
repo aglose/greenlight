@@ -134,6 +134,7 @@ own_rules! {
     }
     leaks {
         callback_flow_without_await_close,
+        lifecycle_scope_never_cancelled,
     }
 }
 

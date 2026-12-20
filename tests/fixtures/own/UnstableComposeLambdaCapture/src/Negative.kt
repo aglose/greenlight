@@ -13,3 +13,12 @@ fun GoodForm(raw: List<String>, submit: (List<String>) -> Unit) {
     // Capturing parameter directly (same identity) is silent under Strong Skipping.
     GoodSubmitButton(onClick = { submit(raw) })
 }
+
+// LaunchedEffect is @NonRestartableComposable (not a skippable UI child).
+@Composable
+fun EffectCapture(raw: List<String>) {
+    val valid = raw.filter { it.isNotBlank() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        println(valid)
+    }
+}

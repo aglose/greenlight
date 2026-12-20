@@ -99,45 +99,111 @@ impl LintCheck for Check {
     }
 }
 
+/// Follow only expressions that flow into the returned key value (not discarded side effects
+/// inside `.also { println(UUID.randomUUID()) }`) and exclude deterministic seeded `Random(42)`.
 fn find_nondeterministic_call(cx: &mut Typed, root: u32) -> Option<(u32, &'static str)> {
     let f = cx.f;
     let tree = f.tree;
-    for x in root..tree.end[root as usize] {
-        if tree.k(x) != K::Call {
-            continue;
+    let e = pure::unparen(f, root);
+    match tree.k(e) {
+        K::Lambda => {
+            let fl = tree.child(e, K::FunctionLiteral)?;
+            let block = tree.child(fl, K::Block)?;
+            let last = tree.last_child(block)?;
+            find_nondeterministic_call(cx, last)
         }
-        let Some(cn) = callee_name(f, x) else { continue };
-        match cn {
-            b"randomUUID" => {
-                if ask::callees(cx, x, |_, c| Some(&*c.sig.owner == "java.util.UUID" && &*c.sig.name == "randomUUID")) == Some(true) {
-                    return Some((x, "UUID.randomUUID()"));
+        K::StringTemplate => {
+            for c in tree.children(e) {
+                if matches!(tree.k(c), K::ShortTemplateEntry | K::LongTemplateEntry) {
+                    for sub in tree.children(c) {
+                        if let Some(hit) = find_nondeterministic_call(cx, sub) {
+                            return Some(hit);
+                        }
+                    }
                 }
             }
-            b"nanoTime" => {
-                if ask::callees(cx, x, |_, c| Some(&*c.sig.owner == "java.lang.System" && &*c.sig.name == "nanoTime")) == Some(true) {
-                    return Some((x, "System.nanoTime()"));
-                }
-            }
-            b"currentTimeMillis" => {
-                if ask::callees(cx, x, |_, c| Some(&*c.sig.owner == "java.lang.System" && &*c.sig.name == "currentTimeMillis")) == Some(true) {
-                    return Some((x, "System.currentTimeMillis()"));
-                }
-            }
-            b"nextInt" | b"nextLong" | b"nextDouble" | b"nextFloat" | b"nextBits" => {
-                let is_rand = ask::callees(cx, x, |_, c| {
-                    Some(matches!(&*c.sig.owner, "kotlin.random.Random" | "kotlin.random.Random.Default" | "java.util.Random" | "java.security.SecureRandom"))
-                });
-                if is_rand == Some(true) {
-                    return Some((x, "Random.next*()"));
-                }
-            }
-            b"random" => {
-                if ask::callees(cx, x, |_, c| Some(&*c.sig.owner == "java.lang.Math" && &*c.sig.name == "random")) == Some(true) {
-                    return Some((x, "Math.random()"));
-                }
-            }
-            _ => {}
+            None
         }
+        K::DotQualified | K::SafeQualified => {
+            let recv = tree.first_child(e)?;
+            let sel = tree.last_child(e)?;
+            if tree.k(sel) == K::Call {
+                if let Some(hit) = check_nondet_call(cx, sel, Some(recv)) {
+                    return Some(hit);
+                }
+                // `UUID.randomUUID().toString()` / `Random.nextInt().toString()`
+                if callee_name(f, sel) == Some(b"toString") && pure::arg_count(f, sel) == 0 {
+                    return find_nondeterministic_call(cx, recv);
+                }
+            }
+            None
+        }
+        K::Call => check_nondet_call(cx, e, None),
+        K::Binary => {
+            for c in tree.children(e) {
+                if tree.k(c) != K::OperationRef {
+                    if let Some(hit) = find_nondeterministic_call(cx, c) {
+                        return Some(hit);
+                    }
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn check_nondet_call(cx: &mut Typed, x: u32, dot_recv: Option<u32>) -> Option<(u32, &'static str)> {
+    let f = cx.f;
+    let cn = callee_name(f, x)?;
+    match cn {
+        b"randomUUID" => {
+            if ask::callees(cx, x, |_, c| Some(&*c.sig.owner == "java.util.UUID" && &*c.sig.name == "randomUUID")) == Some(true) {
+                return Some((x, "UUID.randomUUID()"));
+            }
+        }
+        b"nanoTime" => {
+            if ask::callees(cx, x, |_, c| Some(&*c.sig.owner == "java.lang.System" && &*c.sig.name == "nanoTime")) == Some(true) {
+                return Some((x, "System.nanoTime()"));
+            }
+        }
+        b"currentTimeMillis" => {
+            if ask::callees(cx, x, |_, c| Some(&*c.sig.owner == "java.lang.System" && &*c.sig.name == "currentTimeMillis")) == Some(true) {
+                return Some((x, "System.currentTimeMillis()"));
+            }
+        }
+        b"nextInt" | b"nextLong" | b"nextDouble" | b"nextFloat" | b"nextBits" => {
+            // Exclude deterministic seeded generators like `java.util.Random(42).nextInt()` or `Random(42).nextInt()`!
+            if let Some(r) = dot_recv {
+                let r = pure::unparen(f, r);
+                if f.tree.k(r) == K::Call && pure::arg_count(f, r) > 0 {
+                    return None;
+                }
+                // Check receiver of qualified `Random(42).nextInt()` when imported as `java.util.Random(42)`
+                if f.tree.k(r) == K::DotQualified {
+                    if let Some(sel) = f.tree.last_child(r) {
+                        if f.tree.k(sel) == K::Call && pure::arg_count(f, sel) > 0 {
+                            return None;
+                        }
+                    }
+                }
+            }
+            let is_rand = ask::callees(cx, x, |_, c| {
+                Some(matches!(
+                    &*c.sig.owner,
+                    "kotlin.random.Random" | "kotlin.random.Random.Default" | "java.util.Random" | "java.security.SecureRandom"
+                ))
+            });
+            if is_rand == Some(true) {
+                return Some((x, "Random.next*()"));
+            }
+        }
+        b"random" => {
+            if ask::callees(cx, x, |_, c| Some(&*c.sig.owner == "java.lang.Math" && &*c.sig.name == "random")) == Some(true) {
+                return Some((x, "Math.random()"));
+            }
+        }
+        _ => {}
     }
     None
 }

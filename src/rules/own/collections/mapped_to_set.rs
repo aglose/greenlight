@@ -91,12 +91,22 @@ impl LintCheck for Check {
         }
         let at = tree.first_child(map).unwrap_or(map);
         out.report(&META, map, f.span(at).0, "`map { … }.toSet()` allocates an intermediate list; use `mapTo(LinkedHashSet()) { … }` to populate the set directly");
-        // Offer suggested edit only for trailing-lambda `map { … }.toSet()` with no type args/label issues.
+        // Offer suggested edit only for trailing-lambda `map { … }.toSet()` with no type args,
+        // no `map`/`mapTo` label collision, and when `LinkedHashSet` is not shadowed locally.
         if tree.child(map, K::TypeArgumentList).is_some()
             || tree.child(n, K::TypeArgumentList).is_some()
             || tree.child(map, K::ValueArgumentList).is_some()
             || tree.child(map, K::LambdaArgument).is_none()
+            || edit::names_label(f, map, &["map", "mapTo"])
         {
+            return;
+        }
+        // Check that `LinkedHashSet` is not shadowed in this file/package.
+        let linked_hash_set_ok = matches!(
+            cx.sem.resolve_value(map, b"LinkedHashSet"),
+            crate::sem::infer::Val::Classifier(fq) if matches!(&*fq, "java.util.LinkedHashSet" | "kotlin.collections.LinkedHashSet")
+        );
+        if !linked_hash_set_ok {
             return;
         }
         if let (Some(rename), Some(delete)) = (edit::rename_call(f, map, "mapTo(LinkedHashSet())"), edit::delete_chained_call(f, n)) {

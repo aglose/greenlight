@@ -172,6 +172,16 @@ fn extract_probe(cx: &mut Typed, expr: u32) -> Option<Probe> {
             if ask::is_subtype(cx, &map_ty, "kotlin.collections.Map") != Some(true) {
                 return None;
             }
+            // Reject subclasses with a custom member `operator fun contains(...)` that shadows stdlib `Map.contains`.
+            let non_null = ty::with_null(map_ty.clone(), ty::Null::NotNull);
+            let (mems, complete) = cx.sem.members(&non_null, "contains");
+            if !complete || !mems.is_empty() {
+                return None;
+            }
+            let exts = cx.sem.receiver_exts(e, b"contains", &non_null).ok()?;
+            if exts.is_empty() || !exts.iter().all(|c| c.sig.kind == SigKind::Fun && !c.sig.member && &*c.sig.owner == "kotlin.collections") {
+                return None;
+            }
             let anchor = tree.child(e, K::OperationRef).unwrap_or(e);
             Some(Probe { map_expr, key_expr, anchor })
         }
@@ -198,15 +208,27 @@ fn find_first_read(cx: &mut Typed, branch: u32, map_ty: &Ty, map_target: &Stable
                 if pure::stable_target(cx, idx, Some(branch)).as_ref() != Some(key_target) {
                     continue;
                 }
-                let (mems, complete) = cx.sem.members(&ty::with_null(map_ty.clone(), ty::Null::NotNull), "get");
+                let non_null = ty::with_null(map_ty.clone(), ty::Null::NotNull);
+                let (mems, complete) = cx.sem.members(&non_null, "get");
+                let single_arg_gets: Vec<_> = mems
+                    .iter()
+                    .filter(|m| m.sig.kind == SigKind::Fun && m.sig.member && m.sig.params.len() == 1)
+                    .collect();
+                // Every 1-arg `get` member must belong to a standard Map class/interface (no custom
+                // user subclass `operator fun get(...)` overload).
                 let is_get = complete
-                    && !mems.is_empty()
-                    && mems.iter().any(|m| {
-                        m.sig.kind == SigKind::Fun
-                            && m.sig.member
-                            && m.sig.params.len() == 1
-                            && (matches!(&*m.sig.owner, "kotlin.collections.Map" | "java.util.Map")
-                                || ask::supertypes(cx, &m.sig.owner).is_some_and(|st| st.iter().any(|y| y == "kotlin.collections.Map")))
+                    && !single_arg_gets.is_empty()
+                    && single_arg_gets.iter().all(|m| {
+                        matches!(
+                            &*m.sig.owner,
+                            "kotlin.collections.Map"
+                                | "kotlin.collections.MutableMap"
+                                | "java.util.Map"
+                                | "java.util.AbstractMap"
+                                | "java.util.HashMap"
+                                | "java.util.LinkedHashMap"
+                                | "java.util.TreeMap"
+                        )
                     });
                 if is_get {
                     return Some(x);

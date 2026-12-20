@@ -78,7 +78,7 @@ impl LintCheck for Check {
         let mut create_funs = Vec::new();
         let mut destroy_view = None;
         for m in psi::members(f, n) {
-            if tree.k(m) != K::Fun {
+            if tree.k(m) != K::Fun || !f.has_modifier(m, Soft::Override) {
                 continue;
             }
             match f.name(m).map(crate::sem::name_b) {
@@ -135,7 +135,12 @@ fn assigns_prop(cx: &mut Typed, fun_node: u32, prop: u32, prop_name: &[u8], requ
         }
         let mut kids = tree.children(x).filter(|&c| tree.k(c) != K::OperationRef);
         let (Some(lhs), Some(rhs)) = (kids.next(), kids.next()) else { continue };
-        if require_null && tree.k(pure::unparen(f, rhs)) != K::Null {
+        let rhs_is_null = tree.k(pure::unparen(f, rhs)) == K::Null;
+        if require_null && !rhs_is_null {
+            continue;
+        }
+        // In `onCreateView`/`onViewCreated`, `v = null` does NOT retain a view!
+        if !require_null && rhs_is_null {
             continue;
         }
         let lhs = pure::unparen(f, lhs);
@@ -170,10 +175,14 @@ fn calls_unknown_or_self_helper(cx: &mut Typed, dv: u32) -> bool {
         if tree.k(x) != K::Call {
             continue;
         }
-        // Allow `super.onDestroyView()`.
+        // Allow `super.onDestroyView()`, but treat `this.helper()` as a self-helper call that
+        // may clear the field!
         if let Some(q) = tree.parent_of(x).filter(|&q| tree.k(q) == K::DotQualified && tree.last_child(q) == Some(x)) {
             if tree.first_child(q).is_some_and(|r| tree.k(r) == K::Super) {
                 continue;
+            }
+            if tree.first_child(q).is_some_and(|r| tree.k(pure::unparen(f, r)) == K::This) {
+                return true;
             }
             // Calls on another receiver (e.g. `adapter.clear()`) can't clear a private/own field unless `this` is passed.
             if let Some(al) = tree.child(x, K::ValueArgumentList) {

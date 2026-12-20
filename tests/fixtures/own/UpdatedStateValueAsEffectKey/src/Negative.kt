@@ -24,3 +24,12 @@ fun DualUse(selecting: Boolean) {
         if (!isSelecting) println(check())
     }
 }
+
+import kotlinx.coroutines.CoroutineScope
+
+// Named block argument is NOT an effect key.
+@Composable
+fun NamedBlock(handler: suspend CoroutineScope.() -> Unit) {
+    val latest by rememberUpdatedState(handler)
+    LaunchedEffect(Unit, block = latest)
+}

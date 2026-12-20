@@ -20,3 +20,14 @@ fun GoodHeader() {
     // Stable model constructor is fine.
     StableBar(filter = StableFilter("all"))
 }
+
+// NonRestartableComposable target and listOfNotNull(null) singleton.
+@androidx.compose.runtime.NonRestartableComposable
+@Composable
+fun NonSkipTarget(xs: List<Int>) {}
+
+@Composable
+fun NonSkipCaller() {
+    NonSkipTarget(listOf(1, 2))
+    GoodActionRow(actions = listOfNotNull<String>(null))
+}

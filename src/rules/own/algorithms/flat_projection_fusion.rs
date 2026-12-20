@@ -131,9 +131,7 @@ fn safe_projection(cx: &mut Typed, arg: u32) -> bool {
         // Only allow if all preceding statements are pure local val bindings? Keep strict:
         return false;
     }
-    // Skip identity `map { it }` (covered by RedundantHigherOrderMapUsage).
-    if tree.k(last) == K::NameRef && ident(f, last) == b"it" {
-        return false;
-    }
-    pure::is_fresh_collection(cx, last) || pure::is_effect_free_expr(cx, last)
+    // Require an independently allocated fresh collection (not a bare reference or property read
+    // like `rows.map { row -> row }.flatten()` which could alias a reused buffer yielded lazily).
+    pure::is_fresh_collection(cx, last)
 }

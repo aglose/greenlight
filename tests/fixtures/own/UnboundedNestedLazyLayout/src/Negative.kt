@@ -33,3 +33,24 @@ fun ParamModifier(childModifier: Modifier) {
         LazyColumn(childModifier) {}
     }
 }
+
+import androidx.compose.foundation.layout.Box
+
+// Opaque intermediate modifier local may bound the child.
+@Composable
+fun OpaqueIntermediate() {
+    LazyColumn {
+        item {
+            val m = Modifier.height(200.dp)
+            Box(m) { LazyColumn {} }
+        }
+    }
+}
+
+// Modifier chain containing both verticalScroll and height.
+@Composable
+fun ScrollWithHeight() {
+    Column(Modifier.verticalScroll(rememberScrollState()).height(100.dp)) {
+        LazyColumn {}
+    }
+}

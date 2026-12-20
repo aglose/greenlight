@@ -8,3 +8,6 @@ fun mapEntries(m: Map<String, Int>): Set<Pair<String, Int>> = m.toList().toSet()
 
 // Single conversion.
 fun single(xs: Iterable<String>): Set<String> = xs.toSet()
+
+// Sequence materialization before toSet() changes evaluation order.
+fun seqToSet(xs: Sequence<String>): Set<String> = xs.toList().toSet()

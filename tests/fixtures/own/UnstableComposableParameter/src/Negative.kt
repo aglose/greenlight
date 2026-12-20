@@ -35,3 +35,19 @@ inline fun InlineRow(xs: List<String>, content: () -> Unit) { content() }
 
 @Composable
 fun ReturnsValue(xs: List<String>): Int = xs.size
+
+// Inherited @Immutable from sealed interface makes implementing data class stable.
+@Immutable
+sealed interface Content
+data class Poll(val answers: List<String>) : Content
+@Composable
+fun PollView(poll: Poll) {}
+
+// Finite nested generic instantiation is NOT a recursive cycle.
+class Boxed<T>(val value: T)
+@Composable
+fun NestedGeneric(x: Boxed<Boxed<Int>>) {}
+
+// Expression-bodied composable with inferred non-Unit return is not restartable/skippable.
+@Composable
+fun ExprCount(xs: List<Int>) = xs.size

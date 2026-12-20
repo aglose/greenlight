@@ -16,3 +16,7 @@ fun mixed(groups: List<List<Int>>?): List<Int>? = groups?.map { listOf(it.size) 
 
 // Identity map is another rule's job.
 fun identity(groups: List<List<Int>>): List<Int> = groups.map { it }.flatten()
+
+// Property read / identity could return an aliased buffer yielded lazily.
+fun aliasedIdentity(rows: Iterable<List<Int>>): List<Int> = rows.map { row -> row }.flatten()
+fun propertyRead(rows: List<Pair<Int, List<String>>>): List<String> = rows.map { it.second }.flatten()

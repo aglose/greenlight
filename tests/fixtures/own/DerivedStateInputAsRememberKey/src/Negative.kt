@@ -15,3 +15,12 @@ fun Good(count: State<Int>, threshold: Int) {
     val byRef = remember(count) { derivedStateOf { count.value > 0 } }
     println(show.value && nonZero.value && byRef.value)
 }
+
+// Indirect capture: derivedStateOf reads `filter`, NOT `query` directly, so removing `query` breaks updates!
+data class ParcelFilter(val q: String)
+@Composable
+fun IndirectCapture(queryState: State<String>, items: List<String>) {
+    val filter = ParcelFilter(queryState.value)
+    val shown = remember(queryState.value) { derivedStateOf { items.filter { it.contains(filter.q) } } }
+    println(shown.value)
+}

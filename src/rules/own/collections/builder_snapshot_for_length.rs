@@ -75,11 +75,18 @@ impl LintCheck for Check {
         };
         let Some(recv) = tree.first_child(inner) else { return };
         let Some(recv_ty) = ask::type_of(cx, recv) else { return };
+        // Ordinary `.` call requires a strictly non-null receiver (`StringBuilder`, NOT `StringBuilder?`):
+        // `b.toString().length` on `b: StringBuilder?` returns 4 ("null") and `b.length` won't compile!
+        match (&recv_ty, safe) {
+            (Ty::Class { null: ty::Null::NotNull, .. }, false) => {}
+            (Ty::Class { null: ty::Null::Nullable | ty::Null::NotNull, .. }, true) => {}
+            _ => return,
+        }
         let Some(fq) = ty::fq_of(&recv_ty) else { return };
         if !BUILDERS.contains(&fq) {
             return;
         }
-        // Verify `toString()` is the standard `toString` (member on builder/Object/Any or `kotlin.toString`).
+        // Verify `toString()` resolves to a standard `toString` (not a user override or nullable-only call).
         if ask::callees(cx, n, |_, c| {
             Some(c.sig.kind == SigKind::Fun && &*c.sig.name == "toString" && (c.sig.member || &*c.sig.owner == "kotlin"))
         }) != Some(true)

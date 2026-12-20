@@ -181,7 +181,7 @@ yielded static candidates, of which 5 rules are built. The rest are in items 2, 
 ## 9. Batch 2 & Compose Stability Inference (2026-12-20)
 
 Added shared deterministic engine helpers and expanded the family from **21 to 42 rules** (27
-non-heuristic warnings + 15 opt-in heuristics; 12 safe autofixes, 11 suggested fixes, 19
+non-heuristic warnings + 15 opt-in heuristics; 11 safe autofixes, 12 suggested fixes, 19
 instruction-only):
 
 - **Deterministic effect/purity engine (`src/rules/own/pure.rs`):** `stable_target`,
@@ -217,25 +217,29 @@ instruction-only):
 
 - All 42 own rules alone (warm library cache): **126 ms** on HomeSafe (second pass 85 ms) and
   **414 ms** on Element X (second pass 90 ms).
-- Findings (post-audit, zero false positives observed in spot checks):
-  - **HomeSafe:** 52 findings with 27 definite rules (`46 FreshUnstableComposableArg`,
-    `5 DistinctCountWithoutList`, `1 DerivedStateInputAsRememberKey`); 264 findings with all 42
-    rules (`+142 UnstableComposableParameter`, `+32 UnstableComposeLambdaCapture`,
-    `+30 MappedToSet`, `+5 AnimatedValueReadInComposition`, `+2 ReversedTraversalCopy`,
-    `+1 RegexInLoop`). `compose_stability_config.conf` was auto-discovered from `build.gradle.kts`,
-    giving zero false positives on `kotlinx.datetime.*` and `kotlin.time.Instant`/`Duration`.
-  - **Element X:** 13 findings with 27 definite rules (`6 DerivedStateInputAsRememberKey`,
-    `2 FlatProjectionFusion`, `2 ReversedThenFirst`, `2 UpdatedStateValueAsEffectKey`,
-    `1 FreshUnstableComposableArg`); 113 findings with all 42 rules (`+59 UnstableComposableParameter`
-    — including tracing `SnackbarMessage.isDisplayed: AtomicBoolean` transitively poisoning
-    `RoomDetailsState`, `PreferencesRootState`, `PreferencesAccountState`, and `BlockedUsersState` —
+- Findings (post-audit & adversarial review, zero confirmed false positives remaining):
+  - **HomeSafe:** 47 findings with 27 definite rules (`42 FreshUnstableComposableArg`,
+    `5 DistinctCountWithoutList`); 237 findings with all 42 rules (`+142 UnstableComposableParameter`,
+    `+30 MappedToSet`, `+10 UnstableComposeLambdaCapture`, `+5 AnimatedValueReadInComposition`,
+    `+2 ReversedTraversalCopy`, `+1 RegexInLoop`). `compose_stability_config.conf` was
+    auto-discovered from `build.gradle.kts`, giving zero false positives on `kotlinx.datetime.*`
+    and `kotlin.time.Instant`/`Duration`.
+  - **Element X:** 12 findings with 27 definite rules (`6 DerivedStateInputAsRememberKey`,
+    `2 FlatProjectionFusion`, `2 ReversedThenFirst`, `2 UpdatedStateValueAsEffectKey`); 107
+    findings with all 42 rules (`+56 UnstableComposableParameter` — tracing e.g.
+    `SnackbarMessage.isDisplayed: AtomicBoolean` transitively poisoning `RoomDetailsState`,
+    `PreferencesRootState`, `PreferencesAccountState`, and `BlockedUsersState` —
     `+27 CollectAsStateWithoutLifecycle`, `+6 MappedToSet`, `+5 AnimatedValueReadInComposition`,
-    `+2 UnstableComposeLambdaCapture`, `+1 ReversedTraversalCopy`).
-- Two precision refinements from the real-corpus audit: `MisleadingComposeStabilityAnnotation`
-  permits idiomatic `@Immutable` wrappers over packed primitive arrays (`ByteArray`/`FloatArray`/
-  `LongArray`/`IntArray`, matching `List`/`Set`/`Map`), and `UpdatedStateValueAsEffectKey` stays
-  silent when the `rememberUpdatedState` local is also read outside the effect (e.g. inside a
-  remembered callback).
+    `+1 ReversedTraversalCopy`).
+- **Adversarial review of Batch 2 & stability inference:** an independent Astra (`gpt-6.3-astra`)
+  review verified 34 defects across the 21 new rules and both helpers (unsafe edge cases in all 5
+  new safe autofixes, 16 test-setup allocations in `UnstableComposeLambdaCapture`, 3 inherited
+  `@Immutable` superinterface markers in `stability.rs`, 1 indirect `derivedStateOf` capture in
+  HomeSafe `AllScreen.kt`, and 14 synthetic edge cases). All 34 were fixed and covered by
+  negative regression tests (`EnumValuesAllocation` downgraded to `suggested` for Kotlin 1.8 API
+  compatibility; `stability.rs` now propagates `@Stable`/`@Immutable` from supertypes, strips
+  comments in Gradle scripts, and tracks instantiated generic arguments in cycle detection;
+  `pure.rs` rejects delegated locals; all safe autofixes tightened).
 - **Full CI suite:** `tools/ci/test.sh` with the Android SDK and `RUSTFLAGS="-D warnings"`:
   **1,061 passed, 0 failed, 7 ignored** (32 test binaries, exit 0).
 

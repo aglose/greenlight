@@ -36,7 +36,9 @@ pub static REMEDY: Remedy = Remedy {
 
 static ISSUES: &[&RuleMeta] = &[&META];
 
-/// Collection factory functions that allocate a fresh unstable collection when given >= 1 arg.
+/// Collection factory functions that are guaranteed to allocate a fresh unstable collection
+/// when given >= 1 arg (excludes `listOfNotNull`, which returns `EmptyList` singleton when all
+/// arguments evaluate to `null`).
 const FRESH_UNSTABLE_FACTORIES: &[&str] = &[
     "arrayListOf",
     "arrayOf",
@@ -51,7 +53,6 @@ const FRESH_UNSTABLE_FACTORIES: &[&str] = &[
     "linkedMapOf",
     "linkedSetOf",
     "listOf",
-    "listOfNotNull",
     "longArrayOf",
     "mapOf",
     "mutableListOf",
@@ -76,6 +77,10 @@ impl LintCheck for Check {
     fn sem_node(&self, cx: &mut Typed, n: u32, out: &mut Sink) {
         let f = cx.f;
         let tree = f.tree;
+        // Skip test sources (UI tests routinely pass inline `listOf(...)` mock data to `setContent`).
+        if cx.is_test_source() {
+            return;
+        }
         let Some(val_args) = tree.child(n, K::ValueArgumentList) else { return };
         if !composable::may_be_in_composition(f, n) {
             return;
@@ -106,7 +111,8 @@ impl LintCheck for Check {
         if in_preview_function(cx, n) {
             return;
         }
-        // Target call must be a non-inline `@Composable` function returning `Unit` (a restartable/skippable target).
+        // Target call must be a restartable/skippable `@Composable` function returning `Unit`
+        // (not `inline`, not `@NonRestartableComposable`/`@NonSkippableComposable`/`@ReadOnlyComposable`).
         let is_skippable_target = ask::callees_where(
             cx,
             n,
@@ -118,7 +124,22 @@ impl LintCheck for Check {
                 if ty::fq_of(&c.sig.ret) != Some("kotlin.Unit") {
                     return Some(false);
                 }
-                composable::callee_is_composable(cx, c)
+                if composable::callee_is_composable(cx, c) != Some(true) {
+                    return Some(false);
+                }
+                if let Some(anns) = cx.own_method_anns(&c.sig) {
+                    if anns.iter().any(|a| {
+                        matches!(
+                            &*a.fq,
+                            "androidx.compose.runtime.NonRestartableComposable"
+                                | "androidx.compose.runtime.NonSkippableComposable"
+                                | "androidx.compose.runtime.ReadOnlyComposable"
+                        )
+                    }) {
+                        return Some(false);
+                    }
+                }
+                Some(true)
             },
         );
         if is_skippable_target != Some(true) {

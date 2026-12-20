@@ -89,8 +89,14 @@ impl LintCheck for Check {
             _ => return,
         };
 
-        // Verify sort is stdlib.
-        if ask::calls_fun_in(cx, n, sort_name_str, ask::STDLIB_COLLECTIONS) != Some(true) {
+        // Verify sort is stdlib on eager collections/arrays (exclude `Sequence`: sorting a
+        // Sequence forces full upstream traversal whereas `any()`/`none()` short-circuits).
+        if ask::calls_fun_in(cx, n, sort_name_str, &["kotlin.collections"]) != Some(true) {
+            return;
+        }
+        let Some(recv) = tree.first_child(inner) else { return };
+        let Some(recv_ty) = ask::type_of(cx, recv) else { return };
+        if ask::is_subtype(cx, &recv_ty, "kotlin.sequences.Sequence") != Some(false) {
             return;
         }
 
@@ -116,24 +122,8 @@ impl LintCheck for Check {
             }
         }
 
-        let Some(recv) = tree.first_child(inner) else { return };
-        let Some(recv_ty) = ask::type_of(cx, recv) else { return };
-
-        let at = tree.first_child(n).unwrap_or(n);
-        out.report(
-            &META,
-            n,
-            f.span(at).0,
-            format!("Sorting with `{sort_name_str}` does not change `{terminal_name}`; remove the sort"),
-        );
-
-        // Safe edit only for natural `sorted()`/`sortedDescending()` (no user lambda/comparator)
-        // and only when the terminal works directly on `recv_ty`.
-        if !is_natural || tree.child(n, K::TypeArgumentList).is_some() {
-            return;
-        }
-        let can_drop = if terminal_name == "size" {
-            // `recv_ty` must itself have `.size` (Collection or Array, not plain Iterable/Sequence).
+        let can_drop_direct = if terminal_name == "size" {
+            // `recv_ty` must itself have `.size` (Collection or Array, not plain Iterable).
             ask::is_subtype(cx, &recv_ty, "kotlin.collections.Collection") == Some(true)
                 || matches!(
                     ty::fq_of(&recv_ty),
@@ -152,18 +142,75 @@ impl LintCheck for Check {
         } else if terminal_name == "isEmpty" {
             ask::is_subtype(cx, &recv_ty, "kotlin.collections.Collection") == Some(true)
                 || ask::call_on_means(cx, sel, &recv_ty, "isEmpty", |s| {
-                    s.kind == SigKind::Fun && !s.member && ask::STDLIB_COLLECTIONS.contains(&&*s.owner)
+                    s.kind == SigKind::Fun && !s.member && &*s.owner == "kotlin.collections"
                 }) == Some(true)
         } else {
             ask::call_on_means(cx, sel, &recv_ty, terminal_name, |s| {
-                s.kind == SigKind::Fun && !s.member && ask::STDLIB_COLLECTIONS.contains(&&*s.owner)
+                s.kind == SigKind::Fun && !s.member && &*s.owner == "kotlin.collections"
             }) == Some(true)
         };
-        if !can_drop {
+
+        let at = tree.first_child(n).unwrap_or(n);
+        let msg = if can_drop_direct {
+            format!("Sorting with `{sort_name_str}` does not change `{terminal_name}`; remove the sort")
+        } else if terminal_name == "size" {
+            format!("Sorting with `{sort_name_str}` does not change `{terminal_name}`; use `count()` instead")
+        } else {
+            format!("Sorting with `{sort_name_str}` does not change `{terminal_name}`; use `none()` instead")
+        };
+        out.report(&META, n, f.span(at).0, msg);
+
+        // Safe edit only for natural `sorted()`/`sortedDescending()` with built-in Comparable
+        // element types (so a custom `compareTo` with side effects is never skipped), no type
+        // arguments on either call (`IntArray.count<Int>()` won't compile!), and when the
+        // terminal binds directly on `recv_ty`.
+        if !can_drop_direct
+            || !is_natural
+            || tree.child(n, K::TypeArgumentList).is_some()
+            || tree.child(sel, K::TypeArgumentList).is_some()
+            || !has_builtin_comparable_elements(&recv_ty)
+        {
             return;
         }
         if let Some(del) = edit::delete_chained_call(f, n) {
             out.fix(del);
         }
     }
+}
+
+/// Whether `recv_ty`'s elements are guaranteed to use built-in side-effect-free `compareTo`.
+fn has_builtin_comparable_elements(recv_ty: &Ty) -> bool {
+    let Ty::Class { fq, args, .. } = recv_ty else { return false };
+    if matches!(
+        &**fq,
+        "kotlin.BooleanArray"
+            | "kotlin.ByteArray"
+            | "kotlin.CharArray"
+            | "kotlin.DoubleArray"
+            | "kotlin.FloatArray"
+            | "kotlin.IntArray"
+            | "kotlin.LongArray"
+            | "kotlin.ShortArray"
+    ) {
+        return true;
+    }
+    let Some(elem) = args.first() else { return false };
+    matches!(
+        ty::fq_of(&elem.ty),
+        Some(
+            "kotlin.Boolean"
+                | "kotlin.Byte"
+                | "kotlin.Char"
+                | "kotlin.Double"
+                | "kotlin.Float"
+                | "kotlin.Int"
+                | "kotlin.Long"
+                | "kotlin.Short"
+                | "kotlin.UByte"
+                | "kotlin.UInt"
+                | "kotlin.ULong"
+                | "kotlin.UShort"
+                | "kotlin.String"
+        )
+    )
 }

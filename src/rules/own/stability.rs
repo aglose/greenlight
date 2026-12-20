@@ -191,13 +191,17 @@ impl StabilityConfig {
         collect_gradle_scripts(root, root, &mut gradle_files);
         for gf in &gradle_files {
             let Ok(text) = std::fs::read_to_string(gf) else { continue };
-            if text.contains("StrongSkipping.disabled") || text.contains("enableStrongSkippingMode = false") || text.contains("enableStrongSkippingMode.set(false)") {
+            let stripped = strip_kotlin_comments(&text);
+            if stripped.contains("StrongSkipping.disabled")
+                || stripped.contains("enableStrongSkippingMode = false")
+                || stripped.contains("enableStrongSkippingMode.set(false)")
+            {
                 cfg.strong_skipping_disabled = true;
             }
-            if !text.contains("stabilityConfigurationFile") {
+            if !stripped.contains("stabilityConfigurationFile") {
                 continue;
             }
-            extract_conf_paths(root, gf.parent().unwrap_or(root), &text, &mut conf_paths);
+            extract_conf_paths(root, gf.parent().unwrap_or(root), &stripped, &mut conf_paths);
         }
         // Also check common root-level filenames if they exist (e.g., unit test fixtures).
         for name in ["compose_stability_config.conf", "stability_config.conf"] {
@@ -266,6 +270,63 @@ impl StabilityConfig {
         }
         None
     }
+}
+
+/// Strip `//` line comments and `/* ... */` block comments (respecting double-quoted strings)
+/// so commented-out Gradle flags never affect stability config.
+fn strip_kotlin_comments(src: &str) -> String {
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    let mut in_str = false;
+    while i < bytes.len() {
+        if in_str {
+            let b = bytes[i];
+            out.push(b as char);
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 1;
+                out.push(bytes[i] as char);
+            } else if b == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if bytes[i] == b'"' {
+            in_str = true;
+            out.push('"');
+            i += 1;
+            continue;
+        }
+        if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            let mut depth = 1usize;
+            while i < bytes.len() && depth > 0 {
+                if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                    depth += 1;
+                    i += 2;
+                } else if bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    if bytes[i] == b'\n' {
+                        out.push('\n');
+                    }
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
+    out
 }
 
 fn collect_gradle_scripts(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
@@ -517,8 +578,10 @@ fn classify_class(cx: &mut Typed, fq: &str, args: &[cp::TyArg], env: &Env, visit
         return Stability::Unstable(Reason::Collection(fq.into()));
     }
 
-    // Phase 6 — Cycle detection (conservative Unstable).
-    if visiting.iter().any(|v| &**v == fq) {
+    // Phase 6 — Cycle detection on the instantiated type (not raw FQN alone), so finite nested
+    // generic instantiations like `Boxed<Boxed<Int>>` are NOT mistaken for recursive cycles.
+    let visit_key = inst_key(fq, args, env);
+    if visiting.iter().any(|v| &**v == visit_key.as_str()) {
         return Stability::Unstable(Reason::Cycle(fq.into()));
     }
 
@@ -528,8 +591,45 @@ fn classify_class(cx: &mut Typed, fq: &str, args: &[cp::TyArg], env: &Env, visit
     };
 
     match cls {
-        Cls::Lib(lib) => classify_lib_class(cx, fq, &lib, args, env, visiting, depth),
-        Cls::Proj(decl_id) => classify_proj_class(cx, fq, decl_id, args, env, visiting, depth),
+        Cls::Lib(lib) => classify_lib_class(cx, fq, &visit_key, &lib, args, env, visiting, depth),
+        Cls::Proj(decl_id) => classify_proj_class(cx, fq, &visit_key, decl_id, args, env, visiting, depth),
+    }
+}
+
+fn inst_key(fq: &str, args: &[cp::TyArg], env: &Env) -> String {
+    if args.is_empty() {
+        return fq.to_string();
+    }
+    let mut s = String::from(fq);
+    s.push('<');
+    for (i, a) in args.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        let sub = ty::subst(&a.ty, env);
+        format_ty_key(&sub, &mut s);
+    }
+    s.push('>');
+    s
+}
+
+fn format_ty_key(t: &Ty, out: &mut String) {
+    match t {
+        Ty::Unknown => out.push('?'),
+        Ty::Param { name, .. } => out.push_str(name),
+        Ty::Class { fq, args, .. } => {
+            out.push_str(fq);
+            if !args.is_empty() {
+                out.push('<');
+                for (i, a) in args.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    format_ty_key(&a.ty, out);
+                }
+                out.push('>');
+            }
+        }
     }
 }
 
@@ -579,9 +679,11 @@ fn eval_bitmask(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn classify_lib_class(
     cx: &mut Typed,
     fq: &str,
+    visit_key: &str,
     lib: &cp::Class,
     args: &[cp::TyArg],
     env: &Env,
@@ -596,7 +698,7 @@ fn classify_lib_class(
     if lib.origin == Origin::Kotlin && (lib.flags & cp::class_flags::VALUE) != 0 {
         if let Some(prop) = lib.members.iter().find(|m| m.kind == cp::CallableKind::Prop) {
             let sub_env = build_lib_env(lib, args, env);
-            visiting.push(fq.into());
+            visiting.push(visit_key.into());
             let s = stability_inner(cx, &prop.ret, &sub_env, visiting, depth + 1);
             visiting.pop();
             return s;
@@ -637,9 +739,11 @@ fn classify_lib_class(
     Stability::Unknown
 }
 
+#[allow(clippy::too_many_arguments)]
 fn classify_proj_class(
     cx: &mut Typed,
     fq: &str,
+    visit_key: &str,
     decl_id: DeclId,
     args: &[cp::TyArg],
     env: &Env,
@@ -665,7 +769,7 @@ fn classify_proj_class(
         if let Some(prop_idx) = underlying {
             let sig = cx.sem.proj_sig((decl_id.0, prop_idx));
             let sub_env = build_proj_env(&tparams, args, env);
-            visiting.push(fq.into());
+            visiting.push(visit_key.into());
             let s = stability_inner(cx, &sig.ret, &sub_env, visiting, depth + 1);
             visiting.pop();
             return s;
@@ -683,7 +787,7 @@ fn classify_proj_class(
     let lin_complete = lin.complete;
     let lin_items = lin.items.clone();
 
-    visiting.push(fq.into());
+    visiting.push(visit_key.into());
     let mut saw_runtime = false;
     let mut saw_unknown = !lin_complete;
 
@@ -833,6 +937,26 @@ pub fn has_stable_marker(cx: &mut Typed, fq: &str) -> Option<bool> {
 }
 
 fn compute_has_stable_marker(cx: &mut Typed, fq: &str) -> Option<bool> {
+    if own_has_stable_marker(cx, fq)? {
+        return Some(true);
+    }
+    // Compose compiler propagates `@Stable` / `@Immutable` / `@StableMarker` from supertypes
+    // (including `@Immutable sealed interface` implemented by concrete data classes).
+    let lin = cx.sem.lin(fq);
+    let items = lin.items.clone();
+    for sup_ty in &items {
+        let Some(sup_fq) = ty::fq_of(sup_ty) else { continue };
+        if sup_fq == fq || sup_fq == "kotlin.Any" || sup_fq == "java.lang.Object" {
+            continue;
+        }
+        if own_has_stable_marker(cx, sup_fq) == Some(true) {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
+fn own_has_stable_marker(cx: &mut Typed, fq: &str) -> Option<bool> {
     let anns = cx.class_annotations(fq)?;
     for a in &anns {
         if matches!(&*a.fq, STABLE_ANN | IMMUTABLE_ANN) {

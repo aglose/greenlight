@@ -16,3 +16,12 @@ fun GoodFeed(rows: List<RowItem>) {
 
 // UUID outside key lambda is fine.
 fun newId(): String = UUID.randomUUID().toString()
+
+// Deterministic seeded Random and discarded UUID side effect.
+@Composable
+fun DeterministicAndDiscarded() {
+    LazyColumn {
+        item(key = java.util.Random(42).nextInt()) {}
+        item(key = "constant".also { println(UUID.randomUUID()) }) {}
+    }
+}

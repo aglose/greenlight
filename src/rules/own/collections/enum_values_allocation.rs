@@ -30,7 +30,7 @@ pub static REMEDY: Remedy = Remedy {
     how_to_fix: "Replace `MyEnum.values()` with `MyEnum.entries` when reading `.size`, iterating in a `for` loop, or calling standard collection operations.",
     before: "enum class Color { RED, GREEN, BLUE }\n\nfun colorCount(): Int = Color.values().size\n",
     after: "enum class Color { RED, GREEN, BLUE }\n\nfun colorCount(): Int = Color.entries.size\n",
-    autofix: Autofix::Safe,
+    autofix: Autofix::Suggested,
     heuristic: false,
     options: &[],
 };
@@ -56,7 +56,6 @@ const SAFE_CHAIN_OPS: &[&[u8]] = &[
     b"forEach",
     b"forEachIndexed",
     b"groupBy",
-    b"indexOf",
     b"joinToString",
     b"last",
     b"lastOrNull",
@@ -144,29 +143,42 @@ fn safe_usage_for_entries(cx: &mut Typed, dot: u32, enum_fq: &str) -> bool {
                         return false;
                     }
                     let cn_str = std::str::from_utf8(cn).unwrap_or("");
-                    let entries_ty = Ty::Class {
-                        fq: "kotlin.enums.EnumEntries".into(),
+                    let elem_ty = Ty::Class {
+                        fq: enum_fq.into(),
+                        args: Vec::new(),
+                        null: ty::Null::NotNull,
+                        ext_fn: false,
+                        suspend_fn: false,
+                        flex_mut: false,
+                    };
+                    let array_ty = Ty::Class {
+                        fq: "kotlin.Array".into(),
                         args: vec![crate::classpath::TyArg {
                             variance: crate::classpath::Variance::Inv,
-                            ty: Ty::Class {
-                                fq: enum_fq.into(),
-                                args: Vec::new(),
-                                null: ty::Null::NotNull,
-                                ext_fn: false,
-                                suspend_fn: false,
-                                flex_mut: false,
-                            },
+                            ty: elem_ty.clone(),
                         }],
                         null: ty::Null::NotNull,
                         ext_fn: false,
                         suspend_fn: false,
                         flex_mut: false,
                     };
-                    // `indexOf` is a member on `List`; the rest are `kotlin.collections` extensions.
-                    if cn == b"indexOf" {
-                        return true;
-                    }
-                    ask::call_on_means(cx, sel, &entries_ty, cn_str, |s| s.kind == SigKind::Fun && !s.member && &*s.owner == "kotlin.collections") == Some(true)
+                    let entries_ty = Ty::Class {
+                        fq: "kotlin.enums.EnumEntries".into(),
+                        args: vec![crate::classpath::TyArg {
+                            variance: crate::classpath::Variance::Inv,
+                            ty: elem_ty,
+                        }],
+                        null: ty::Null::NotNull,
+                        ext_fn: false,
+                        suspend_fn: false,
+                        flex_mut: false,
+                    };
+                    // BOTH the original `Array<E>.<op>` call AND the replacement `EnumEntries<E>.<op>`
+                    // call must resolve exclusively to `kotlin.collections` (so custom `Array<E>.map`
+                    // extensions are never silently hijacked).
+                    let is_stdlib = |s: &Sig| s.kind == SigKind::Fun && !s.member && &*s.owner == "kotlin.collections";
+                    ask::call_on_means(cx, sel, &array_ty, cn_str, is_stdlib) == Some(true)
+                        && ask::call_on_means(cx, sel, &entries_ty, cn_str, is_stdlib) == Some(true)
                 }
                 _ => false,
             }

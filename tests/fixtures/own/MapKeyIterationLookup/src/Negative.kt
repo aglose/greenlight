@@ -39,3 +39,9 @@ fun concMap(m: ConcurrentHashMap<String, Int>) {
 fun entries(m: Map<String, Int>) {
     for ((k, v) in m) println("$k=$v")
 }
+
+// Delegated local read executes mutation before lookup.
+fun lazyMutate(m: MutableMap<String, Int>) {
+    val write by lazy { m["a"] = 100 }
+    for (k in m.keys) { write; println(m[k]) }
+}

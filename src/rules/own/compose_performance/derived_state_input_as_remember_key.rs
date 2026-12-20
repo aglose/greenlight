@@ -82,85 +82,133 @@ impl LintCheck for Check {
             return;
         }
         // The remembered calculation must return `derivedStateOf { … }`.
-        if !lambda_returns_derived_state(cx, lam) {
+        let Some(derived_block) = lambda_derived_state_block(cx, lam) else {
             return;
-        }
-        // Check if any key reads a Compose `State` (`state.value`, `state.intValue`, or a delegated state local).
+        };
+        // Check if any key reads a Compose `State` (`state.value`, `state.intValue`, or a
+        // delegated state local) AND that exact state is read directly inside `derivedStateOf { … }`.
+        // If `derivedStateOf` instead captures a plain intermediate object built from the key
+        // (e.g. `val filter = Filter(query); remember(query) { derivedStateOf { items.filter(filter::matches) } }`),
+        // removing `query` from `remember` would produce stale results!
         for key in keys {
-            if key_reads_compose_state(cx, key) {
-                let key_text = String::from_utf8_lossy(f.text(key));
-                out.report(
-                    &META,
-                    key,
-                    f.span(key).0,
-                    format!("Keying `remember` around `derivedStateOf` on snapshot state `{key_text}` forces recomposition on every state tick; omit it from `remember` keys"),
-                );
-                return;
+            if let Some(state_key) = key_compose_state(cx, key) {
+                if block_reads_state(cx, derived_block, &state_key) {
+                    let key_text = String::from_utf8_lossy(f.text(key));
+                    out.report(
+                        &META,
+                        key,
+                        f.span(key).0,
+                        format!("Keying `remember` around `derivedStateOf` on snapshot state `{key_text}` forces recomposition on every state tick; omit it from `remember` keys"),
+                    );
+                    return;
+                }
             }
         }
     }
 }
 
-fn lambda_returns_derived_state(cx: &mut Typed, lam: u32) -> bool {
+fn lambda_derived_state_block(cx: &mut Typed, lam: u32) -> Option<u32> {
     let f = cx.f;
     let tree = f.tree;
     let lam = pure::unparen(f, lam);
     if tree.k(lam) != K::Lambda {
-        return false;
+        return None;
     }
-    let Some(fl) = tree.child(lam, K::FunctionLiteral) else { return false };
-    let Some(block) = tree.child(fl, K::Block) else { return false };
-    let Some(last) = tree.last_child(block) else { return false };
-    let last = pure::unparen(f, last);
+    let fl = tree.child(lam, K::FunctionLiteral)?;
+    let block = tree.child(fl, K::Block)?;
+    let last = pure::unparen(f, tree.last_child(block)?);
     if tree.k(last) != K::Call || callee_name(f, last) != Some(b"derivedStateOf") {
-        return false;
+        return None;
     }
-    ask::calls_fun_in(cx, last, "derivedStateOf", &["androidx.compose.runtime"]) == Some(true)
+    if ask::calls_fun_in(cx, last, "derivedStateOf", &["androidx.compose.runtime"]) != Some(true) {
+        return None;
+    }
+    let inner_lam = pure::single_arg(f, last).map(|e| pure::unparen(f, e))?;
+    if tree.k(inner_lam) != K::Lambda {
+        return None;
+    }
+    let inner_fl = tree.child(inner_lam, K::FunctionLiteral)?;
+    tree.child(inner_fl, K::Block)
 }
 
-fn key_reads_compose_state(cx: &mut Typed, expr: u32) -> bool {
+enum StateKey {
+    /// A delegated local `val x by mutableStateOf(...)`: read directly as `x`.
+    DelegatedLocal(u32),
+    /// A property read on a receiver `recv.prop` (`count.value`, `listState.firstVisibleItemIndex`).
+    ReceiverProp { recv: pure::StableTarget, prop: Vec<u8> },
+}
+
+fn key_compose_state(cx: &mut Typed, expr: u32) -> Option<StateKey> {
     let f = cx.f;
     let tree = f.tree;
     let e = pure::unparen(f, expr);
     match tree.k(e) {
         K::DotQualified | K::SafeQualified => {
-            let Some(recv) = tree.first_child(e) else { return false };
-            let Some(sel) = tree.last_child(e) else { return false };
+            let recv = tree.first_child(e)?;
+            let sel = tree.last_child(e)?;
             if tree.k(sel) == K::NameRef {
                 let sname = ident(f, sel);
-                if matches!(sname, b"value" | b"intValue" | b"longValue" | b"floatValue" | b"doubleValue") {
-                    if ask::expr_is_subtype(cx, recv, STATE) == Some(true) {
-                        return true;
-                    }
-                }
-                // `LazyListState.firstVisibleItemIndex` / `firstVisibleItemScrollOffset` / `ScrollState.value`
-                if matches!(sname, b"firstVisibleItemIndex" | b"firstVisibleItemScrollOffset" | b"value") {
-                    if let Some(t) = ask::type_of(cx, recv) {
-                        if let Some(fq) = ty::fq_of(&t) {
-                            if matches!(
-                                fq,
+                let is_state_prop = (matches!(sname, b"value" | b"intValue" | b"longValue" | b"floatValue" | b"doubleValue")
+                    && ask::expr_is_subtype(cx, recv, STATE) == Some(true))
+                    || (matches!(sname, b"firstVisibleItemIndex" | b"firstVisibleItemScrollOffset" | b"value")
+                        && ask::type_of(cx, recv).and_then(|t| ty::fq_of(&t).map(str::to_string)).is_some_and(|fq| {
+                            matches!(
+                                fq.as_str(),
                                 "androidx.compose.foundation.lazy.LazyListState"
                                     | "androidx.compose.foundation.lazy.grid.LazyGridState"
                                     | "androidx.compose.foundation.ScrollState"
-                            ) {
-                                return true;
-                            }
-                        }
+                            )
+                        }));
+                if is_state_prop {
+                    let target = pure::stable_target(cx, recv, None)?;
+                    return Some(StateKey::ReceiverProp { recv: target, prop: sname.to_vec() });
+                }
+            }
+            None
+        }
+        K::NameRef => {
+            let Val::Local(Local::Var(decl)) = cx.sem.resolve_value(e, f.text(e)) else { return None };
+            if tree.k(decl) != K::Property {
+                return None;
+            }
+            let del = tree.child(decl, K::PropertyDelegate)?;
+            let del_expr = tree.first_child(del)?;
+            delegate_is_compose_state(cx, del_expr).then_some(StateKey::DelegatedLocal(decl))
+        }
+        _ => None,
+    }
+}
+
+fn block_reads_state(cx: &mut Typed, block: u32, key: &StateKey) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    match key {
+        StateKey::DelegatedLocal(decl) => {
+            let Some(name) = f.name(*decl).map(crate::sem::name_b) else { return false };
+            for x in block..tree.end[block as usize] {
+                if tree.k(x) == K::NameRef && ident(f, x) == name {
+                    if matches!(cx.sem.resolve_value(x, f.text(x)), Val::Local(Local::Var(d)) if d == *decl) {
+                        return true;
                     }
                 }
             }
             false
         }
-        K::NameRef => {
-            let Val::Local(Local::Var(decl)) = cx.sem.resolve_value(e, f.text(e)) else { return false };
-            if tree.k(decl) != K::Property {
-                return false;
+        StateKey::ReceiverProp { recv, prop } => {
+            for x in block..tree.end[block as usize] {
+                if matches!(tree.k(x), K::DotQualified | K::SafeQualified) {
+                    let Some(r) = tree.first_child(x) else { continue };
+                    let Some(s) = tree.last_child(x) else { continue };
+                    if tree.k(s) == K::NameRef
+                        && ident(f, s) == prop.as_slice()
+                        && pure::stable_target(cx, r, None).as_ref() == Some(recv)
+                    {
+                        return true;
+                    }
+                }
             }
-            let Some(del) = tree.child(decl, K::PropertyDelegate) else { return false };
-            let Some(del_expr) = tree.first_child(del) else { return false };
-            delegate_is_compose_state(cx, del_expr)
+            false
         }
-        _ => false,
     }
 }
 

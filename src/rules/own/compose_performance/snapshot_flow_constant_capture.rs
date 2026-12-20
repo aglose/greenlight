@@ -87,7 +87,11 @@ fn reads_no_snapshot_state(cx: &mut Typed, expr: u32) -> bool {
         K::IntConst | K::FloatConst | K::BoolConst | K::CharConst | K::Null => true,
         K::StringTemplate => tree.children(e).all(|c| match tree.k(c) {
             K::LiteralStringEntry | K::EscapeStringEntry => true,
-            K::ShortTemplateEntry | K::LongTemplateEntry => tree.children(c).all(|sub| reads_no_snapshot_state(cx, sub)),
+            K::ShortTemplateEntry | K::LongTemplateEntry => tree.children(c).all(|sub| {
+                // Only allow interpolating primitives and `String`: an arbitrary class's
+                // overridden `toString()` can read Compose snapshot `State`!
+                reads_no_snapshot_state(cx, sub) && is_builtin_to_string_type(cx, sub)
+            }),
             _ => false,
         }),
         K::NameRef => match cx.sem.resolve_value(e, f.text(e)) {
@@ -146,4 +150,26 @@ fn reads_no_snapshot_state(cx: &mut Typed, expr: u32) -> bool {
         }
         _ => false,
     }
+}
+
+fn is_builtin_to_string_type(cx: &mut Typed, e: u32) -> bool {
+    let Some(t) = ask::type_of(cx, e) else { return false };
+    matches!(
+        ty::fq_of(&t),
+        Some(
+            "kotlin.Boolean"
+                | "kotlin.Byte"
+                | "kotlin.Short"
+                | "kotlin.Int"
+                | "kotlin.Long"
+                | "kotlin.Float"
+                | "kotlin.Double"
+                | "kotlin.Char"
+                | "kotlin.UByte"
+                | "kotlin.UShort"
+                | "kotlin.UInt"
+                | "kotlin.ULong"
+                | "kotlin.String"
+        )
+    )
 }

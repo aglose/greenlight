@@ -20,7 +20,7 @@ pub static META: RuleMeta = RuleMeta {
 pub static REMEDY: Remedy = Remedy {
     summary: "Passing a `rememberUpdatedState` value as an effect key restarts the effect on every update.",
     rationale: "`rememberUpdatedState` exists specifically so a long-lived effect (`LaunchedEffect`, `DisposableEffect`, `produceState`) can read the latest value without restarting. Passing that value (or `.value`) as an effect key cancels and restarts the effect on every change, defeating `rememberUpdatedState`.",
-    how_to_fix: "Remove the `rememberUpdatedState` variable from the effect's key arguments (use `Unit` or the lifecycle key that should actually restart the effect) and read the variable inside the effect body.",
+    how_to_fix: "If the effect should not restart when the value changes (e.g. a callback), remove the `rememberUpdatedState` variable from the effect's key arguments (use `Unit` or the real lifecycle key) and read it inside the effect body. If the effect genuinely needs to restart on changes (e.g. re-registering on a new `LifecycleOwner`), remove the redundant `rememberUpdatedState` wrapper and pass the value directly as the effect key.",
     before: "import androidx.compose.runtime.Composable\nimport androidx.compose.runtime.LaunchedEffect\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.rememberUpdatedState\n\n@Composable\nfun Timer(onTimeout: () -> Unit) {\n    val latestOnTimeout by rememberUpdatedState(onTimeout)\n    LaunchedEffect(latestOnTimeout) {\n        latestOnTimeout()\n    }\n}\n",
     after: "import androidx.compose.runtime.Composable\nimport androidx.compose.runtime.LaunchedEffect\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.rememberUpdatedState\n\n@Composable\nfun Timer(onTimeout: () -> Unit) {\n    val latestOnTimeout by rememberUpdatedState(onTimeout)\n    LaunchedEffect(Unit) {\n        latestOnTimeout()\n    }\n}\n",
     autofix: Autofix::None,
@@ -51,7 +51,9 @@ impl LintCheck for Check {
         if !EFFECT_NAMES.contains(&cn) {
             return;
         }
-        let Some(val_args) = tree.child(n, K::ValueArgumentList) else { return };
+        if tree.child(n, K::ValueArgumentList).is_none() {
+            return;
+        }
         if !composable::may_be_in_composition(f, n) {
             return;
         }
@@ -59,23 +61,29 @@ impl LintCheck for Check {
         if ask::calls_fun_in(cx, n, cn_str, &["androidx.compose.runtime"]) != Some(true) {
             return;
         }
-        // For `produceState`, the first positional arg is `initialValue`, keys follow (`key1`, `key2`, `key3`, `keys`).
-        let args: Vec<(Option<&[u8]>, u32)> = tree
-            .children(val_args)
-            .filter(|&a| tree.k(a) == K::ValueArgument)
-            .filter_map(|a| {
-                let name = tree.child(a, K::ValueArgumentName).and_then(|n| tree.first_child(n)).map(|r| ident(f, r));
-                let expr = arg_expression(f, a)?;
-                Some((name, expr))
-            })
-            .collect();
-        for (idx, (name, expr)) in args.iter().enumerate() {
-            if cn == b"produceState" {
-                if *name == Some(b"initialValue") || (name.is_none() && idx == 0) {
-                    continue;
+        // Map arguments to their resolved formal parameter names and inspect ONLY key parameters
+        // (`key1`, `key2`, `key3`, `keys`), never the effect body (`block`, `effect`, `producer`)
+        // or `initialValue`!
+        let Some(key_exprs) = ask::callees_where(
+            cx,
+            n,
+            |cx, c| ask::argument_types_fit(cx, n, c),
+            |cx, c| {
+                let args = cx.arguments(n, c)?;
+                let mut keys = Vec::new();
+                for (expr, pi) in args {
+                    let pname = c.sig.params.get(pi).map(|p| &*p.name).unwrap_or("");
+                    if matches!(pname, "key1" | "key2" | "key3" | "keys") {
+                        keys.push(expr);
+                    }
                 }
-            }
-            if let Some(decl) = reads_remember_updated_state(cx, *expr) {
+                Some(keys)
+            },
+        ) else {
+            return;
+        };
+        for expr in key_exprs {
+            if let Some(decl) = reads_remember_updated_state(cx, expr) {
                 // If the `rememberUpdatedState` local is ALSO read outside this effect (for
                 // example in a remembered callback/confirmValueChange), wrapping it in
                 // `rememberUpdatedState` was needed for that other reader while this effect may
@@ -83,11 +91,11 @@ impl LintCheck for Check {
                 if is_read_outside_node(cx, decl, n) {
                     continue;
                 }
-                let text = String::from_utf8_lossy(f.text(*expr));
+                let text = String::from_utf8_lossy(f.text(expr));
                 out.report(
                     &META,
-                    *expr,
-                    f.span(*expr).0,
+                    expr,
+                    f.span(expr).0,
                     format!("`{text}` comes from `rememberUpdatedState`; passing it as a `{cn_str}` key restarts the effect on every change"),
                 );
                 return;

@@ -31,3 +31,15 @@ class HelperClearedFragment : Fragment() {
         super.onDestroyView()
     }
 }
+
+// Explicit `this.clearViews()` helper and assigning `null` in onViewCreated.
+class ExplicitThisFragment : Fragment() {
+    private var headerView: View? = null
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) { headerView = view }
+    private fun clearViews() { headerView = null }
+    override fun onDestroyView() { this.clearViews(); super.onDestroyView() }
+}
+class NullAssignFragment : Fragment() {
+    private var headerView: View? = null
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) { headerView = null }
+}

@@ -105,8 +105,9 @@ impl LintCheck for Check {
             f.span(at).0,
             format!("Use `{replacement} {{ … }}` instead of comparing `count {{ … }}` against `{lit}`"),
         );
-        // Offer suggested edit when there are no comments between the comparison pieces or label collisions.
-        if tree.child(call, K::TypeArgumentList).is_some() {
+        // Offer suggested edit when there are no comments, no label collisions, and the lambda
+        // has no direct assignments/increments (`n++`, `x = …`) that short-circuiting would skip.
+        if tree.child(call, K::TypeArgumentList).is_some() || lambda_has_mutation(f, call) {
             return;
         }
         let Some(rename) = edit::rename_call(f, call, replacement) else { return };
@@ -124,6 +125,16 @@ impl LintCheck for Check {
             out.fix(Edit { start: ce_e, end: bin_e, text: String::new() });
         }
     }
+}
+
+fn lambda_has_mutation(f: &KtFile, call: u32) -> bool {
+    let Some(arg) = pure::single_arg(f, call) else { return false };
+    let tree = f.tree;
+    (arg..tree.end[arg as usize]).any(|x| match tree.k(x) {
+        K::Binary => f.op(x).is_some_and(|o| pure::is_assign_op(o.kind)),
+        K::Prefix | K::Postfix => f.op(x).is_some_and(|o| matches!(o.kind, T::PlusPlus | T::MinusMinus)),
+        _ => false,
+    })
 }
 
 fn int_lit(f: &KtFile, n: u32) -> Option<i32> {

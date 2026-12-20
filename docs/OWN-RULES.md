@@ -26,7 +26,7 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 | `BuilderSnapshotForLength` | collections | on with its set | safe | `StringBuilder.toString().length` / `.isEmpty()` allocates a throwaway `String` |
 | `DiscardedEagerMap` | collections | on with its set | safe | a `map` whose result is never used: `forEach` |
 | `DistinctCountWithoutList` | collections | on with its set | safe | `distinct().size`: `toSet().size` |
-| `EnumValuesAllocation` | collections | on with its set | safe | `MyEnum.values()` allocates a new array on every call: use `MyEnum.entries` |
+| `EnumValuesAllocation` | collections | on with its set | suggested | `MyEnum.values()` allocates a new array on every call: use `MyEnum.entries` |
 | `MappedToSet` | collections | heuristic | suggested | `map { … }.toSet()` allocates an intermediate list before building the set |
 | `RedundantCollectionCopy` | collections | on with its set | safe | chained copies like `toList().toSet()` or `toList().toMutableList()` copy twice |
 | `ReversedThenFirst` | collections | on with its set | safe | `reversed().firstOrNull { }`: `lastOrNull { }` |

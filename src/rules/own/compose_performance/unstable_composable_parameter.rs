@@ -66,10 +66,20 @@ impl LintCheck for Check {
         {
             return;
         }
-        // Non-Unit composables are never restartable/skippable.
+        if cx.is_test_source() {
+            return;
+        }
+        // Non-Unit composables are never restartable/skippable. For expression-bodied composables
+        // without an explicit `: Unit`, infer the body expression's type and skip unless Unit.
         if let Some(ret) = psi::return_type(f, n) {
             let ret_ty = cx.sem.type_of_ref(ret);
             if ty::fq_of(&ret_ty) != Some("kotlin.Unit") {
+                return;
+            }
+        } else if f.own_token(n, T::Eq).is_some() {
+            let Some(body_expr) = f.tree.last_child(n) else { return };
+            let body_ty = cx.sem.type_of(body_expr);
+            if ty::fq_of(&body_ty) != Some("kotlin.Unit") {
                 return;
             }
         }

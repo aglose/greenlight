@@ -200,13 +200,19 @@ fn has_unbounded_same_axis_scrollable_ancestor(cx: &mut Typed, start: u32, axis:
                                 return true;
                             }
                         }
-                        // Check if `call` has a `modifier` argument with a bound on `axis` (which breaks the infinite constraint)
-                        // OR with `verticalScroll`/`horizontalScroll`!
+                        // Check if `call` has a `modifier` argument:
+                        // - If the modifier contains `verticalScroll`/`horizontalScroll` WITHOUT
+                        //   a same-axis bound in the same chain, we found our unbounded scrollable parent!
+                        // - If the modifier is NOT visibly unbounded (e.g. an opaque variable `val m = Modifier.height(200.dp)`
+                        //   or contains a height/width bound), stop and return `false` because this
+                        //   intermediate container may bound the child's constraints!
                         if let Some(Some(mod_expr)) = ask::argument_for(cx, call, "modifier") {
-                            if modifier_contains_scroll(cx, mod_expr, scroll_mod, scroll_name) {
+                            let has_scroll = modifier_contains_scroll(cx, mod_expr, scroll_mod, scroll_name);
+                            let has_bound = modifier_contains_any_call(f, mod_expr, bounds);
+                            if has_scroll && !has_bound {
                                 return true;
                             }
-                            if modifier_contains_any_call(f, mod_expr, bounds) {
+                            if has_bound || !modifier_is_visibly_unbounded(f, mod_expr, axis) {
                                 return false;
                             }
                         }

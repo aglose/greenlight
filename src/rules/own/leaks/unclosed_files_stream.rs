@@ -116,6 +116,23 @@ impl LintCheck for Check {
             if op == b"use" || op == b"close" {
                 return;
             }
+            // Verify EVERY intermediate/terminal call resolves to a `java.util.stream.Stream` /
+            // `BaseStream` member (not a user-defined extension like `fun Stream<Path>.count(s) = use { ... }`).
+            let is_stream_member = ask::callees_where(
+                cx,
+                sel,
+                |cx, c| ask::argument_types_fit(cx, sel, c),
+                |_, c| {
+                    Some(
+                        c.sig.kind == SigKind::Fun
+                            && c.sig.member
+                            && matches!(&*c.sig.owner, "java.util.stream.Stream" | "java.util.stream.BaseStream"),
+                    )
+                },
+            );
+            if is_stream_member != Some(true) {
+                return;
+            }
             if TERMINAL_OPS.contains(&op) {
                 saw_terminal = Some(op);
                 break;

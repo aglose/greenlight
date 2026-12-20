@@ -88,7 +88,10 @@ impl LintCheck for Check {
         }
         let at = tree.first_child(map_call).unwrap_or(map_call);
         out.report(&META, map_call, f.span(at).0, "`mapNotNull { … }.firstOrNull()` maps every element; use `firstNotNullOfOrNull { … }` to stop at the first match");
-        if tree.child(map_call, K::TypeArgumentList).is_some() || tree.child(n, K::TypeArgumentList).is_some() {
+        if tree.child(map_call, K::TypeArgumentList).is_some()
+            || tree.child(n, K::TypeArgumentList).is_some()
+            || lambda_has_mutation(f, map_call)
+        {
             return;
         }
         if let (Some(rename), Some(delete)) = (edit::rename_call(f, map_call, "firstNotNullOfOrNull"), edit::delete_chained_call(f, n)) {
@@ -96,4 +99,14 @@ impl LintCheck for Check {
             out.fix(delete);
         }
     }
+}
+
+fn lambda_has_mutation(f: &KtFile, call: u32) -> bool {
+    let Some(arg) = pure::single_arg(f, call) else { return false };
+    let tree = f.tree;
+    (arg..tree.end[arg as usize]).any(|x| match tree.k(x) {
+        K::Binary => f.op(x).is_some_and(|o| pure::is_assign_op(o.kind)),
+        K::Prefix | K::Postfix => f.op(x).is_some_and(|o| matches!(o.kind, T::PlusPlus | T::MinusMinus)),
+        _ => false,
+    })
 }

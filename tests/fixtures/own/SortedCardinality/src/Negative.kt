@@ -8,3 +8,6 @@ fun countWithPred(names: List<String>): Int = names.sorted().count { it.isNotEmp
 
 // Already unsorted.
 fun already(names: List<String>): Int = names.size
+
+// Sorting a Sequence forces full traversal whereas any() short-circuits.
+fun seqAny(xs: Sequence<Int>): Boolean = xs.sorted().any()

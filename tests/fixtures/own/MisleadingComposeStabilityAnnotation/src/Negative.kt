@@ -17,3 +17,10 @@ class GoodStable(var count: Int)
 class ComputedOnly(val raw: String) {
     val parts: MutableList<String> get() = mutableListOf(raw)
 }
+
+// Private internal memoization cache does not violate @Immutable's public-property contract.
+@Immutable
+class PrivateCache(val x: Int) {
+    private var cache = 0
+    fun doubled(): Int { cache = x * 2; return cache }
+}

@@ -59,6 +59,10 @@ impl LintCheck for Check {
     fn sem_node(&self, cx: &mut Typed, n: u32, out: &mut Sink) {
         let f = cx.f;
         let tree = f.tree;
+        // Skip test sources (UI tests routinely capture `mutableListOf` recorders in `setContent`).
+        if cx.is_test_source() {
+            return;
+        }
         // Must be an argument to a call (either `ValueArgument` or `LambdaArgument`).
         let Some(call) = owning_call(f, n) else { return };
         if !composable::may_be_in_composition(f, call) {
@@ -79,8 +83,9 @@ impl LintCheck for Check {
         if ask::in_composition(cx, call) != Some(true) {
             return;
         }
-        // The call must be a non-inline `@Composable` function, and this lambda must go to a
-        // NON-`@Composable` function parameter (e.g. `onClick: () -> Unit`, not `content: @Composable () -> Unit`).
+        // The call must be a restartable/skippable `@Composable` function (non-inline, Unit return,
+        // NOT `@NonRestartableComposable`/`@NonSkippableComposable`, NOT `LaunchedEffect`/etc.),
+        // and this lambda must go to a NON-`@Composable` function parameter.
         let is_non_composable_event_param = ask::callees_where(
             cx,
             call,
@@ -89,7 +94,13 @@ impl LintCheck for Check {
                 if c.sig.kind != SigKind::Fun || (c.sig.flags & flag::INLINE) != 0 {
                     return Some(false);
                 }
+                if ty::fq_of(&c.sig.ret) != Some("kotlin.Unit") {
+                    return Some(false);
+                }
                 if composable::callee_is_composable(cx, c) != Some(true) {
+                    return Some(false);
+                }
+                if callee_is_non_skippable(cx, c) {
                     return Some(false);
                 }
                 let args = cx.arguments(call, c)?;
@@ -119,12 +130,16 @@ impl LintCheck for Check {
             let Some(decl_ty) = decl_type(cx, decl) else { continue };
             let Stability::Unstable(reason) = stability::stability_of(cx, &decl_ty) else { continue };
 
-            // Under Strong Skipping, only flag captures that are freshly allocated in composition
-            // (not wrapped in `remember`), so long-lived references (ViewModel, parameter) stay silent.
-            // When Strong Skipping is explicitly disabled, any unstable capture breaks memoization.
+            // Under Strong Skipping, only flag captures that are freshly allocated INSIDE
+            // composition (not outside `setContent` / test setup, not wrapped in `remember`, and
+            // not invoking `@Composable` calls like `animateFloatAsState` which cannot be wrapped
+            // in `remember`).
             let is_fresh_local = tree.k(decl) == K::Property
                 && tree.child(decl, K::PropertyDelegate).is_none()
-                && psi::initializer(f, decl).is_some_and(|init| is_fresh_unremembered_init(cx, init));
+                && ask::in_composition(cx, decl) == Some(true)
+                && psi::initializer(f, decl).is_some_and(|init| {
+                    is_fresh_unremembered_init(cx, init) && !contains_composable_call(cx, init)
+                });
 
             if is_fresh_local || strong_skipping_off {
                 let vname = String::from_utf8_lossy(f.name(decl).unwrap_or(b"_"));
@@ -232,4 +247,41 @@ fn is_fresh_unremembered_init(cx: &mut Typed, init: u32) -> bool {
     }
     // Direct constructor of an unstable class.
     f.tree.k(init) == K::Call && ask::callees(cx, init, |_, c| Some(c.sig.kind == SigKind::Ctor)) == Some(true)
+}
+
+fn callee_is_non_skippable(cx: &mut Typed, c: &Callee) -> bool {
+    if matches!(&*c.sig.owner, "androidx.compose.runtime")
+        && matches!(&*c.sig.name, "LaunchedEffect" | "DisposableEffect" | "SideEffect" | "produceState" | "key")
+    {
+        return true;
+    }
+    if let Some(anns) = cx.own_method_anns(&c.sig) {
+        if anns.iter().any(|a| {
+            matches!(
+                &*a.fq,
+                "androidx.compose.runtime.NonRestartableComposable"
+                    | "androidx.compose.runtime.NonSkippableComposable"
+                    | "androidx.compose.runtime.ReadOnlyComposable"
+            )
+        }) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `expr` invokes any `@Composable` function (so wrapping `expr` in `remember { … }`
+/// would not compile).
+fn contains_composable_call(cx: &mut Typed, expr: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    for x in expr..tree.end[expr as usize] {
+        if tree.k(x) == K::Call {
+            let is_comp = ask::callees(cx, x, |cx, c| composable::callee_is_composable(cx, c));
+            if is_comp == Some(true) {
+                return true;
+            }
+        }
+    }
+    false
 }

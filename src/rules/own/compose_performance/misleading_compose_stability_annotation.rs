@@ -95,9 +95,13 @@ impl LintCheck for Check {
         }
         let cname = String::from_utf8_lossy(f.name(n).unwrap_or(b"Class")).into_owned();
 
-        // Check primary constructor `val`/`var` properties.
+        // Check primary constructor `val`/`var` properties (skip `private` internal caches:
+        // Compose's `@Immutable` contract applies to publicly observable properties).
         if let Some(pc) = tree.child(n, K::PrimaryConstructor) {
             for p in psi::value_params(f, pc) {
+                if f.has_modifier(p, Soft::Private) {
+                    continue;
+                }
                 let is_var = f.own_token(p, T::Var).is_some();
                 let is_val = f.own_token(p, T::Val).is_some();
                 if !is_var && !is_val {
@@ -107,9 +111,10 @@ impl LintCheck for Check {
             }
         }
 
-        // Check body properties with backing fields.
+        // Check body properties with backing fields (skip `private` internal caches).
         for m in psi::members(f, n).filter(|&m| tree.k(m) == K::Property) {
-            if psi::receiver_type(f, m).is_some()
+            if f.has_modifier(m, Soft::Private)
+                || psi::receiver_type(f, m).is_some()
                 || tree.child(m, K::PropertyDelegate).is_some()
                 || f.has_modifier(m, Soft::Abstract)
                 || f.has_modifier(m, Soft::Expect)

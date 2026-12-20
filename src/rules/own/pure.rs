@@ -310,12 +310,19 @@ fn walk_for_target(cx: &mut Typed, n: u32, target: u32) -> Result<bool, ()> {
     match tree.k(n) {
         K::IntConst | K::FloatConst | K::BoolConst | K::CharConst | K::Null | K::This | K::Super => Ok(false),
         K::NameRef => {
-            // Reading a local/param/const/getter-free val is pure; unknown property getters might have effects.
+            // Reading a local/param/const/getter-free val is pure; delegated locals (e.g. `by lazy`)
+            // and unknown property getters can execute side effects on read.
             if matches!(stable_target(cx, n, None), Some(_)) {
                 Ok(false)
             } else {
-                // Check if it's just a classifier or local var (reading a local var has no side effects).
                 match cx.sem.resolve_value(n, f.text(n)) {
+                    Val::Local(Local::Var(decl)) => {
+                        if tree.k(decl) == K::Property && tree.child(decl, K::PropertyDelegate).is_some() {
+                            Err(())
+                        } else {
+                            Ok(false)
+                        }
+                    }
                     Val::Local(_) | Val::Classifier(_) | Val::EnumEntry(_) | Val::Package(_) => Ok(false),
                     _ => Err(()),
                 }
@@ -565,6 +572,7 @@ pub fn is_effect_free_expr(cx: &mut Typed, expr: u32) -> bool {
     match tree.k(e) {
         K::IntConst | K::FloatConst | K::BoolConst | K::CharConst | K::Null | K::This => true,
         K::NameRef => match cx.sem.resolve_value(e, f.text(e)) {
+            Val::Local(Local::Var(decl)) => !(tree.k(decl) == K::Property && tree.child(decl, K::PropertyDelegate).is_some()),
             Val::Local(_) | Val::Classifier(_) | Val::EnumEntry(_) | Val::Package(_) => true,
             Val::Member(m) => is_stable_sig(cx, &m.sig),
             Val::Top(sigs) => sigs.len() == 1 && is_stable_sig(cx, &sigs[0]),
@@ -657,18 +665,33 @@ fn is_pure_call(cx: &mut Typed, call: u32) -> bool {
 }
 
 /// Whether `expr` constructs a fresh (non-aliased) stdlib collection.
+/// Excludes guaranteed-singleton builders (`emptyList`, `emptySet`, `emptyMap`, 0-arg `listOf()`,
+/// `setOf()`, `mapOf()`, `listOfNotNull()`) and `.toList()`/`.toSet()` on an empty singleton.
 pub fn is_fresh_collection(cx: &mut Typed, expr: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
     let e = unparen(f, expr);
-    let call = match tree.k(e) {
-        K::Call => e,
+    let (call, dot_recv) = match tree.k(e) {
+        K::Call => (e, None),
         K::DotQualified | K::SafeQualified => match tree.last_child(e) {
-            Some(c) if tree.k(c) == K::Call => c,
+            Some(c) if tree.k(c) == K::Call => (c, tree.first_child(e)),
             _ => return false,
         },
         _ => return false,
     };
+    // Exclude `emptyList().toList()` / `listOf().toList()` (returns singleton `EmptyList`).
+    if let Some(r) = dot_recv {
+        let r = unparen(f, r);
+        if tree.k(r) == K::Call {
+            if let Some(rcn) = crate::rules::psi::callee_name(f, r).map(crate::sem::name_b) {
+                if matches!(rcn, b"emptyList" | b"emptySet" | b"emptyMap")
+                    || (arg_count(f, r) == 0 && matches!(rcn, b"listOf" | b"setOf" | b"mapOf"))
+                {
+                    return false;
+                }
+            }
+        }
+    }
     const FRESH_FUNS: &[&str] = &[
         "arrayListOf",
         "buildList",
@@ -679,9 +702,6 @@ pub fn is_fresh_collection(cx: &mut Typed, expr: u32) -> bool {
         "distinctBy",
         "drop",
         "dropLast",
-        "emptyList",
-        "emptyMap",
-        "emptySet",
         "filter",
         "filterIndexed",
         "filterIsInstance",
@@ -695,7 +715,6 @@ pub fn is_fresh_collection(cx: &mut Typed, expr: u32) -> bool {
         "linkedMapOf",
         "linkedSetOf",
         "listOf",
-        "listOfNotNull",
         "map",
         "mapIndexed",
         "mapIndexedNotNull",
@@ -725,6 +744,13 @@ pub fn is_fresh_collection(cx: &mut Typed, expr: u32) -> bool {
         "windowed",
         "zip",
     ];
+    if arg_count(f, call) == 0
+        && crate::rules::psi::callee_name(f, call)
+            .map(crate::sem::name_b)
+            .is_some_and(|n| matches!(n, b"listOf" | b"setOf" | b"mapOf"))
+    {
+        return false;
+    }
     const FRESH_CTORS: &[&str] = &[
         "java.util.ArrayDeque",
         "java.util.ArrayList",

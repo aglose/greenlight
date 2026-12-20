@@ -21,3 +21,14 @@ fun GoodState(state: State<String>) {
         snapshotFlow { state.value }.collect {}
     }
 }
+
+// Overridden toString() on an arbitrary class may read Compose State.
+class StateAlias(val s: State<Int>) {
+    override fun toString(): String = s.value.toString()
+}
+@Composable
+fun StringInterpState(item: StateAlias) {
+    LaunchedEffect(Unit) {
+        snapshotFlow { "$item" }.collect {}
+    }
+}

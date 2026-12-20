@@ -132,6 +132,7 @@ own_rules! {
     }
     compose_performance {
         animated_value_read_in_composition,
+        lazy_items_without_key,
     }
     leaks {
     }

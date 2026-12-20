@@ -272,6 +272,31 @@ pub fn arguments_fit(cx: &Typed, call: u32, callee: &Callee) -> bool {
     cx.arguments(call, callee).is_some()
 }
 
+/// `arguments_fit`, and no argument's known type is certainly not of its parameter's class: an
+/// `items(list)` cannot mean `items(count: Int, …)`. Literals (which may take a numeric type),
+/// lambdas, callable references, `vararg`s, type parameters and unknown types do not rule a
+/// declaration out.
+pub fn argument_types_fit(cx: &mut Typed, call: u32, callee: &Callee) -> bool {
+    let Some(args) = cx.arguments(call, callee) else { return false };
+    let f = cx.f;
+    for (e, i) in args {
+        let Some(p) = callee.sig.params.get(i) else { continue };
+        let e = deparenthesize(f, e);
+        if p.vararg || matches!(f.tree.k(e), K::Lambda | K::CallableRef | K::Labeled | K::IntConst | K::FloatConst | K::CharConst | K::Null) {
+            continue;
+        }
+        let Some(fq) = ty::fq_of(&p.ty) else { continue };
+        if fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines.SuspendFunction") {
+            continue;
+        }
+        let Some(t) = type_of(cx, e) else { continue };
+        if is_subtype(cx, &t, fq) == Some(false) {
+            return false;
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

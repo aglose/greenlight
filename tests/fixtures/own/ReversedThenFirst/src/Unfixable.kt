@@ -8,6 +8,5 @@ fun throwing(events: List<Event>): Event = events.reversed().first { it.avatar !
 // Reported, no edit: the lambda names its label.
 fun labelled(events: List<Event?>): Event? = events.map { it }.reversed().firstOrNull { if (it == null) return@firstOrNull false; it.avatar != null }
 
-// Reported, no edit: lastOrNull here is the project's own.
-fun <T> List<T>.lastOrNull(): T? = if (isEmpty()) null else get(0)
-fun shadowed(events: List<Event>): Event? = events.reversed().firstOrNull()
+// Reported, no edit: a backticked label naming firstOrNull.
+fun backticked(events: List<Event?>): Event? = events.map { it }.reversed().firstOrNull { if (it == null) return@`firstOrNull` false; it.avatar != null }

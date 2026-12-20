@@ -103,12 +103,14 @@ impl LintCheck for Check {
         if ask::callees(cx, n, |_, c| Some(stdlib(c))) != Some(true) {
             return;
         }
+        // The name the message gives must mean the standard library's function there (a receiver
+        // written out, of a known type): elsewhere the rule says nothing.
+        if ask::renamed_call_means(cx, n, new, |s| s.kind == SigKind::Fun && !s.member && &*s.name == new && PACKAGES.contains(&&*s.owner)) != Some(true) {
+            return;
+        }
         let at = tree.first_child(n).unwrap_or(n);
         out.report(&META, n, f.span(at).0, format!("The list built by `{name}` is never used: call `{new}` instead"));
         if lambda.is_none() || tree.child(n, K::TypeArgumentList).is_some() {
-            return;
-        }
-        if ask::renamed_call_means(cx, n, new, |s| s.kind == SigKind::Fun && !s.member && &*s.name == new && PACKAGES.contains(&&*s.owner)) != Some(true) {
             return;
         }
         if let Some(rename) = edit::rename_call(f, n, new) {

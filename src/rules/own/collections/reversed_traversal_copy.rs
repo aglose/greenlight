@@ -135,12 +135,13 @@ impl LintCheck for Check {
         if fresh(cx, x) != Some(true) {
             return;
         }
-        let at = tree.first_child(n).unwrap_or(n);
-        out.report(&META, n, f.span(at).0, "`reversed()` copies the list only to walk it backwards: use `asReversed()`");
+        // `asReversed` must mean the standard library's function there, or the rule says nothing.
         let as_reversed = |s: &Sig| s.kind == SigKind::Fun && !s.member && &*s.name == "asReversed" && &*s.owner == "kotlin.collections";
         if ask::renamed_call_means(cx, n, "asReversed", as_reversed) != Some(true) {
             return;
         }
+        let at = tree.first_child(n).unwrap_or(n);
+        out.report(&META, n, f.span(at).0, "`reversed()` copies the list only to walk it backwards: use `asReversed()`");
         if let Some(rename) = edit::rename_call(f, n, "asReversed") {
             out.fix(rename);
         }

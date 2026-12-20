@@ -101,12 +101,14 @@ impl LintCheck for Check {
                 }
             }
         }
-        let at = tree.first_child(n).unwrap_or(n);
-        out.report(&META, n, f.span(at).0, "Use `toSet().size`: `distinct()` builds a set and then copies it into a list that is only counted");
+        // `toSet` must mean the standard library's function there (a receiver written out, of a
+        // known type): elsewhere the rule says nothing.
         let to_set = |s: &Sig| s.kind == SigKind::Fun && !s.member && &*s.name == "toSet" && &*s.owner == "kotlin.collections";
         if ask::renamed_call_means(cx, n, "toSet", to_set) != Some(true) {
             return;
         }
+        let at = tree.first_child(n).unwrap_or(n);
+        out.report(&META, n, f.span(at).0, "Use `toSet().size`: `distinct()` builds a set and then copies it into a list that is only counted");
         if let Some(call) = count {
             if count_on_set_means_stdlib(cx, n, call) != Some(true) {
                 return;

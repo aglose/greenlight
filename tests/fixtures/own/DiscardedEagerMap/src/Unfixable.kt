@@ -20,8 +20,16 @@ fun typed(xs: List<String>) {
     xs.map<String, Unit> { println(it) }
 }
 
-// Reported, no edit: forEach here is the project's own.
-fun List<String>.forEach(f: (String) -> Unit) { for (x in this) f(x.trim()) }
-fun shadowed(xs: List<String>) {
-    xs.map { println(it) }
+// Reported, no edit: an outer label naming the new name (`return@forEach` would then name the
+// new `forEach`'s lambda).
+fun outer(xs: List<String>) {
+    listOf(0).forEach {
+        xs.map { if (it.isEmpty()) return@forEach; println(it) }
+        println("done")
+    }
+}
+
+// Reported, no edit: a backticked label naming map.
+fun backticked(xs: List<String>) {
+    xs.map { if (it.isEmpty()) return@`map` 0; println(it); 1 }
 }

@@ -96,15 +96,16 @@ impl LintCheck for Check {
                 return;
             }
         }
+        // The new call's receiver is `x`: `new` must mean the standard library's function on
+        // `x`'s type, or the rule says nothing.
+        let Some(t) = ask::type_of(cx, x) else { return };
+        if ask::call_on_means(cx, search, &t, new, |s| s.kind == SigKind::Fun && !s.member && &*s.name == new && &*s.owner == "kotlin.collections") != Some(true) {
+            return;
+        }
         let at = tree.first_child(n).unwrap_or(n);
         out.report(&META, n, f.span(at).0, format!("`reversed().{old}` copies the list to search it from the end: use `{new}`"));
         // `first { p }` → `last { p }` throws with another message.
         if (old == "first" && lambda.is_some()) || tree.child(search, K::TypeArgumentList).is_some() {
-            return;
-        }
-        // The new call's receiver is `x`: what `new` means on `x`'s type.
-        let Some(t) = ask::type_of(cx, x) else { return };
-        if ask::call_on_means(cx, search, &t, new, |s| s.kind == SigKind::Fun && !s.member && &*s.name == new && &*s.owner == "kotlin.collections") != Some(true) {
             return;
         }
         if let (Some(delete), Some(rename)) = (edit::delete_chained_call(f, n), edit::rename_call(f, search, new)) {

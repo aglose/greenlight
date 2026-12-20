@@ -131,6 +131,7 @@ own_rules! {
     collections {
         discarded_eager_map,
         distinct_count_without_list,
+        reversed_traversal_copy,
     }
     compose_performance {
     }

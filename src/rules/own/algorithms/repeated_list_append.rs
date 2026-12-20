@@ -186,9 +186,24 @@ fn only_appended_in(cx: &mut Typed, lp: u32, decl: u32, name: &[u8]) -> bool {
             continue;
         }
         let Some(p) = tree.parent_of(x) else { return false };
-        // The target of an assignment.
-        if tree.k(p) == K::Binary && tree.first_child(p) == Some(x) && tree.child(p, K::OperationRef).is_some_and(|o| matches!(f.text(o), b"=" | b"+=")) {
-            continue;
+        // The target of `V += …`, or of `V = V + …` (an `=` of anything else, `V = emptyList()`,
+        // starts over: the variable does not grow across the iterations).
+        if tree.k(p) == K::Binary && tree.first_child(p) == Some(x) {
+            match tree.child(p, K::OperationRef).map(|o| f.text(o)) {
+                Some(b"+=") => continue,
+                Some(b"=") => {
+                    let mut left = tree.last_child(p);
+                    while let Some(l) = left.filter(|&l| tree.k(l) == K::Binary && tree.child(l, K::OperationRef).is_some_and(|o| f.text(o) == b"+")) {
+                        left = tree.first_child(l);
+                    }
+                    let grows = left.is_some_and(|l| l != tree.last_child(p).unwrap_or(l) && tree.k(l) == K::NameRef && f.text(l) == name && same_var(cx, l, decl));
+                    if !grows {
+                        return false;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
         }
         // The leftmost operand of `V = V + …`.
         let mut top = x;

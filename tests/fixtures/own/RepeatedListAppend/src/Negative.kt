@@ -133,3 +133,13 @@ fun later(xs: List<Int>, run: (() -> Unit) -> Unit): List<Int> {
     run { acc.size }
     return acc
 }
+
+// Reset on every iteration: the list does not grow across them.
+fun reset(xs: List<Int>): List<Int> {
+    var out = emptyList<Int>()
+    for (x in xs) {
+        out = emptyList()
+        out += x
+    }
+    return out
+}

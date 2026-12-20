@@ -181,7 +181,7 @@ fn outlives(cx: &mut Typed, e: u32, depth: u32) -> bool {
         // `LocalContext.current`
         Val::Top(_) => {
             let Some(q) = prev else { return false };
-            let current = tree.last_child(q).is_some_and(|s| tree.k(s) == K::NameRef && f.text(s) == b"current");
+            let current = tree.last_child(q).is_some_and(|s| tree.k(s) == K::NameRef && ident(f, s) == b"current");
             current && ask::expr_is_subtype(cx, root, "androidx.compose.runtime.CompositionLocal") == Some(true)
         }
         _ => false,

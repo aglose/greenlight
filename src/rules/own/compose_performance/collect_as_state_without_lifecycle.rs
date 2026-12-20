@@ -147,7 +147,7 @@ fn ui_function(f: &KtFile, fun: u32) -> bool {
         return true;
     }
     match return_type(f, fun) {
-        Some(t) => matches!(f.text(t), b"Unit" | b"kotlin.Unit"),
+        Some(t) => matches!(ident(f, t), b"Unit" | b"kotlin.Unit"),
         None => body_block(f, fun).is_some(),
     }
 }
@@ -274,18 +274,18 @@ fn android_set(set: &str) -> bool {
 fn fix(f: &KtFile, call: u32) -> Option<Vec<Edit>> {
     let mut edits = vec![edit::rename_call(f, call, "collectAsStateWithLifecycle")?];
     for a in value_args(f, call) {
-        if let Some(name) = f.tree.child(a, K::ValueArgumentName).filter(|&m| f.text(m) == b"initial") {
+        if let Some(name) = f.tree.child(a, K::ValueArgumentName).filter(|&m| ident(f, m) == b"initial") {
             let (start, end) = f.span(name);
             edits.push(Edit { start, end, text: "initialValue".to_string() });
         }
     }
     let import = edit::add_import(f, WITH_LIFECYCLE)?;
     // The old import goes when nothing else in the file names `collectAsState`.
-    let uses = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && f.text(n) == b"collectAsState").count();
+    let uses = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && ident(f, n) == b"collectAsState").count();
     let old = f
         .tree
         .child(0, K::ImportList)
-        .and_then(|l| f.tree.children(l).find(|&d| f.tree.k(d) == K::ImportDirective && f.text(d) == b"import androidx.compose.runtime.collectAsState"));
+        .and_then(|l| f.tree.children(l).find(|&d| f.tree.k(d) == K::ImportDirective && ident(f, d) == b"import androidx.compose.runtime.collectAsState"));
     if let (1, Some(old)) = (uses, old) {
         let (start, end) = f.span(old);
         let end = if f.src.get(end as usize) == Some(&b'\n') { end + 1 } else { end };

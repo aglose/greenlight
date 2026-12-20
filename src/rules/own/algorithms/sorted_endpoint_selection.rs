@@ -302,7 +302,7 @@ fn quiet(cx: &mut Typed, e: u32, param: &[u8]) -> bool {
     match tree.k(e) {
         K::IntConst | K::FloatConst | K::CharConst | K::BoolConst | K::Null => true,
         K::StringTemplate => tree.children(e).all(|c| matches!(tree.k(c), K::LiteralStringEntry | K::EscapeStringEntry)),
-        K::NameRef => f.text(e) == param,
+        K::NameRef => ident(f, e) == param,
         K::Parenthesized => tree.last_child(e).is_some_and(|x| quiet(cx, x, param)),
         K::DotQualified | K::SafeQualified => {
             let (Some(recv), Some(sel)) = (tree.first_child(e), tree.last_child(e)) else { return false };
@@ -317,7 +317,7 @@ fn quiet(cx: &mut Typed, e: u32, param: &[u8]) -> bool {
         K::Prefix => {
             let Some(op) = tree.child(e, K::OperationRef) else { return false };
             let Some(x) = tree.last_child(e) else { return false };
-            matches!(f.text(op), b"-" | b"+" | b"!") && quiet(cx, x, param) && primitive(cx, x)
+            matches!(ident(f, op), b"-" | b"+" | b"!") && quiet(cx, x, param) && primitive(cx, x)
         }
         K::Binary => {
             let Some(op) = tree.child(e, K::OperationRef) else { return false };

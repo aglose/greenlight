@@ -102,7 +102,7 @@ impl LintCheck for Check {
             return;
         }
         // The list: the first value argument, positional.
-        let Some(list_arg) = value_args(f, n).next().filter(|&a| !is_named_arg(f, a) || f.tree.child(a, K::ValueArgumentName).is_some_and(|m| f.text(m) == b"items")) else {
+        let Some(list_arg) = value_args(f, n).next().filter(|&a| !is_named_arg(f, a) || f.tree.child(a, K::ValueArgumentName).is_some_and(|m| ident(f, m) == b"items")) else {
             return;
         };
         let Some(list) = arg_expression(f, list_arg) else { return };
@@ -275,7 +275,7 @@ fn position_state(cx: &mut Typed, call: u32, name: &[u8]) -> bool {
             state_factory(cx, value)
         }
         b"rememberSaveable" => {
-            let only_savers = value_args(f, call).all(|a| f.tree.child(a, K::ValueArgumentName).is_some_and(|m| matches!(f.text(m), b"saver" | b"stateSaver")));
+            let only_savers = value_args(f, call).all(|a| f.tree.child(a, K::ValueArgumentName).is_some_and(|m| matches!(ident(f, m), b"saver" | b"stateSaver")));
             only_savers && ask::calls_fun_in(cx, call, "rememberSaveable", &["androidx.compose.runtime.saveable"]) == Some(true)
         }
         b"animateItem" | b"animateItemPlacement" => {

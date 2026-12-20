@@ -71,13 +71,13 @@ impl LintCheck for Check {
         let tree = f.tree;
         // `V += E` or `V = V + E₁ + …`.
         let Some((target, op, appended)) = append(f, n) else { return };
-        let name = f.text(target);
-        let Val::Local(Local::Var(decl)) = cx.sem.resolve_value(target, name) else { return };
+        let name = ident(f, target);
+        let Val::Local(Local::Var(decl)) = cx.sem.resolve_value(target, f.text(target)) else { return };
         if tree.k(decl) != K::Property || f.own_token(decl, T::Var).is_none() || tree.child(decl, K::PropertyDelegate).is_some() || !tree.parent_of(decl).is_some_and(|b| tree.k(b) == K::Block) {
             return;
         }
         // The leftmost operand of an `=` chain is the variable too.
-        if f.text(op) == b"=" {
+        if ident(f, op) == b"=" {
             let Some(left) = leftmost(f, tree.last_child(n).unwrap_or(n)) else { return };
             if !same_var(cx, left, decl) {
                 return;
@@ -106,7 +106,7 @@ impl LintCheck for Check {
             }
         }
         // `+=` is `V = V + E`: no `plusAssign` can mean it.
-        if f.text(op) == b"+=" {
+        if ident(f, op) == b"+=" {
             let (members, complete) = cx.sem.members(&t, "plusAssign");
             if !members.is_empty() || !complete || !cx.sem.receiver_exts(n, b"plusAssign", &t).is_ok_and(|e| e.is_empty()) {
                 return;
@@ -147,11 +147,11 @@ fn append(f: &KtFile, n: u32) -> Option<(u32, u32, Vec<u32>)> {
         b"=" => {
             let mut appended = Vec::new();
             let mut cur = rhs;
-            while tree.k(cur) == K::Binary && tree.child(cur, K::OperationRef).is_some_and(|o| f.text(o) == b"+") {
+            while tree.k(cur) == K::Binary && tree.child(cur, K::OperationRef).is_some_and(|o| ident(f, o) == b"+") {
                 appended.push(tree.last_child(cur)?);
                 cur = tree.first_child(cur)?;
             }
-            (!appended.is_empty() && tree.k(cur) == K::NameRef && f.text(cur) == f.text(target)).then_some((target, op, appended))
+            (!appended.is_empty() && tree.k(cur) == K::NameRef && ident(f, cur) == f.text(target)).then_some((target, op, appended))
         }
         _ => None,
     }
@@ -160,7 +160,7 @@ fn append(f: &KtFile, n: u32) -> Option<(u32, u32, Vec<u32>)> {
 /// The leftmost operand of a `+` chain.
 fn leftmost(f: &KtFile, mut e: u32) -> Option<u32> {
     let tree = f.tree;
-    while tree.k(e) == K::Binary && tree.child(e, K::OperationRef).is_some_and(|o| f.text(o) == b"+") {
+    while tree.k(e) == K::Binary && tree.child(e, K::OperationRef).is_some_and(|o| ident(f, o) == b"+") {
         e = tree.first_child(e)?;
     }
     Some(e)
@@ -182,7 +182,7 @@ fn only_appended_in(cx: &mut Typed, lp: u32, decl: u32, name: &[u8]) -> bool {
     let f = cx.f;
     let tree = f.tree;
     for x in lp..tree.end[lp as usize] {
-        if tree.k(x) != K::NameRef || f.text(x) != name || !same_var(cx, x, decl) {
+        if tree.k(x) != K::NameRef || ident(f, x) != name || !same_var(cx, x, decl) {
             continue;
         }
         let Some(p) = tree.parent_of(x) else { return false };
@@ -193,10 +193,10 @@ fn only_appended_in(cx: &mut Typed, lp: u32, decl: u32, name: &[u8]) -> bool {
                 Some(b"+=") => continue,
                 Some(b"=") => {
                     let mut left = tree.last_child(p);
-                    while let Some(l) = left.filter(|&l| tree.k(l) == K::Binary && tree.child(l, K::OperationRef).is_some_and(|o| f.text(o) == b"+")) {
+                    while let Some(l) = left.filter(|&l| tree.k(l) == K::Binary && tree.child(l, K::OperationRef).is_some_and(|o| ident(f, o) == b"+")) {
                         left = tree.first_child(l);
                     }
-                    let grows = left.is_some_and(|l| l != tree.last_child(p).unwrap_or(l) && tree.k(l) == K::NameRef && f.text(l) == name && same_var(cx, l, decl));
+                    let grows = left.is_some_and(|l| l != tree.last_child(p).unwrap_or(l) && tree.k(l) == K::NameRef && ident(f, l) == name && same_var(cx, l, decl));
                     if !grows {
                         return false;
                     }
@@ -207,12 +207,12 @@ fn only_appended_in(cx: &mut Typed, lp: u32, decl: u32, name: &[u8]) -> bool {
         }
         // The leftmost operand of `V = V + …`.
         let mut top = x;
-        while let Some(q) = tree.parent_of(top).filter(|&q| tree.k(q) == K::Binary && tree.first_child(q) == Some(top) && tree.child(q, K::OperationRef).is_some_and(|o| f.text(o) == b"+")) {
+        while let Some(q) = tree.parent_of(top).filter(|&q| tree.k(q) == K::Binary && tree.first_child(q) == Some(top) && tree.child(q, K::OperationRef).is_some_and(|o| ident(f, o) == b"+")) {
             top = q;
         }
         let assigned = top != x
             && tree.parent_of(top).is_some_and(|a| {
-                tree.k(a) == K::Binary && tree.last_child(a) == Some(top) && tree.child(a, K::OperationRef).is_some_and(|o| f.text(o) == b"=") && tree.first_child(a).is_some_and(|t| same_var(cx, t, decl))
+                tree.k(a) == K::Binary && tree.last_child(a) == Some(top) && tree.child(a, K::OperationRef).is_some_and(|o| ident(f, o) == b"=") && tree.first_child(a).is_some_and(|t| same_var(cx, t, decl))
             });
         if !assigned {
             return false;
@@ -228,7 +228,7 @@ fn uncaptured(cx: &mut Typed, decl: u32, name: &[u8]) -> bool {
     let tree = f.tree;
     let Some(scope) = tree.parent_of(decl) else { return false };
     for x in decl..tree.end[scope as usize] {
-        if tree.k(x) != K::NameRef || f.text(x) != name || !same_var(cx, x, decl) {
+        if tree.k(x) != K::NameRef || ident(f, x) != name || !same_var(cx, x, decl) {
             continue;
         }
         let mut cur = x;
@@ -366,7 +366,7 @@ fn bound(cx: &mut Typed, e: u32) -> Bound {
     let e = deparenthesize(f, e);
     match tree.k(e) {
         K::IntConst => int_value(f.text(e)).map_or(Bound::Varies, Bound::Known),
-        K::Prefix if tree.child(e, K::OperationRef).is_some_and(|o| f.text(o) == b"-") => match tree.last_child(e).map(|x| bound(cx, x)) {
+        K::Prefix if tree.child(e, K::OperationRef).is_some_and(|o| ident(f, o) == b"-") => match tree.last_child(e).map(|x| bound(cx, x)) {
             Some(Bound::Known(v)) => Bound::Known(-v),
             Some(b) => b,
             None => Bound::Varies,

@@ -214,7 +214,7 @@ fn builtin_operand(cx: &mut Typed, x: u32) -> bool {
     match tree.k(x) {
         K::IntConst | K::FloatConst | K::BoolConst | K::CharConst => return true,
         // An operator already checked on primitives gives a primitive (`?:` gives an operand).
-        K::Binary | K::Prefix if tree.child(x, K::OperationRef).is_some_and(|o| f.text(o) != b"?:") => return true,
+        K::Binary | K::Prefix if tree.child(x, K::OperationRef).is_some_and(|o| ident(f, o) != b"?:") => return true,
         _ => {}
     }
     const BUILT_IN: &[&str] = &["kotlin.Int", "kotlin.Long", "kotlin.Short", "kotlin.Byte", "kotlin.Char", "kotlin.Double", "kotlin.Float", "kotlin.Boolean"];
@@ -261,7 +261,7 @@ fn holder(cx: &mut Typed, s: u32) -> Option<Holder> {
     // One argument, the initial value: an explicit `policy` may call any change equivalent.
     let args: Vec<u32> = value_args(f, factory).collect();
     let [arg] = args.as_slice() else { return None };
-    if is_named_arg(f, *arg) && f.tree.child(*arg, K::ValueArgumentName).is_some_and(|m| f.text(m) != b"value") {
+    if is_named_arg(f, *arg) && f.tree.child(*arg, K::ValueArgumentName).is_some_and(|m| ident(f, m) != b"value") {
         return None;
     }
     let initial = deparenthesize(f, arg_expression(f, *arg)?);
@@ -286,7 +286,7 @@ fn is_target(cx: &mut Typed, h: &Holder, e: u32) -> bool {
         e
     } else {
         let Some((recv, sel)) = qualified_parts(f, e).filter(|_| tree.k(e) == K::DotQualified) else { return false };
-        if tree.k(sel) != K::NameRef || !(f.text(sel) == b"value" || f.text(sel) == h.prop.as_bytes()) {
+        if tree.k(sel) != K::NameRef || !(ident(f, sel) == b"value" || ident(f, sel) == h.prop.as_bytes()) {
             return false;
         }
         recv
@@ -297,7 +297,12 @@ fn is_target(cx: &mut Typed, h: &Holder, e: u32) -> bool {
 /// Whether a name resolves to the holder's declaration.
 fn names(cx: &mut Typed, h: &Holder, n: u32) -> bool {
     let f = cx.f;
-    f.name(h.decl) == Some(f.text(n)) && matches!(cx.sem.resolve_value(n, f.text(n)), Val::Local(Local::Var(d)) if d == h.decl)
+    f.name(h.decl) == Some(ident(f, n)) && matches!(cx.sem.resolve_value(n, f.text(n)), Val::Local(Local::Var(d)) if d == h.decl)
+}
+
+/// An expression's text with every backtick removed (`` `h`.value `` is `h.value`).
+fn unticked(t: &[u8]) -> Vec<u8> {
+    t.iter().copied().filter(|&b| b != b'`').collect()
 }
 
 /// Whether a statement reads the holder where it is always evaluated.
@@ -306,7 +311,7 @@ fn reads(cx: &mut Typed, h: &Holder, s: u32) -> bool {
     let tree = f.tree;
     let Some(name) = f.name(h.decl) else { return false };
     for n in std::iter::once(s).chain(tree.descendants(s)) {
-        if tree.k(n) != K::NameRef || f.text(n) != name {
+        if tree.k(n) != K::NameRef || ident(f, n) != name {
             continue;
         }
         // The expression read: `h`, or `h.value`.
@@ -390,7 +395,7 @@ fn changing_write(cx: &mut Typed, h: &Holder, s: u32) -> Option<u32> {
 /// Whether `b` reads the same holder property `a` writes (`h`, `h.value`).
 fn same_target(cx: &mut Typed, h: &Holder, a: u32, b: u32) -> bool {
     let f = cx.f;
-    is_target(cx, h, b) && f.text(deparenthesize(f, a)) == f.text(deparenthesize(f, b))
+    is_target(cx, h, b) && unticked(f.text(deparenthesize(f, a))) == unticked(f.text(deparenthesize(f, b)))
 }
 
 /// A number literal that is not zero (`1`, `0.5f`, `2L`, `-1`).

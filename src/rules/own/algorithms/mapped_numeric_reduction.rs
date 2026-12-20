@@ -275,7 +275,7 @@ fn lambda_param<'a>(f: &KtFile<'a>, lambda: u32) -> Option<&'a [u8]> {
 /// Whether a lambda's result is its own parameter (`map { it }`).
 fn is_identity(f: &KtFile, lambda: u32) -> bool {
     let (Some(block), Some(param)) = (lambda_block(f, lambda), lambda_param(f, lambda)) else { return false };
-    f.tree.last_child(block).is_some_and(|e| f.tree.k(e) == K::NameRef && f.text(e) == param)
+    f.tree.last_child(block).is_some_and(|e| f.tree.k(e) == K::NameRef && ident(f, e) == param)
 }
 
 /// Whether one of a lambda's results (its last statement, through `if`, `when`, `try` and
@@ -313,7 +313,7 @@ fn int_arithmetic(f: &KtFile, e: u32) -> bool {
     match tree.k(e) {
         K::IntConst => true,
         K::Parenthesized => tree.last_child(e).is_some_and(|x| int_arithmetic(f, x)),
-        K::Prefix => tree.child(e, K::OperationRef).is_some_and(|o| matches!(f.text(o), b"-" | b"+")) && tree.last_child(e).is_some_and(|x| int_arithmetic(f, x)),
+        K::Prefix => tree.child(e, K::OperationRef).is_some_and(|o| matches!(ident(f, o), b"-" | b"+")) && tree.last_child(e).is_some_and(|x| int_arithmetic(f, x)),
         K::Binary => {
             let op = tree.child(e, K::OperationRef).map(|o| f.text(o));
             matches!(op, Some(b"+" | b"-" | b"*" | b"/" | b"%")) && tree.children(e).filter(|&c| tree.k(c) != K::OperationRef).all(|x| int_arithmetic(f, x))

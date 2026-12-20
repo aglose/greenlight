@@ -80,7 +80,7 @@ impl LintCheck for Check {
         };
         let Some(sel) = tree.last_child(outer).filter(|&s| s != inner) else { return };
         let count = match tree.k(sel) {
-            K::NameRef if f.text(sel) == b"size" => None,
+            K::NameRef if ident(f, sel) == b"size" => None,
             K::Call if callee_name(f, sel) == Some(b"count") && !has_arguments(f, sel) && tree.child(sel, K::TypeArgumentList).is_none() => Some(sel),
             _ => return,
         };

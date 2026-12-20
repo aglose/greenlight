@@ -182,7 +182,7 @@ fn is_root_scope(cx: &mut Typed, call: u32) -> bool {
         Some(b"MainScope") => args.is_empty() && ask::calls_fun_in(cx, call, "MainScope", &[KX]) == Some(true),
         Some(b"CoroutineScope") => {
             let [arg] = args.as_slice() else { return false };
-            if tree.child(*arg, K::ValueArgumentName).is_some() && f.text(tree.child(*arg, K::ValueArgumentName).unwrap_or(*arg)) != b"context" {
+            if tree.child(*arg, K::ValueArgumentName).is_some() && ident(f, tree.child(*arg, K::ValueArgumentName).unwrap_or(*arg)) != b"context" {
                 return false;
             }
             let Some(ctx) = tree.last_child(*arg) else { return false };
@@ -201,7 +201,7 @@ fn known_context(cx: &mut Typed, e: u32) -> bool {
         K::Parenthesized => tree.first_child(e).is_some_and(|c| known_context(cx, c)),
         K::Binary => {
             let (Some(l), Some(op), Some(r)) = (tree.first_child(e), tree.child(e, K::OperationRef), tree.last_child(e)) else { return false };
-            f.text(op) == b"+" && known_context(cx, l) && known_context(cx, r)
+            ident(f, op) == b"+" && known_context(cx, l) && known_context(cx, r)
         }
         K::Call => match callee_name(f, e) {
             Some(name @ (b"Job" | b"SupervisorJob")) => {
@@ -228,15 +228,15 @@ fn dispatcher(cx: &mut Typed, e: u32) -> bool {
         return false;
     }
     // `….Main.immediate`
-    if f.text(sel) == b"immediate" {
-        return tree.k(recv) == K::DotQualified && tree.last_child(recv).is_some_and(|m| f.text(m) == b"Main") && dispatcher(cx, recv);
+    if ident(f, sel) == b"immediate" {
+        return tree.k(recv) == K::DotQualified && tree.last_child(recv).is_some_and(|m| ident(f, m) == b"Main") && dispatcher(cx, recv);
     }
-    if !matches!(f.text(sel), b"Main" | b"Default" | b"IO" | b"Unconfined") {
+    if !matches!(ident(f, sel), b"Main" | b"Default" | b"IO" | b"Unconfined") {
         return false;
     }
     let is_dispatchers = match tree.k(recv) {
-        K::NameRef => f.text(recv) == b"Dispatchers",
-        K::DotQualified => f.text(recv).ends_with(b".Dispatchers"),
+        K::NameRef => ident(f, recv) == b"Dispatchers",
+        K::DotQualified => tree.last_child(recv).is_some_and(|s| ident(f, s) == b"Dispatchers"),
         _ => false,
     };
     is_dispatchers && ask::type_of(cx, recv).is_some_and(|t| ty::is_class(&t, "kotlinx.coroutines.Dispatchers"))
@@ -386,7 +386,7 @@ fn runs_forever(cx: &mut Typed, lambda: u32) -> bool {
                 }
             }
             K::While => {
-                if tree.child(i, K::Condition).and_then(|c| tree.first_child(c)).is_some_and(|c| tree.k(c) == K::BoolConst && f.text(c) == b"true")
+                if tree.child(i, K::Condition).and_then(|c| tree.first_child(c)).is_some_and(|c| tree.k(c) == K::BoolConst && ident(f, c) == b"true")
                     && !tree.descendants(i).any(|d| matches!(tree.k(d), K::Break | K::Return | K::Throw))
                 {
                     return true;

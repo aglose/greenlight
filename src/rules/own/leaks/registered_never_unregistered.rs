@@ -183,8 +183,8 @@ fn callback_is_owned(cx: &mut Typed, cb: u32, class: u32, fq: &str) -> bool {
 fn private_property_kept(cx: &mut Typed, name: u32, arg: u32, class: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
-    let text = f.text(name);
-    if !matches!(cx.sem.resolve_value(name, text), Val::Member(_)) {
+    let text = ident(f, name);
+    if !matches!(cx.sem.resolve_value(name, f.text(name)), Val::Member(_)) {
         return false;
     }
     let mut props = members(f, class).filter(|&m| tree.k(m) == K::Property && f.name(m) == Some(text));

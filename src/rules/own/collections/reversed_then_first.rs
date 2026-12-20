@@ -177,7 +177,7 @@ fn pure(cx: &mut Typed, lambda: u32, params: &[u32], e: u32, depth: u32) -> bool
         K::Parenthesized => tree.first_child(e).is_some_and(|i| pure(cx, lambda, params, i, depth + 1)),
         K::Prefix => {
             let (Some(op), Some(operand)) = (tree.first_child(e), tree.last_child(e)) else { return false };
-            tree.k(op) == K::OperationRef && f.text(op) == b"!" && ask::type_of(cx, operand).is_some_and(|t| ty::is_class(&t, "kotlin.Boolean")) && pure(cx, lambda, params, operand, depth + 1)
+            tree.k(op) == K::OperationRef && ident(f, op) == b"!" && ask::type_of(cx, operand).is_some_and(|t| ty::is_class(&t, "kotlin.Boolean")) && pure(cx, lambda, params, operand, depth + 1)
         }
         K::IsExpr => tree.first_child(e).is_some_and(|l| pure(cx, lambda, params, l, depth + 1)),
         K::Binary => {

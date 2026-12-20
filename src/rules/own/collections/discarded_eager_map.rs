@@ -153,7 +153,7 @@ fn returns_own_parameter(f: &KtFile, lambda: u32) -> bool {
     if tree.k(last) != K::NameRef {
         return false;
     }
-    let text = f.text(last);
+    let text = ident(f, last);
     match tree.child(lit, K::ValueParameterList) {
         None => text == b"it",
         Some(ps) => tree.children(ps).filter(|&p| tree.k(p) == K::ValueParameter).any(|p| f.name(p) == Some(text)),

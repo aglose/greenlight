@@ -174,7 +174,7 @@ fn fresh_syntax(f: &KtFile, x: u32) -> bool {
     match tree.k(x) {
         K::NameRef => true,
         K::DotQualified => match tree.last_child(x) {
-            Some(s) if tree.k(s) == K::NameRef => f.text(s) == b"entries",
+            Some(s) if tree.k(s) == K::NameRef => ident(f, s) == b"entries",
             Some(s) => call_of(f, x) == Some(s) && callee_name(f, s).is_some_and(|nm| FRESH.iter().any(|w| w.as_bytes() == nm)),
             None => false,
         },
@@ -222,7 +222,7 @@ fn only_reference(cx: &mut Typed, prop: u32) -> Option<u32> {
     let scope = tree.parent_of(prop)?;
     let mut found = None;
     for r in tree.end[prop as usize]..tree.end[scope as usize] {
-        if tree.k(r) != K::NameRef || f.text(r) != name {
+        if tree.k(r) != K::NameRef || ident(f, r) != name {
             continue;
         }
         let p = tree.parent_of(r)?;
@@ -232,7 +232,7 @@ fn only_reference(cx: &mut Typed, prop: u32) -> Option<u32> {
             K::Call | K::CallableRef => return None,
             _ => {}
         }
-        match cx.sem.resolve_value(r, name) {
+        match cx.sem.resolve_value(r, f.text(r)) {
             Val::Local(Local::Var(n)) if n == prop => {
                 if found.replace(r).is_some() {
                     return None;

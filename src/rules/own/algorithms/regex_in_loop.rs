@@ -237,7 +237,7 @@ fn in_draw_callback(f: &KtFile, n: u32) -> bool {
         .child(fun, K::ValueParameterList)
         .map(|l| tree.children(l).filter(|&p| tree.k(p) == K::ValueParameter).map(|p| tree.child(p, K::TypeReference).map_or(&b""[..], |t| f.text(t))).collect())
         .unwrap_or_default();
-    let simple = |t: &[u8]| t.rsplit(|&b| b == b'.').next().unwrap_or_default().to_vec();
+    let simple = |t: &[u8]| crate::sem::name_b(t.rsplit(|&b| b == b'.').next().unwrap_or_default()).to_vec();
     let types: Vec<Vec<u8>> = types.into_iter().map(simple).collect();
     let all = |want: &[&[u8]]| types.len() == want.len() && types.iter().zip(want).all(|(t, w)| t.as_slice() == *w);
     match f.name(fun) {

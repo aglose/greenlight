@@ -235,7 +235,7 @@ fn animated_read(cx: &mut Typed, r: u32) -> Option<u32> {
     let value_of = match tree.k(p) {
         K::Call | K::CallableRef | K::ValueArgumentName | K::UserType => return None,
         K::DotQualified | K::SafeQualified if tree.first_child(p) != Some(r) => return None,
-        K::DotQualified | K::SafeQualified => tree.last_child(p).filter(|&s| tree.k(s) == K::NameRef && f.text(s) == b"value").is_some(),
+        K::DotQualified | K::SafeQualified => tree.last_child(p).filter(|&s| tree.k(s) == K::NameRef && ident(f, s) == b"value").is_some(),
         _ => false,
     };
     let decl = local_val(cx, r)?;
@@ -338,7 +338,7 @@ fn only_reads_in_targets(cx: &mut Typed, decl: u32) -> bool {
     let Some(scope) = tree.parent_of(decl) else { return false };
     let Some(name) = f.name(decl) else { return false };
     for r in tree.descendants(scope) {
-        if tree.k(r) != K::NameRef || f.text(r) != name || r >= decl && r < tree.end[decl as usize] {
+        if tree.k(r) != K::NameRef || ident(f, r) != name || r >= decl && r < tree.end[decl as usize] {
             continue;
         }
         if animated_read(cx, r) != Some(decl) {
@@ -445,7 +445,7 @@ fn plain_read(f: &KtFile, e: u32) -> bool {
     let e = deparenthesize(f, e);
     match f.tree.k(e) {
         K::NameRef => true,
-        K::DotQualified => qualified_parts(f, e).is_some_and(|(r, s)| f.tree.k(r) == K::NameRef && f.tree.k(s) == K::NameRef && f.text(s) == b"value"),
+        K::DotQualified => qualified_parts(f, e).is_some_and(|(r, s)| f.tree.k(r) == K::NameRef && f.tree.k(s) == K::NameRef && ident(f, s) == b"value"),
         _ => false,
     }
 }
@@ -469,7 +469,7 @@ fn movable(cx: &mut Typed, e: u32) -> bool {
                 return false;
             }
             match tree.k(sel) {
-                K::NameRef => f.text(sel) == b"value",
+                K::NameRef => ident(f, sel) == b"value",
                 K::Call => movable_call(cx, sel),
                 _ => false,
             }

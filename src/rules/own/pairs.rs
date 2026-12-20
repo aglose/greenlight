@@ -154,11 +154,11 @@ fn names_export_flag(f: &KtFile, call: u32) -> bool {
     fn flag(f: &KtFile, e: u32) -> bool {
         let e = deparenthesize(f, e);
         match f.tree.k(e) {
-            K::NameRef => matches!(f.text(e), b"RECEIVER_EXPORTED" | b"RECEIVER_NOT_EXPORTED"),
+            K::NameRef => matches!(ident(f, e), b"RECEIVER_EXPORTED" | b"RECEIVER_NOT_EXPORTED"),
             K::DotQualified => f.tree.last_child(e).is_some_and(|s| f.tree.k(s) == K::NameRef && flag(f, s)),
             K::Binary => {
                 let Some(op) = f.tree.child(e, K::OperationRef) else { return false };
-                f.text(op) == b"or" && f.tree.children(e).filter(|&c| c != op).any(|c| flag(f, c))
+                ident(f, op) == b"or" && f.tree.children(e).filter(|&c| c != op).any(|c| flag(f, c))
             }
             _ => false,
         }
@@ -179,8 +179,7 @@ pub fn file_mentions_in(f: &KtFile, scope: u32, names: &[&str]) -> bool {
         if tree.k(n) != K::NameRef {
             return false;
         }
-        let t = f.text(n);
-        let t = t.strip_prefix(b"`").and_then(|t| t.strip_suffix(b"`")).unwrap_or(t);
+        let t = ident(f, n);
         names.iter().any(|m| m.as_bytes() == t)
     })
 }
@@ -271,8 +270,8 @@ pub fn owned_local(cx: &mut Typed, e: u32) -> bool {
     if tree.k(e) != K::NameRef {
         return false;
     }
-    let name = f.text(e);
-    let crate::sem::infer::Val::Local(crate::sem::Local::Var(decl)) = cx.sem.resolve_value(e, name) else { return false };
+    let crate::sem::infer::Val::Local(crate::sem::Local::Var(decl)) = cx.sem.resolve_value(e, f.text(e)) else { return false };
+    let name = ident(f, e);
     if tree.k(decl) != K::Property || !is_local(f, decl) || f.own_token(decl, T::Var).is_some() || tree.child(decl, K::PropertyDelegate).is_some() {
         return false;
     }
@@ -302,8 +301,8 @@ pub fn receiver_kept(cx: &mut Typed, e: u32) -> bool {
     if tree.k(r) != K::NameRef {
         return true;
     }
-    let name = f.text(r);
-    let decl = match cx.sem.resolve_value(r, name) {
+    let name = ident(f, r);
+    let decl = match cx.sem.resolve_value(r, f.text(r)) {
         crate::sem::infer::Val::Local(crate::sem::Local::Var(decl)) => decl,
         _ => return true,
     };
@@ -463,7 +462,7 @@ pub fn only_library_uses(cx: &mut Typed, scope: u32, name: &[u8], except: u32, l
     let tree = f.tree;
     let end = tree.end[scope as usize];
     let mut uses = Vec::new();
-    for n in (scope..end).filter(|&n| n != except && tree.k(n) == K::NameRef && f.text(n) == name) {
+    for n in (scope..end).filter(|&n| n != except && tree.k(n) == K::NameRef && ident(f, n) == name) {
         // `this.cb` is the reference.
         let mut e = n;
         if let Some(p) = tree.parent_of(n).filter(|&p| tree.k(p) == K::DotQualified && tree.last_child(p) == Some(n)) {
@@ -494,7 +493,7 @@ pub fn use_is_harmless(cx: &mut Typed, e: u32, library_args: bool) -> bool {
     let tree = f.tree;
     let Some(p) = tree.parent_of(e) else { return false };
     // A comparison (`cm != null`) hands nothing on.
-    if tree.k(p) == K::Binary && tree.child(p, K::OperationRef).is_some_and(|o| matches!(f.text(o), b"==" | b"!=" | b"===" | b"!==")) {
+    if tree.k(p) == K::Binary && tree.child(p, K::OperationRef).is_some_and(|o| matches!(ident(f, o), b"==" | b"!=" | b"===" | b"!==")) {
         return true;
     }
     if matches!(tree.k(p), K::DotQualified | K::SafeQualified) && tree.first_child(p) == Some(e) {

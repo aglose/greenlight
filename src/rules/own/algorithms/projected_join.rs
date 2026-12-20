@@ -490,5 +490,5 @@ fn is_identity(f: &KtFile, lambda: u32) -> bool {
             }
         }
     };
-    tree.last_child(block).is_some_and(|e| tree.k(e) == K::NameRef && f.text(e) == param)
+    tree.last_child(block).is_some_and(|e| tree.k(e) == K::NameRef && ident(f, e) == param)
 }

@@ -1,7 +1,9 @@
 //! A `callbackFlow { … }` block that returns without closing its channel: kotlinx.coroutines'
-//! `CallbackFlowBuilder.collectTo` runs the block and then, when `!scope.isClosedForSend`, throws
+//! `CallbackFlowBuilder.collectTo` runs the block and then, if it returned normally and
+//! `!scope.isClosedForSend`, throws
 //! `IllegalStateException("'awaitClose { yourCallbackOrListener.cancel() }' should be used in the
-//! end of callbackFlow block…")`. `channelFlow` has no such check and is not looked at.
+//! end of callbackFlow block…")` (a collector that cancels first, `take(1)` during a trailing
+//! `delay`, does not see it). `channelFlow` has no such check and is not looked at.
 //!
 //! Definite: the rule proves that the block returns normally without closing, and is silent on
 //! anything that could close the channel or suspend for good out of its sight:
@@ -60,7 +62,7 @@ pub static META: RuleMeta = RuleMeta {
 
 pub static REMEDY: Remedy = Remedy {
     summary: "End every `callbackFlow` block with `awaitClose { … }`.",
-    rationale: "`callbackFlow` checks, after its block returns, that the channel is closed. If it is not, collection fails with `IllegalStateException(\"'awaitClose { yourCallbackOrListener.cancel() }' should be used in the end of callbackFlow block…\")` (kotlinx.coroutines `Builders.kt`, `CallbackFlowBuilder.collectTo`; https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/callback-flow.html). `awaitClose` keeps the producer alive until the collector cancels and runs the cleanup that unregisters the callback.",
+    rationale: "`callbackFlow` checks, when its block returns normally, that the channel is closed. If it is not, collection fails with `IllegalStateException(\"'awaitClose { yourCallbackOrListener.cancel() }' should be used in the end of callbackFlow block…\")` (kotlinx.coroutines `Builders.kt`, `CallbackFlowBuilder.collectTo`; https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/callback-flow.html). `awaitClose` keeps the producer alive until the collector cancels and runs the cleanup that unregisters the callback.",
     how_to_fix: "Make `awaitClose { … }` the last statement of the `callbackFlow` block. Inside its lambda, undo every registration the block made (`unregisterNetworkCallback(cb)`, `removeUpdates(listener)`, `listener.remove()`). If the producer is finite instead (it emits a known set of values and stops), call `close()` after the last `send`/`trySend`, or replace `callbackFlow` with `flow { }` / `flowOf(…)`.",
     before: "import kotlinx.coroutines.flow.Flow\nimport kotlinx.coroutines.flow.callbackFlow\n\ninterface Listener { fun onValue(v: Int) }\nclass Source { fun add(l: Listener) {}; fun remove(l: Listener) {} }\n\nfun values(src: Source): Flow<Int> = callbackFlow {\n    val l = object : Listener {\n        override fun onValue(v: Int) { trySend(v) }\n    }\n    src.add(l)\n}\n",
     after: "import kotlinx.coroutines.channels.awaitClose\nimport kotlinx.coroutines.flow.Flow\nimport kotlinx.coroutines.flow.callbackFlow\n\ninterface Listener { fun onValue(v: Int) }\nclass Source { fun add(l: Listener) {}; fun remove(l: Listener) {} }\n\nfun values(src: Source): Flow<Int> = callbackFlow {\n    val l = object : Listener {\n        override fun onValue(v: Int) { trySend(v) }\n    }\n    src.add(l)\n    awaitClose { src.remove(l) }\n}\n",
@@ -122,7 +124,7 @@ impl LintCheck for Check {
             &META,
             n,
             f.span(name).0,
-            "This `callbackFlow` block can return without `awaitClose` or `close()`: collecting it throws `IllegalStateException`, and any callback it registered stays registered",
+            "This `callbackFlow` block can return without `awaitClose` or `close()`: when it returns with the channel open, collection fails with `IllegalStateException`, and any callback it registered stays registered",
         );
         for e in fix(f, body) {
             out.fix(e);

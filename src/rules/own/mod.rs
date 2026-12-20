@@ -18,6 +18,7 @@ use crate::rules::{LintCheck, Registry, RuleMeta, Severity};
 
 pub mod ask;
 pub mod edit;
+pub mod pairs;
 pub mod prelude;
 
 /// The sets, in the order `rules` lists them. A set's Rust module is its name with `_` for `-`.
@@ -133,6 +134,7 @@ own_rules! {
     compose_performance {
     }
     leaks {
+        await_close_without_cleanup,
     }
 }
 

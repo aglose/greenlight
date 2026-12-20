@@ -9,7 +9,9 @@
 //!
 //! The rules need types: the runs read `GREENLIGHT_TEST_CLASSPATH` (`tools/ci/classpath.sh`:
 //! kotlin-stdlib, kotlinx-coroutines, java.base). Without it they are skipped, unless CI requires
-//! it (`CI` or `GREENLIGHT_REQUIRE_CLASSPATH`).
+//! it (`CI` or `GREENLIGHT_REQUIRE_CLASSPATH`). A fixture of a rule about Android or Compose has an
+//! empty file `lint-classpath`: its runs read `GREENLIGHT_TEST_LINT_CLASSPATH`
+//! (`tools/ci/lint-classpath.sh`) instead, and are skipped where that is not set.
 
 use greenlight::rules::own::{self, Autofix};
 use std::path::{Path, PathBuf};
@@ -48,18 +50,28 @@ fn cases() -> Vec<PathBuf> {
     v
 }
 
-/// The library list of the type tests, or `None` (the test is skipped) where it is not given and
-/// not required.
-fn classpath(test: &str) -> Option<PathBuf> {
-    match std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from).filter(|p| p.is_file()) {
+/// The library list a fixture's runs read, or `None` (the fixture is skipped) where it is not given
+/// and not required: `GREENLIGHT_TEST_CLASSPATH` (`tools/ci/classpath.sh`), or, for a fixture with a
+/// file `lint-classpath` in it (a rule about Android or Compose), `GREENLIGHT_TEST_LINT_CLASSPATH`
+/// (`tools/ci/lint-classpath.sh`: android.jar, AndroidX and Compose as well), which CI has only
+/// where the Android SDK is.
+fn classpath(test: &str, case: &Path) -> Option<PathBuf> {
+    let lint = case.join("lint-classpath").is_file();
+    let var = if lint { "GREENLIGHT_TEST_LINT_CLASSPATH" } else { "GREENLIGHT_TEST_CLASSPATH" };
+    match std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_file()) {
         Some(p) => Some(p),
         None => {
-            let required = ["CI", "GREENLIGHT_REQUIRE_CLASSPATH"].iter().any(|v| std::env::var(v).is_ok_and(|v| !matches!(v.trim(), "" | "0" | "false")));
-            assert!(!required, "{test}: GREENLIGHT_TEST_CLASSPATH is not set, and the libraries are required here (CI or GREENLIGHT_REQUIRE_CLASSPATH is set); run tools/ci/classpath.sh");
-            eprintln!("{test}: skipped (GREENLIGHT_TEST_CLASSPATH is not set)");
+            let required = !lint && ["CI", "GREENLIGHT_REQUIRE_CLASSPATH"].iter().any(|v| std::env::var(v).is_ok_and(|v| !matches!(v.trim(), "" | "0" | "false")));
+            assert!(!required, "{test}: {var} is not set, and the libraries are required here (CI or GREENLIGHT_REQUIRE_CLASSPATH is set); run tools/ci/classpath.sh");
+            eprintln!("{test}: {} skipped ({var} is not set)", case.file_name().unwrap_or_default().to_string_lossy());
             None
         }
     }
+}
+
+/// The fixture the tests of the family itself (configuration, reports, fixes) run on.
+fn first_case() -> PathBuf {
+    fixtures().join("MappedNullFiltering")
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -128,8 +140,8 @@ fn every_own_rule_has_a_fixture() {
 
 #[test]
 fn fixtures_report_what_expected_says() {
-    let Some(cp) = classpath("fixtures_report_what_expected_says") else { return };
     for case in cases() {
+        let Some(cp) = classpath("fixtures_report_what_expected_says", &case) else { continue };
         let o = check(&case, Some(&cp), &[]);
         assert!(code(&o) < 2, "{}: {}", case.display(), stderr(&o));
         let expected = std::fs::read_to_string(case.join("expected.txt")).unwrap();
@@ -145,7 +157,7 @@ fn without_libraries_own_rules_are_silent() {
         assert_eq!(code(&o), 0, "{}: {}", case.display(), stderr(&o));
         assert_eq!(findings(&o), Vec::<String>::new(), "{}", case.display());
         // --no-types too, with the libraries given.
-        if let Some(cp) = classpath("without_libraries_own_rules_are_silent") {
+        if let Some(cp) = classpath("without_libraries_own_rules_are_silent", &case) {
             let o = check(&case, Some(&cp), &["--no-types"]);
             assert_eq!(findings(&o), Vec::<String>::new(), "{}", case.display());
         }
@@ -155,8 +167,8 @@ fn without_libraries_own_rules_are_silent() {
 /// With no `[greenlight…]` table, or with `[greenlight] enabled = false`, no own rule runs.
 #[test]
 fn the_family_is_off_unless_a_table_turns_it_on() {
-    let Some(cp) = classpath("the_family_is_off_unless_a_table_turns_it_on") else { return };
     for case in cases() {
+        let Some(cp) = classpath("the_family_is_off_unless_a_table_turns_it_on", &case) else { continue };
         let dir = copy_fixture(&case, "off");
         let toml = std::fs::read_to_string(dir.join("greenlight.toml")).unwrap();
         let without: String = toml.split("\n[greenlight").next().unwrap().to_string();
@@ -180,7 +192,7 @@ fn the_family_is_off_unless_a_table_turns_it_on() {
 /// rule's severity and paths come from its tables.
 #[test]
 fn tables_turn_rules_on_and_off_and_set_their_severity_and_paths() {
-    let Some(cp) = classpath("tables_turn_rules_on_and_off_and_set_their_severity_and_paths") else { return };
+    let Some(cp) = classpath("tables_turn_rules_on_and_off_and_set_their_severity_and_paths", &first_case()) else { return };
     let dir = temp_dir("tables");
     std::fs::create_dir_all(dir.join("src/a")).unwrap();
     std::fs::create_dir_all(dir.join("src/b")).unwrap();
@@ -225,8 +237,8 @@ fn tables_turn_rules_on_and_off_and_set_their_severity_and_paths() {
 
 #[test]
 fn a_baseline_holds_own_findings() {
-    let Some(cp) = classpath("a_baseline_holds_own_findings") else { return };
     for case in cases() {
+        let Some(cp) = classpath("a_baseline_holds_own_findings", &case) else { continue };
         let dir = copy_fixture(&case, "baseline");
         let baseline = dir.join("baseline.xml");
         let o = run(&["baseline", s(&dir), "--no-cache", "--classpath", s(&cp), "--baseline", s(&baseline)]);
@@ -245,8 +257,8 @@ fn a_baseline_holds_own_findings() {
 
 #[test]
 fn fix_greenlight_applies_safe_fixes_once() {
-    let Some(cp) = classpath("fix_greenlight_applies_safe_fixes_once") else { return };
     for case in cases().into_iter().filter(|c| c.join("fixed").is_dir()) {
+        let Some(cp) = classpath("fix_greenlight_applies_safe_fixes_once", &case) else { continue };
         let dir = copy_fixture(&case, "fix");
         let fix = |extra: &[&str]| {
             let mut args = vec!["fix", "--greenlight", s(&dir), "--no-cache", "--classpath", s(&cp)];
@@ -275,7 +287,7 @@ fn fix_greenlight_applies_safe_fixes_once() {
 
 #[test]
 fn fix_greenlight_leaves_crlf_files_and_plain_fix_leaves_own_findings() {
-    let Some(cp) = classpath("fix_greenlight_leaves_crlf_files_and_plain_fix_leaves_own_findings") else { return };
+    let Some(cp) = classpath("fix_greenlight_leaves_crlf_files_and_plain_fix_leaves_own_findings", &first_case()) else { return };
     let case = fixtures().join("MappedNullFiltering");
     let dir = copy_fixture(&case, "crlf");
     let file = dir.join("src/Positive.kt");
@@ -305,7 +317,7 @@ fn fix_greenlight_usage() {
     assert_eq!(code(&run(&["check", "--greenlight", s(&dir)])), 2);
     let o = run(&["fix", "--greenlight", "--only", "RegexInLoop", s(&dir)]);
     assert_eq!(code(&o), 2);
-    assert!(stderr(&o).contains("`RegexInLoop` has no fix greenlight applies; --greenlight fixes MappedNullFiltering"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("`RegexInLoop` has no fix greenlight applies; --greenlight fixes ") && stderr(&o).contains("MappedNullFiltering"), "{}", stderr(&o));
     // No table turns a rule on: a note, nothing changed.
     let o = run(&["fix", "--greenlight", s(&dir)]);
     assert_eq!((code(&o), stdout(&o)), (0, String::new()));
@@ -317,8 +329,8 @@ fn fix_greenlight_usage() {
 /// `before` gives `after`.
 #[test]
 fn remedy_examples_are_right() {
-    let Some(cp) = classpath("remedy_examples_are_right") else { return };
     for (m, r) in own::rules() {
+        let Some(cp) = classpath("remedy_examples_are_right", &fixtures().join(m.id)) else { continue };
         let dir = temp_dir(&format!("remedy-{}", m.id));
         std::fs::write(dir.join("greenlight.toml"), format!("[detekt]\nenabled = false\n[lint]\nenabled = false\n[greenlight.{}.{}]\nenabled = true\n", m.set, m.id)).unwrap();
         let file = dir.join("Example.kt");
@@ -342,7 +354,7 @@ fn remedy_examples_are_right() {
 
 #[test]
 fn json_and_sarif_carry_the_fix_and_the_remediation() {
-    let Some(cp) = classpath("json_and_sarif_carry_the_fix_and_the_remediation") else { return };
+    let Some(cp) = classpath("json_and_sarif_carry_the_fix_and_the_remediation", &first_case()) else { return };
     let case = fixtures().join("MappedNullFiltering");
     let o = check(&case, Some(&cp), &["--format", "json"]);
     let json = stdout(&o);

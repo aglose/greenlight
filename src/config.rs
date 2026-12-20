@@ -1966,7 +1966,7 @@ mod tests {
         assert!(err("[greenlight.nope]\nenabled = true\n").contains("greenlight has no rule set `nope` (its sets: leaks, collections, algorithms, compose-performance)"));
         let nope = err("[greenlight.algorithms.Nope]\nenabled = true\n");
         assert!(nope.contains("set `algorithms` has no rule `Nope` (its rules: ") && nope.contains("MappedNullFiltering, ") && nope.contains("RegexInLoop"), "{nope}");
-        assert!(err("[greenlight.leaks.Nope]\nenabled = true\n").contains("it has none yet"));
+        assert!(err("[greenlight.leaks.Nope]\nenabled = true\n").contains("set `leaks` has no rule `Nope`"));
         assert!(err("[greenlight.leaks.RegexInLoop]\nenabled = true\n").contains("RegexInLoop is in set `algorithms`, not `leaks`: write [greenlight.algorithms.RegexInLoop]"));
         assert!(err("[greenlight.algorithms]\nactive = true\n").contains("unknown key `active` in [greenlight.algorithms]"));
         assert!(err("[greenlight.algorithms.RegexInLoop]\nthreshold = 3\n").contains("unknown key `threshold` in [greenlight.algorithms.RegexInLoop] (known: enabled, severity, include, exclude)"));

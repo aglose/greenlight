@@ -309,6 +309,8 @@ pub fn innermost_loop(cx: &mut Typed, n: u32) -> Option<Option<u32>> {
         cur = p;
     }
     Some(None)
+}
+
 /// `callees` over the declarations the call can mean that `fits` keeps: an overload the call
 /// is known not to mean (its arguments do not fit, `arguments_fit`, or an argument's type rules it
 /// out) is left out before the others must agree. `None` when no declaration is kept.

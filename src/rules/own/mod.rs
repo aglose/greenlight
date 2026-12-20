@@ -18,6 +18,7 @@ use crate::rules::{LintCheck, Registry, RuleMeta, Severity};
 
 pub mod ask;
 pub mod edit;
+pub mod pairs;
 pub mod prelude;
 
 /// The sets, in the order `rules` lists them. A set's Rust module is its name with `_` for `-`.
@@ -146,6 +147,9 @@ own_rules! {
         lazy_items_without_key,
     }
     leaks {
+        await_close_without_cleanup,
+        disposable_effect_without_unregister,
+        registered_never_unregistered,
     }
 }
 

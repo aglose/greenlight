@@ -372,7 +372,7 @@ fn json_and_sarif_carry_the_fix_and_the_remediation() {
     assert!(sarif.contains("{\"id\":\"MappedNullFiltering\",\"shortDescription\":{\"text\":"), "{sarif}");
     assert!(sarif.contains("\"properties\":{\"tags\":[\"greenlight\",\"algorithms\"],\"heuristic\":false}"), "{sarif}");
     assert!(sarif.contains("\"replacements\":[{\"deletedRegion\":{\"startLine\":3,\"startColumn\":45,\"endLine\":3,\"endColumn\":48},\"insertedContent\":{\"text\":\"mapNotNull\"}}"), "{sarif}");
-    assert_eq!(sarif.matches("\"fixes\":").count(), 13, "a fix for each finding but the three in Unfixable.kt");
+    assert_eq!(sarif.matches("\"fixes\":").count(), 13, "a fix for each finding but those in Unfixable.kt");
     // The text and GitHub reports are as for any rule.
     let o = check(&case, Some(&cp), &["--format", "github"]);
     assert!(stdout(&o).contains("::warning file=src/Positive.kt,line=3,col=45,title=MappedNullFiltering::"), "{}", stdout(&o));

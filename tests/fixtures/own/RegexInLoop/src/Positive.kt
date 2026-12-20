@@ -35,8 +35,6 @@ fun forEachLambda(lines: List<String>) = lines.forEach { println(Regex("b").find
 
 fun filterLambda(lines: List<String>) = lines.filter { "c".toRegex().containsMatchIn(it) }
 
-fun repeated() = repeat(3) { Regex("d") }
-
 fun inPlaceInsideALoop(lines: List<String>) {
     for (line in lines) {
         line.let { Regex("e").find(it) }
@@ -70,4 +68,17 @@ fun caughtInLoop(lines: List<String>): Int {
         }
     }
     return 0
+}
+
+// An argument of a `kotlin.text` function.
+fun splitArgument(lines: List<String>) = lines.map { it.split(Regex("\\s+")) }
+
+// `break` of a loop that is itself in a loop: once per run of the inner loop.
+fun breakInNestedLoop(rows: List<List<String>>) {
+    for (row in rows) {
+        for (cell in row) {
+            println(Regex("h").matches(cell))
+            break
+        }
+    }
 }

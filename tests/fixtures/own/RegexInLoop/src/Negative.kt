@@ -129,3 +129,30 @@ class Chart(private val labels: List<String>) : View() {
         for (l in labels) println(Regex("\\d+").find(l))
     }
 }
+
+// Not used where it is built: each iteration's object may be wanted (stored, collected,
+// returned, or the lambda's result).
+fun stored(lines: List<String>) = lines.map { Regex("abc") }.toSet().size
+
+fun collected(lines: List<String>): List<Regex> {
+    val out = mutableListOf<Regex>()
+    for (l in lines) {
+        out.add(Regex("x"))
+    }
+    return out
+}
+
+fun repeated() = repeat(3) { Regex("d") }
+
+// An unconditional `break` after it: the loop runs it at most once.
+fun broken(lines: List<String>) {
+    for (l in lines) {
+        println(Regex("a").matches(l))
+        break
+    }
+}
+
+// An argument of a function outside `kotlin.text`.
+fun consume(r: Regex) = r.pattern
+
+fun passed(lines: List<String>) = lines.forEach { consume(Regex("y")) }

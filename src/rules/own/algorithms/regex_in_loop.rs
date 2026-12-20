@@ -14,7 +14,13 @@
 //! without a lambda, a function or a `try` in between, a block around the call goes on, after
 //! the statement holding it, to a `return` or `throw` with no `break` or `continue` before it.
 //! Such a call runs at most once per call of the function (`if (found) { val parts =
-//! s.split("\\s+".toRegex()); return parts }`).
+//! s.split("\\s+".toRegex()); return parts }`). The same with an unlabelled `break` of that loop
+//! where the loop itself is not in a loop (it runs at most once per run of the loop).
+//!
+//! Only a regular expression used where it is built is reported: the receiver of a call
+//! (`Regex("…").find(s)`) or an argument of a `kotlin.text` function (`s.split(Regex("…"))`). A
+//! `Regex` stored, added to a collection or returned is silent: each iteration's object may be
+//! wanted, and hoisting would make them one.
 
 use crate::rules::own::prelude::*;
 
@@ -80,8 +86,15 @@ impl LintCheck for Check {
             }
             _ => return,
         };
-        if ask::in_loop(cx, n) != Some(true) || ends_function_after(f, n) || in_draw_callback(f, n) {
+        if ask::in_loop(cx, n) != Some(true) || in_draw_callback(f, n) || !used_at_once(cx, at) {
             return;
+        }
+        match ends_after(f, n) {
+            Ends::Function => return,
+            // `break` of the loop: once per run of the loop, so once in all when the loop itself
+            // runs at most once.
+            Ends::Loop(l) if ask::in_loop(cx, l) == Some(false) => return,
+            _ => {}
         }
         out.report_node(&META, f, at, "This regular expression is compiled on every iteration: hoist it out of the loop into a `private val`");
     }
@@ -116,33 +129,73 @@ fn plain_literal(f: &KtFile, e: u32) -> bool {
     tree.k(e) == K::StringTemplate && tree.children(e).all(|c| !matches!(tree.k(c), K::ShortTemplateEntry | K::LongTemplateEntry))
 }
 
-/// Whether the function always ends after node `n` has run: between `n` and the body of the loop
-/// around it there is no lambda, function or `try` (an exception or a `return@…` could go on
-/// with the loop), and a block on the way holds, after the statement with `n`, a `return` or
-/// `throw` statement with no `break` or `continue` up to it (nor in that statement).
-fn ends_function_after(f: &KtFile, n: u32) -> bool {
+/// Whether the regular expression is used where it is built and dropped: the receiver of a call
+/// (`Regex("…").find(s)`), or an argument of a `kotlin.text` function (`s.split(Regex("…"))`).
+/// Stored, added to a collection or returned, each iteration's object may be wanted (hoisting
+/// would make them one).
+fn used_at_once(cx: &mut Typed, at: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut cur = at;
+    let mut p = match tree.parent_of(cur) {
+        Some(p) => p,
+        None => return false,
+    };
+    // `(…)` around it, and a package written before the constructor (`kotlin.text.Regex(…)`).
+    while tree.k(p) == K::Parenthesized || (matches!(tree.k(p), K::DotQualified | K::SafeQualified) && tree.last_child(p) == Some(cur) && tree.k(cur) == K::Call) {
+        cur = p;
+        let Some(q) = tree.parent_of(cur) else { return false };
+        p = q;
+    }
+    match tree.k(p) {
+        K::DotQualified | K::SafeQualified => tree.first_child(p) == Some(cur) && tree.last_child(p).is_some_and(|c| tree.k(c) == K::Call),
+        K::ValueArgument => {
+            let Some(call) = tree.parent_of(p).filter(|&l| tree.k(l) == K::ValueArgumentList).and_then(|l| tree.parent_of(l)).filter(|&c| tree.k(c) == K::Call) else {
+                return false;
+            };
+            ask::callees(cx, call, |_, c| Some(c.sig.kind == SigKind::Fun && &*c.sig.owner == "kotlin.text")) == Some(true)
+        }
+        _ => false,
+    }
+}
+
+/// What always follows node `n` in the innermost loop around it.
+enum Ends {
+    /// The function ends: a `return` or a `throw`.
+    Function,
+    /// The loop (this node) ends: an unlabelled `break`.
+    Loop(u32),
+    No,
+}
+
+/// Whether the function (or the loop) always ends after node `n` has run: between `n` and the
+/// body of the loop around it there is no lambda, function or `try` (an exception or a
+/// `return@…` could go on with the loop), and a block on the way holds, after the statement with
+/// `n`, a `return` or `throw` statement with no `break` or `continue` up to it (nor in that
+/// statement), or an unlabelled `break` with none before it.
+fn ends_after(f: &KtFile, n: u32) -> Ends {
     let tree = f.tree;
     // The path up to the loop's body: no lambda, function or `try` on it.
     let mut cur = n;
-    loop {
-        let Some(p) = tree.parent_of(cur) else { return false };
+    let lp = loop {
+        let Some(p) = tree.parent_of(cur) else { return Ends::No };
         match tree.k(p) {
             K::Body | K::Condition if tree.parent_of(p).is_some_and(|l| matches!(tree.k(l), K::For | K::While | K::DoWhile)) => {
                 if tree.k(p) == K::Condition {
-                    return false;
+                    return Ends::No;
                 }
-                break;
+                break tree.parent_of(p).unwrap_or(p);
             }
-            K::Lambda | K::Fun | K::Try | K::Catch | K::Finally | K::Class | K::ObjectLiteral | K::PropertyAccessor | K::ClassInitializer => return false,
+            K::Lambda | K::Fun | K::Try | K::Catch | K::Finally | K::Class | K::ObjectLiteral | K::PropertyAccessor | K::ClassInitializer => return Ends::No,
             _ => {}
         }
         cur = p;
-    }
+    };
     let jumps = |s: u32| (s..tree.end[s as usize]).any(|x| matches!(tree.k(x), K::Break | K::Continue));
     let mut cur = n;
     while let Some(p) = tree.parent_of(cur) {
         if tree.k(p) == K::Body {
-            return false;
+            return Ends::No;
         }
         if tree.k(p) == K::Block {
             let mut after = false;
@@ -150,16 +203,18 @@ fn ends_function_after(f: &KtFile, n: u32) -> bool {
                 if s == cur {
                     after = true;
                 } else if after && matches!(tree.k(s), K::Return | K::Throw) {
-                    return !jumps(s);
+                    return if jumps(s) { Ends::No } else { Ends::Function };
+                } else if after && tree.k(s) == K::Break && tree.child(s, K::LabelQualifier).is_none() {
+                    return Ends::Loop(lp);
                 }
                 if after && jumps(s) {
-                    return false;
+                    return Ends::No;
                 }
             }
         }
         cur = p;
     }
-    false
+    Ends::No
 }
 
 /// Whether node `n` is in `onDraw(Canvas)`, `onMeasure(Int, Int)`, `onLayout(Boolean, Int, Int,

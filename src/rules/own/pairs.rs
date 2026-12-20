@@ -185,6 +185,49 @@ pub fn file_mentions_in(f: &KtFile, scope: u32, names: &[&str]) -> bool {
     })
 }
 
+/// The call that undoes a registration, to put at node `at`, when its receiver is a plain name
+/// of a local or a parameter visible there (or a chain of property names on one: `owner.lifecycle`) and its callback a plain
+/// name of a local or parameter, so the same text means the same where the undo goes:
+/// `cm.unregisterNetworkCallback(cb)`, `ctx.unregisterReceiver(r)` (for `ContextCompat`),
+/// `LocationManagerCompat.removeUpdates(lm, l)`.
+pub fn undo_text(cx: &mut Typed, register: u32, reg: &Registration, at: u32) -> Option<String> {
+    let f = cx.f;
+    let tree = f.tree;
+    let recv = reg.receiver?;
+    let mut root = recv;
+    while tree.k(root) == K::DotQualified {
+        if tree.last_child(root).is_none_or(|s| tree.k(s) != K::NameRef) {
+            return None;
+        }
+        root = tree.first_child(root)?;
+    }
+    if !visible_local(cx, root, at) || !visible_local(cx, reg.callback, at) {
+        return None;
+    }
+    let (recv, cb, undo) = (f.text_str(recv), f.text_str(reg.callback), reg.pair.unregister[0]);
+    Some(if reg.pair.is_static && undo == "removeUpdates" {
+        let class = explicit_receiver(f, register)?;
+        format!("{}.{undo}({recv}, {cb})", f.text_str(class))
+    } else {
+        format!("{recv}.{undo}({cb})")
+    })
+}
+
+/// Whether a name is of a local variable or a parameter whose scope holds node `at` too.
+fn visible_local(cx: &mut Typed, e: u32, at: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    if tree.k(e) != K::NameRef {
+        return false;
+    }
+    let crate::sem::infer::Val::Local(crate::sem::Local::Var(decl)) = cx.sem.resolve_value(e, f.text(e)) else { return false };
+    let mut scope = tree.parent_of(decl);
+    if scope.is_some_and(|s| tree.k(s) == K::ValueParameterList) {
+        scope = scope.and_then(|s| tree.parent_of(s));
+    }
+    scope.is_some_and(|s| s <= at && at < tree.end[s as usize])
+}
+
 /// Whether an expression is a plain name of a local variable or a parameter.
 pub fn is_local_name(cx: &mut Typed, e: u32) -> bool {
     let f = cx.f;

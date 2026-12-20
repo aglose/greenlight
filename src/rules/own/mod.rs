@@ -135,6 +135,7 @@ own_rules! {
     }
     leaks {
         await_close_without_cleanup,
+        disposable_effect_without_unregister,
     }
 }
 

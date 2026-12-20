@@ -106,7 +106,7 @@ impl LintCheck for Check {
             let cb = if tree.k(reg.callback) == K::NameRef { f.text_str(reg.callback) } else { "…" };
             out.report(&META, last, f.span(at).0, format!("`awaitClose` does not undo `{}`: call `{unregister}({cb})` in its block, or the callback stays registered after collection stops", reg.name));
             if awaits.len() == 1 {
-                if let Some(text) = undo_text(cx, r, &reg) {
+                if let Some(text) = pairs::undo_text(cx, r, &reg, last) {
                     let (start, end) = f.span(last);
                     if !f.text(last).windows(2).any(|w| w == b"//" || w == b"/*") {
                         out.fix(Edit { start, end, text: format!("awaitClose {{ {text} }}") });
@@ -134,23 +134,4 @@ fn callback_is_owned(cx: &mut Typed, cb: u32) -> bool {
         return true;
     }
     pairs::local_only_used_as_receiver(cx, cb)
-}
-
-/// The call that undoes a registration, when its receiver and callback are plain names of locals
-/// or parameters (the same in `awaitClose`'s block):
-/// `cm.unregisterNetworkCallback(cb)`, `ctx.unregisterReceiver(r)` (for `ContextCompat`),
-/// `LocationManagerCompat.removeUpdates(lm, l)`.
-fn undo_text(cx: &mut Typed, register: u32, reg: &pairs::Registration) -> Option<String> {
-    let f = cx.f;
-    let recv = reg.receiver?;
-    if !pairs::is_local_name(cx, recv) || !pairs::is_local_name(cx, reg.callback) {
-        return None;
-    }
-    let (recv, cb, undo) = (f.text_str(recv), f.text_str(reg.callback), reg.pair.unregister[0]);
-    Some(if reg.pair.is_static && undo == "removeUpdates" {
-        let class = pairs::explicit_receiver(f, register)?;
-        format!("{}.{undo}({recv}, {cb})", f.text_str(class))
-    } else {
-        format!("{recv}.{undo}({cb})")
-    })
 }

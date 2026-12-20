@@ -241,6 +241,37 @@ pub fn in_loop(cx: &mut Typed, n: u32) -> Option<bool> {
     Some(false)
 }
 
+/// `callees` over the declarations the call can mean that `fits` keeps: an overload the call
+/// is known not to mean (its arguments do not fit, `arguments_fit`, or an argument's type rules it
+/// out) is left out before the others must agree. `None` when no declaration is kept.
+pub fn callees_where<'s, 'a, X: PartialEq>(
+    cx: &mut Typed<'s, 'a>,
+    call: u32,
+    mut fits: impl FnMut(&mut Typed<'s, 'a>, &Callee) -> bool,
+    mut ask: impl FnMut(&mut Typed<'s, 'a>, &Callee) -> Option<X>,
+) -> Option<X> {
+    let all = cx.callees_rc(call).ok()?;
+    let mut out: Option<X> = None;
+    for c in all.iter() {
+        if !fits(cx, c) {
+            continue;
+        }
+        let x = ask(cx, c)?;
+        match &out {
+            None => out = Some(x),
+            Some(o) if *o == x => {}
+            Some(_) => return None,
+        }
+    }
+    out
+}
+
+/// Whether a call's arguments fit a declaration's parameters (`Typed::arguments`): not too many,
+/// every name one of its parameters. `false` is certain: the call cannot mean that declaration.
+pub fn arguments_fit(cx: &Typed, call: u32, callee: &Callee) -> bool {
+    cx.arguments(call, callee).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

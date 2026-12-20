@@ -131,6 +131,7 @@ own_rules! {
     collections {
     }
     compose_performance {
+        animated_value_read_in_composition,
     }
     leaks {
     }

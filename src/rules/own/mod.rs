@@ -128,6 +128,7 @@ own_rules! {
         mapped_null_filtering,
         mapped_numeric_reduction,
         regex_in_loop,
+        sorted_endpoint_selection,
     }
     collections {
     }

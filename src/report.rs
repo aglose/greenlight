@@ -1,7 +1,8 @@
 //! Output: findings as text, as GitHub annotations, as JSON or as SARIF.
 
-use crate::engine::Run;
-use crate::rules::{Origin, Severity};
+use crate::engine::{FixEntry, Run};
+use crate::rules::own::{self, Autofix, Remedy};
+use crate::rules::{Origin, RuleMeta, Severity};
 use std::fmt::Write as _;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -102,7 +103,11 @@ pub fn render(run: &Run, indices: Option<&[usize]>, format: Format) -> String {
                 json_escape(&run.files[f.file as usize].rel, &mut out);
                 let _ = write!(out, "\",\"line\":{},\"col\":{},\"severity\":\"{}\",\"message\":\"", f.line, f.col, sev(run.severity(f)));
                 json_escape(&f.msg, &mut out);
-                out.push_str("\"}");
+                out.push('"');
+                if let Some(r) = own::remedy(m) {
+                    own_json(run, f, m.id, r, &mut out);
+                }
+                out.push('}');
             }
             out.push_str("\n]\n");
         }
@@ -115,7 +120,13 @@ pub fn render(run: &Run, indices: Option<&[usize]>, format: Format) -> String {
                 if n > 0 {
                     out.push(',');
                 }
-                let _ = write!(out, "{{\"id\":\"{}\"}}", run.metas[*r as usize].id);
+                let m = run.metas[*r as usize];
+                match own::remedy(m) {
+                    Some(remedy) => own_sarif_rule(m, remedy, &mut out),
+                    None => {
+                        let _ = write!(out, "{{\"id\":\"{}\"}}", m.id);
+                    }
+                }
             }
             out.push_str("]}},\"results\":[");
             for (n, &i) in idx.iter().enumerate() {
@@ -129,13 +140,78 @@ pub fn render(run: &Run, indices: Option<&[usize]>, format: Format) -> String {
                 out.push_str("\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"");
                 json_escape(&run.files[f.file as usize].rel, &mut out);
                 if f.line == 0 {
-                    out.push_str("\"}}}]}");
+                    out.push_str("\"}}}]");
                 } else {
-                    let _ = write!(out, "\"}},\"region\":{{\"startLine\":{},\"startColumn\":{}}}}}}}]}}", f.line, f.col);
+                    let _ = write!(out, "\"}},\"region\":{{\"startLine\":{},\"startColumn\":{}}}}}}}]", f.line, f.col);
                 }
+                if let (Some(remedy), Some(fix)) = (own::remedy(m), run.fix_of(f)) {
+                    if remedy.autofix != Autofix::None {
+                        own_sarif_fix(&run.files[f.file as usize].rel, remedy, fix, &mut out);
+                    }
+                }
+                out.push('}');
             }
             out.push_str("\n]}]}\n");
         }
     }
     out
+}
+
+/// The keys an own rule's finding has after `message` in the JSON report: `fix` (the edits, or
+/// `null`) and `remediation` (what to do, where to read more, how to suppress it).
+fn own_json(run: &Run, f: &crate::engine::Finding, id: &str, r: &Remedy, out: &mut String) {
+    out.push_str(",\"fix\":");
+    match run.fix_of(f).filter(|_| r.autofix != Autofix::None) {
+        Some(fix) => {
+            let _ = write!(out, "{{\"autofix\":\"{}\",\"edits\":[", r.autofix.name());
+            for (n, e) in fix.edits.iter().enumerate() {
+                if n > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "{{\"start\":{{\"line\":{},\"col\":{}}},\"end\":{{\"line\":{},\"col\":{}}},\"old\":\"", e.from.0, e.from.1, e.to.0, e.to.1);
+                json_escape(&e.old, out);
+                out.push_str("\",\"new\":\"");
+                json_escape(&e.new, out);
+                out.push_str("\"}");
+            }
+            out.push_str("]}");
+        }
+        None => out.push_str("null"),
+    }
+    out.push_str(",\"remediation\":{\"how_to_fix\":\"");
+    json_escape(r.how_to_fix, out);
+    let _ = write!(out, "\",\"explain\":\"greenlight explain {id} --json\",\"suppress\":\"@Suppress(\\\"{id}\\\")\"}}");
+}
+
+/// An own rule's SARIF descriptor: its summary, rationale, how to fix it (with the example in the
+/// Markdown), its set and whether it is heuristic.
+fn own_sarif_rule(m: &RuleMeta, r: &Remedy, out: &mut String) {
+    let _ = write!(out, "{{\"id\":\"{}\",\"shortDescription\":{{\"text\":\"", m.id);
+    json_escape(r.summary, out);
+    out.push_str("\"},\"fullDescription\":{\"text\":\"");
+    json_escape(r.rationale, out);
+    out.push_str("\"},\"help\":{\"text\":\"");
+    json_escape(r.how_to_fix, out);
+    out.push_str("\",\"markdown\":\"");
+    json_escape(&format!("{}\n\nBefore:\n\n```kotlin\n{}```\n\nAfter:\n\n```kotlin\n{}```\n", r.how_to_fix, r.before, r.after), out);
+    let _ = write!(out, "\"}},\"properties\":{{\"tags\":[\"greenlight\",\"{}\"],\"heuristic\":{}}}}}", m.set, r.heuristic);
+}
+
+/// A result's SARIF `fixes`: one fix, the edits of one file (columns in UTF-16 units, the end
+/// exclusive, as SARIF's default `columnKind` counts them).
+fn own_sarif_fix(file: &str, r: &Remedy, fix: &FixEntry, out: &mut String) {
+    out.push_str(",\"fixes\":[{\"description\":{\"text\":\"");
+    json_escape(r.how_to_fix, out);
+    out.push_str("\"},\"artifactChanges\":[{\"artifactLocation\":{\"uri\":\"");
+    json_escape(file, out);
+    out.push_str("\"},\"replacements\":[");
+    for (n, e) in fix.edits.iter().enumerate() {
+        if n > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "{{\"deletedRegion\":{{\"startLine\":{},\"startColumn\":{},\"endLine\":{},\"endColumn\":{}}},\"insertedContent\":{{\"text\":\"", e.from.0, e.from.1, e.to.0, e.to.1);
+        json_escape(&e.new, out);
+        out.push_str("\"}}");
+    }
+    out.push_str("]}]}]");
 }

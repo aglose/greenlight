@@ -81,6 +81,8 @@ pub mod lintfix;
 #[doc(hidden)] // internal, not semver-stable
 pub mod lintopts;
 #[doc(hidden)] // internal, not semver-stable
+pub mod ownfix;
+#[doc(hidden)] // internal, not semver-stable
 pub mod model;
 #[doc(hidden)] // internal, not semver-stable
 pub mod oracle;

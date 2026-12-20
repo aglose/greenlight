@@ -174,13 +174,15 @@ Usage:
                                      or staged); exit 1 if there are findings the baseline doesn't hold
   greenlight fix [ROOT|PATH...] [options]
                                      Format Kotlin files with ktlint's standard fixers (--dry-run to check only;
-                                     --lint for lint's safe quick fixes)
+                                     --lint for lint's safe quick fixes; --greenlight for those of
+                                     greenlight's own rules)
   greenlight baseline [ROOT] [options]   Write the baseline from the current findings, or with
                                      --import GLOB, from the baselines of detekt, lint and ktlint
   greenlight rules [--unported] [--json] List every rule, and whether it is implemented (or only those
                                      that are not, with the reason); --json for a machine-readable list;
                                      --lint-handoff for the skip list of a Gradle lint run
   greenlight explain RULE [--json]       What one rule is: origin, rule set, default, whether it needs types
+                                     (and, for greenlight's own rules, why and how to fix it)
   greenlight parity [ROOT] [options]     Compare with detekt's / lint's own reports
   greenlight model [ROOT]                Ask Gradle for the compile classpaths the type rules read
                                      (`greenlight model --help`)
@@ -216,7 +218,8 @@ fn command_help(cmd: &str) -> Option<&'static str> {
 Usage: greenlight check [ROOT|PATH...] [options]
 
 Check the project at ROOT (default: the current directory) with detekt's, Android lint's and
-(with --ktlint) ktlint's rules, and report the findings the baseline doesn't hold.
+(with --ktlint) ktlint's rules, and greenlight's own rules where greenlight.toml turns them on
+([greenlight.<set>]; docs/OWN-RULES.md), and report the findings the baseline doesn't hold.
 
 With PATHs, --changed-since, --staged or --files-from, report only the findings in those files.
 The project is still analysed whole wherever a rule on looks across files (the rules that need
@@ -271,6 +274,7 @@ Options:
             "\
 Usage: greenlight fix [ROOT|PATH...] [options]
        greenlight fix --lint [ROOT|PATH...] [options]
+       greenlight fix --greenlight [ROOT|PATH...] [options]
 
 Format the Kotlin files under ROOT (or the files and directories given, or those changed, staged
 or listed) with ktlint's standard fixers, as each file's .editorconfig says.
@@ -281,11 +285,18 @@ DisableBaselineAlignment. Only the findings `greenlight check` would report are 
 suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held by the
 baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
 
+With --greenlight, apply instead the fixes of greenlight's own rules whose fix is safe (`greenlight
+explain RULE` says `autofix: safe`): MappedNullFiltering. Only the rules greenlight.toml turns on
+run ([greenlight.<set>] enabled = true), and only the findings `check` would report are fixed. A
+finding's edits are made together or not at all; one that overlaps another's waits for the next
+run. Files with \r\n line ends are left alone (with a note). Run `fix` afterwards to reformat.
+
 Options:
   --lint                 Apply lint's safe quick fixes instead of ktlint's formatting
+  --greenlight           Apply the safe fixes of greenlight's own rules instead
   --dry-run              Change nothing; list the files that would change (exit 1 if any)
-  --only RULE[,RULE]     Apply only these fixers (with --lint, these lint issues, where the
-                         configuration has them on)
+  --only RULE[,RULE]     Apply only these fixers (with --lint, these lint issues, with
+                         --greenlight, these own rules, where the configuration has them on)
   --threads N            Worker threads (default: one per core)
   --exit-zero            With --dry-run, exit 0 even if files would change
   --stats                Print timings and counts to standard error
@@ -332,8 +343,10 @@ Usage: greenlight rules [--unported] [--json] [--rules PACK] [--plugin LIB]
        greenlight rules --lint-handoff [ROOT] [--format init-script|gradle-kts|ids] [--no-types]
                         [--keep-typed] [--keep ID,...] [--lint-version X.Y] [--output FILE]
 
-List every rule greenlight knows of: its origin (detekt, lint, ktlint, custom), rule set, whether
-it is implemented and whether it is on by default.
+List every rule greenlight knows of: its origin (detekt, lint, ktlint, custom, greenlight), rule
+set, whether it is implemented and whether it is on by default. greenlight's own rules are off
+until greenlight.toml turns them on: \"on with its set\" ([greenlight.<set>] enabled = true), or
+\"heuristic\" (only when named: [greenlight.<set>.<Rule>] enabled = true, or --only).
 
 With --sources, list the project's own detekt rules read from source ([detekt] rule-sources): rule
 set, id, detekt API generation (1.x / 2.x), status under the project's detekt configuration, and
@@ -363,7 +376,8 @@ Options:
   --unported             Only the rules that are not run natively, with the reason
   --json                 A JSON array, one object per rule: id, origin, set, implemented,
                          default_active, severity, requires_types (null if not implemented),
-                         aliases, default_excludes (with --unported: id, origin, set, reason)
+                         aliases, default_excludes (with --unported: id, origin, set, reason);
+                         greenlight's own rules also active_with_set, heuristic, remediation
   --rules PACK           Include the rules of a custom rule pack (may repeat)
   --plugin LIB           Include the rules of a rule plugin (may repeat)
   --sources              The rules of [detekt] rule-sources (and --rule-sources DIR), with their status:
@@ -392,7 +406,9 @@ Usage: greenlight explain RULE [--json] [--rules PACK] [--plugin LIB]
 
 Describe a rule (by id, or by a name @Suppress accepts for it): its origin, rule set, whether it
 is implemented and on by default, its default severity, whether it needs types (rules that do are
-off with --no-types), and the paths it skips by default. Exits 2 if no rule has that name.
+off with --no-types), and the paths it skips by default. For greenlight's own rules, also how to
+turn it on and suppress it, whether `fix --greenlight` fixes it, what is wrong, why, how to fix it,
+and an example before and after. Exits 2 if no rule has that name.
 
 Options:
   --json                 A JSON array of the matching rules, as `rules --json` prints them
@@ -512,6 +528,8 @@ struct Args {
     dry_run: bool,
     /// `fix --lint`: apply lint's safe quick fixes instead of ktlint's formatting.
     lint_fix: bool,
+    /// `fix --greenlight`: apply the safe fixes of greenlight's own rules instead.
+    own_fix: bool,
     /// `--exit-zero`: findings do not fail the run (exit 1 becomes 0; errors still exit 2).
     exit_zero: bool,
     /// `--no-types`: the rules that need types are off, and the libraries are never read.
@@ -609,6 +627,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         psi: false,
         dry_run: false,
         lint_fix: false,
+        own_fix: false,
         exit_zero: false,
         no_types: false,
         require_model: false,
@@ -706,6 +725,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--psi" => a.psi = true,
             "--dry-run" => a.dry_run = true,
             "--lint" => a.lint_fix = true,
+            "--greenlight" => a.own_fix = true,
             "--examples" => a.examples = true,
             "--custom" => a.custom = true,
             "--exit-zero" => a.exit_zero = true,
@@ -1424,6 +1444,7 @@ fn rule_infos(a: &Args) -> Result<Vec<RuleInfo>, String> {
     let mut known = crate::rules::detekt::known();
     known.extend(crate::rules::lint::known());
     known.extend(crate::rules::ktlint::known());
+    known.extend(crate::rules::own::known());
     let mut registry = crate::rules::Registry::all();
     for p in &a.rule_packs {
         let pack = crate::custom::load(p)?;
@@ -1510,7 +1531,10 @@ fn rule_json(r: &RuleInfo, out: &mut String) {
     json_str(origin_name(m.origin), out);
     out.push_str(",\"set\":");
     json_str(m.set, out);
-    out.push_str(&format!(",\"implemented\":{},\"default_active\":{},\"severity\":", r.implemented, m.default_active));
+    // An own rule is off unless the configuration turns it on: `default_active` is the truth
+    // under no configuration, and `active_with_set` whether its set's table turns it on.
+    let own = crate::rules::own::remedy(m);
+    out.push_str(&format!(",\"implemented\":{},\"default_active\":{},\"severity\":", r.implemented, m.default_active && own.is_none()));
     json_str(report::sev(m.severity), out);
     out.push_str(",\"requires_types\":");
     out.push_str(match r.typed {
@@ -1522,7 +1546,62 @@ fn rule_json(r: &RuleInfo, out: &mut String) {
     json_str_list(m.aliases, out);
     out.push_str(",\"default_excludes\":");
     json_str_list(m.default_excludes, out);
+    if let Some(remedy) = own {
+        own_rule_json(m, remedy, out);
+    }
     out.push('}');
+}
+
+/// What an own rule's JSON object has besides any rule's: whether its set turns it on, whether it
+/// is heuristic, and its remediation.
+fn own_rule_json(m: &crate::rules::RuleMeta, r: &crate::rules::own::Remedy, out: &mut String) {
+    out.push_str(&format!(",\"active_with_set\":{},\"heuristic\":{},\"remediation\":{{\"summary\":", m.default_active, r.heuristic));
+    json_str(r.summary, out);
+    for (key, text) in [("rationale", r.rationale), ("how_to_fix", r.how_to_fix), ("before", r.before), ("after", r.after), ("autofix", r.autofix.name())] {
+        out.push_str(&format!(",\"{key}\":"));
+        json_str(text, out);
+    }
+    out.push_str(",\"options\":[");
+    for (i, o) in r.options.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"key\":");
+        json_str(o.key, out);
+        out.push_str(",\"default\":");
+        json_str(o.default, out);
+        out.push_str(",\"doc\":");
+        json_str(o.doc, out);
+        out.push('}');
+    }
+    out.push_str("]}");
+}
+
+/// The lines `explain` adds for an own rule: when it is on, its fix, why, and an example.
+fn own_explain(m: &crate::rules::RuleMeta, r: &crate::rules::own::Remedy, out: &mut String) {
+    let indent = |text: &str| text.lines().map(|l| format!("      {l}\n")).collect::<String>();
+    out.push_str(&format!("  heuristic:         {}\n", if r.heuristic { "yes (info; reports a likely problem, not a certain one)" } else { "no" }));
+    out.push_str(&format!(
+        "  autofix:           {}\n",
+        match r.autofix {
+            crate::rules::own::Autofix::Safe => "safe (greenlight fix --greenlight applies it)",
+            crate::rules::own::Autofix::Suggested => "suggested (shown in the JSON and SARIF reports, never applied)",
+            crate::rules::own::Autofix::None => "none",
+        }
+    ));
+    out.push_str(&format!("  turn on:           [greenlight.{}.{}] enabled = true{}\n", m.set, m.id, if r.heuristic { "" } else { " (or its set's table)" }));
+    out.push_str(&format!("  suppress:          @Suppress(\"{}\")\n", m.id));
+    out.push_str(&format!("  what:              {}\n", r.summary));
+    out.push_str(&format!("  why:               {}\n", r.rationale));
+    out.push_str(&format!("  fix:               {}\n", r.how_to_fix));
+    out.push_str(&format!("  before:\n{}", indent(r.before)));
+    out.push_str(&format!("  after:\n{}", indent(r.after)));
+    if !r.options.is_empty() {
+        out.push_str("  options:\n");
+        for o in r.options {
+            out.push_str(&format!("      {} (default {}): {}\n", o.key, o.default, o.doc));
+        }
+    }
 }
 
 fn json_array<T>(items: &[T], one: impl Fn(&T, &mut String)) -> String {
@@ -1576,7 +1655,13 @@ fn cmd_explain(a: &Args) -> Result<i32, String> {
         out.push_str(&format!("  origin:            {}\n", origin_name(m.origin)));
         out.push_str(&format!("  rule set:          {}\n", m.set));
         out.push_str(&format!("  implemented:       {}\n", if r.implemented { "yes" } else { "no" }));
-        out.push_str(&format!("  on by default:     {}\n", if m.default_active { "yes" } else { "no" }));
+        let own = crate::rules::own::remedy(m);
+        let on = match own {
+            Some(r) if r.heuristic => format!("no (heuristic: on only when named, [greenlight.{}.{}] or --only)", m.set, m.id),
+            Some(_) => format!("no (on with its set: [greenlight.{}] enabled = true)", m.set),
+            None => (if m.default_active { "yes" } else { "no" }).to_string(),
+        };
+        out.push_str(&format!("  on by default:     {on}\n"));
         out.push_str(&format!("  default severity:  {}\n", report::sev(m.severity)));
         out.push_str(&format!(
             "  needs types:       {}\n",
@@ -1592,6 +1677,9 @@ fn cmd_explain(a: &Args) -> Result<i32, String> {
         }
         if !m.default_excludes.is_empty() {
             out.push_str(&format!("  skips by default:  {}\n", m.default_excludes.join(", ")));
+        }
+        if let Some(r) = own {
+            own_explain(m, r, &mut out);
         }
     }
     if found.is_empty() {
@@ -1768,7 +1856,12 @@ fn cmd_rules(a: &Args) -> Result<i32, String> {
             m.set,
             m.id,
             if *imp { "implemented" } else { "-          " },
-            if m.default_active { "on by default" } else { "" },
+            match crate::rules::own::remedy(m) {
+                Some(r) if r.heuristic => "heuristic",
+                Some(_) => "on with its set",
+                None if m.default_active => "on by default",
+                None => "",
+            },
         ));
     }
     out.push_str(&format!("{} rules known, {} implemented\n", known.len(), implemented));
@@ -1967,6 +2060,8 @@ fn cmd_parity(a: &Args) -> Result<i32, String> {
     if a.ktlint_reports.is_empty() {
         cfg.ktlint_enabled = false;
     }
+    // No tool has greenlight's own rules: no report could hold their findings.
+    cfg.own.enabled = Some(false);
     let root = cfg.root.clone();
     // Match `cmd_check`: read `.greenlight/model` before `Engine::new` so Gradle lint options,
     // custom source sets, vectorDrawable flags, detekt configs and the classpath apply during
@@ -2287,8 +2382,14 @@ fn collect_kt_files(path: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn cmd_fix(a: &Args) -> Result<i32, String> {
+    if a.lint_fix && a.own_fix {
+        return Err("fix takes --lint or --greenlight, not both: run one, then the other".into());
+    }
     if a.lint_fix {
         return cmd_fix_lint(a);
+    }
+    if a.own_fix {
+        return cmd_fix_own(a);
     }
     let t0 = Instant::now();
     let scope = crate::targets::resolve(a.explicit_root.as_deref(), &a.rest, &a.sources)?;
@@ -2532,6 +2633,136 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
     Ok(if a.dry_run && changed > 0 { 1 } else { 0 })
 }
 
+/// `fix --greenlight`: run greenlight's own rules that have a safe fix, as `greenlight.toml` turns
+/// them on, keep the findings `check` would report, and apply their edits (`ownfix`).
+fn cmd_fix_own(a: &Args) -> Result<i32, String> {
+    let t0 = Instant::now();
+    let fixable: Vec<&str> = crate::rules::own::rules().iter().filter(|(_, r)| r.autofix == crate::rules::own::Autofix::Safe).map(|(m, _)| m.id).collect();
+    if let Some(bad) = a.only.iter().find(|id| !fixable.contains(&id.as_str())) {
+        return Err(format!("`{bad}` has no fix greenlight applies; --greenlight fixes {}", fixable.join(", ")));
+    }
+    let scope = crate::targets::resolve(a.explicit_root.as_deref(), &a.rest, &a.sources)?;
+    let targets = scope.targets.filter(|t| !t.everything());
+    if targets.as_ref().is_some_and(|t| t.is_empty()) {
+        return Ok(0);
+    }
+    let mut cfg = build_config(a, &scope.root)?;
+    // The rules run as `check` has them (`restrict`, not `only`): a rule greenlight.toml leaves
+    // off fixes nothing. Nothing else runs: no other origin has a fix this applies.
+    cfg.restrict = if a.only.is_empty() { fixable.iter().map(|s| s.to_string()).collect() } else { a.only.clone() };
+    cfg.only.clear();
+    cfg.only_sets.clear();
+    cfg.detekt_enabled = false;
+    cfg.ktlint_enabled = false;
+    cfg.lint_enabled = false;
+    cfg.rule_sources.clear();
+    cfg.rule_packs.clear();
+    cfg.plugins.clear();
+    cfg.targets = targets.clone().map(std::sync::Arc::new);
+    let baseline_path = cfg.baseline.clone();
+    // The model carries the libraries the typed rules resolve against.
+    crate::model::attach_for_run(&mut cfg);
+    let mut engine = Engine::new(cfg);
+    if !engine.config_errors.is_empty() {
+        for e in &engine.config_errors {
+            eprintln!("greenlight: invalid configuration: {e}");
+        }
+        return Ok(2);
+    }
+    if !engine.metas.iter().zip(&engine.states).any(|(m, st)| st.active && m.origin == Origin::Greenlight) {
+        if !a.quiet {
+            eprintln!("greenlight: note: no greenlight rule with a safe fix is on ({}): turn one on in greenlight.toml, e.g. [greenlight.algorithms] enabled = true", fixable.join(", "));
+        }
+        return Ok(0);
+    }
+    let judges = engine.judges_from_model();
+    crate::model::settle(&mut engine.cfg, judges)?;
+    let mut run = engine.run();
+    for w in &engine.cfg.warnings {
+        eprintln!("greenlight: warning: {w}");
+    }
+    if let Some(t) = &targets {
+        let files = &run.files;
+        run.findings.retain(|f| t.contains(&files[f.file as usize].rel));
+    }
+    let root = engine.cfg.root.clone();
+    // What the baseline holds is not reported, so not fixed (as `fix --lint`).
+    let fresh: Vec<usize> = match &baseline_path {
+        Some(p) if p.exists() && run.findings.is_empty() => {
+            Baseline::load(p)?;
+            Vec::new()
+        }
+        Some(p) if p.exists() => {
+            let b = Baseline::load(p)?;
+            let targeted = |file: &str| targets.as_ref().is_none_or(|t| t.contains(file));
+            let judged = |file: &str, _: &str| targeted(file);
+            let active = |o: Origin, id: &str| engine.metas.iter().zip(&engine.states).any(|(m, st)| crate::rulesrc::run::origin_is(m, o) && m.id == id && st.active);
+            let (fresh, stale) = b.diff_judging(&run, &judged, &[]);
+            b.diff_pending_judging(&run, &root, &active, fresh, stale, targets.as_ref().map(|_| &targeted as &dyn Fn(&str) -> bool), true).0
+        }
+        _ => (0..run.findings.len()).collect(),
+    };
+    // Per file, in path order: the fixes of its findings.
+    let mut by_file: std::collections::BTreeMap<&str, Vec<&crate::engine::FixEntry>> = std::collections::BTreeMap::new();
+    for i in fresh {
+        let f = &run.findings[i];
+        let meta = run.metas[f.rule as usize];
+        if crate::rules::own::remedy(meta).is_none_or(|r| r.autofix != crate::rules::own::Autofix::Safe) {
+            continue;
+        }
+        let Some(fix) = run.fix_of(f) else { continue };
+        by_file.entry(run.files[f.file as usize].rel.as_str()).or_default().push(fix);
+    }
+    let by_file: Vec<(&str, Vec<&crate::engine::FixEntry>)> = by_file.into_iter().collect();
+    let threads = engine.cfg.threads;
+    let threads = if threads > 0 { threads } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) };
+    let fixed: Vec<Result<crate::ownfix::Outcome, String>> = parallel_map(&by_file, threads, |(rel, fixes)| {
+        let path = root.join(rel);
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(crate::ownfix::fix_file(&bytes, fixes))
+    });
+    let (mut changed, mut total_edits) = (0usize, 0usize);
+    let mut out = String::new();
+    for ((rel, _), fixed) in by_file.iter().zip(fixed) {
+        let path = root.join(rel);
+        let fixed = match fixed? {
+            crate::ownfix::Outcome::Unchanged => continue,
+            crate::ownfix::Outcome::LeftAlone(why) => {
+                if !a.quiet {
+                    eprintln!("greenlight: note: {} left alone: {why}", path.display());
+                }
+                continue;
+            }
+            crate::ownfix::Outcome::Fixed(f) => f,
+        };
+        if !a.dry_run {
+            std::fs::write(&path, &fixed.output).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        changed += 1;
+        total_edits += fixed.edits;
+        if !a.quiet {
+            let more = if fixed.skipped > 0 { format!(", {} overlapping fixes left: run again", fixed.skipped) } else { String::new() };
+            if a.dry_run {
+                out.push_str(&format!("would fix: {}\n", path.display()));
+            } else {
+                out.push_str(&format!("fixed: {} ({} edits{more})\n", path.display(), fixed.edits));
+            }
+        }
+    }
+    std::io::stdout().lock().write_all(out.as_bytes()).map_err(|e| e.to_string())?;
+    if a.stats && !a.quiet {
+        eprintln!(
+            "greenlight fix --greenlight: {} files checked, {} {} ({} edits) in {:.1} ms",
+            run.files.len(),
+            changed,
+            if a.dry_run { "would change" } else { "changed" },
+            total_edits,
+            t0.elapsed().as_secs_f64() * 1e3
+        );
+    }
+    Ok(if a.dry_run && changed > 0 { 1 } else { 0 })
+}
+
 /// `f` of each item, on up to `threads` threads taking the items in turn; the
 /// results in the items' order.
 fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
@@ -2578,6 +2809,8 @@ fn only_options_of(cmd: &str, args: &[String]) -> Result<(), String> {
         return Err(format!("`--force` is an option of `init`, not of `{cmd}`"));
     } else if cmd != "fix" && args.iter().any(|a| a == "--lint") {
         return Err(format!("`--lint` is an option of `fix`, not of `{cmd}`"));
+    } else if cmd != "fix" && args.iter().any(|a| a == "--greenlight") {
+        return Err(format!("`--greenlight` is an option of `fix`, not of `{cmd}`"));
     }
     Ok(())
 }

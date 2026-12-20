@@ -179,19 +179,46 @@ fn may_be_nothing(f: &KtFile, call: u32) -> bool {
     callee_name(f, call).is_some_and(|n| matches!(n, b"error" | b"TODO" | b"exitProcess") || n.starts_with(b"throw") || n.starts_with(b"fail"))
 }
 
-/// Whether an expression reads only the function's parameters, literals and operators.
+/// Whether an expression reads only the function's parameters, literals and built-in operators:
+/// an operator counts only on operands of a primitive type or `Boolean` (an overloaded `!` or
+/// `<` of a project type can read state), or `==`/`!=` with `null` (an identity test).
 fn fixed_condition(cx: &mut Typed, fun: u32, e: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
     match tree.k(e) {
         K::IntConst | K::FloatConst | K::BoolConst | K::CharConst | K::Null | K::OperationRef => true,
-        K::Condition | K::Parenthesized | K::Binary | K::Prefix => tree.children(e).all(|c| fixed_condition(cx, fun, c)),
+        K::Condition | K::Parenthesized => tree.children(e).all(|c| fixed_condition(cx, fun, c)),
+        K::Binary | K::Prefix => {
+            if !tree.children(e).all(|c| fixed_condition(cx, fun, c)) {
+                return false;
+            }
+            let op = tree.child(e, K::OperationRef).map(|o| f.text(o)).unwrap_or_default();
+            let operands: Vec<u32> = tree.children(e).filter(|&c| tree.k(c) != K::OperationRef).collect();
+            let null_test = matches!(op, b"==" | b"!=") && operands.iter().any(|&x| tree.k(deparenthesize(f, x)) == K::Null);
+            null_test || operands.iter().all(|&x| builtin_operand(cx, x))
+        }
         K::NameRef => match cx.sem.resolve_value(e, f.text(e)) {
             Val::Local(Local::Var(p)) => tree.k(p) == K::ValueParameter && tree.parent_of(p).and_then(|l| tree.parent_of(l)) == Some(fun),
             _ => false,
         },
         _ => false,
     }
+}
+
+/// Whether an operand of an operator in a fixed condition is of a primitive type or `Boolean`
+/// (nullable or not), whose operators are the compiler's own.
+fn builtin_operand(cx: &mut Typed, x: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let x = deparenthesize(f, x);
+    match tree.k(x) {
+        K::IntConst | K::FloatConst | K::BoolConst | K::CharConst => return true,
+        // An operator already checked on primitives gives a primitive (`?:` gives an operand).
+        K::Binary | K::Prefix if tree.child(x, K::OperationRef).is_some_and(|o| f.text(o) != b"?:") => return true,
+        _ => {}
+    }
+    const BUILT_IN: &[&str] = &["kotlin.Int", "kotlin.Long", "kotlin.Short", "kotlin.Byte", "kotlin.Char", "kotlin.Double", "kotlin.Float", "kotlin.Boolean"];
+    ask::type_of(cx, x).is_some_and(|t| ty::fq_of(&t).is_some_and(|fq| BUILT_IN.contains(&fq)))
 }
 
 /// A statement declaring a remembered snapshot state.

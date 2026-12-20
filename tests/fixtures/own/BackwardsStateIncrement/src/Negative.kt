@@ -126,3 +126,20 @@ fun Policy() {
     Text("${n.value}")
     n.value++
 }
+
+// The exit's condition calls an overloaded `!` of a project type, which reads state: the first
+// pass closes the gate, and the next returns before the write.
+class Gate {
+    var done by mutableStateOf(true)
+
+    operator fun not() = !done
+}
+
+@Composable
+fun Once(gate: Gate) {
+    var n by remember { mutableIntStateOf(0) }
+    Text("$n")
+    if (!gate) return
+    gate.done = false
+    n++
+}

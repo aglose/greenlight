@@ -61,3 +61,12 @@ fun AfterReturn(stop: Boolean) {
     if (stop) return
     n++ // EXPECT
 }
+
+// Built-in operators on primitive parameters: the exit does not depend on state.
+@Composable
+fun AfterComparison(limit: Int, on: Boolean) {
+    var n by remember { mutableIntStateOf(0) }
+    Text("$n")
+    if (!on || limit < 0) return
+    n++ // EXPECT
+}

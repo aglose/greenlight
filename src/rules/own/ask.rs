@@ -309,6 +309,60 @@ pub fn innermost_loop(cx: &mut Typed, n: u32) -> Option<Option<u32>> {
         cur = p;
     }
     Some(None)
+/// `callees` over the declarations the call can mean that `fits` keeps: an overload the call
+/// is known not to mean (its arguments do not fit, `arguments_fit`, or an argument's type rules it
+/// out) is left out before the others must agree. `None` when no declaration is kept.
+pub fn callees_where<'s, 'a, X: PartialEq>(
+    cx: &mut Typed<'s, 'a>,
+    call: u32,
+    mut fits: impl FnMut(&mut Typed<'s, 'a>, &Callee) -> bool,
+    mut ask: impl FnMut(&mut Typed<'s, 'a>, &Callee) -> Option<X>,
+) -> Option<X> {
+    let all = cx.callees_rc(call).ok()?;
+    let mut out: Option<X> = None;
+    for c in all.iter() {
+        if !fits(cx, c) {
+            continue;
+        }
+        let x = ask(cx, c)?;
+        match &out {
+            None => out = Some(x),
+            Some(o) if *o == x => {}
+            Some(_) => return None,
+        }
+    }
+    out
+}
+
+/// Whether a call's arguments fit a declaration's parameters (`Typed::arguments`): not too many,
+/// every name one of its parameters. `false` is certain: the call cannot mean that declaration.
+pub fn arguments_fit(cx: &Typed, call: u32, callee: &Callee) -> bool {
+    cx.arguments(call, callee).is_some()
+}
+
+/// `arguments_fit`, and no argument's known type is certainly not of its parameter's class: an
+/// `items(list)` cannot mean `items(count: Int, …)`. Literals (which may take a numeric type),
+/// lambdas, callable references, `vararg`s, type parameters and unknown types do not rule a
+/// declaration out.
+pub fn argument_types_fit(cx: &mut Typed, call: u32, callee: &Callee) -> bool {
+    let Some(args) = cx.arguments(call, callee) else { return false };
+    let f = cx.f;
+    for (e, i) in args {
+        let Some(p) = callee.sig.params.get(i) else { continue };
+        let e = deparenthesize(f, e);
+        if p.vararg || matches!(f.tree.k(e), K::Lambda | K::CallableRef | K::Labeled | K::IntConst | K::FloatConst | K::CharConst | K::Null) {
+            continue;
+        }
+        let Some(fq) = ty::fq_of(&p.ty) else { continue };
+        if fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines.SuspendFunction") {
+            continue;
+        }
+        let Some(t) = type_of(cx, e) else { continue };
+        if is_subtype(cx, &t, fq) == Some(false) {
+            return false;
+        }
+    }
+    true
 }
 
 #[cfg(test)]

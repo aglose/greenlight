@@ -84,3 +84,65 @@ mod tests {
         assert_eq!(fixed("val a = xs.map { f(it) }.filterNotNull(/* keep */)\n"), None);
     }
 }
+
+/// Import `fq` (`androidx.compose.ui.graphics.graphicsLayer`) for an edit that brings in its
+/// simple name: `Some(None)` when the file imports it already (by name, by `*` or by default),
+/// `Some(Some(edit))` inserting `import fq` among the imports in sorted place (or after the
+/// package directive, or at the start of a file with neither), and `None` when another import
+/// takes the simple name (the edit would make it ambiguous).
+pub fn add_import(f: &KtFile, fq: &str) -> Option<Option<Edit>> {
+    if has_import(f, fq) {
+        return Some(None);
+    }
+    let simple = fq.rsplit('.').next().unwrap_or(fq);
+    if imported(f, simple.as_bytes()).is_some() {
+        return None;
+    }
+    let tree = f.tree;
+    let root = 0;
+    let list = tree.child(root, K::ImportList);
+    let imports: Vec<u32> = list.map(|l| tree.children(l).filter(|&d| tree.k(d) == K::ImportDirective).collect()).unwrap_or_default();
+    let line = format!("import {fq}");
+    if let Some(&before) = imports.iter().find(|&&d| f.text(d) > line.as_bytes()) {
+        let start = f.span(before).0;
+        return Some(Some(Edit { start, end: start, text: format!("{line}\n") }));
+    }
+    if let Some(&last) = imports.last() {
+        let end = f.span(last).1;
+        return Some(Some(Edit { start: end, end, text: format!("\n{line}") }));
+    }
+    if let Some(pkg) = tree.child(root, K::PackageDirective).filter(|&p| f.span(p).1 > f.span(p).0) {
+        let end = f.span(pkg).1;
+        return Some(Some(Edit { start: end, end, text: format!("\n\n{line}") }));
+    }
+    Some(Some(Edit { start: 0, end: 0, text: format!("{line}\n\n") }))
+}
+
+#[cfg(test)]
+mod add_import_tests {
+    use super::*;
+    use crate::kotlin::KtWorkspace;
+
+    fn imported_into(src: &str, fq: &str) -> Option<String> {
+        let mut ws = KtWorkspace::default();
+        ws.parse(src.as_bytes());
+        let f = KtFile::new("A.kt", src.as_bytes(), &ws.lexed, &ws.tree);
+        let mut out = src.to_string();
+        if let Some(e) = add_import(&f, fq)? {
+            out.replace_range(e.start as usize..e.end as usize, &e.text);
+        }
+        Some(out)
+    }
+
+    #[test]
+    fn imports_in_sorted_place_once() {
+        let fq = "androidx.compose.ui.graphics.graphicsLayer";
+        assert_eq!(imported_into("package p\n\nimport a.B\nimport z.C\n\nfun f() {}\n", fq).as_deref(), Some("package p\n\nimport a.B\nimport androidx.compose.ui.graphics.graphicsLayer\nimport z.C\n\nfun f() {}\n"));
+        assert_eq!(imported_into("package p\n\nimport a.B\n\nfun f() {}\n", fq).as_deref(), Some("package p\n\nimport a.B\nimport androidx.compose.ui.graphics.graphicsLayer\n\nfun f() {}\n"));
+        assert_eq!(imported_into("package p\n\nfun f() {}\n", fq).as_deref(), Some("package p\n\nimport androidx.compose.ui.graphics.graphicsLayer\n\nfun f() {}\n"));
+        assert_eq!(imported_into("fun f() {}\n", fq).as_deref(), Some("import androidx.compose.ui.graphics.graphicsLayer\n\nfun f() {}\n"));
+        let star = "import androidx.compose.ui.graphics.*\n\nfun f() {}\n";
+        assert_eq!(imported_into(star, fq).as_deref(), Some(star));
+        assert_eq!(imported_into("import other.graphicsLayer\n\nfun f() {}\n", fq), None);
+    }
+}

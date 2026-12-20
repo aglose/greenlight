@@ -139,6 +139,11 @@ own_rules! {
         reversed_traversal_copy,
     }
     compose_performance {
+        animated_value_read_in_composition,
+        backwards_state_increment,
+        collect_as_state_without_lifecycle,
+        fresh_object_effect_key,
+        lazy_items_without_key,
     }
     leaks {
     }

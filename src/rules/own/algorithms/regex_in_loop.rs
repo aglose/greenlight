@@ -7,6 +7,14 @@
 //! call runs once per iteration (`ask::in_loop`: the body of a `for`, `while` or `do`/`while`,
 //! a `while`'s condition, or a lambda the standard library calls per element). A pattern built
 //! from a variable or a template, an option argument, and a call outside a loop are silent.
+//!
+//! Also silent: a call in `onDraw(Canvas)`, `onMeasure(Int, Int)`, `onLayout(Boolean, Int, Int,
+//! Int, Int)` or `layout(Int, Int, Int, Int)` of a class (lint's `DrawAllocation` domain), and a
+//! call after which the function always ends: in a `for`, `while` or `do`/`while` body, reached
+//! without a lambda, a function or a `try` in between, a block around the call goes on, after
+//! the statement holding it, to a `return` or `throw` with no `break` or `continue` before it.
+//! Such a call runs at most once per call of the function (`if (found) { val parts =
+//! s.split("\\s+".toRegex()); return parts }`).
 
 use crate::rules::own::prelude::*;
 
@@ -72,7 +80,7 @@ impl LintCheck for Check {
             }
             _ => return,
         };
-        if ask::in_loop(cx, n) != Some(true) {
+        if ask::in_loop(cx, n) != Some(true) || ends_function_after(f, n) || in_draw_callback(f, n) {
             return;
         }
         out.report_node(&META, f, at, "This regular expression is compiled on every iteration: hoist it out of the loop into a `private val`");
@@ -106,4 +114,82 @@ fn literal_args(f: &KtFile, call: u32) -> Option<usize> {
 fn plain_literal(f: &KtFile, e: u32) -> bool {
     let tree = f.tree;
     tree.k(e) == K::StringTemplate && tree.children(e).all(|c| !matches!(tree.k(c), K::ShortTemplateEntry | K::LongTemplateEntry))
+}
+
+/// Whether the function always ends after node `n` has run: between `n` and the body of the loop
+/// around it there is no lambda, function or `try` (an exception or a `return@…` could go on
+/// with the loop), and a block on the way holds, after the statement with `n`, a `return` or
+/// `throw` statement with no `break` or `continue` up to it (nor in that statement).
+fn ends_function_after(f: &KtFile, n: u32) -> bool {
+    let tree = f.tree;
+    // The path up to the loop's body: no lambda, function or `try` on it.
+    let mut cur = n;
+    loop {
+        let Some(p) = tree.parent_of(cur) else { return false };
+        match tree.k(p) {
+            K::Body | K::Condition if tree.parent_of(p).is_some_and(|l| matches!(tree.k(l), K::For | K::While | K::DoWhile)) => {
+                if tree.k(p) == K::Condition {
+                    return false;
+                }
+                break;
+            }
+            K::Lambda | K::Fun | K::Try | K::Catch | K::Finally | K::Class | K::ObjectLiteral | K::PropertyAccessor | K::ClassInitializer => return false,
+            _ => {}
+        }
+        cur = p;
+    }
+    let jumps = |s: u32| (s..tree.end[s as usize]).any(|x| matches!(tree.k(x), K::Break | K::Continue));
+    let mut cur = n;
+    while let Some(p) = tree.parent_of(cur) {
+        if tree.k(p) == K::Body {
+            return false;
+        }
+        if tree.k(p) == K::Block {
+            let mut after = false;
+            for s in tree.children(p) {
+                if s == cur {
+                    after = true;
+                } else if after && matches!(tree.k(s), K::Return | K::Throw) {
+                    return !jumps(s);
+                }
+                if after && jumps(s) {
+                    return false;
+                }
+            }
+        }
+        cur = p;
+    }
+    false
+}
+
+/// Whether node `n` is in `onDraw(Canvas)`, `onMeasure(Int, Int)`, `onLayout(Boolean, Int, Int,
+/// Int, Int)` or `layout(Int, Int, Int, Int)` of a class, by the names of the function and its
+/// parameters' types: lint's `DrawAllocation` reports allocations there.
+fn in_draw_callback(f: &KtFile, n: u32) -> bool {
+    let tree = f.tree;
+    let mut cur = n;
+    let fun = loop {
+        let Some(p) = tree.parent_of(cur) else { return false };
+        if tree.k(p) == K::Fun && f.name(p).is_some() {
+            break p;
+        }
+        cur = p;
+    };
+    if !tree.parent_of(fun).is_some_and(|b| tree.k(b) == K::ClassBody) {
+        return false;
+    }
+    let types: Vec<&[u8]> = tree
+        .child(fun, K::ValueParameterList)
+        .map(|l| tree.children(l).filter(|&p| tree.k(p) == K::ValueParameter).map(|p| tree.child(p, K::TypeReference).map_or(&b""[..], |t| f.text(t))).collect())
+        .unwrap_or_default();
+    let simple = |t: &[u8]| t.rsplit(|&b| b == b'.').next().unwrap_or_default().to_vec();
+    let types: Vec<Vec<u8>> = types.into_iter().map(simple).collect();
+    let all = |want: &[&[u8]]| types.len() == want.len() && types.iter().zip(want).all(|(t, w)| t.as_slice() == *w);
+    match f.name(fun) {
+        Some(b"onDraw") => all(&[b"Canvas"]),
+        Some(b"onMeasure") => all(&[b"Int", b"Int"]),
+        Some(b"onLayout") => all(&[b"Boolean", b"Int", b"Int", b"Int", b"Int"]),
+        Some(b"layout") => all(&[b"Int", b"Int", b"Int", b"Int"]),
+        _ => false,
+    }
 }

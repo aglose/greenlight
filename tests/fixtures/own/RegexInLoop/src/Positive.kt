@@ -46,3 +46,28 @@ fun inPlaceInsideALoop(lines: List<String>) {
 fun anonymous(lines: List<String>) = lines.map(fun(line: String) = Regex("f").matches(line))
 
 fun qualified(lines: List<String>) = lines.forEach { kotlin.text.Regex("g").find(it) }
+
+// A continue before the return: the loop goes on.
+fun continued(lines: List<String>): List<String> {
+    for (l in lines) {
+        if (l.startsWith("#")) {
+            val words = l.split("\\s+".toRegex())
+            if (words.size < 2) continue
+            return words
+        }
+    }
+    return emptyList()
+}
+
+// A try in the loop: an exception after the call goes on with the loop.
+fun caughtInLoop(lines: List<String>): Int {
+    for (l in lines) {
+        try {
+            val n = Regex("\\d+").find(l)!!.value.toInt()
+            return n
+        } catch (e: NullPointerException) {
+            println(e)
+        }
+    }
+    return 0
+}

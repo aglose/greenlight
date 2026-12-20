@@ -104,70 +104,79 @@ fn lambda_call(f: &KtFile, lambda: u32) -> Option<u32> {
     }
 }
 
-impl Rule {
-    /// Whether the value of `e` (a call, or what holds one) is certainly not used.
-    fn unused(&self, cx: &mut Sem, e: u32, depth: u32) -> bool {
-        let f = cx.f;
-        let tree = f.tree;
-        if depth > 16 {
-            return false;
-        }
-        let Some((stmt, curr)) = holder(f, e) else { return false };
-        match tree.k(curr) {
-            K::Block => {
-                if tree.last_child(curr) != Some(stmt) {
-                    return true;
-                }
-                let Some(owner) = tree.parent_of(curr) else { return false };
-                match tree.k(owner) {
-                    K::Fun | K::ClassInitializer | K::PropertyAccessor | K::SecondaryConstructor | K::Finally => true,
-                    K::Body => tree.parent_of(owner).is_some_and(|l| matches!(tree.k(l), K::For | K::While | K::DoWhile)),
-                    K::Then | K::Else | K::Catch => tree.parent_of(owner).is_some_and(|x| self.unused(cx, x, depth + 1)),
-                    K::Try => self.unused(cx, owner, depth + 1),
-                    K::WhenEntry => tree.parent_of(owner).is_some_and(|w| self.unused(cx, w, depth + 1)),
-                    K::FunctionLiteral => tree.parent_of(owner).is_some_and(|l| unit_lambda(cx, l) || self.scope_result_unused(cx, l, depth)),
-                    _ => false,
-                }
+/// Whether the value of `e` (a call, or what holds one) is certainly not used: a statement of a
+/// block that is not its last, the last of a block body (a function's, an accessor's, an `init`,
+/// a loop's, a `finally`), the last of a lambda given where every candidate expects a function
+/// returning `Unit` itself, a branch of an `if`/`when`/`try` that is itself unused. `scopes`:
+/// detekt's own case too, the last of the lambda of an unused `with`/`run`/`let` (and
+/// `return@with`). `false` also where it is not known.
+pub(crate) fn value_unused(cx: &mut Sem, e: u32, scopes: bool) -> bool {
+    unused_at(cx, e, 0, scopes)
+}
+
+fn unused_at(cx: &mut Sem, e: u32, depth: u32, scopes: bool) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    if depth > 16 {
+        return false;
+    }
+    let Some((stmt, curr)) = holder(f, e) else { return false };
+    match tree.k(curr) {
+        K::Block => {
+            if tree.last_child(curr) != Some(stmt) {
+                return true;
             }
-            K::Then | K::Else => tree.parent_of(curr).is_some_and(|x| self.unused(cx, x, depth + 1)),
-            K::WhenEntry => tree.parent_of(curr).is_some_and(|w| self.unused(cx, w, depth + 1)),
-            // `return@with f()`: the result of the lambda the label names.
-            K::Return => {
-                let Some(label) = tree.child(curr, K::LabelQualifier) else { return false };
-                let label = &f.text(label)[1..];
-                let mut p = tree.parent_of(curr);
-                while let Some(x) = p {
-                    if tree.k(x) == K::Lambda {
-                        if let Some(call) = lambda_call(f, x) {
-                            if callee_name(f, call) == Some(label) {
-                                return self.scope_result_unused(cx, x, depth);
-                            }
+            let Some(owner) = tree.parent_of(curr) else { return false };
+            match tree.k(owner) {
+                K::Fun | K::ClassInitializer | K::PropertyAccessor | K::SecondaryConstructor | K::Finally => true,
+                K::Body => tree.parent_of(owner).is_some_and(|l| matches!(tree.k(l), K::For | K::While | K::DoWhile)),
+                K::Then | K::Else | K::Catch => tree.parent_of(owner).is_some_and(|x| unused_at(cx, x, depth + 1, scopes)),
+                K::Try => unused_at(cx, owner, depth + 1, scopes),
+                K::WhenEntry => tree.parent_of(owner).is_some_and(|w| unused_at(cx, w, depth + 1, scopes)),
+                K::FunctionLiteral => tree.parent_of(owner).is_some_and(|l| unit_lambda(cx, l) || (scopes && scope_result_unused(cx, l, depth, scopes))),
+                _ => false,
+            }
+        }
+        K::Then | K::Else => tree.parent_of(curr).is_some_and(|x| unused_at(cx, x, depth + 1, scopes)),
+        K::WhenEntry => tree.parent_of(curr).is_some_and(|w| unused_at(cx, w, depth + 1, scopes)),
+        // `return@with f()`: the result of the lambda the label names.
+        K::Return => {
+            let Some(label) = tree.child(curr, K::LabelQualifier) else { return false };
+            let label = &f.text(label)[1..];
+            let mut p = tree.parent_of(curr);
+            while let Some(x) = p {
+                if tree.k(x) == K::Lambda {
+                    if let Some(call) = lambda_call(f, x) {
+                        if callee_name(f, call) == Some(label) {
+                            return scopes && scope_result_unused(cx, x, depth, scopes);
                         }
-                        return false;
                     }
-                    p = tree.parent_of(x);
+                    return false;
                 }
-                false
+                p = tree.parent_of(x);
             }
-            _ => false,
+            false
         }
+        _ => false,
     }
+}
 
-    /// detekt counts a lambda's result as unused when the lambda is given to `kotlin.with`,
-    /// `kotlin.run` or `kotlin.let` and that call's value is not used.
-    fn scope_result_unused(&self, cx: &mut Sem, lambda: u32, depth: u32) -> bool {
-        let f = cx.f;
-        let Some(call) = lambda_call(f, lambda) else { return false };
-        if !matches!(callee_name(f, call), Some(b"with" | b"run" | b"let")) {
-            return false;
-        }
-        let Ok(cands) = cx.call_cands(call) else { return false };
-        if cands.is_empty() || !cands.iter().all(|c| c.sig.kind == SigKind::Fun && !c.sig.member && &*c.sig.owner == "kotlin") {
-            return false;
-        }
-        self.unused(cx, call, depth + 1)
+/// detekt counts a lambda's result as unused when the lambda is given to `kotlin.with`,
+/// `kotlin.run` or `kotlin.let` and that call's value is not used.
+fn scope_result_unused(cx: &mut Sem, lambda: u32, depth: u32, scopes: bool) -> bool {
+    let f = cx.f;
+    let Some(call) = lambda_call(f, lambda) else { return false };
+    if !matches!(callee_name(f, call), Some(b"with" | b"run" | b"let")) {
+        return false;
     }
+    let Ok(cands) = cx.call_cands(call) else { return false };
+    if cands.is_empty() || !cands.iter().all(|c| c.sig.kind == SigKind::Fun && !c.sig.member && &*c.sig.owner == "kotlin") {
+        return false;
+    }
+    unused_at(cx, call, depth + 1, scopes)
+}
 
+impl Rule {
     fn any(globs: &[Glob], fq: &str) -> bool {
         globs.iter().any(|g| g.matches(fq))
     }
@@ -352,7 +361,7 @@ impl KtRule for Rule {
                 _ => {}
             }
             drop(cands);
-            if !self.unused(cx, call, 0) {
+            if !value_unused(cx, call, true) {
                 continue;
             }
             let ret = cx.call_type(call);

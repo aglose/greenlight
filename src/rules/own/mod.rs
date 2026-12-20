@@ -129,6 +129,7 @@ own_rules! {
         regex_in_loop,
     }
     collections {
+        discarded_eager_map,
     }
     compose_performance {
     }

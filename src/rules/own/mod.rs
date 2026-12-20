@@ -127,6 +127,7 @@ own_rules! {
     algorithms {
         mapped_null_filtering,
         mapped_numeric_reduction,
+        projected_join,
         regex_in_loop,
         sorted_endpoint_selection,
     }

@@ -28,8 +28,15 @@ pub mod ktlint;
 #[doc(hidden)] // internal, not semver-stable
 #[allow(rustdoc::all)] // hidden: their docs (upstream URLs, regexes) are for readers of the source
 pub mod lint;
+#[doc(hidden)] // internal, not semver-stable
+pub mod own;
 
+/// Where a rule comes from: which tool's rule it reports as, or whose rule it is.
+///
+/// `#[non_exhaustive]`: a rule crate that matches on it needs a `_` arm, so that a later origin is
+/// not a breaking change.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[non_exhaustive]
 pub enum Origin {
     /// A rule that reports what detekt's rule of the same id reports.
     Detekt,
@@ -39,6 +46,9 @@ pub enum Origin {
     Custom,
     /// A rule that reports what ktlint's rule of the same id (`standard:no-semi`) reports.
     Ktlint,
+    /// greenlight's own rules (`rules::own`): no upstream tool. Off unless `greenlight.toml`
+    /// turns a set or a rule on (`[greenlight.<set>] enabled = true`); see `docs/OWN-RULES.md`.
+    Greenlight,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
@@ -414,6 +424,15 @@ pub struct Raw {
     pub alt: (u32, u32),
 }
 
+/// One replacement in a file's text, offered with a finding (`Sink::fix`): bytes `start..end` of
+/// the file as the engine read it (line ends normalized to `\n`) become `text`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub start: u32,
+    pub end: u32,
+    pub text: String,
+}
+
 /// `Raw::sig` for a finding whose entity is the node it is about.
 pub const NO_SIG: (u32, u32) = (u32::MAX, 0);
 
@@ -535,11 +554,13 @@ pub struct Sink {
     /// Cached `PsiView` for the file currently being checked, shared across all `--rule-sources`
     /// rules running on that file.
     pub(crate) psi_view: Option<(crate::rulesrc::spec::ApiGen, std::rc::Rc<crate::rulesrc::psi::PsiView>)>,
+    /// The edits offered with the findings in `raw` (`fix`), by the finding's index there.
+    pub(crate) fixes: Vec<(u32, Edit)>,
 }
 
 impl Sink {
     pub fn new() -> Sink {
-        Sink { rule: 0, raw: Vec::new(), issues: &[], base: 0, owner: 0, facts: FactBuf::default(), enabled: Vec::new(), ktlint: None, psi_view: None }
+        Sink { rule: 0, raw: Vec::new(), issues: &[], base: 0, owner: 0, facts: FactBuf::default(), enabled: Vec::new(), ktlint: None, psi_view: None, fixes: Vec::new() }
     }
 
     pub(crate) fn get_psi_view(&mut self, f: &KtFile, gen: crate::rulesrc::spec::ApiGen) -> std::rc::Rc<crate::rulesrc::psi::PsiView> {
@@ -587,6 +608,21 @@ impl Sink {
         if let Some(r) = self.raw.last_mut() {
             r.alt = (SIG_NODE, n);
         }
+    }
+
+    /// Offer an edit that fixes the finding just reported: bytes `start..end` of the file become
+    /// `text`. Call again for more edits of the same fix (they must not overlap). Kept for
+    /// greenlight's own rules only (`rules::own`); the engine drops it for any other.
+    pub fn fix(&mut self, edit: Edit) {
+        if let Some(i) = self.raw.len().checked_sub(1) {
+            self.fixes.push((i as u32, edit));
+        }
+    }
+
+    /// Forget the findings and the edits offered with them.
+    pub(crate) fn clear_raw(&mut self) {
+        self.raw.clear();
+        self.fixes.clear();
     }
 
     // --- detekt rules: one rule, one id -----------------------------------------------------
@@ -792,6 +828,9 @@ impl Registry {
         detekt::register(&mut r);
         lint::register(&mut r);
         ktlint::register(&mut r);
+        // Last: off unless the configuration turns them on, and after every other rule, so no
+        // other rule's index changes.
+        own::register(&mut r);
         r
     }
 

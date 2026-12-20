@@ -631,7 +631,7 @@ mod tests {
         let path = dir.join("b.txt");
         std::fs::write(&path, "# greenlight baseline v1\nA.kt\n  R 00000001 @lint 00000002\n  S @detekt 00000003\n").unwrap();
         let b = Baseline::load(&path).unwrap();
-        let run = Run { files: Vec::new(), metas: Vec::new(), severities: Vec::new(), findings: Vec::new(), stats: Default::default(), lint_held: Vec::new() };
+        let run = Run { files: Vec::new(), metas: Vec::new(), severities: Vec::new(), findings: Vec::new(), stats: Default::default(), lint_held: Vec::new(), fixes: Vec::new() };
         assert_eq!(b.diff_judging(&run, &|_, _| true, &[]).1, 1);
         assert_eq!(b.diff_judging(&run, &|_, _| true, &[Origin::Lint]).1, 2);
         assert_eq!(b.diff_judging(&run, &|_, _| true, &EVERY_REPORT).1, 3);
@@ -652,7 +652,7 @@ mod tests {
         let text = "# greenlight baseline v1\nA.kt\n  R 00000001 @lint 00000002\n  S @detekt 00000003\n";
         std::fs::write(&path, text).unwrap();
         let b = Baseline::load(&path).unwrap();
-        let run = Run { files: Vec::new(), metas: Vec::new(), severities: Vec::new(), findings: Vec::new(), stats: Default::default(), lint_held: Vec::new() };
+        let run = Run { files: Vec::new(), metas: Vec::new(), severities: Vec::new(), findings: Vec::new(), stats: Default::default(), lint_held: Vec::new(), fixes: Vec::new() };
         assert_eq!(b.diff_imported(&run, &|_, _| true, &[Origin::Lint]).1, 1);
         assert_eq!(b.diff_imported(&run, &|_, _| true, &EVERY_REPORT).1, 2);
         assert_eq!(b.diff_imported(&run, &|_, _| true, &[]).1, 0);

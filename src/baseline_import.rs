@@ -1298,6 +1298,7 @@ mod tests {
             severities: vec![crate::rules::Severity::Warning; metas.len()],
             metas,
             lint_held: Vec::new(),
+            fixes: Vec::new(),
         }
     }
 

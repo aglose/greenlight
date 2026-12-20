@@ -35,7 +35,7 @@ mod tests {
                     assert!(!lint_impl.contains(id), "ported lint check still in NOT_PORTED: {id}");
                     assert!(!lint_unported.contains(id), "lint check double-counted in NOT_PORTED and detector UNPORTED: {id}");
                 }
-                Origin::Custom | Origin::Ktlint => {}
+                Origin::Custom | Origin::Ktlint | Origin::Greenlight => {}
             }
         }
     }

@@ -97,7 +97,7 @@ pub fn render(run: &Run, indices: Option<&[usize]>, format: Format) -> String {
                 out.push_str("\n{\"rule\":\"");
                 out.push_str(m.id);
                 out.push_str("\",\"origin\":\"");
-                out.push_str(match m.origin { Origin::Detekt => "detekt", Origin::Lint => "lint", Origin::Custom => "custom", Origin::Ktlint => "ktlint" });
+                out.push_str(match m.origin { Origin::Detekt => "detekt", Origin::Lint => "lint", Origin::Custom => "custom", Origin::Ktlint => "ktlint", Origin::Greenlight => "greenlight" });
                 out.push_str("\",\"file\":\"");
                 json_escape(&run.files[f.file as usize].rel, &mut out);
                 let _ = write!(out, "\",\"line\":{},\"col\":{},\"severity\":\"{}\",\"message\":\"", f.line, f.col, sev(run.severity(f)));

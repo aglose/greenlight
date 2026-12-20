@@ -1047,7 +1047,7 @@ fn print_timings(t: &crate::engine::Timings, engine: &Engine, second_us: u64) {
 
 /// An empty report, in the format asked for, for a targeted run with no file to check.
 fn nothing_to_check(a: &Args) -> Result<i32, String> {
-    let run = Run { files: Vec::new(), findings: Vec::new(), stats: Default::default(), metas: Vec::new(), severities: Vec::new(), lint_held: Vec::new() };
+    let run = Run { files: Vec::new(), findings: Vec::new(), stats: Default::default(), metas: Vec::new(), severities: Vec::new(), lint_held: Vec::new(), fixes: Vec::new() };
     emit(a, &report::render(&run, None, report_format(a)))?;
     if !a.quiet {
         eprintln!("greenlight: no files to check");
@@ -1208,7 +1208,7 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
                 Origin::Detekt => oracle::read_detekt(p, &root)?,
                 Origin::Lint => oracle::read_lint(p, &root, Some(""))?,
                 Origin::Ktlint => oracle::read_ktlint(p, &root)?,
-                Origin::Custom => continue,
+                Origin::Custom | Origin::Greenlight => continue,
             };
             // The same finding in two reports (a module's report named twice, a glob over
             // overlapping files) counts once; distinct findings of one place stay.
@@ -1402,6 +1402,7 @@ fn origin_name(o: Origin) -> &'static str {
         Origin::Lint => "lint",
         Origin::Custom => "custom",
         Origin::Ktlint => "ktlint",
+        Origin::Greenlight => "greenlight",
     }
 }
 
@@ -1937,6 +1938,8 @@ fn cmd_parity(a: &Args) -> Result<i32, String> {
             Origin::Lint => !a.lint_reports.is_empty(),
             Origin::Custom | Origin::Detekt => !a.detekt_reports.is_empty(),
             Origin::Ktlint => !a.ktlint_reports.is_empty(),
+            // No tool has greenlight's own rules: there is no report to compare them with.
+            Origin::Greenlight => false,
         };
         let custom: Vec<String> = probe
             .metas
@@ -2001,6 +2004,7 @@ fn cmd_parity(a: &Args) -> Result<i32, String> {
             findings: Vec::new(),
             stats: Default::default(),
             lint_held: Vec::new(),
+            fixes: Vec::new(),
         }
     } else {
         engine.run()

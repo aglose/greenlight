@@ -19,10 +19,14 @@
 //!
 //! Deviation from the specification: an own rule has one fix class, so the cases the
 //! specification makes `suggested` (a projection that needs `.toString()`, a callable reference)
-//! are reported without an edit; the `CharSequence` projections by a lambda have the safe edit.
-//! It is withheld, too, where a comment would be lost, the chain mixes `.` and `?.`, `map` has an
-//! implicit receiver, or `joinToString` on the receiver could mean anything but the standard
-//! library's function there (`ask::binds_only_to`). An empty `()` of `joinToString` is replaced
+//! are reported without an edit; the edit is offered only for a lambda whose projection is
+//! exactly `String` (a mutable `CharSequence` such as a `StringBuilder` would be rendered right
+//! after its projection instead of after all of them) and other arguments that are literals or `const`s (any other
+//! argument is evaluated before the projections instead of after). It is withheld, too, where a
+//! comment would be lost (also inside the argument list being rewritten), the chain mixes `.`
+//! and `?.`, or a label names `map` or `joinToString`. The rule is silent unless `map` has a
+//! receiver written out whose `joinToString` means only the standard library's function there
+//! (`ask::binds_only_to`). An empty `()` of `joinToString` is replaced
 //! by the lambda (`joinToString { … }`, not `joinToString() { … }`).
 
 use crate::rules::own::prelude::*;
@@ -40,8 +44,8 @@ pub static META: RuleMeta = RuleMeta {
 };
 
 pub static REMEDY: Remedy = Remedy {
-    summary: "`map { }` before `joinToString()` builds a list of strings only to join them; give the projection to `joinToString` as its transform.",
-    rationale: "`joinToString` takes a `transform` lambda and appends its result directly (`joinTo` in the standard library's `_Collections.kt`), so `xs.map { f(it) }.joinToString(\", \")` allocates and fills a list that `xs.joinToString(\", \") { f(it) }` never needs. The text produced is identical; only the intermediate list goes away.",
+    summary: "`map { }` before `joinToString()` builds a list of strings (on a `Sequence`, a lazy step) only to join them; give the projection to `joinToString` as its transform.",
+    rationale: "`joinToString` takes a `transform` lambda and appends its result directly (`joinTo` in the standard library's `_Collections.kt` and `_Sequences.kt`). On a collection or an array, `xs.map { f(it) }.joinToString(\", \")` allocates and fills a list that `xs.joinToString(\", \") { f(it) }` never needs; on a `Sequence`, `map` adds a lazy step every element is pulled through. The text produced is the same for a `String` projection; only the list or the extra step goes away.",
     how_to_fix: "Remove the `.map { … }` call and pass its lambda to `joinToString` as a trailing lambda, keeping the existing `separator`/`prefix`/`postfix` arguments. If the projection is not a `String`/`CharSequence` (an `Int`, an enum), add `.toString()` to the lambda's result. Do not do this when the lambda calls a `suspend` or `@Composable` function, uses `return`, `break` or `continue`, or when `joinToString` has a `limit` argument: `joinToString`'s transform is not inline and runs only for the first `limit` elements.",
     before: "data class User(val name: String, val id: Int)\n\nfun names(users: List<User>): String = users.map { it.name }.joinToString(\", \")\n\nfun upper(users: List<User>): String = users.map { it.name.uppercase() }.joinToString()\n",
     after: "data class User(val name: String, val id: Int)\n\nfun names(users: List<User>): String = users.joinToString(\", \") { it.name }\n\nfun upper(users: List<User>): String = users.joinToString { it.name.uppercase() }\n",
@@ -149,16 +153,29 @@ impl LintCheck for Check {
                 return;
             }
         }
-        let at = tree.first_child(map).unwrap_or(map);
-        out.report(&META, map, f.span(at).0, "Pass the projection to `joinToString { … }` instead of `map { … }` first");
-        // The edit: a lambda giving a CharSequence, the chain all `.` or all `?.`.
-        let (Some(l), true, Some(inner)) = (lambda, char_sequence, inner) else { return };
-        if (tree.k(inner) == K::SafeQualified) != (tree.k(outer) == K::SafeQualified) {
-            return;
-        }
+        // The name the advice gives must mean the standard library's function on the receiver:
+        // a receiver written out, of a known type.
+        let Some(inner) = inner else { return };
         let Some(recv_expr) = tree.first_child(inner) else { return };
         let Some(recv_ty) = ask::type_of(cx, recv_expr) else { return };
         if ask::binds_only_to(cx, n, &recv_ty, "joinToString", ask::STDLIB_COLLECTIONS) != Some(true) {
+            return;
+        }
+        let at = tree.first_child(map).unwrap_or(map);
+        out.report(&META, map, f.span(at).0, "Pass the projection to `joinToString { … }` instead of `map { … }` first");
+        // The edit: a lambda giving exactly a `String` (a mutable `CharSequence` would be
+        // rendered sooner), the chain all `.` or all `?.`, every other argument a literal or a
+        // constant (anything else runs before the projections instead of after them), no label
+        // naming `map` or `joinToString`.
+        let (Some(l), true) = (lambda, char_sequence) else { return };
+        if ty::fq_of(&element) != Some("kotlin.String") || (tree.k(inner) == K::SafeQualified) != (tree.k(outer) == K::SafeQualified) {
+            return;
+        }
+        if !args.iter().all(|&a| tree.last_child(a).is_some_and(|e| literal_argument(cx, e))) || edit::names_label(f, l, &["map", "joinToString"]) {
+            return;
+        }
+        // No comment in the argument list being rewritten.
+        if !no_comment_between(f, tree.tok_start[list as usize]..tree.tok_end[list as usize]) {
             return;
         }
         // No comment between `map` and `joinToString` (the deletion checks its own span).
@@ -232,6 +249,24 @@ fn quiet_argument(cx: &mut Typed, e: u32) -> bool {
             },
             Val::Top(sigs) => !sigs.is_empty() && sigs.iter().all(|s| quiet_property(cx, s)),
             Val::Member(m) => quiet_property(cx, &m.sig),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Whether an argument of `joinToString` is a literal: a string without templates, a char, a
+/// number, or a `const` property.
+fn literal_argument(cx: &mut Typed, e: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    match tree.k(e) {
+        K::CharConst | K::IntConst => true,
+        K::Parenthesized => tree.last_child(e).is_some_and(|x| literal_argument(cx, x)),
+        K::StringTemplate => tree.children(e).all(|c| matches!(tree.k(c), K::LiteralStringEntry | K::EscapeStringEntry)),
+        K::NameRef => match cx.sem.resolve_value(e, f.text(e)) {
+            Val::Top(sigs) => !sigs.is_empty() && sigs.iter().all(|s| s.kind == SigKind::Prop && s.flags & flag::CONST != 0),
+            Val::Member(m) => m.sig.kind == SigKind::Prop && m.sig.flags & flag::CONST != 0,
             _ => false,
         },
         _ => false,

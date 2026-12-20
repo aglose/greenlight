@@ -22,8 +22,3 @@ fun fromArray(users: Array<User>): String = users.joinToString(" ") { "${it.name
 fun multiline(users: List<User>): String =
     users
         .joinToString(separator = " / ") { it.name.trim() }
-
-fun parameterSeparator(users: List<User>, sep: String): String {
-    val open = "<"
-    return users.joinToString(sep, prefix = "$open$sep") { it.name } // EXPECT
-}

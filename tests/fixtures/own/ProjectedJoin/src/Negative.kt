@@ -85,3 +85,6 @@ fun varSeparator(users: List<User>): String = users.map { it.name }.joinToString
 
 // A suspend call in a lambda nested in map's.
 suspend fun nested(groups: List<List<User>>): String = groups.map { g -> g.map { load(it) }.joinToString() }.joinToString()
+
+// An implicit receiver: `joinToString` there could bind to a member of the enclosing class.
+fun List<User>.implicit(): String = map { it.name }.joinToString()

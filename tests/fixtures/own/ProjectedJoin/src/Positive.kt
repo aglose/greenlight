@@ -23,8 +23,3 @@ fun multiline(users: List<User>): String =
     users
         .map { it.name.trim() }
         .joinToString(separator = " / ")
-
-fun parameterSeparator(users: List<User>, sep: String): String {
-    val open = "<"
-    return users.map { it.name }.joinToString(sep, prefix = "$open$sep") // EXPECT
-}

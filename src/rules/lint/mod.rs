@@ -7,7 +7,7 @@ use crate::rules::{LintCheck, Registry, RuleMeta};
 
 pub mod composable;
 #[allow(dead_code)]
-pub(super) mod dataflow;
+pub(crate) mod dataflow;
 pub(crate) mod resource_scope;
 pub mod types;
 

@@ -148,7 +148,10 @@ own_rules! {
     }
     leaks {
         await_close_without_cleanup,
+        callback_flow_without_await_close,
         disposable_effect_without_unregister,
+        lifecycle_scope_never_cancelled,
+        media_resource_not_released,
         registered_never_unregistered,
     }
 }

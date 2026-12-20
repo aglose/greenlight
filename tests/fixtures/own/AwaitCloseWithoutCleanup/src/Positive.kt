@@ -76,3 +76,17 @@ fun nested(ctx: Context, cm: ConnectivityManager): Flow<Network> = callbackFlow 
     }
     awaitClose()
 }
+
+// A safe call: the suggested undo keeps it (`cm?.unregisterNetworkCallback(cb)`).
+fun nullable(cm: ConnectivityManager?): Flow<Network> = callbackFlow {
+    val cb = ConnectivityManager.NetworkCallback()
+    cm?.registerDefaultNetworkCallback(cb)
+    awaitClose()
+}
+
+// A smart cast: no suggested edit (it need not hold in `awaitClose`'s block).
+fun smartCast(cm: ConnectivityManager?): Flow<Network> = callbackFlow {
+    val cb = ConnectivityManager.NetworkCallback()
+    if (cm != null) cm.registerDefaultNetworkCallback(cb)
+    awaitClose()
+}

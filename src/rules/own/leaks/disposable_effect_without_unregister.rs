@@ -8,8 +8,17 @@
 //! runs a register call of the table (not in a listener object, a local function or another
 //! lambda; `let`/`run`/`with`/`apply`/`also` run in place); none of the pair's undo names
 //! appears anywhere in the file; the object registered on outlives the effect; and the callback
-//! is made there (a lambda, an object, a constructor call or SAM conversion) or is a local `val`
-//! used nowhere else but as a receiver.
+//! and the receiver are not handed off (below).
+//!
+//! Hand-offs are silent: anything that could undo the registration out of sight. The callback
+//! must be made at the registration or in a local `val` initialized there (a lambda, an object
+//! literal of library supertypes, a library class's constructor, a SAM conversion; not an alias
+//! of something made elsewhere, not a project class, which may unregister itself), and every
+//! other use of it must be in a library call on it: an argument of any call, the receiver of a
+//! call of the project's (`cb.detach(cm)`, also inside a hook or a stored lambda) or of a scope
+//! function is a hand-off. An object literal that hands `this` on, or calls a project extension
+//! on its implicit `this`, hands itself off. The object registered on (a parameter or a local)
+//! must not be given to code of the project's either (`release(cm)`).
 //!
 //! The object registered on outlives the effect when it is reached, through property reads and
 //! getters (`owner.lifecycle`, `ctx.getSystemService(…)`), from a parameter of the enclosing
@@ -28,7 +37,9 @@
 //! every local of the effect: the initializer, not the place, says who owns it.
 //!
 //! The suggested edit (shown, never applied) replaces the only `onDispose { }` with
-//! `onDispose { <receiver>.<unregister>(<callback>) }`.
+//! `onDispose { <receiver>.<unregister>(<callback>) }`, for one registration, names of parameters
+//! or local `val`s, a safe call kept (`cm?.unregister…`), and otherwise types known not to be
+//! nullable.
 
 use crate::rules::own::pairs;
 use crate::rules::own::prelude::*;
@@ -103,7 +114,7 @@ impl LintCheck for Check {
             if pairs::file_mentions(f, reg.pair.unregister) {
                 continue;
             }
-            if !(pairs::is_fresh(cx, reg.callback) || pairs::local_only_used_as_receiver(cx, reg.callback)) {
+            if !(pairs::is_fresh(cx, reg.callback) || pairs::owned_local(cx, reg.callback)) || !reg.receiver.is_some_and(|recv| pairs::receiver_kept(cx, recv)) {
                 continue;
             }
             if !reg.receiver.is_some_and(|recv| outlives(cx, recv, 0)) {

@@ -84,3 +84,13 @@ fun FromLocals() {
         onDispose {}
     }
 }
+
+// A safe call: the suggested undo keeps it (`cm?.unregisterNetworkCallback(cb)`).
+@Composable
+fun Nullable(cm: ConnectivityManager?) {
+    DisposableEffect(cm) {
+        val cb = ConnectivityManager.NetworkCallback()
+        cm?.registerDefaultNetworkCallback(cb)
+        onDispose {}
+    }
+}

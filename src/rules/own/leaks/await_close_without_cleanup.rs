@@ -7,10 +7,19 @@
 //! library's and empty; the block itself runs a register call of the table (not in a listener
 //! object, a local function or a launched coroutine; `let`/`run`/`with`/`apply`/`also`/
 //! `withContext` run in place); none of the pair's undo names appears anywhere in the file; the
-//! block calls no `invokeOnClose`, and no `finally` in it calls a function of the project or one
-//! the resolver does not know (it could unregister out of sight); and the callback is made
-//! there (a lambda, an object, a constructor call or SAM conversion) or is a local `val` used
-//! nowhere else but as a receiver.
+//! block calls no `invokeOnClose` or `invokeOnCompletion` (a hook that may undo it), and no
+//! `finally` in it calls a function of the project or one the resolver does not know; and the
+//! callback and the receiver are not handed off (below).
+//!
+//! Hand-offs are silent: anything that could undo the registration out of sight. The callback
+//! must be made at the registration or in a local `val` initialized there (a lambda, an object
+//! literal of library supertypes, a library class's constructor, a SAM conversion; not an alias
+//! of something made elsewhere, not a project class, which may unregister itself), and every
+//! other use of it must be in a library call on it: an argument of any call, the receiver of a
+//! call of the project's (`cb.detach(cm)`, also inside a hook or a stored lambda) or of a scope
+//! function is a hand-off. An object literal that hands `this` on, or calls a project extension
+//! on its implicit `this`, hands itself off. The object registered on (a parameter or a local)
+//! must not be given to code of the project's either (`release(cm)`).
 //!
 //! Deviations from the specification: a callback that is a parameter of the enclosing function
 //! is silent (its owner, the caller, may unregister it in another file). `Context.registerReceiver`
@@ -21,7 +30,9 @@
 //!
 //! The suggested edit (shown, never applied) replaces the only `awaitClose` with
 //! `awaitClose { <receiver>.<unregister>(<callback>) }` when the receiver and the callback are
-//! plain names and the call holds no comment.
+//! plain names of parameters or local `val`s and the call holds no comment. A registration made
+//! with a safe call keeps it (`cm?.unregister…`); otherwise both must be known not to be
+//! nullable (a smart cast at the registration need not hold in `awaitClose`), or no edit.
 
 use crate::rules::own::pairs;
 use crate::rules::own::prelude::*;
@@ -70,11 +81,12 @@ impl LintCheck for Check {
             _ => return,
         };
         let Some(block) = pairs::block_of(f, n) else { return };
-        // Syntax first: an `awaitClose`, a register name, no `invokeOnClose`.
+        // Syntax first: an `awaitClose`, a register name, no `invokeOnClose` or
+        // `invokeOnCompletion` (a hook that may undo the registration).
         let calls: Vec<u32> = (block..tree.end[block as usize]).filter(|&c| tree.k(c) == K::Call).collect();
         let named = |c: u32, name: &[u8]| callee_name(f, c) == Some(name);
         let awaits: Vec<u32> = calls.iter().copied().filter(|&c| named(c, b"awaitClose")).collect();
-        if awaits.is_empty() || !calls.iter().any(|&c| callee_name(f, c).is_some_and(pairs::is_register_name)) || pairs::file_mentions_in(f, block, &["invokeOnClose"]) {
+        if awaits.is_empty() || !calls.iter().any(|&c| callee_name(f, c).is_some_and(pairs::is_register_name)) || pairs::file_mentions_in(f, block, &["invokeOnClose", "invokeOnCompletion"]) {
             return;
         }
         if !awaits.iter().all(|&a| is_empty_await(f, a)) {
@@ -97,7 +109,7 @@ impl LintCheck for Check {
         let Some(in_place) = pairs::calls_in_place(cx, block, true) else { return };
         for r in in_place {
             let Some(reg) = pairs::registration(cx, r, false) else { continue };
-            if pairs::file_mentions(f, reg.pair.unregister) || !callback_is_owned(cx, reg.callback) {
+            if pairs::file_mentions(f, reg.pair.unregister) || !callback_is_owned(cx, reg.callback) || !reg.receiver.is_none_or(|recv| pairs::receiver_kept(cx, recv)) {
                 continue;
             }
             let last = *awaits.last().unwrap();
@@ -128,10 +140,8 @@ fn is_empty_await(f: &KtFile, call: u32) -> bool {
     }
 }
 
-/// Whether the callback is made at the registration, or is a local `val` nobody else is given.
+/// Whether the callback is made at the registration, or is a local `val` made where it is
+/// declared that is given to no code of the project's.
 fn callback_is_owned(cx: &mut Typed, cb: u32) -> bool {
-    if pairs::is_fresh(cx, cb) {
-        return true;
-    }
-    pairs::local_only_used_as_receiver(cx, cb)
+    pairs::is_fresh(cx, cb) || pairs::owned_local(cx, cb)
 }

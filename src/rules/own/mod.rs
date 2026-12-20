@@ -129,6 +129,7 @@ own_rules! {
         mapped_numeric_reduction,
         projected_join,
         regex_in_loop,
+        repeated_list_append,
         sorted_endpoint_selection,
     }
     collections {

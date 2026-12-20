@@ -262,6 +262,55 @@ pub fn binds_only_to(cx: &mut Typed, call: u32, recv: &Ty, name: &str, packages:
     Some(!exts.is_empty() && exts.iter().all(|c| c.sig.kind == SigKind::Fun && !c.sig.member && packages.contains(&&*c.sig.owner)))
 }
 
+/// The loop node `n` runs once per iteration of, in the same function (what `in_loop` answers,
+/// with the loop): the `for`, `while` or `do`/`while` whose body (or `while` condition) it is in,
+/// or the call whose lambda the standard library runs per element (`xs.forEach { … }`,
+/// `repeat(n) { … }`). `Some(None)`: not in a loop of its function. `None`: not known.
+pub fn innermost_loop(cx: &mut Typed, n: u32) -> Option<Option<u32>> {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut cur = n;
+    while let Some(p) = tree.parent_of(cur) {
+        match tree.k(p) {
+            K::Body | K::Condition => {
+                if let Some(l) = tree.parent_of(p).filter(|&l| match tree.k(l) {
+                    K::For => tree.k(p) == K::Body,
+                    K::While | K::DoWhile => true,
+                    _ => false,
+                }) {
+                    return Some(Some(l));
+                }
+            }
+            K::Lambda => {
+                let call = call_of_lambda(f, p)?;
+                if callees(cx, call, |_, c| runs_lambda_repeatedly(c))? {
+                    return Some(Some(call));
+                }
+                cur = call;
+                continue;
+            }
+            K::Fun if f.name(p).is_none() => {
+                let call = call_of_lambda(f, p)?;
+                if callees(cx, call, |_, c| runs_lambda_repeatedly(c))? {
+                    return Some(Some(call));
+                }
+                cur = call;
+                continue;
+            }
+            K::Property if tree.parent_of(p).is_some_and(|q| matches!(tree.k(q), K::File | K::ClassBody)) => {
+                return if declared_in_code(f, p) { None } else { Some(None) };
+            }
+            K::Fun | K::PropertyAccessor | K::ClassInitializer | K::SecondaryConstructor | K::Class | K::ObjectDeclaration | K::EnumEntry | K::ObjectLiteral => {
+                return if declared_in_code(f, p) { None } else { Some(None) };
+            }
+            K::File => return Some(None),
+            _ => {}
+        }
+        cur = p;
+    }
+    Some(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,9 +322,9 @@ mod tests {
         assert!(!REPEATING.iter().any(|r| IN_PLACE.contains(r)));
     }
 
-    /// `binds_only_to` on `xs.map { … }` of a small file, with the standard library
-    /// (`GREENLIGHT_TEST_CLASSPATH`; skipped without it).
-    fn binds(src: &str, name: &str) -> Option<Option<bool>> {
+    /// Run `ask` on a small file with the standard library (`GREENLIGHT_TEST_CLASSPATH`); `None`
+    /// without it (the test is skipped).
+    fn typed<R>(src: &str, ask: impl FnOnce(&mut Typed, &KtFile) -> Option<R>) -> Option<R> {
         use crate::classpath::Classpath;
         use crate::config::Config;
         use crate::kotlin::KtWorkspace;
@@ -293,10 +342,22 @@ mod tests {
         let cfg = Config::new(".".into());
         let mut lcache = crate::rules::lint::types::Cache::default();
         let mut cx = Typed::new(&mut sem, &shared, &cfg, &mut lcache);
-        let call = (0..f.tree.len() as u32).find(|&n| f.tree.k(n) == K::Call && callee_name(&f, n) == Some(b"map"))?;
-        let recv = f.tree.first_child(f.tree.parent_of(call)?)?;
-        let t = type_of(&mut cx, recv)?;
-        Some(binds_only_to(&mut cx, call, &t, name, STDLIB_COLLECTIONS))
+        ask(&mut cx, &f)
+    }
+
+    /// The first call named `name`.
+    fn call_named(f: &KtFile, name: &str) -> Option<u32> {
+        (0..f.tree.len() as u32).find(|&n| f.tree.k(n) == K::Call && callee_name(f, n) == Some(name.as_bytes()))
+    }
+
+    /// `binds_only_to` on `xs.map { … }` of a small file.
+    fn binds(src: &str, name: &str) -> Option<Option<bool>> {
+        typed(src, |cx, f| {
+            let call = call_named(f, "map")?;
+            let recv = f.tree.first_child(f.tree.parent_of(call)?)?;
+            let t = type_of(cx, recv)?;
+            Some(binds_only_to(cx, call, &t, name, STDLIB_COLLECTIONS))
+        })
     }
 
     #[test]
@@ -306,5 +367,22 @@ mod tests {
         assert_eq!(binds("fun f(xs: List<Int>) = xs.map { it }\n", "noSuchFunction"), Some(Some(false)));
         assert_eq!(binds("fun List<Int>.sumOf(f: (Int) -> Int) = 0\nfun f(xs: List<Int>) = xs.map { it }\n", "sumOf"), Some(Some(false)));
         assert_eq!(binds("class Box { fun sumOf(f: (Int) -> Int) = 0 }\nfun f(xs: Box) = xs.map { it }\n", "sumOf"), Some(Some(false)));
+    }
+
+    #[test]
+    fn the_innermost_loop_is_the_loop_or_the_call() {
+        // `g()` runs per iteration of: the answer's node, by its text.
+        let loop_of = |src: &str| {
+            typed(src, |cx, f| {
+                let g = call_named(f, "g")?;
+                Some(innermost_loop(cx, g).map(|l| l.map(|l| String::from_utf8_lossy(f.text(l)).into_owned())))
+            })
+        };
+        let Some(plain) = loop_of("fun g() {}\nfun f(xs: List<Int>) { for (x in xs) { g() } }\n") else { return };
+        assert_eq!(plain, Some(Some("for (x in xs) { g() }".into())));
+        assert_eq!(loop_of("fun g() {}\nfun f(xs: List<Int>) { for (x in xs) xs.forEach { g() } }\n"), Some(Some(Some("forEach { g() }".into()))));
+        assert_eq!(loop_of("fun g() {}\nfun f(xs: List<Int>) { while (true) { xs.let { g() } } }\n"), Some(Some(Some("while (true) { xs.let { g() } }".into()))));
+        assert_eq!(loop_of("fun g() {}\nfun f() { g() }\n"), Some(Some(None)));
+        assert_eq!(loop_of("fun g() {}\nfun <T> h(b: () -> T) = b()\nfun f() { h { g() } }\n"), Some(None));
     }
 }

@@ -133,6 +133,7 @@ own_rules! {
     compose_performance {
     }
     leaks {
+        callback_flow_without_await_close,
     }
 }
 

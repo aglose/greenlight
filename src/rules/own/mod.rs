@@ -135,6 +135,7 @@ own_rules! {
     leaks {
         callback_flow_without_await_close,
         lifecycle_scope_never_cancelled,
+        media_resource_not_released,
     }
 }
 

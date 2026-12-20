@@ -11,9 +11,17 @@
 //! interface, nor `open`, `abstract` or `sealed`) certainly a subclass of one of the components
 //! above, whose supertypes are all known and none of them the project's (its code may undo the
 //! registration); none of the pair's undo names appears anywhere in the file; the source is not a
-//! test; and the callback is the class itself (`this`), a lambda, an object or a constructor
-//! call, a local `val`, or a `private` property of the class with an initializer, that nothing
-//! else is given (every other use of it is as a receiver, `cb.foo()`).
+//! test; and the callback is the class itself (`this`), a lambda, an object literal of library
+//! supertypes, a library class's constructor call, a local `val` or a `private val` of the class
+//! initialized with one of those, that the class hands to no code of the project's.
+//!
+//! Handing off, anywhere in the class, makes it silent: the callback (or `this`) as an argument
+//! of any call, as the receiver of a call of the project's (`cb.detach(cm)` in `onStop`, in a
+//! stored lambda) or of a scope function; for `this`, any call of a project extension on the
+//! implicit `this`; the object registered on (a local) given to code of the project's. What
+//! remains detectable: a component that registers a callback it made itself and only ever uses
+//! it in the registration and in library calls (`cb.toString()`), with no undo name in the
+//! file: no code of the project's could reach the callback to undo it.
 //!
 //! Deviations from the specification: a class with any supertype of the project's is silent
 //! (the specification looked into those supertypes' files for the undo name; one rule cannot read
@@ -125,7 +133,7 @@ impl LintCheck for Check {
                 return;
             }
         }
-        if !callback_is_owned(cx, reg.callback, class, &fq) {
+        if !callback_is_owned(cx, reg.callback, class, &fq) || !reg.receiver.is_none_or(|recv| pairs::receiver_kept(cx, recv)) {
             return;
         }
         let name = f.name(class).map(|nm| String::from_utf8_lossy(nm).into_owned()).unwrap_or_else(|| "This class".into());
@@ -135,9 +143,10 @@ impl LintCheck for Check {
 }
 
 /// Whether the callback belongs to the class and nobody else is given it: `this` (or
-/// `this@Class`) that the class gives nothing else, a lambda, an object or a constructor call, a
-/// local `val` used nowhere else but as a receiver, or a `private` property of the class with an
-/// initializer (or a delegate) used nowhere else but as a receiver.
+/// `this@Class`) that the class hands to no code of the project's, a lambda, a library object or
+/// constructor call, a local `val` made where it is declared, or a `private` property of the class
+/// initialized with one, that no code of the project's is given (every other use is in a call of
+/// the library's on it).
 fn callback_is_owned(cx: &mut Typed, cb: u32, class: u32, fq: &str) -> bool {
     let f = cx.f;
     let tree = f.tree;
@@ -149,29 +158,29 @@ fn callback_is_owned(cx: &mut Typed, cb: u32, class: u32, fq: &str) -> bool {
             if !ask::type_of(cx, cb).is_some_and(|t| ty::fq_of(&t) == Some(fq)) {
                 return false;
             }
-            // Every other `this` in the class (of whatever it is) is a receiver.
+            // Every other `this` in the class (of whatever it is) is the receiver of a library call.
             let end = tree.end[class as usize];
-            (class..end).filter(|&t| t != cb && tree.k(t) == K::This).all(|t| tree.parent_of(t).is_some_and(|p| matches!(tree.k(p), K::DotQualified | K::SafeQualified) && tree.first_child(p) == Some(t)))
-        }
-        K::NameRef => {
-            if pairs::local_only_used_as_receiver(cx, cb) {
-                return true;
+            let thises: Vec<u32> = (class..end).filter(|&t| t != cb && tree.k(t) == K::This).collect();
+            if !thises.into_iter().all(|t| pairs::use_is_harmless(cx, t, false)) {
+                return false;
             }
-            private_property_only_used_as_receiver(cx, cb, cb, class)
+            // And no call on the implicit `this` is an extension of the project's (`detach()`).
+            pairs::no_project_extension_on_implicit_receiver(cx, class)
         }
+        K::NameRef => pairs::owned_local(cx, cb) || private_property_kept(cx, cb, cb, class),
         // `this.cb`
         K::DotQualified => {
             let (Some(r), Some(s)) = (tree.first_child(cb), tree.last_child(cb)) else { return false };
-            tree.k(r) == K::This && tree.child(r, K::LabelQualifier).is_none() && tree.k(s) == K::NameRef && private_property_only_used_as_receiver(cx, s, cb, class)
+            tree.k(r) == K::This && tree.child(r, K::LabelQualifier).is_none() && tree.k(s) == K::NameRef && private_property_kept(cx, s, cb, class)
         }
         _ => false,
     }
 }
 
-/// Whether `name` (at `at`, the argument `arg`) means a `private` property declared in the body
-/// of `class` with an initializer or a delegate, and every other use of that name in the class is
-/// as a receiver.
-fn private_property_only_used_as_receiver(cx: &mut Typed, name: u32, arg: u32, class: u32) -> bool {
+/// Whether `name` (the argument `arg`: the name, or `this.name`) means a `private` property
+/// declared in the body of `class` whose initializer makes the callback (`pairs::is_fresh`), and
+/// every other use of that name in the class is in a library call on it.
+fn private_property_kept(cx: &mut Typed, name: u32, arg: u32, class: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
     let text = f.text(name);
@@ -180,8 +189,12 @@ fn private_property_only_used_as_receiver(cx: &mut Typed, name: u32, arg: u32, c
     }
     let mut props = members(f, class).filter(|&m| tree.k(m) == K::Property && f.name(m) == Some(text));
     let (Some(prop), None) = (props.next(), props.next()) else { return false };
-    if !f.has_modifier(prop, Soft::Private) || (initializer(f, prop).is_none() && tree.child(prop, K::PropertyDelegate).is_none()) {
+    if !f.has_modifier(prop, Soft::Private) || f.own_token(prop, T::Var).is_some() {
         return false;
     }
-    pairs::only_used_as_receiver(f, class, text, if arg == name { name } else { arg })
+    let Some(init) = initializer(f, prop) else { return false };
+    if !pairs::is_fresh(cx, deparenthesize(f, init)) {
+        return false;
+    }
+    pairs::only_library_uses(cx, class, text, arg, false)
 }

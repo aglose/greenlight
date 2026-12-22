@@ -6,7 +6,8 @@
 //! Issues:
 //! - ReflectionWithoutKeepAnnotations: Missing Reflection Annotation (kotlin-semantic)
 //!
-//! A later version of lint's own detector, which `keep_rule` has both of.
+//! A later version of lint's own detector, which `keep_rule` has both of. The library's other issue,
+//! MissingKeepAnnotationPlugin, is of build scripts: `androidx_keep_plugin`.
 
 use super::keep_rule::{self, Version};
 use super::types::Typed;
@@ -27,7 +28,7 @@ pub static REFLECTION_WITHOUT_KEEP_ANNOTATIONS: RuleMeta = RuleMeta {
 pub static ISSUES: &[&RuleMeta] = &[&REFLECTION_WITHOUT_KEEP_ANNOTATIONS];
 
 /// Issues of this library that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[("MissingKeepAnnotationPlugin", "not ported yet: reads the build scripts and the version catalog")];
+pub static UNPORTED: &[(&str, &str)] = &[];
 
 #[derive(Default)]
 pub struct Check;

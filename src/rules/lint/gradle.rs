@@ -943,7 +943,7 @@ fn script_compile_sdk(p: &Project, fact: &Fact) -> Option<u64> {
 /// What a module is to the Android Gradle Plugin, as the build model names it (`app`, `lib`,
 /// `feature`, `test`): from the model, else from the plugins it applies. A JVM module lint runs in
 /// is `jvm`. `None` when greenlight does not know.
-fn module_kind<'a>(p: &'a Project, module: u32) -> Option<&'a str> {
+pub(crate) fn module_kind<'a>(p: &'a Project, module: u32) -> Option<&'a str> {
     let model = p.model.as_deref().and_then(|m| m.find_module(p.modules.get(module as usize)?));
     if let Some(kind) = model.and_then(|m| m.kind.as_deref()) {
         return Some(kind);

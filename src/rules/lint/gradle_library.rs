@@ -13,7 +13,7 @@
 //! the version catalog. Anything else is left alone: a library another module brings, a version
 //! greenlight cannot read or whose AAR is not known to have the jar.
 
-use super::gradle::{dependency_notation, dsl_property, in_another_build, is_module_build_script, Notation, Property};
+use super::gradle::{dependency_notation, dsl_property, in_another_build, is_module_build_script, module_kind, Notation, Property};
 use crate::model::{Model, Module};
 use crate::rules::prelude::*;
 
@@ -139,14 +139,14 @@ fn on_debug_classpath(model: &Model, module: &Module, jars: &[usize], jar: &Lint
     !analysed.is_empty() && analysed.iter().all(|(_, ids)| ids.iter().filter_map(|&i| model.lib_manifests.get(i)).any(|a| is_it(&a.coordinates)))
 }
 
-/// Whether lint analyses the module of this build script, as an Android application, library or
-/// dynamic feature (the model's kind of it, or the plugin the script applies). JVM modules, other
-/// builds' modules and the root project of most builds are not.
+/// Whether lint analyses the module of this build script, as an Android application or library (the
+/// model's kind of it, else the plugin the script applies). JVM modules, other builds' modules and
+/// the root project of most builds are not. A dynamic feature is left alone: lint reports it with
+/// the application that lists it, if one does.
 pub fn analysed(p: &Project, script: u32) -> bool {
-    const PLUGINS: &[&str] = &["com.android.application", "com.android.library", "com.android.dynamic-feature"];
-    let m = p.module(script) as usize;
-    let (Some(dir), Some(info)) = (p.modules.get(m), p.module_info.get(m)) else { return false };
-    info.plugins.iter().any(|id| PLUGINS.contains(&id.as_str())) && !in_another_build(&p.root.to_string_lossy(), dir)
+    let m = p.module(script);
+    let Some(dir) = p.modules.get(m as usize) else { return false };
+    matches!(module_kind(p, m), Some("app" | "lib")) && !in_another_build(&p.root.to_string_lossy(), dir)
 }
 
 /// The nodes of a module's build script whose value, as lint's `checkDslPropertyAssignment` has it

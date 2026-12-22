@@ -2059,7 +2059,12 @@ impl<'a> Sem<'a> {
                     continue;
                 }
                 let companion = self.object_type(fq);
-                if matches!(companion, Ty::Class { .. }) && !self.members(&companion, name_str(name)).0.is_empty() {
+                let hidden = match ty::fq_of(&companion).and_then(|c| self.class(c)) {
+                    Some(Cls::Proj(id)) => self.w.decl(id).flags & flag::PRIVATE != 0,
+                    Some(Cls::Lib(l)) => l.flags & (cp::class_flags::PRIVATE | cp::class_flags::INTERNAL) != 0,
+                    None => true,
+                };
+                if !hidden && !self.members(&companion, name_str(name)).0.is_empty() {
                     return Some(Recv { ty: companion, node: None });
                 }
             }
@@ -2075,7 +2080,7 @@ impl<'a> Sem<'a> {
         loop {
             let l = self.walk(cur, name)?;
             match (&l, cur.phase) {
-                (Level::Locals(ls), 1) if !matches!(ls[..], [Local::CtorParam(_)]) => {}
+                (Level::Locals(_), 1) => {}
                 _ => return Some(l),
             }
         }
@@ -2171,16 +2176,7 @@ impl<'a> Sem<'a> {
                         }
                     }
                     K::Class | K::ObjectDeclaration | K::EnumEntry => match f.tree.k(from) {
-                        K::ClassBody => {
-                            cur.stage = 1;
-                            // One that is a property has the place of a member: the receivers
-                            // inside the initializer come before it.
-                            if self.in_initializer(cur.origin, below) {
-                                if let Some(prm) = f.tree.child(p, K::PrimaryConstructor).and_then(|pc| self.param_named(pc, name)).filter(|&prm| self.is_property(prm)) {
-                                    return Some(Level::Locals(vec![Local::CtorParam(prm)]));
-                                }
-                            }
-                        }
+                        K::ClassBody => cur.stage = 1,
                         K::SuperTypeList | K::PrimaryConstructor => cur.stage = 2,
                         _ => {}
                     },
@@ -2282,8 +2278,13 @@ impl<'a> Sem<'a> {
                             cur.stage = 1;
                             // An initializer (a property's value or delegate, an `init` block)
                             // sees the primary constructor's parameters, before the members.
-                            if self.in_initializer(cur.origin, below) {
-                                if let Some(prm) = primary.and_then(|pc| self.param_named(pc, name)).filter(|&prm| !self.is_property(prm)) {
+                            let init = match f.tree.k(below) {
+                                K::ClassInitializer => true,
+                                K::Property => self.in_initializer_of(cur.origin, below),
+                                _ => false,
+                            };
+                            if init {
+                                if let Some(prm) = primary.and_then(|pc| self.param_named(pc, name)) {
                                     return Some(Level::Locals(vec![Local::CtorParam(prm)]));
                                 }
                             }
@@ -2303,20 +2304,6 @@ impl<'a> Sem<'a> {
                 _ => {}
             }
         }
-    }
-
-    /// Whether `n`, in the member `member` of a class, runs with its primary constructor.
-    fn in_initializer(&self, n: u32, member: u32) -> bool {
-        match self.f.tree.k(member) {
-            K::ClassInitializer => true,
-            K::Property => self.in_initializer_of(n, member),
-            _ => false,
-        }
-    }
-
-    /// Whether a parameter of a primary constructor is a property too.
-    fn is_property(&self, param: u32) -> bool {
-        self.f.own_token(param, T::Val).is_some() || self.f.own_token(param, T::Var).is_some()
     }
 
     /// Whether `n` is inside the value or delegate of the member property `prop` (not in one of

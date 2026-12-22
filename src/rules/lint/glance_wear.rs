@@ -157,7 +157,7 @@ fn font_family(cx: &mut Typed, call: u32, out: &mut Sink) {
         return;
     }
     let Some(node) = reported_node(f, value) else { return };
-    if !callees.iter().filter(|c| named_callee(c)).all(|c| surely_called(cx, call, callee, c)) {
+    if !callees.iter().filter(|c| named_callee(c)).all(|c| surely_called(cx, call, callee, c)) || property_hidden(cx, call) {
         return;
     }
     // lint looks for a suppression from the element it reports, not from the call.
@@ -235,6 +235,48 @@ fn nearest(cx: &mut Typed, call: u32, name: &[u8], callee: &Callee, others: &mut
         };
     }
     !(nullable && *others)
+}
+
+/// Whether, in the initializer of a class with a primary constructor `(val style: …)`, a receiver
+/// nearer than the class has a `style` too, or may: the call may be on that one. The resolver takes
+/// the constructor's parameter, as the compiler did before Kotlin 2.
+fn property_hidden(cx: &mut Typed, call: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut member = call;
+    while let Some(p) = tree.parent_of(member) {
+        let class = tree.parent_of(p).filter(|&c| tree.k(p) == K::ClassBody && tree.k(c) == K::Class);
+        let initializer = tree.k(member) == K::ClassInitializer || tree.k(member) == K::Property && cx.sem.in_initializer_of(call, member);
+        if let Some(ctor) = class.filter(|_| initializer).and_then(|c| tree.child(c, K::PrimaryConstructor)) {
+            let used = |name: &[u8]| tree.descendants(member).any(|r| tree.k(r) == K::NameRef && f.text(r) == name);
+            let properties: Vec<u32> = value_params(f, ctor).filter(|&p| (f.own_token(p, T::Val).is_some() || f.own_token(p, T::Var).is_some()) && f.name(p).is_some_and(used)).collect();
+            if properties.into_iter().any(|p| nearer_property(cx, call, class.unwrap_or(0), f.name(p).unwrap_or_default())) {
+                return true;
+            }
+        }
+        member = p;
+    }
+    false
+}
+
+/// Whether an implicit receiver between `at` and the class around it has a property `name`, or may.
+fn nearer_property(cx: &mut Typed, at: u32, class: u32, name: &[u8]) -> bool {
+    let own = cx.sem.class_recv(class).ty;
+    let mut cur = cx.sem.recv_cursor(at);
+    while let Some(level) = cx.sem.next_level(&mut cur, name) {
+        let Level::Recv(r) = level else { return matches!(level, Level::Unknown(_)) };
+        if r.node == Some(class) {
+            return false;
+        }
+        if ty::fq_of(&r.ty).is_some_and(|fq| ty::fq_of(&own) == Some(fq)) {
+            continue;
+        }
+        let (members, nodes, complete) = cx.sem.recv_members(&r, name);
+        if !complete || !nodes.is_empty() || members.iter().any(|m| m.sig.kind == SigKind::Prop) || cx.sem.scan_scopes(cx.sem.fs, name_str(name)).exts.iter().any(|s| s.kind == SigKind::Prop) {
+            return true;
+        }
+    }
+    false
 }
 
 /// What lint reports a value at: its argument, except that an annotated expression is to UAST the

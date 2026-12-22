@@ -124,10 +124,16 @@ impl<'a> Sem<'a> {
     }
 
     /// Drops the members the code at `at` cannot see: the private ones of a class of this file that
-    /// is not around it. The compiler goes on to an extension or a declaration further out.
-    fn retain_reachable(&self, at: u32, mems: &mut Vec<Mem>) {
+    /// is not around it. The compiler goes on to an extension, or to a declaration further out. A
+    /// call or property with its receiver written can only be an extension: without one of the name
+    /// the private member stays, as the compiler's error names it.
+    fn retain_reachable(&mut self, at: u32, name: &[u8], qualified: bool, mems: &mut Vec<Mem>) {
+        let private = |s: &Sig| s.decl.is_some() && s.member && s.flags & flag::PRIVATE != 0;
+        if !mems.iter().any(|m| private(&m.sig)) || qualified && self.exts(name).0.is_empty() {
+            return;
+        }
         mems.retain(|m| {
-            let Some(id) = m.sig.decl.filter(|_| m.sig.member && m.sig.flags & flag::PRIVATE != 0) else { return true };
+            let Some(id) = m.sig.decl.filter(|_| private(&m.sig)) else { return true };
             let fsd = &self.w.files[id.0 as usize];
             // A companion's private members are seen in the class it belongs to.
             let owner = fsd.decls.iter().find(|d| d.kind == DeclKind::Companion && d.fq == m.sig.owner).and_then(|d| d.fq.rsplit_once('.')).map_or(&*m.sig.owner, |(class, _)| class);
@@ -330,7 +336,7 @@ impl<'a> Sem<'a> {
                 Level::Unknown(w) => return Val::Unknown(w),
                 Level::Recv(r) => {
                     let (mut mems, nodes, complete) = self.recv_members(&r, name);
-                    self.retain_reachable(at, &mut mems);
+                    self.retain_reachable(at, name, false, &mut mems);
                     // Which receiver it is, for `flow`: the class itself (its stage is not over)
                     // or its companion.
                     let companion = matches!(cur.stage, 0 | 3) && matches!(self.f.tree.k(cur.n), K::Class | K::ObjectDeclaration | K::EnumEntry);
@@ -1221,7 +1227,7 @@ impl<'a> Sem<'a> {
             return Ty::Unknown;
         }
         let (mut mems, complete) = self.members(&t, n);
-        self.retain_reachable(recv, &mut mems);
+        self.retain_reachable(recv, name, true, &mut mems);
         let props: Vec<Mem> = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).cloned().collect();
         if let Some(first) = props.first() {
             // The most derived declaration comes first; overrides may only narrow the type.
@@ -1298,7 +1304,7 @@ impl<'a> Sem<'a> {
             return Err(self.why(Why::Receiver));
         }
         let (mut mems, complete) = self.members(&t, n);
-        self.retain_reachable(recv, &mut mems);
+        self.retain_reachable(recv, name, true, &mut mems);
         let props: Vec<Arc<Sig>> = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).map(|m| m.sig.clone()).collect();
         if !props.is_empty() {
             if !complete {
@@ -1743,7 +1749,7 @@ impl<'a> Sem<'a> {
                 };
                 if let Some(t) = t {
                     let (mut mems, complete) = self.members(&t, n);
-                    self.retain_reachable(call, &mut mems);
+                    self.retain_reachable(call, name, true, &mut mems);
                     if !complete {
                         return Err(self.why(Why::Supertype));
                     }
@@ -2141,7 +2147,7 @@ impl<'a> Sem<'a> {
                 Level::Unknown(w) => return Err(w),
                 Level::Recv(r) => {
                     let (mut mems, nodes, complete) = self.recv_members(&r, name);
-                    self.retain_reachable(call, &mut mems);
+                    self.retain_reachable(call, name, false, &mut mems);
                     if !nodes.is_empty() {
                         // A function of a local or anonymous class.
                         let mut any = false;

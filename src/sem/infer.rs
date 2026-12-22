@@ -2250,8 +2250,9 @@ impl<'a> Sem<'a> {
     /// it (local, a member of an implicit receiver or of a superclass's companion, an extension
     /// on one, a value with `invoke`, a top-level one of a nearer import level) certainly does
     /// not take the argument. Anything less is `None`. `given`: the argument's type, where the
-    /// caller knows it and the resolver does not (generated code).
-    pub(crate) fn past_inapplicable(&mut self, call: u32, given: Option<Ty>) -> Option<Arc<Sig>> {
+    /// caller knows it and the resolver does not (generated code). `also`: the types that an
+    /// implicit receiver may have besides its own, by a smart cast.
+    pub(crate) fn past_inapplicable(&mut self, call: u32, given: Option<Ty>, also: &[Ty]) -> Option<Arc<Sig>> {
         let f = self.f;
         let callee = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef)?;
         if self.call_receiver(call).is_some() {
@@ -2260,8 +2261,7 @@ impl<'a> Sem<'a> {
         let name = f.text(callee);
         let n = name_str(name);
         let arg = self.given(call, given).filter(|g| g.args.len() == 1 && g.types == 0)?;
-        // (What `this` is smart cast to may have a declaration that takes it.)
-        if !self.lambdas_are_certain(call) || self.may_be_smart_cast(call, b"this") {
+        if !self.lambdas_are_certain(call) {
             return None;
         }
         let mut cur = self.cursor(call);
@@ -2287,13 +2287,15 @@ impl<'a> Sem<'a> {
                     }
                 }
                 Level::Recv(r) => {
-                    if !self.receiver_cannot_take(&r, name, &arg) {
+                    let cast = also.iter().map(|t| Recv { ty: t.clone(), node: None });
+                    if !std::iter::once(r).chain(cast).all(|r| self.receiver_cannot_take(&r, name, &arg)) {
                         return None;
                     }
                 }
                 Level::File => {
                     let sc = self.scan_scopes(self.fs, n);
-                    if sc.unknown_explicit {
+                    // (Of a class imported with `*`, the scan has no entry and no inherited static.)
+                    if sc.unknown_explicit || self.fs.imports.iter().any(|i| i.star && !self.w.has_package(&i.path)) {
                         return None;
                     }
                     for lvl in 0..4 {

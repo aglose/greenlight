@@ -166,7 +166,7 @@ fn kind(cx: &mut Typed, fq: &str) -> Option<Kind> {
 }
 
 /// The type of each `this` around `at`, by its declaration.
-fn implicit_receivers(cx: &mut Typed, at: u32) -> Vec<Ty> {
+pub fn implicit_receivers(cx: &mut Typed, at: u32) -> Vec<Ty> {
     let mut out = Vec::new();
     let mut cursor = cx.sem.recv_cursor(at);
     while let Some(level) = cx.sem.next_level(&mut cursor, b"this") {
@@ -233,7 +233,7 @@ fn names_behind(cx: &mut Typed, at: u32, e: Option<u32>) -> Vec<u32> {
 }
 
 /// Whether a value of type `declared` may be a `checked.ty` too, where the resolver does not say so.
-fn is_news(cx: &mut Typed, declared: &Ty, checked: &Checked) -> bool {
+pub fn is_news(cx: &mut Typed, declared: &Ty, checked: &Checked) -> bool {
     let said = |cx: &mut Typed| ty::fq_of(&checked.ty).is_some_and(|fq| matches!(cx.sem.as_super(declared, fq), Ok(Some(_))));
     overlap(cx, declared, &checked.value) && overlap(cx, declared, &checked.ty) && !said(cx)
 }

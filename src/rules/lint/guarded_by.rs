@@ -102,11 +102,11 @@ impl LintCheck for Check {
         // Nor are the names imports give them.
         let fs = cx.sem.fs;
         for i in fs.imports.iter().filter(|i| i.aliased) {
-            if cx.may_be_annotated(i.path.rsplit('.').next().unwrap_or(&i.path), NAMES) {
+            if cx.may_be_annotated_in_project(i.path.rsplit('.').next().unwrap_or(&i.path), NAMES) {
                 own.insert(&i.name);
             }
         }
-        let invoke = own.contains("invoke") || cx.may_be_annotated("invoke", NAMES);
+        let invoke = own.contains("invoke") || cx.may_be_annotated_in_project("invoke", NAMES);
         let Some(cur) = cx.sem.w.file_index(fs.file) else { return };
         let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), cast_types: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), nothings: None, free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None, absents: Vec::new(), crashed: false, validating: false };
         g.used = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && g.may_be_guarded(n)).collect();
@@ -1065,7 +1065,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let name = name_of(self.f, n);
         name == "field"
             || self.own.contains(name)
-            || self.cx.may_be_annotated(name, NAMES)
+            || self.cx.may_be_annotated_in_project(name, NAMES)
             || self.invoke && tree.parent_of(n).is_some_and(|p| tree.k(p) == K::Call && tree.first_child(p) == Some(n))
     }
 

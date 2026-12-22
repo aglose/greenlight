@@ -2400,6 +2400,36 @@ impl<'a> Sem<'a> {
         Arg { e, pos, function, value, not_null, exact }
     }
 
+    /// Whether the value `e` (a name or a chain of them) may be known to be `null` at its place, and so
+    /// be a `Nothing?` there: the code before it in the function compares it with `null` or makes it
+    /// that, and the flow does not say it is not. (It does not follow what a lambda never returns
+    /// from: `if (x != null) run { error("") }`.)
+    fn may_be_null(&mut self, e: u32) -> bool {
+        let f = self.f;
+        let plain = |t: &[u8]| -> Vec<u8> { t.strip_prefix(b"this.").unwrap_or(t).iter().copied().filter(|&c| c != b'`').collect() };
+        let bare = |n: u32| plain(f.text(n));
+        let mut around = None;
+        let mut n = e;
+        while let Some(p) = f.tree.parent_of(n) {
+            if matches!(f.tree.k(p), K::Fun | K::Property | K::ClassInitializer | K::PropertyAccessor | K::SecondaryConstructor) {
+                around = Some(p);
+            }
+            n = p;
+        }
+        let Some(around) = around else { return false };
+        let about = |null: u32| {
+            let p = f.tree.parent_of(null)?;
+            let when = |c: u32| f.tree.parent_of(c).and_then(|entry| f.tree.parent_of(entry)).and_then(|when| f.tree.first_child(when));
+            match f.tree.k(p) {
+                K::WhenConditionExpr => when(p).map(|s| if f.tree.k(s) == K::Property { f.name(s).map(plain) == Some(bare(e)) } else { bare(s) == bare(e) }),
+                K::Property => Some(f.name(p).map(plain) == Some(bare(e))),
+                _ => Some(f.tree.children(p).any(|c| c != null && bare(c) == bare(e))),
+            }
+        };
+        let nulls: Vec<u32> = f.tree.descendants(around).filter(|&d| d < e && f.tree.k(d) == K::Null).collect();
+        nulls.into_iter().any(|d| about(d) == Some(true)) && self.flow_type(e).nn != super::flow::Nn::NotNull
+    }
+
     /// Whether the declaration `s`, a member of a receiver of type `of` where one is written, may be
     /// one that cannot be used at `at`: the compiler goes past it.
     fn may_be_hidden(&mut self, s: &Sig, at: u32, of: Option<&Ty>) -> bool {
@@ -2573,6 +2603,9 @@ impl<'a> Sem<'a> {
                         }
                         continue;
                     }
+                    if self.may_be_null(n) {
+                        return true;
+                    }
                     match self.resolve_value(n, f.text(n)) {
                         Val::Local(Local::Var(v)) => {
                             if f.tree.k(v) == K::Property && super::stub::receiver_and_type(f, v).1.is_none() && !seen.contains(&v) {
@@ -2588,7 +2621,7 @@ impl<'a> Sem<'a> {
                 // Of a `Box<in T>`, the resolver gives a `T` for what is any value at all.
                 K::DotQualified | K::SafeQualified => {
                     let of = f.tree.first_child(n).map_or(Ty::Unknown, |r| self.type_of(r));
-                    if matches!(&of, Ty::Class { args, .. } if args.iter().any(|a| a.variance == ty::Variance::In)) {
+                    if matches!(&of, Ty::Class { args, .. } if args.iter().any(|a| a.variance == ty::Variance::In)) || self.may_be_null(n) {
                         return true;
                     }
                 }

@@ -258,7 +258,8 @@ struct Fun {
     mangled: bool,
     /// `@JvmName`.
     renamed: bool,
-    /// By `@Deprecated`, or an `expect` function: no call resolves to its light method.
+    /// By `@Deprecated`, an `expect` function, or one a call is ambiguous with: no call resolves
+    /// to its light method.
     hidden: bool,
     /// There is no one JVM method of the name.
     loose: bool,
@@ -981,10 +982,23 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let renamed = written("JvmName");
         let mangled = internal && owner != Owner::File && !renamed && !written("PublishedApi");
         let loose = odd || hidden || written("JvmOverloads");
-        hidden |= self.read(at.0, |f| is_expected(f, at.1));
+        hidden |= self.read(at.0, |f| is_expected(f, at.1)) || self.is_beside_overridden(at);
         let made = Rc::new(Fun { name, jvm, mangled, renamed, hidden, loose, owner, ext, jvm_static, synchronized, odd, guards });
         self.funs.insert(at, made.clone());
         made
+    }
+
+    /// Whether a function does not override what it says: a type in its signature with
+    /// one inside that is not known is no other function's. A call is then ambiguous.
+    fn is_beside_overridden(&mut self, at: At) -> bool {
+        if !self.read(at.0, |f| f.has_modifier(at.1, Soft::Override)) {
+            return false;
+        }
+        let Some(id) = self.decl_at(at) else { return true };
+        let sig = self.cx.sem.proj_sig(id);
+        sig.params.iter().any(|p| !is_known(&p.ty) && (p.vararg || !matches!(p.ty, Ty::Unknown)))
+            || sig.recv.as_ref().is_some_and(|t| !is_known(t))
+            || self.cx.sem.w.decl(id).type_params.iter().any(|p| self.bounds(at, p).is_none_or(|b| !b.iter().all(is_known)))
     }
 
     fn class(&mut self, at: At) -> Rc<Class> {
@@ -1257,6 +1271,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// Whether a member can be named at `n`: the resolver finds the private ones too, where the
     /// compiler goes on to what is around.
     fn is_visible(&mut self, n: u32, at: At) -> bool {
+        if self.is_actual(at) {
+            return false;
+        }
         let (owner, private, protected) = self.read(at.0, |f| (owner_of(f, at.1), f.has_modifier(at.1, Soft::Private), f.has_modifier(at.1, Soft::Protected)));
         if !private && !protected {
             return true;
@@ -1272,6 +1289,20 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 return true;
             }
             around = class_around(self.f, x);
+        }
+        false
+    }
+
+    /// Whether a member is in an `actual` class with its `expect` one beside it: a name in it is
+    /// either's to lint.
+    fn is_actual(&mut self, at: At) -> bool {
+        let mut around = self.read(at.0, |f| class_around(f, at.1));
+        while let Some(x) = around {
+            let class = self.class((at.0, x));
+            if self.read(at.0, |f| f.has_modifier(x, Soft::Actual)) && self.cx.sem.w.is_ambiguous(&class.fq) {
+                return true;
+            }
+            around = class.around;
         }
         false
     }
@@ -1751,6 +1782,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             Via::Set if v.set.is_absent() => Via::Unknown,
             known @ (Via::Get | Via::Set) => match self.is_left_out(at) {
                 Some(false) => known,
+                // A file's class has the getter: only parameters change a top-level function's name.
+                Some(true) if known == Via::Get && v.owner == Owner::File && !v.ext => known,
                 Some(true) if Self::has_field(v) => Via::Field,
                 Some(true) => Via::Nothing,
                 None => Via::Unknown,
@@ -3342,7 +3375,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 _ => false,
             };
             let (Member::Field(at) | Member::Method(Method::Fun(at) | Method::Get(at) | Method::Set(at))) = m else { return None };
-            if !guarded || self.may_be_cast(r, *at) {
+            if !guarded || self.is_actual(*at) || self.may_be_cast(r, *at) {
                 return None;
             }
         }
@@ -3392,7 +3425,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = self.f.tree;
         let at = (self.cur, tree.parent_of(tree.ancestor(n, &[K::PropertyAccessor])?)?);
         let v = self.var(at);
-        let known = (v.private || self.accessed_field(at, &v)) && !self.shares_field(at, &v);
+        let known = !self.is_actual(at) && (v.private || self.accessed_field(at, &v)) && !self.shares_field(at, &v);
         Some((at, if known { Via::Field } else { Via::Unknown }))
     }
 

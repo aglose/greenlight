@@ -17,7 +17,7 @@
 //! code only the libraries themselves could have, and is left out.
 
 use super::compose_ui::strip_backticks;
-use super::remote_compose::{annotated, has_callable, is_reference, may_be_nearer, met, receiver_of, REMOTE_COMPOSABLE};
+use super::remote_compose::{annotated, has_callable, has_clashing_imports, is_class, is_reference, may_be_nearer, met, receiver_of, REMOTE_COMPOSABLE};
 use super::types::Typed;
 use crate::classpath::{contains, ClassKind};
 use crate::rules::prelude::*;
@@ -69,7 +69,7 @@ impl LintCheck for Check {
     fn sem_file(&self, cx: &mut Typed, out: &mut Sink) {
         let f = cx.f;
         let named = LOCALS.iter().any(|(name, issue)| out.is_enabled(issue) && contains(f.src, name.as_bytes()));
-        if !named || !contains(f.src, b"RemoteComposable") || f.tree.kind.contains(&K::Error) {
+        if !named || !contains(f.src, b"RemoteComposable") || f.tree.kind.contains(&K::Error) || has_clashing_imports(cx) {
             return;
         }
         for n in f.tree.descendants(0).filter(|&n| f.tree.k(n) == K::NameRef) {
@@ -110,7 +110,7 @@ fn object(cx: &mut Typed, n: u32) -> Option<String> {
             _ => return None,
         },
         None => match cx.sem.resolve_value(n, name.as_bytes()) {
-            Val::Classifier(fq) if !may_be_nearer(cx, n, name) => fq.into(),
+            Val::Classifier(fq) if !may_be_nearer(cx, n, name) && !is_imported_twice(cx, name) => fq.into(),
             _ => return None,
         },
     };
@@ -119,4 +119,10 @@ fn object(cx: &mut Typed, n: u32) -> Option<String> {
         Cls::Lib(class) => class.kind == ClassKind::Object,
     };
     is_object.then_some(fq)
+}
+
+/// Whether two star imports bring in a class of a name that no import names: it means neither.
+fn is_imported_twice(cx: &mut Typed, name: &str) -> bool {
+    let imports = &cx.sem.fs.imports;
+    !imports.iter().any(|i| !i.star && &*i.name == name) && imports.iter().filter(|i| i.star && is_class(cx, &format!("{}.{name}", i.path))).count() > 1
 }

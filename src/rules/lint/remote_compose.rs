@@ -13,12 +13,12 @@ use super::compose_runtime::use_site_target;
 use super::compose_ui::{contexts, is_absent_expect, modifier_parameter_faults, strip_backticks, uast_params};
 use super::thread::is_getter;
 use super::types::Typed;
-use crate::classpath::{class_flags, contains, ClassKind};
+use crate::classpath::{callable_flags, class_flags, contains, CallableKind, ClassKind};
 use crate::rules::prelude::*;
-use crate::sem::infer::{Qual, Val};
-use crate::sem::stub::{flag, DeclKind};
-use crate::sem::ty::{self, Ty};
-use crate::sem::{Cls, SigKind};
+use crate::sem::infer::{Exp, Qual, Val};
+use crate::sem::stub::{flag, DeclKind, NONE};
+use crate::sem::ty::{self, Null, Ty};
+use crate::sem::{Cls, Sem, SigKind};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -84,7 +84,7 @@ impl LintCheck for Check {
         // An annotation says its class's name, or the import that gives it an alias does. (A
         // typealias of another file is a miss.) What greenlight cannot parse
         // (`context(a: A) fun() { … }`) may be what a name means.
-        if !contains(f.src, b"RemoteComposable") || f.tree.kind.contains(&K::Error) {
+        if !contains(f.src, b"RemoteComposable") || f.tree.kind.contains(&K::Error) || has_clashing_imports(cx) {
             return;
         }
         if out.is_enabled(&REMOTE_COMPOSITION_LOCAL_USAGE) && LOCALS.iter().any(|(name, _)| contains(f.src, name.as_bytes())) {
@@ -96,6 +96,18 @@ impl LintCheck for Check {
             }
         }
     }
+}
+
+/// Whether two imports give one name to two classes, which leaves it to neither (it does not
+/// compile).
+pub(super) fn has_clashing_imports(cx: &mut Typed) -> bool {
+    let imports = &cx.sem.fs.imports;
+    imports.iter().enumerate().any(|(i, a)| !a.star && imports[i + 1..].iter().any(|b| !b.star && a.name == b.name && a.path != b.path && is_class(cx, &a.path) && is_class(cx, &b.path)))
+}
+
+/// Whether a name is that of a class or a typealias.
+pub(super) fn is_class(cx: &mut Typed, fq: &str) -> bool {
+    cx.sem.classifier(fq).is_some() || cx.sem.class(fq).is_some()
 }
 
 // --- RemoteCompositionLocalDetector ------------------------------------------------------------
@@ -115,7 +127,7 @@ fn composition_locals(cx: &mut Typed, out: &mut Sink) {
         }
     }
     for n in tree.descendants(0) {
-        if tree.k(n) != K::NameRef || !names.contains(&strip_backticks(f.text(n))) || !is_reference(f, n) {
+        if tree.k(n) != K::NameRef || !names.contains(&strip_backticks(f.text(n))) || !is_reference(f, n) || is_assigned(f, n) {
             continue;
         }
         let met = met(cx, n);
@@ -144,6 +156,23 @@ pub(super) fn is_reference(f: &KtFile, n: u32) -> bool {
     })
 }
 
+/// Whether a name is what an assignment sets (`a = 1`, `(a) = 1`, `b.a = 1`, `label@ a = 1`): it
+/// means a property's setter, which a `CompositionLocal` does not have.
+fn is_assigned(f: &KtFile, n: u32) -> bool {
+    let tree = f.tree;
+    let mut cur = n;
+    while let Some(p) = tree.parent_of(cur) {
+        match tree.k(p) {
+            K::Parenthesized | K::Labeled | K::Annotated => {}
+            K::DotQualified | K::SafeQualified if tree.last_child(p) == Some(cur) => {}
+            K::Binary => return f.op_kind(p) == T::Eq && tree.first_child(p) == Some(cur),
+            _ => return false,
+        }
+        cur = p;
+    }
+    false
+}
+
 /// The package and the name of the top-level property a name means. `None`: it means something
 /// else, or that is not known.
 fn top_level_property(cx: &mut Typed, n: u32) -> Option<(Box<str>, Box<str>)> {
@@ -161,13 +190,23 @@ fn top_level_property(cx: &mut Typed, n: u32) -> Option<(Box<str>, Box<str>)> {
 }
 
 /// Whether a name that the resolver finds at the top level may mean what it does not look at: a
-/// context parameter, or what a class around the name has from a superclass (not an interface):
-/// the classes and objects nested in it, and the members of its companion.
+/// context parameter, an enum's entry, or what a class around the name has from a superclass (not
+/// an interface): the classes and objects nested in it, and the members of its companion.
 pub(super) fn may_be_nearer(cx: &mut Typed, n: u32, name: &str) -> bool {
     let f = cx.f;
     let tree = f.tree;
     let mut cur = n;
     while let Some(p) = tree.parent_of(cur) {
+        // A default value sees the parameters after it, a `do` loop's condition what its body
+        // declares.
+        let nearer = match tree.k(p) {
+            K::ValueParameterList => tree.children(p).any(|v| is_named(f, v, name)),
+            K::DoWhile => declared_in_loop(f, p, name),
+            _ => false,
+        };
+        if nearer {
+            return true;
+        }
         // What is no parameter is a context receiver, whose members are in scope.
         if contexts(f, p).any(|c| tree.k(c) != K::ValueParameter || f.name(c).is_none_or(|c| strip_backticks(c) == name.as_bytes())) {
             return true;
@@ -177,7 +216,102 @@ pub(super) fn may_be_nearer(cx: &mut Typed, n: u32, name: &str) -> bool {
         }
         cur = p;
     }
-    false
+    is_imported_entry(cx, name) || receiver_is_unsure(cx, n) && declared_inside(cx, name)
+}
+
+/// Whether a star import brings in an enum's entry of a name that no import names.
+fn is_imported_entry(cx: &mut Typed, name: &str) -> bool {
+    let imports = &cx.sem.fs.imports;
+    !imports.iter().any(|i| !i.star && &*i.name == name)
+        && imports.iter().filter(|i| i.star).any(|i| match cx.sem.class(&i.path) {
+            Some(Cls::Lib(c)) => c.enum_entries.iter().any(|e| &**e == name),
+            Some(Cls::Proj((file, class))) => {
+                let decls = &cx.sem.w.files[file as usize].decls;
+                decls[class as usize].children.iter().any(|&d| decls[d as usize].kind == DeclKind::EnumEntry && &*decls[d as usize].name == name)
+            }
+            None => false,
+        })
+}
+
+fn is_named(f: &KtFile, decl: u32, name: &str) -> bool {
+    f.name(decl).is_some_and(|n| strip_backticks(n) == name.as_bytes())
+}
+
+/// Whether the body of a `do … while` declares a variable of a name.
+fn declared_in_loop(f: &KtFile, do_while: u32, name: &str) -> bool {
+    let tree = f.tree;
+    let Some(block) = tree.child(do_while, K::Body).and_then(|b| tree.child(b, K::Block)) else { return false };
+    tree.children(block).any(|d| is_named(f, d, name) || tree.k(d) == K::DestructuringDeclaration && tree.children(d).any(|e| is_named(f, e, name)))
+}
+
+/// Whether an implicit receiver around a name may be more than the resolver says: a lambda's that
+/// it takes for one without a receiver, as nothing it reads expects a function type of it; or one
+/// that is cast, by a check (`is`, `as` or `==`, of it, of what a lambda is given it from, or of
+/// another name for either) or a contract.
+fn receiver_is_unsure(cx: &mut Typed, n: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let (mut in_this, mut in_lambda) = (false, false);
+    let mut top = n;
+    while let Some(p) = tree.parent_of(top).filter(|&p| tree.k(p) != K::File) {
+        match tree.k(p) {
+            K::Lambda if !is_function_expected(cx, p) => return true,
+            K::Lambda => in_lambda |= cx.sem.lambda_sig(p).recv.is_some(),
+            K::Fun | K::Property => in_this |= receiver_type(f, p).is_some(),
+            K::ClassBody => in_this = true,
+            _ => {}
+        }
+        top = p;
+    }
+    if !in_this && !in_lambda {
+        return false;
+    }
+    tree.descendants(top).any(|d| match tree.k(d) {
+        K::IsExpr | K::WhenConditionIsPattern | K::WhenConditionExpr => in_lambda,
+        K::BinaryWithType => in_lambda && f.op_kind(d) == T::As,
+        K::Binary => in_lambda && matches!(f.op_kind(d), T::EqEq | T::EqEqEq | T::ExclEq | T::ExclEqEq),
+        // `this is A`, `when (this) { … }`, `val a = this`.
+        K::This => {
+            let mut of = tree.parent_of(d);
+            while let Some(p) = of.filter(|&p| tree.k(p) == K::Parenthesized) {
+                of = tree.parent_of(p);
+            }
+            of.is_some_and(|p| matches!(tree.k(p), K::IsExpr | K::BinaryWithType | K::Binary | K::When | K::Property))
+        }
+        K::Call => tree.first_child(d).is_some_and(|c| tree.k(c) == K::NameRef && has_project_contract(cx, f.text(c))),
+        _ => false,
+    })
+}
+
+/// Whether a lambda has the parameters and the receiver of a function type that is known, or
+/// certainly none: it is called on the spot, or the value of a declaration without a type.
+fn is_function_expected(cx: &mut Typed, lambda: u32) -> bool {
+    let is_function = |t: &Ty| ty::fn_parts(t).is_some();
+    match cx.sem.expected(lambda) {
+        // The last of a block may be the value of what the block is in.
+        Exp::None => cx.f.tree.parent_of(lambda).is_none_or(|p| cx.f.tree.k(p) != K::Block),
+        Exp::Ty(t) => is_function(&t),
+        Exp::Arg(call, pos) => cx.sem.call_cands_rc(call).is_ok_and(|cands| {
+            let mut params = cands.iter().filter_map(|c| Sem::param_at(&c.sig, &pos)).peekable();
+            params.peek().is_some() && params.all(|p| is_function(&p.ty))
+        }),
+        Exp::Unknown => false,
+    }
+}
+
+/// Whether the project has a function of a name with a contract.
+fn has_project_contract(cx: &Typed, name: &[u8]) -> bool {
+    let name = strip_backticks(name);
+    cx.sem.w.files.iter().flat_map(|s| &s.decls).any(|d| d.flags & flag::CONTRACT != 0 && d.name.as_bytes() == name)
+}
+
+/// Whether the project declares something of a name that needs a receiver: in a class or an object,
+/// a local or anonymous one of this file included, or as an extension.
+fn declared_inside(cx: &Typed, name: &str) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let in_project = cx.sem.w.files.iter().flat_map(|s| &s.decls).any(|d| &*d.name == name && (d.parent != NONE || d.receiver.is_some()));
+    in_project || tree.descendants(0).any(|d| is_named(f, d, name) && tree.parent_of(d).is_some_and(|p| matches!(tree.k(p), K::ClassBody | K::ValueParameterList)))
 }
 
 fn superclass_has(cx: &mut Typed, supertype: &Ty, name: &str) -> bool {
@@ -234,6 +368,7 @@ fn modifier_parameter(cx: &mut Typed, fun: u32, out: &mut Sink) {
         }
         let Some(typeref) = declared_type(f, p) else { return };
         let ty = cx.sem.type_of_ref(typeref);
+        let ty = uast_type(cx, fun, ty);
         match is_remote_modifier(cx, fun, &ty) {
             Some(true) => {
                 found = Some((index, p, ty));
@@ -259,6 +394,38 @@ fn modifier_parameter(cx: &mut Typed, fun: u32, out: &mut Sink) {
             out.report(&REMOTE_MODIFIER_PARAMETER, param, f.span(name_node).0, message);
         }
     }
+}
+
+/// The type that UAST gives a parameter of type `ty`: for a value class's, that of its property
+/// (a nullable one can be the class's own).
+fn uast_type(cx: &mut Typed, fun: u32, ty: Ty) -> Ty {
+    match is_value_class(cx, &ty) {
+        Some(false) => return ty,
+        None => return Ty::Unknown,
+        Some(true) => {}
+    }
+    let Some(property) = wrapped_type(cx, &ty) else { return Ty::Unknown };
+    let property = uast_type(cx, fun, property);
+    let nullable = matches!(ty, Ty::Class { null: Null::Nullable, .. });
+    let sure = !nullable || is_remote_modifier(cx, fun, &ty) == Some(false) && is_remote_modifier(cx, fun, &property) == Some(false);
+    if sure {
+        property
+    } else {
+        Ty::Unknown
+    }
+}
+
+/// The type of a value class's property, when it does not depend on the type's arguments.
+fn wrapped_type(cx: &mut Typed, ty: &Ty) -> Option<Ty> {
+    let property = match cx.sem.class(ty::fq_of(ty)?)? {
+        Cls::Lib(c) => c.members.iter().find(|m| m.kind == CallableKind::Ctor && m.flags & callable_flags::SECONDARY == 0)?.params.first()?.ty.clone(),
+        Cls::Proj((file, class)) => {
+            let decls = &cx.sem.w.files[file as usize].decls;
+            let constructor = decls[class as usize].children.iter().copied().find(|&d| decls[d as usize].kind == DeclKind::Ctor)?;
+            cx.sem.proj_sig((file, constructor)).params.first()?.ty.clone()
+        }
+    };
+    matches!(property, Ty::Class { .. }).then_some(property)
 }
 
 /// `PsiType.inheritsFrom(RemoteModifier)`, for a type parameter by its bounds. `None`: not known.
@@ -316,11 +483,33 @@ fn returns_unit(cx: &mut Typed, fun: u32) -> bool {
         Some(t) => cx.sem.type_of_ref(t),
         None if f.own_token(fun, T::Eq).is_none() => return true,
         None => match body_expression(f, fun) {
-            Some(body) => cx.sem.type_of(body),
-            None => return false,
+            Some(body) if open_ifs_give_unit(cx, body, false) => cx.sem.type_of(body),
+            _ => return false,
         },
     };
     ty::is_class(&ty, "kotlin.Unit")
+}
+
+/// Whether each `if` without `else` that is the value of a branch of an expression gives `Unit`. An
+/// expression with another has no type (it does not compile).
+fn open_ifs_give_unit(cx: &mut Typed, e: u32, in_branch: bool) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let e = deparenthesize(f, e);
+    let branches: Vec<u32> = match tree.k(e) {
+        K::Block => return tree.last_child(e).is_none_or(|l| open_ifs_give_unit(cx, l, in_branch)),
+        K::If => {
+            let then = tree.child(e, K::Then).and_then(|t| tree.last_child(t));
+            if in_branch && tree.child(e, K::Else).is_none() {
+                return then.is_some_and(|t| ty::is_class(&cx.sem.type_of(t), "kotlin.Unit"));
+            }
+            then.into_iter().chain(tree.child(e, K::Else).and_then(|t| tree.last_child(t))).collect()
+        }
+        K::When => tree.children(e).filter(|&c| tree.k(c) == K::WhenEntry).filter_map(|c| tree.last_child(c)).collect(),
+        K::Try => tree.children(e).filter_map(|c| if tree.k(c) == K::Catch { tree.child(c, K::Block) } else { Some(c).filter(|&c| tree.k(c) == K::Block) }).collect(),
+        _ => return true,
+    };
+    branches.into_iter().all(|b| open_ifs_give_unit(cx, b, true))
 }
 
 // --- methods, as UAST has them ---------------------------------------------------------------------
@@ -387,6 +576,8 @@ pub(super) fn met(cx: &mut Typed, n: u32) -> Met {
                 let times = method_count(cx, p);
                 (times, times)
             }
+            // The field of its value, or its delegate's.
+            K::Property if !matches!(tree.k(cur), K::PropertyAccessor | K::ModifierList) && !has_field(f, p) => (0, 0),
             K::ValueParameter if tree.k(parent(parent(p))) == K::PrimaryConstructor => {
                 let primary = parent(parent(p));
                 let constructor = u32::from(!is_value(f, parent(primary)) && !is_gone(f, primary));
@@ -418,6 +609,23 @@ pub(super) fn met(cx: &mut Typed, n: u32) -> Met {
         cur = p;
     }
     met
+}
+
+/// Whether UAST has the field of a property: not a synthetic one, nor one of a file whose facade
+/// is a multi-file class.
+fn has_field(f: &KtFile, property: u32) -> bool {
+    let is_synthetic = |a: u32| f.annotation_name(a) == b"JvmSynthetic" && {
+        // `@get:A`, `@get:[A B]`
+        let at = f.tree.parent_of(a).filter(|&p| f.tree.k(p) == K::Annotation).unwrap_or(a);
+        !matches!(use_site_target(f, at), b"get" | b"set")
+    };
+    !f.annotations(property).any(is_synthetic) && !(is_top_level(f, property) && is_multifile(f))
+}
+
+/// `@file:JvmMultifileClass`
+fn is_multifile(f: &KtFile) -> bool {
+    let tree = f.tree;
+    tree.child(0, K::FileAnnotationList).is_some_and(|l| tree.descendants(l).any(|a| tree.k(a) == K::AnnotationEntry && f.annotation_name(a) == b"JvmMultifileClass"))
 }
 
 /// How many constructors run a class's initializers: a primary constructor whose parameters all
@@ -465,8 +673,8 @@ fn has_name(f: &KtFile, decl: u32, annotation: &[u8]) -> bool {
 /// companion, the companion's and the static one of the class around it (not of an annotation
 /// class), unless Java cannot call it: it is `reified`, synthetic or hidden, or its name is
 /// mangled for a value class in its signature. Such a function is one method still; an accessor is
-/// none if it is `reified`, synthetic, hidden itself, a value class's own or has a context
-/// parameter of a value class.
+/// none if it is `reified`, synthetic, hidden itself, a value class's own, private in a multi-file
+/// class or has a context parameter of a value class.
 fn method_count(cx: &mut Typed, method: u32) -> u32 {
     let f = cx.f;
     let tree = f.tree;
@@ -480,6 +688,9 @@ fn method_count(cx: &mut Typed, method: u32) -> u32 {
         || annotated(cx, method, "kotlin.jvm.JvmSynthetic");
     let of_value_class = owner.is_some_and(|o| is_value(f, o));
     if accessor && (hidden || is_gone(f, method) || has_name(f, member, b"SinceKotlin") || of_value_class && !f.has_modifier(member, Soft::Override)) {
+        return 0;
+    }
+    if accessor && owner.is_none() && f.has_modifier(member, Soft::Private) && is_multifile(f) {
         return 0;
     }
     // (`TypeReference`s of context receivers are types themselves.)

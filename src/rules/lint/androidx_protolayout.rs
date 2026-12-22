@@ -335,9 +335,17 @@ fn is_under_alias(cx: &mut Typed, node: u32) -> bool {
         let constructor = matches!(tree.k(n), K::ClassInitializer | K::SuperTypeCallEntry).then(|| tree.parent_of(n).and_then(|l| tree.parent_of(l))).flatten().and_then(|c| tree.child(c, K::PrimaryConstructor));
         for a in f.annotations(n).chain(constructor.into_iter().flat_map(|c| f.annotations(c))).chain(written.filter(|&a| tree.k(a) == K::AnnotationEntry)) {
             let name = f.annotation_name(a);
+            // One in backticks, whether its class is there to resolve or not.
+            if name.strip_prefix(b"`").and_then(|n| n.strip_suffix(b"`")).is_some_and(|n| ASKED.iter().any(|q| q.as_bytes().rsplit(|&b| b == b'.').next() == Some(n))) {
+                return true;
+            }
+            let imported = cx.imported(name).unwrap_or(name).to_vec();
+            let own = imported.rsplit(|&b| b == b'.').next().unwrap_or(name);
             let class = match tree.child(a, K::TypeReference).map(|t| cx.sem.type_of_ref(t)) {
                 Some(Ty::Class { fq, .. }) => fq.as_bytes().to_vec(),
-                _ => cx.imported(name).unwrap_or(name).to_vec(),
+                // A typealias of a class greenlight does not have.
+                _ if cx.sem.w.files.iter().any(|w| w.decls.iter().any(|d| d.kind == DeclKind::TypeAlias && d.name.as_bytes() == own)) => return true,
+                _ => imported,
             };
             if ASKED.iter().any(|q| q.as_bytes() == class) && class.rsplit(|&b| b == b'.').next() != Some(name) {
                 return true;
@@ -431,6 +439,11 @@ fn on_method(cx: &mut Typed, call: u32, sig: &Sig, depth: u32) -> Option<OnMetho
     if let Some(ann) = anns.iter().find(|a| *a.fq == *SCHEMA[0]) {
         if compiled {
             return Some(OnMethod::Unread);
+        }
+        // By an alias in backticks (`has_quoted_alias`) it is no annotation lint resolves.
+        let written = &cx.sem.w.files[id.0 as usize];
+        if written.imports.iter().any(|i| i.aliased && written.src.windows(i.name.len() + 2).any(|w| w == format!("`{}`", i.name).as_bytes())) {
+            return None;
         }
         if depth == 0 && !resolvable(cx, call, sig)? {
             return Some(OnMethod::Nothing);

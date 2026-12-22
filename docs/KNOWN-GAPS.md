@@ -384,8 +384,10 @@ Measured against lint 9.6 with protolayout 1.4.2's `lint.jar` on the fixtures of
   kind of property it is. greenlight leaves a check or a `@RequiresApi` to lint where the name is not
   the one of `Build.VERSION_CODES` (`Api.S`, or `TIRAMISU` imported as `S`).
 - **A file that imports by an alias in backticks** (``import a.b as `c` ``) is left out by all three checks:
-  lint resolves no call by such an alias. And a call inside `when (val x = …)`, which lint does
-  report, is not.
+  lint resolves nothing by such an alias. So is a call of a function annotated in a file that uses one.
+- **Modules with `expect` declarations** are left out by all three: UAST lacks those declarations, and
+  what is declared through them can be ambiguous to lint.
+- **A call inside `when (val x = …)`** is not reported; lint reports it.
 - **`ProtoLayoutMinSchema` with an older protolayout**: which schema version comes with which API
   level is in the library's `lint.jar`, up to 1.300 in protolayout 1.1, 1.400 in 1.2, 1.500 in 1.3
   and 1.600 in 1.4; past them any version check will do. greenlight tells 1.3 and 1.4 by a class of

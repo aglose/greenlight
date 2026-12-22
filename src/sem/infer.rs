@@ -2625,6 +2625,8 @@ impl<'a> Sem<'a> {
                         return true;
                     }
                 }
+                // An `if` without `else` is no value.
+                K::If if f.tree.child(n, K::Else).is_none() => return true,
                 K::ArrayAccess => {
                     let of = f.tree.first_child(n).map_or(Ty::Unknown, |r| self.type_of(r));
                     if !ty::fq_of(&of).is_some_and(|c| c.starts_with("kotlin.")) {
@@ -2776,6 +2778,8 @@ impl<'a> Sem<'a> {
         !self.fits(&c.sig, &g.shape)
             || self.lacks_an_argument(&c.sig, g)
             || g.args.iter().any(|a| match Self::param_at(&c.sig, &a.pos) {
+                // (`name = array` gives a `vararg` parameter all its values.)
+                Some(p) if p.vararg && matches!(a.pos, ArgPos::Named(_)) && matches!(&a.value, Value::Ty(t) if ty::fq_of(t).is_none_or(|t| t.ends_with("Array"))) => false,
                 Some(p) => {
                     let t = subst(&p.ty, &c.env);
                     self.is_no_value_of(&t, &c.sig, a)
@@ -2868,6 +2872,10 @@ impl<'a> Sem<'a> {
                 }
                 // So are the other classes that Kotlin has for Java's: `String` is `Serializable`.
                 if fq.starts_with("java.") && self.lin(class).items.iter().filter_map(ty::fq_of).any(|c| c.starts_with("kotlin.") && c != "kotlin.Any") {
+                    return false;
+                }
+                // Every array is one, which its class file does not say.
+                if fq == "kotlin.Cloneable" && class.ends_with("Array") {
                     return false;
                 }
                 // `1 + 2` is a constant, which converts as `1` does.

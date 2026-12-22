@@ -254,6 +254,10 @@ fn mentions(cx: &mut Typed, t: &Ty, name: &str) -> bool {
     if fq.contains(name) {
         return true;
     }
+    // `KFunction1<Builder, Unit>` is no class of Java's.
+    if fq.starts_with("kotlin.reflect.") && fq.ends_with(|c: char| c.is_ascii_digit()) && fq.contains("Function") {
+        return false;
+    }
     // The type arguments that Java has: none where one is `Nothing` (`Builder.() -> Nothing` is a
     // `Function1`), nor one projected against the parameter's variance (`List<in Builder>`), nor the
     // `in` one of an array, which is an `Object[]`.

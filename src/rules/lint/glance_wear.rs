@@ -237,9 +237,9 @@ fn nearest(cx: &mut Typed, call: u32, name: &[u8], callee: &Callee, others: &mut
     !(nullable && *others)
 }
 
-/// Whether, in the initializer of a class with a primary constructor `(val style: …)`, a receiver
-/// nearer than the class has a `style` too, or may: the call may be on that one. The resolver takes
-/// the constructor's parameter, as the compiler did before Kotlin 2.
+/// Whether, in the initializer of a class with a primary constructor `(val style: …)`, another
+/// `style` comes before the class's, or may: the call may be on that one. The resolver takes the
+/// constructor's parameter, as the compiler did before Kotlin 2.
 fn property_hidden(cx: &mut Typed, call: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
@@ -259,8 +259,13 @@ fn property_hidden(cx: &mut Typed, call: u32) -> bool {
     false
 }
 
-/// Whether an implicit receiver between `at` and the class around it has a property `name`, or may.
+/// Whether an implicit receiver between `at` and the class around it has a property `name`, or may,
+/// or there is a local variable of the name around the class: any of them wins over the class's.
 fn nearer_property(cx: &mut Typed, at: u32, class: u32, name: &[u8]) -> bool {
+    let mut outer = cx.sem.cursor(class);
+    if matches!(cx.sem.next_level(&mut outer, name), Some(Level::Locals(_))) {
+        return true;
+    }
     let own = cx.sem.class_recv(class).ty;
     let mut cur = cx.sem.recv_cursor(at);
     while let Some(level) = cx.sem.next_level(&mut cur, name) {

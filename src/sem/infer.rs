@@ -407,7 +407,7 @@ impl<'a> Sem<'a> {
     }
 
     /// A nested classifier or enum entry `name` of the class `fq`, as a value.
-    fn static_value(&mut self, fq: &str, name: &str) -> Option<Val> {
+    pub(crate) fn static_value(&mut self, fq: &str, name: &str) -> Option<Val> {
         match self.class(fq)? {
             Cls::Proj(id) => {
                 let fsd = &self.w.files[id.0 as usize];

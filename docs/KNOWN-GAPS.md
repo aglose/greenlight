@@ -353,8 +353,8 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 
 ## Glance Wear's Kotlin checks (`glance_wear.rs`)
 
-Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (1312 of
-lint's 1424 findings, no extra). What they leave to lint:
+Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (1559 of
+lint's 1714 findings, no extra). What they leave to lint:
 
 - **GlanceWearWidgetAnnotationMissing** on a class with an annotation greenlight cannot resolve: it may be
   a typealias of `@AssociateWithGlanceWearWidget`, which counts for lint.
@@ -364,7 +364,10 @@ lint's 1424 findings, no extra). What they leave to lint:
   receiver whose type is not worked out (a smart cast, a type parameter, a destructured value).
 - **WearWidgetCustomFontFamily** where something else could be called: an app's own `RemoteText`, `copy`
   or `merge` in scope beside the library's (a data class's `copy`, an extension, a property with an
-  `invoke`), unless each argument's type certainly fits the library's.
+  `invoke`), unless each argument's type certainly fits the library's. So also where an implicit
+  receiver may be null and an outer one has the function too, and in an initializer that reads a
+  `val` of the primary constructor while a nearer receiver, or a local variable around the class,
+  has the same name.
 - **How often lint repeats a finding.** lint makes one for each JVM element that holds the code, so twice in a
   `@JvmStatic` function of a companion. Where greenlight does not know that both elements exist, it
   makes the finding once: a `@JvmStatic` setter of a property with no type written, a getter whose

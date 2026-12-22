@@ -312,6 +312,10 @@ pub struct Cursor {
     /// 0 while the local declarations are looked through, all the way out; 1 for the receivers
     /// and the file after them.
     phase: u8,
+    /// The classes from here out are around a nested class that is not `inner`, or an object: their
+    /// instances are no receivers (an object still is), only what is nested in them and their
+    /// companions are in scope.
+    statics: bool,
     done: bool,
 }
 
@@ -1950,13 +1954,13 @@ impl<'a> Sem<'a> {
     // --- the scopes around a place in the file --------------------------------------------
 
     pub fn cursor(&self, at: u32) -> Cursor {
-        Cursor { origin: at, n: at, below: at, stage: 0, phase: 0, done: false }
+        Cursor { origin: at, n: at, below: at, stage: 0, phase: 0, statics: false, done: false }
     }
 
     /// A cursor that starts directly at phase 1 (implicit receivers and file), skipping local
     /// declarations when the caller only inspects receivers.
     pub(crate) fn recv_cursor(&self, at: u32) -> Cursor {
-        Cursor { origin: at, n: at, below: at, stage: 0, phase: 1, done: false }
+        Cursor { origin: at, n: at, below: at, stage: 0, phase: 1, statics: false, done: false }
     }
 
     fn decl_index(&mut self) -> &FxMap<u32, u32> {
@@ -2122,6 +2126,17 @@ impl<'a> Sem<'a> {
                     (K::Class | K::ObjectDeclaration | K::EnumEntry, 1) => {
                         cur.stage = 2;
                         let r = self.class_recv(n);
+                        if let Some(fq) = ty::fq_of(&r.ty).filter(|_| cur.statics && f.tree.k(n) == K::Class) {
+                            let name = name_str(name);
+                            let (members, complete) = self.members(&r.ty, name);
+                            // What a Java superclass declares static is inherited.
+                            if self.static_value(fq, name).is_none() && !members.iter().any(|m| m.sig.flags & flag::STATIC != 0) {
+                                if complete || self.ignore_unresolved_supers {
+                                    continue;
+                                }
+                                return Some(Level::Unknown(self.why(Why::Supertype)));
+                            }
+                        }
                         return Some(Level::Recv(r));
                     }
                     (K::Class | K::ObjectDeclaration | K::EnumEntry, 2) => {
@@ -2176,8 +2191,16 @@ impl<'a> Sem<'a> {
                         }
                     }
                     K::Class | K::ObjectDeclaration | K::EnumEntry => match f.tree.k(from) {
-                        K::ClassBody => cur.stage = 1,
+                        K::ClassBody => {
+                            cur.stage = 1;
+                            cur.statics |= match f.tree.k(below) {
+                                K::Class => !f.has_modifier(below, crate::kotlin::Soft::Inner),
+                                k => k == K::ObjectDeclaration,
+                            };
+                        }
                         K::SuperTypeList | K::PrimaryConstructor => cur.stage = 2,
+                        // An enum entry's arguments: there is no enum yet.
+                        K::ValueArgumentList => cur.statics = true,
                         _ => {}
                     },
                     _ => {}

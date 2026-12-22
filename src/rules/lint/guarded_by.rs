@@ -108,7 +108,7 @@ impl LintCheck for Check {
         }
         let invoke = own.contains("invoke") || cx.may_be_annotated("invoke", NAMES);
         let Some(cur) = cx.sem.w.file_index(fs.file) else { return };
-        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), absent: None };
+        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), left_out: FxMap::default(), parts: FxMap::default(), absent: None };
         g.used = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && g.may_be_guarded(n)).collect();
         if !g.used.is_empty() || !g.own.is_empty() {
             g.declarations(out);
@@ -206,8 +206,13 @@ struct Accessor {
     body: bool,
     private: bool,
     synchronized: bool,
-    /// Its JVM name is not the property's, or it has none (`@JvmName`, `@JvmSynthetic`).
+    /// Its JVM name is not the property's, or it has none (`@JvmName`, `@JvmSynthetic`, a hidden
+    /// `@Deprecated`).
     renamed: bool,
+    /// The name `@JvmName` gives it; empty where there is none to find.
+    jvm: Option<String>,
+    /// An internal member's: the JVM name has the module's in it.
+    mangled: bool,
     guards: Guards,
 }
 
@@ -228,7 +233,8 @@ struct Var {
     ext: bool,
     /// Whether it has a backing field.
     backing: bool,
-    /// `expect`, `actual`, `external`: not looked into.
+    /// `expect`, `actual`, `external`, or a field no light class shows (`@JvmSynthetic`, a hidden
+    /// `@Deprecated`): not looked into.
     odd: bool,
     /// An annotation changes how its type is written in Java (`@JvmSuppressWildcards`).
     wildcards: bool,
@@ -239,9 +245,14 @@ struct Var {
 
 struct Fun {
     name: String,
-    /// The JVM method's name, when it is known. An internal member's has the module's in it, which
-    /// `loose` says.
+    /// The JVM method's name, when it is known.
     jvm: Option<String>,
+    /// An internal member: the JVM name has the module's in it.
+    mangled: bool,
+    /// `@JvmName`.
+    renamed: bool,
+    /// By `@Deprecated`: no call resolves to it.
+    hidden: bool,
     /// There is no one JVM method of the name.
     loose: bool,
     owner: Owner,
@@ -274,6 +285,8 @@ struct RawAnn {
     entry: u32,
     written: String,
     target: Option<String>,
+    /// The name its one argument is given by.
+    named: Option<String>,
     value: RawValue,
 }
 
@@ -282,6 +295,7 @@ struct RawAccessor {
     node: Option<u32>,
     body: bool,
     private: bool,
+    internal: bool,
     anns: Vec<RawAnn>,
 }
 
@@ -354,7 +368,9 @@ fn read_anns(f: &KtFile, decl: u32) -> Vec<RawAnn> {
                 (end > 0 && t[end..].trim_start().starts_with(':')).then(|| t[..end].to_string())
             });
             let mut args = tree.child(entry, K::ValueArgumentList).into_iter().flat_map(|l| tree.children(l)).filter(|&a| tree.k(a) == K::ValueArgument);
-            let value = match (args.next(), args.next()) {
+            let (first, second) = (args.next(), args.next());
+            let named = first.and_then(|a| tree.child(a, K::ValueArgumentName)).map(|n| f.text_str(n).trim_matches(['`', '=', ' ']).to_string());
+            let value = match (first, second) {
                 (None, _) => RawValue::Missing,
                 (Some(_), Some(_)) => RawValue::Many,
                 (Some(a), None) => match psi::arg_expression(f, a) {
@@ -365,7 +381,7 @@ fn read_anns(f: &KtFile, decl: u32) -> Vec<RawAnn> {
                     None => RawValue::Many,
                 },
             };
-            RawAnn { entry, written, target, value }
+            RawAnn { entry, written, target, named, value }
         })
         .collect()
 }
@@ -381,12 +397,14 @@ fn literal(f: &KtFile, e: u32) -> Option<String> {
 
 fn read_accessors(f: &KtFile, prop: u32) -> (RawAccessor, RawAccessor) {
     let tree = f.tree;
-    let (mut get, mut set) = (RawAccessor::default(), RawAccessor::default());
+    let internal = f.has_modifier(prop, Soft::Internal);
+    let (mut get, mut set) = (RawAccessor { internal, ..Default::default() }, RawAccessor { internal, ..Default::default() });
     for a in tree.children(prop).filter(|&c| tree.k(c) == K::PropertyAccessor) {
         let made = RawAccessor {
             node: Some(a),
             body: tree.child(a, K::Block).is_some() || f.own_token(a, T::Eq).is_some(),
             private: f.has_modifier(a, Soft::Private),
+            internal: internal && ![Soft::Private, Soft::Protected].iter().any(|&m| f.has_modifier(a, m)) || f.has_modifier(a, Soft::Internal),
             anns: read_anns(f, a),
         };
         match f.tok(accessor_keyword(f, a)).soft() {
@@ -411,7 +429,7 @@ fn read_var(f: &KtFile, n: u32) -> RawVar {
     let owner = owner_of(f, n);
     let constant = matches!(kind, K::EnumEntry | K::ObjectDeclaration);
     let ctor = kind == K::ValueParameter;
-    let (get, set) = if kind == K::Property { read_accessors(f, n) } else { Default::default() };
+    let (get, set) = read_accessors(f, n);
     let mutable = f.own_token(n, T::Var).is_some();
     let lateinit = f.has_modifier(n, Soft::Lateinit);
     let delegated = tree.child(n, K::PropertyDelegate).is_some();
@@ -512,9 +530,15 @@ fn setter_name(name: &str) -> String {
 }
 
 /// Whether `KtLightMethod.getAccessedField` gets from an accessor's name back to the field's: it
-/// drops three letters and lowers the next.
+/// takes what stands before a `$`, drops three letters and lowers the next.
 fn maps_back(name: &str) -> bool {
-    !is_prefixed(name) && name.chars().next().is_some_and(|c| !c.is_uppercase())
+    !is_prefixed(name) && !name.contains('$') && name.chars().next().is_some_and(|c| !c.is_uppercase())
+}
+
+/// Whether lint finds a property's accessors by its name: it does not capitalize as the compiler
+/// does, which leaves letters outside ASCII as they are.
+fn is_looked_up(name: &str) -> bool {
+    !is_prefixed(name) && name.chars().next().is_some_and(|c| c.is_ascii() || c.to_uppercase().eq([c]))
 }
 
 // --- guards and locks -------------------------------------------------------------------------
@@ -652,6 +676,10 @@ struct Guarding<'x, 's, 'a> {
     classes: FxMap<At, Rc<Class>>,
     vars: FxMap<At, Rc<Var>>,
     funs: FxMap<At, Rc<Fun>>,
+    /// What `is_left_out` found.
+    left_out: FxMap<At, Option<bool>>,
+    /// What `is_part` found.
+    parts: FxMap<u32, bool>,
     /// The class the last guard asked for that only Java can declare (`class_symbol`).
     absent: Option<String>,
 }
@@ -693,11 +721,21 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         if simple != "GuardedBy" {
             return;
         }
-        if fq.is_none() {
+        let Some(fq) = fq else {
             to.unknown = true;
             return;
-        }
+        };
         to.any = true;
+        if !ON_FIELDS.contains(&fq) {
+            match self.gives_value(fq, a) {
+                Some(true) => {}
+                Some(false) => return,
+                None => {
+                    to.unknown = true;
+                    return;
+                }
+            }
+        }
         let value = match &a.value {
             RawValue::Missing => return,
             RawValue::Str(s) => Some(s.clone()),
@@ -707,6 +745,30 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         match value {
             Some(v) => to.values.push(v.into()),
             None => to.unknown = true,
+        }
+    }
+
+    /// Whether the one argument of an annotation of another library or the project's own is the
+    /// `value` lint asks for. `None`: not known, or its default is.
+    fn gives_value(&mut self, fq: &str, a: &RawAnn) -> Option<bool> {
+        let names: Vec<Box<str>> = match self.cx.sem.class(fq)? {
+            Cls::Proj(id) => {
+                let w = self.cx.sem.w;
+                let ctors: Vec<DeclId> = w.decl(id).children.iter().map(|&c| (id.0, c)).filter(|&c| w.decl(c).kind == DeclKind::Ctor).collect();
+                match ctors[..] {
+                    [c] => w.decl(c).params.iter().map(|p| p.name.clone()).collect(),
+                    _ => return None,
+                }
+            }
+            Cls::Lib(l) if l.origin == crate::classpath::Origin::Java => vec!["value".into()],
+            Cls::Lib(_) => return None,
+        };
+        if !names.iter().any(|n| &**n == "value") {
+            return Some(false);
+        }
+        match a.value {
+            RawValue::Missing | RawValue::Many => None,
+            _ => (a.named.as_deref().unwrap_or(&names[0]) == "value").then_some(true),
         }
     }
 
@@ -754,10 +816,25 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let (simple, fq) = self.annotation(at, a);
         match &*simple {
             "Synchronized" => to.synchronized = true,
-            "JvmName" | "JvmSynthetic" => to.renamed = true,
+            "JvmName" => {
+                to.renamed = true;
+                if to.jvm.is_none() {
+                    to.jvm = match &a.value {
+                        RawValue::Str(s) => Some(s.clone()),
+                        _ => None,
+                    };
+                }
+            }
+            "JvmSynthetic" => (to.renamed, to.jvm) = (true, Some(String::new())),
+            "Deprecated" if self.is_hidden(at, a) => (to.renamed, to.jvm) = (true, Some(String::new())),
             _ => {}
         }
         self.add_guard(at, a, &simple, fq.as_deref(), &mut to.guards);
+    }
+
+    /// Whether a `@Deprecated` is at the level that hides the declaration.
+    fn is_hidden(&self, at: At, a: &RawAnn) -> bool {
+        self.read(at.0, |f| f.text_str(a.entry).contains("HIDDEN"))
     }
 
     fn var(&mut self, at: At) -> Rc<Var> {
@@ -766,7 +843,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         let raw = self.read(at.0, |f| read_var(f, at.1));
         let (mut get, mut set) = (self.accessor(at, &raw.get), self.accessor(at, &raw.set));
-        let (mut field, mut bare, mut jvm_static) = (Guards::default(), raw.const_, false);
+        let (mut field, mut bare, mut jvm_static, mut odd) = (Guards::default(), raw.const_, false, raw.odd);
         for a in &raw.anns {
             match a.target.as_deref() {
                 Some("get") => self.mark_accessor(at, a, &mut get),
@@ -776,6 +853,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                     match &*simple {
                         "JvmField" => bare = true,
                         "JvmStatic" => jvm_static = true,
+                        "JvmSynthetic" => odd = true,
+                        "Deprecated" => odd |= self.is_hidden(at, a),
                         "GuardedBy" if target.is_none() && !fq.as_deref().is_some_and(|q| ON_FIELDS.contains(&q)) => field.unknown = true,
                         _ => self.add_guard(at, a, &simple, fq.as_deref(), &mut field),
                     }
@@ -786,6 +865,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         if !raw.backing && !raw.delegated {
             field = Guards::default();
         }
+        // `@PublishedApi` on a property keeps its accessors' names only in compiled classes.
+        let kept = !self.same_module(at.0) && raw.anns.iter().any(|a| a.written.ends_with("PublishedApi"));
+        let member = matches!(raw.owner, Owner::Class(_)) && !kept;
+        get.mangled = raw.get.internal && member && !get.renamed;
+        set.mangled = raw.set.internal && member && !set.renamed;
         let made = Rc::new(Var {
             name: raw.name,
             owner: raw.owner,
@@ -799,7 +883,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             delegated: raw.delegated,
             ext: raw.ext,
             backing: raw.backing,
-            odd: raw.odd,
+            odd,
             wildcards: raw.wildcards,
             field,
             get,
@@ -825,7 +909,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 read_anns(f, n),
             )
         });
-        let (mut guards, mut jvm_static, mut synchronized) = (Guards::default(), false, false);
+        let (mut guards, mut jvm_static, mut synchronized, mut hidden) = (Guards::default(), false, false, false);
         let mut jvm = Some(name.clone());
         for a in anns.iter().filter(|a| a.target.is_none()) {
             let (simple, fq) = self.annotation(at, a);
@@ -833,6 +917,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 "JvmStatic" => jvm_static = true,
                 "Synchronized" => synchronized = true,
                 "JvmSynthetic" => odd = true,
+                "Deprecated" => hidden = self.is_hidden(at, a),
                 "JvmName" => {
                     jvm = match &a.value {
                         RawValue::Str(s) => Some(s.clone()),
@@ -842,8 +927,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 _ => self.add_guard(at, a, &simple, fq.as_deref(), &mut guards),
             }
         }
-        let loose = odd || internal && owner != Owner::File || anns.iter().any(|a| a.written.ends_with("JvmOverloads"));
-        let made = Rc::new(Fun { name, jvm, loose, owner, ext, jvm_static, synchronized, odd, guards });
+        let written = |name: &str| anns.iter().any(|a| a.written.ends_with(name));
+        let renamed = written("JvmName");
+        let mangled = internal && owner != Owner::File && !renamed && !written("PublishedApi");
+        let loose = odd || hidden || written("JvmOverloads");
+        let made = Rc::new(Fun { name, jvm, mangled, renamed, hidden, loose, owner, ext, jvm_static, synchronized, odd, guards });
         self.funs.insert(at, made.clone());
         made
     }
@@ -891,12 +979,26 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         Some(C::Lib(fq.into()))
     }
 
-    fn owner_class(&self, file: u32, owner: Owner) -> Option<C> {
+    fn owner_class(&mut self, file: u32, owner: Owner) -> Option<C> {
         match owner {
             Owner::Class(n) => Some(C::Src((file, n))),
+            Owner::File if self.is_part(file) => None,
             Owner::File => Some(C::Facade(file)),
             Owner::Local => None,
         }
+    }
+
+    /// Whether a file's top-level declarations are in a class with those of other files
+    /// (`@JvmMultifileClass`).
+    fn is_part(&mut self, file: u32) -> bool {
+        if let Some(&p) = self.parts.get(&file) {
+            return p;
+        }
+        let is = self.read(file, |f| {
+            f.tree.child(0, K::FileAnnotationList).is_some_and(|l| f.tree.descendants(l).any(|n| f.tree.k(n) == K::NameRef && f.text(n) == b"JvmMultifileClass"))
+        });
+        self.parts.insert(file, is);
+        is
     }
 
     /// The class around a class it is a member of.
@@ -1235,6 +1337,65 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
     }
 
+    /// `via`, for a light class that may be without the property's accessors: then it is the
+    /// field.
+    fn via_in(&mut self, at: At, v: &Var, written: Option<bool>) -> Via {
+        match Self::via(v, written) {
+            known @ (Via::Get | Via::Set) => match self.is_left_out(at) {
+                Some(false) => known,
+                Some(true) if Self::has_field(v) => Via::Field,
+                Some(true) => Via::Nothing,
+                None => Via::Unknown,
+            },
+            known => known,
+        }
+    }
+
+    /// Whether a function or a property's accessors are not in the light class: one of the types
+    /// it declares is a value class (one it leaves to be inferred counts only in another module's
+    /// compiled classes), or the accessors are a value class's own. `None`: not known.
+    fn is_left_out(&mut self, at: At) -> Option<bool> {
+        if let Some(&known) = self.left_out.get(&at) {
+            return known;
+        }
+        let (types, of_value) = match self.decl_at(at) {
+            Some(id) => {
+                let w = self.cx.sem.w;
+                let d = w.decl(id);
+                let sig = self.cx.sem.proj_sig(id);
+                let ret = (matches!(d.ret, crate::sem::stub::Hint::Text(_)) || !self.same_module(at.0)).then(|| sig.ret.clone());
+                let types: Vec<Ty> = sig.params.iter().map(|p| p.ty.clone()).chain(sig.recv.clone()).chain(ret).collect();
+                (types, self.is_value_class_member(at))
+            }
+            // Of a local class or an object literal.
+            None if at.0 == self.cur => {
+                let f = self.f;
+                let params = f.tree.child(at.1, K::ValueParameterList).into_iter().flat_map(|l| f.tree.children(l));
+                let refs: Vec<u32> = params.chain([at.1]).flat_map(|n| f.tree.children(n)).filter(|&t| f.tree.k(t) == K::TypeReference).collect();
+                (refs.into_iter().map(|t| self.cx.sem.type_of_ref(t)).collect(), false)
+            }
+            None => (vec![Ty::Unknown], false),
+        };
+        let mut out = Some(of_value && !self.is_ctor_property(at));
+        for t in &types {
+            match self.is_value_class(t) {
+                Some(true) => {
+                    out = Some(true);
+                    break;
+                }
+                Some(false) => {}
+                None if out == Some(false) => out = None,
+                None => {}
+            }
+        }
+        self.left_out.insert(at, out);
+        out
+    }
+
+    fn is_ctor_property(&self, at: At) -> bool {
+        self.read(at.0, |f| f.tree.k(at.1) == K::ValueParameter)
+    }
+
     fn var_guards(v: &Var, via: Via) -> Guards {
         match via {
             Via::Field => v.field.clone(),
@@ -1283,7 +1444,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                     .map(|d| d.node)
                     .collect();
                 for n in nodes {
-                    if Self::has_field(&self.var((*file, n))) {
+                    let var = self.var((*file, n));
+                    if var.odd {
+                        return Look::Unknown;
+                    }
+                    if Self::has_field(&var) {
                         found.push(((*file, n), true));
                     }
                 }
@@ -1301,6 +1466,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
                 for v in vars {
                     let var = self.var(v);
+                    if var.odd {
+                        return Look::Unknown;
+                    }
                     if Self::has_field(&var) && self.field_class(v, &var).as_ref() == Some(c) {
                         let fixed = self.is_static(v, &var);
                         found.push((v, fixed));
@@ -1312,10 +1480,22 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
             }
             C::Lib(fq) => {
-                return match self.cx.sem.class(fq) {
-                    Some(Cls::Lib(l)) if !l.members.iter().any(|m| &*m.name == name && matches!(m.kind, CallableKind::JavaField | CallableKind::Prop)) && !l.enum_entries.iter().any(|e| &**e == name) => Look::Missing,
-                    _ => Look::Unknown,
-                }
+                let Some(Cls::Lib(l)) = self.cx.sem.class(fq) else { return Look::Unknown };
+                let has = |l: &crate::classpath::Class| {
+                    l.members.iter().any(|m| &*m.name == name && matches!(m.kind, CallableKind::JavaField | CallableKind::Prop)) || l.enum_entries.iter().any(|e| &**e == name)
+                };
+                // A companion object's fields are the class's.
+                let companion = match &l.companion {
+                    Some(c) if &**c == name => return Look::Unknown,
+                    Some(c) => self.cx.sem.class(&format!("{fq}.{c}")),
+                    None => None,
+                };
+                let missing = match (&l.companion, companion) {
+                    (None, _) => !has(&l),
+                    (_, Some(Cls::Lib(c))) => !has(&l) && !has(&c),
+                    _ => false,
+                };
+                return if missing { Look::Missing } else { Look::Unknown };
             }
         }
         match found.len() {
@@ -1342,7 +1522,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     }
 
     /// The methods `name` a class itself declares, and whether each is static. `None`: not known.
-    fn own_methods(&mut self, c: &C, name: &str) -> Option<Vec<(Method, bool)>> {
+    /// `mangled` is set when a declaration of the name has another in the light class.
+    fn own_methods(&mut self, c: &C, name: &str, mangled: &mut bool) -> Option<Vec<(Method, bool)>> {
         let mut out = Vec::new();
         let mut funs: Vec<(At, bool)> = Vec::new();
         let mut vars: Vec<(At, bool)> = Vec::new();
@@ -1388,31 +1569,39 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 if &**fq == "kotlin.Any" && matches!(name, "hashCode" | "toString") {
                     return Some(vec![(Method::Lib(name.to_string()), false)]);
                 }
-                let of_object = &**fq == "kotlin.Any" && matches!(name, "equals" | "getClass" | "notify" | "notifyAll" | "wait" | "finalize" | "clone");
-                return (!of_object && !l.members.iter().any(any)).then(Vec::new);
+                // A Kotlin function's name in the class file is not kept (`@JvmName`).
+                return (l.origin != crate::classpath::Origin::Kotlin && !l.members.iter().any(any)).then(Vec::new);
             }
         }
         for (at, fixed) in funs {
             let fun = self.fun(at);
             match &fun.jvm {
                 Some(n) if n != name => {}
+                Some(_) if fun.mangled => *mangled = true,
+                Some(_) if !fun.renamed && self.is_left_out(at)? => {}
                 Some(_) if !fun.loose => out.push((Method::Fun(at), fixed || fun.jvm_static)),
                 _ => return None,
             }
         }
         for (at, fixed) in vars {
             let v = self.var(at);
-            if v.name != name && getter_name(&v.name) != name && setter_name(&v.name) != name || v.bare || v.constant {
+            if v.bare || v.constant {
                 continue;
             }
-            if v.odd || v.get.renamed || v.set.renamed {
-                return None;
-            }
-            if getter_name(&v.name) == name && (!v.private || v.get.body) {
-                out.push((Method::Get(at), fixed || v.jvm_static));
-            }
-            if v.mutable && setter_name(&v.name) == name && (!v.private && !v.set.private || v.set.body) {
-                out.push((Method::Set(at), fixed || v.jvm_static));
+            let get = (&v.get, Method::Get(at), !v.private || v.get.body);
+            let set = (&v.set, Method::Set(at), v.mutable && (!v.private && !v.set.private || v.set.body));
+            for (a, m, exists) in [get, set] {
+                if !exists || self.accessor_name(&m, a).is_some_and(|n| n != name) {
+                    continue;
+                }
+                if v.odd || a.renamed && a.jvm.is_none() {
+                    return None;
+                }
+                if a.mangled {
+                    *mangled = true;
+                } else if a.renamed || !self.is_left_out(at)? {
+                    out.push((m, fixed || v.jvm_static));
+                }
             }
         }
         Some(out)
@@ -1421,16 +1610,22 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// `findMethodsByName(name, checkBases = true)`. `None`: not known, or a method and one it
     /// overrides.
     fn methods(&mut self, c: &C, name: &str) -> Option<Vec<(Method, bool)>> {
-        let mut out = self.own_methods(c, name)?;
+        let mut mangled = false;
+        let mut out = self.own_methods(c, name, &mut mangled)?;
         let (supers, complete) = self.supers(c);
         for s in supers {
-            let more = self.own_methods(&s, name)?;
+            let more = self.own_methods(&s, name, &mut mangled)?;
             if !out.is_empty() && !more.is_empty() {
                 return None;
             }
             out.extend(more);
         }
-        complete.then_some(out)
+        // `java.lang.Object` has them, whether the standard library is there or not.
+        if out.is_empty() && matches!(name, "equals" | "hashCode" | "toString" | "getClass" | "notify" | "notifyAll" | "wait" | "finalize" | "clone") {
+            return None;
+        }
+        // What overrides an internal member is internal without saying so.
+        (complete && !(mangled && !out.is_empty())).then_some(out)
     }
 
     /// The class around a class for a name's lookup, and whether only its static members count
@@ -1523,7 +1718,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             let file = &self.cx.sem.w.files[self.cur as usize];
             if name == facade_simple_name(self.f) && file.decls.iter().any(|d| d.parent == crate::sem::stub::NONE && matches!(d.kind, DeclKind::Fun | DeclKind::Prop)) {
-                return Look::Found(C::Facade(self.cur));
+                return if self.is_part(self.cur) { Look::Unknown } else { Look::Found(C::Facade(self.cur)) };
             }
         }
         match self.class_outward(c, name) {
@@ -1640,12 +1835,30 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
     }
 
-    fn method_name(&mut self, m: &Method) -> String {
-        match m {
-            Method::Fun(at) => self.fun(*at).name.clone(),
-            Method::Get(at) => getter_name(&self.var(*at).name),
-            Method::Set(at) => setter_name(&self.var(*at).name),
+    fn method_name(&mut self, m: &Method) -> Option<String> {
+        Some(match m {
+            Method::Fun(at) => self.fun(*at).jvm.clone()?,
+            Method::Get(at) => {
+                let v = self.var(*at);
+                self.accessor_name(m, &v.get)?
+            }
+            Method::Set(at) => {
+                let v = self.var(*at);
+                self.accessor_name(m, &v.set)?
+            }
             Method::Lib(n) => n.clone(),
+        })
+    }
+
+    /// The JVM name of the accessor `a` that `m` is; `None`: not known, or no accessor.
+    fn accessor_name(&mut self, m: &Method, a: &Accessor) -> Option<String> {
+        if a.renamed {
+            return a.jvm.clone();
+        }
+        match m {
+            Method::Get(at) => Some(getter_name(&self.var(*at).name)),
+            Method::Set(at) => Some(setter_name(&self.var(*at).name)),
+            _ => None,
         }
     }
 
@@ -1653,7 +1866,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     fn guard_text(&mut self, e: &Expr) -> Option<String> {
         let of_method = |g: &mut Self, m: &Method| {
             let c = g.method_class(m)?;
-            Some((c, format!("{}()", g.method_name(m))))
+            Some((c, format!("{}()", g.method_name(m)?)))
         };
         let (class, selector) = match &e.kind {
             Kind::This(c) => (c.clone(), "this".to_string()),
@@ -1684,37 +1897,77 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     /// The type a guard's lock is of when lint does not check such locks; `None`: not known.
     fn unsupported(&mut self, e: &Expr) -> Option<Option<&'static str>> {
-        let t = match &e.kind {
+        let (t, of) = match &e.kind {
+            Kind::This(c) | Kind::Class(c) => return self.unsupported_class(c),
             Kind::Field(at, _) | Kind::Itself(Member::Field(at)) => {
                 if self.var(*at).constant {
-                    return Some(None);
+                    // An object is its own class, an enum entry's type is the enum.
+                    let own = if self.class(*at).shape == Shape::Entry { self.class(*at).around.map(|n| (at.0, n))? } else { *at };
+                    return self.unsupported_class(&C::Src(own));
                 }
-                self.type_of_var(*at)
+                (self.type_of_var(*at), *at)
             }
             Kind::Method(m, _) | Kind::Itself(Member::Method(m)) => match m {
                 Method::Fun(at) => {
                     let t = self.decl_at(*at).map_or(Ty::Unknown, |id| self.cx.sem.proj_sig(id).ret.clone());
-                    match psi::body_expression(self.f, at.1) {
+                    let t = match psi::body_expression(self.f, at.1) {
                         Some(e) if at.0 == self.cur && matches!(t, Ty::Unknown) => self.cx.sem.type_of(e),
                         _ => t,
-                    }
+                    };
+                    (t, *at)
                 }
-                Method::Get(at) => self.type_of_var(*at),
+                Method::Get(at) => (self.type_of_var(*at), *at),
                 Method::Set(_) | Method::Lib(_) => return Some(None),
             },
             _ => return Some(None),
         };
         let fq = match &t {
             Ty::Class { fq, .. } => fq.clone(),
-            Ty::Param { .. } => return Some(None),
+            Ty::Param { name, .. } => {
+                for bound in self.bounds(of, name)? {
+                    if let Some(message) = self.unsupported_type(ty::fq_of(&bound)?)? {
+                        return Some(Some(message));
+                    }
+                }
+                return Some(None);
+            }
             Ty::Unknown => return None,
         };
+        self.unsupported_type(&fq)
+    }
+
+    fn unsupported_type(&mut self, fq: &str) -> Option<Option<&'static str>> {
         for (lock, message) in UNSUPPORTED {
-            if self.is_a(&fq, lock)? {
+            if self.is_a(fq, lock)? {
                 return Some(Some(message));
             }
         }
         Some(None)
+    }
+
+    fn unsupported_class(&mut self, c: &C) -> Option<Option<&'static str>> {
+        let (supers, complete) = self.supers(c);
+        for (lock, message) in UNSUPPORTED {
+            let is = |c: &C| matches!(c, C::Lib(fq) if &**fq == *lock);
+            if is(c) || supers.iter().any(is) {
+                return Some(Some(message));
+            }
+        }
+        complete.then_some(None)
+    }
+
+    /// The upper bounds of the type parameter `name` that a declaration's type is.
+    fn bounds(&mut self, of: At, name: &str) -> Option<Vec<Ty>> {
+        let mut id = self.decl_at(of)?;
+        let w = self.cx.sem.w;
+        while !w.decl(id).type_params.iter().any(|p| &**p == name) {
+            id.1 = w.decl(id).parent;
+            if id.1 == crate::sem::stub::NONE {
+                return None;
+            }
+        }
+        let ctx = self.cx.sem.decl_ctx(id, true);
+        Some(w.decl(id).type_param_bounds.iter().filter(|b| &*b.0 == name).map(|b| self.cx.sem.resolve_text(&b.1, &ctx)).collect())
     }
 
     // --- locks ----------------------------------------------------------------------------
@@ -1817,9 +2070,10 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 if self.is_final(s)? { self.is_final(r) } else { Some(false) }
             }
             K::NameRef => match self.named(e) {
+                Named::Var(at) if !self.same_module(at.0) => None,
                 Named::Var(at) => {
                     let v = self.var(at);
-                    match Self::via(&v, Some(false)) {
+                    match self.via_in(at, &v, Some(false)) {
                         Via::Field => Some(!v.mutable),
                         Via::Get | Via::Nothing => Some(true),
                         Via::Set | Via::Unknown => None,
@@ -1887,9 +2141,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             _ => {}
         }
         match self.named(sel) {
+            // Its getter to lint, most often, which is not the field a guard names.
+            Named::Var(at) if !self.same_module(at.0) => Look::Unknown,
             Named::Var(at) => {
                 let v = self.var(at);
-                match Self::via(&v, Some(false)) {
+                match self.via_in(at, &v, Some(false)) {
                     Via::Field => {
                         let q = q(self);
                         self.field_lock(at, q)
@@ -1973,6 +2229,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// Whether holding `l` is holding what `g` names; `None`: not known.
     fn fulfils(&mut self, g: &Expr, l: &Expr) -> Option<bool> {
         match (&g.kind, &l.kind) {
+            // Two that nothing stands before fit either way round (`isJavaLexicalThis`).
+            (Kind::This(want), Kind::This(have)) if matches!((&g.q, &l.q), (Q::None, Q::None)) => self.related(have, want),
             (Kind::This(want), Kind::This(have)) => match g.q.same(&l.q) {
                 Some(false) => Some(false),
                 same => self.inherits(have, want).and_then(|i| if i { same } else { Some(false) }),
@@ -2002,11 +2260,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
             }
             (Kind::This(_), Kind::Foreign) => if matches!(g.q, Q::None) { Some(false) } else { None },
-            (Kind::Class(want), Kind::Class(have)) => match (self.inherits(have, want), self.inherits(want, have)) {
-                (Some(true), _) | (_, Some(true)) => Some(true),
-                (Some(false), Some(false)) => Some(false),
-                _ => None,
-            },
+            (Kind::Class(want), Kind::Class(have)) => self.related(have, want),
             (Kind::Field(a, fixed), Kind::Field(b, _)) => {
                 if a != b {
                     Some(false)
@@ -2030,6 +2284,15 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             (Kind::Method(Method::Lib(_), _) | Kind::Itself(Member::Method(_)), Kind::Foreign) => None,
             _ => Some(false),
+        }
+    }
+
+    /// Whether one of two classes inherits from the other.
+    fn related(&mut self, a: &C, b: &C) -> Option<bool> {
+        match (self.inherits(a, b), self.inherits(b, a)) {
+            (Some(true), _) | (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
         }
     }
 
@@ -2138,7 +2401,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     fn guarded_fun(&mut self, d: u32, out: &mut Sink) {
         let at = (self.cur, d);
         let fun = self.fun(at);
-        if !fun.guards.any || fun.odd || self.has_value_class(at) {
+        if !fun.guards.any || fun.odd {
             return;
         }
         let Some(own) = self.owner_class(self.cur, fun.owner) else { return };
@@ -2146,7 +2409,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let off = self.name_start(d);
         self.validate(&fun.guards, &own, &member, false, d, off, out);
         // The static method in the outer class.
-        if let (true, C::Src(c)) = (fun.jvm_static, &own) {
+        if let (true, C::Src(c)) = (fun.jvm_static && (fun.renamed || self.is_left_out(at) == Some(false)), &own) {
             if self.class(*c).shape == Shape::Companion {
                 if let Some(o) = self.outer(*c) {
                     self.validate(&fun.guards, &C::Src(o), &member, true, d, off, out);
@@ -2155,12 +2418,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
     }
 
-    /// Whether a function's JVM name has a suffix for a value class among its types.
-    fn has_value_class(&mut self, at: At) -> bool {
-        let Some(id) = self.decl_at(at) else { return false };
-        let sig = self.cx.sem.proj_sig(id);
-        let types: Vec<Ty> = sig.params.iter().map(|p| p.ty.clone()).chain(sig.recv.clone()).chain([sig.ret.clone()]).collect();
-        types.iter().any(|t| self.is_value_class(t) == Some(true))
+    fn is_value_class_member(&mut self, at: At) -> bool {
+        let w = self.cx.sem.w;
+        self.decl_at(at).map(|id| (id.0, w.decl(id).parent)).is_some_and(|p| p.1 != crate::sem::stub::NONE && w.decl(p).flags & flag::VALUE != 0)
     }
 
     fn is_value_class(&mut self, t: &Ty) -> Option<bool> {
@@ -2183,6 +2443,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 self.validate(&v.field, &c, &Member::Field(at), c != own, d, psi::psi_start(self.f, d), out);
             }
         }
+        if self.is_value_class_member(at) {
+            return;
+        }
         let name = self.name_start(d);
         for (a, m, exists) in [(&v.get, Method::Get(at), true), (&v.set, Method::Set(at), v.mutable)] {
             if a.guards.any && exists && !a.renamed && !v.jvm_static && !v.bare && !v.delegated && (a.body || !v.private && !a.private) {
@@ -2196,7 +2459,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     /// `visitField` for a guarded field: the accessors without a body read and write it.
     fn default_accessors(&mut self, at: At, v: &Rc<Var>, out: &mut Sink) {
-        if !self.accessed_field(at, v) || v.wildcards {
+        if !self.accessed_field(at, v) || !is_looked_up(&v.name) || v.wildcards {
             return;
         }
         if v.owner == Owner::Local {
@@ -2256,7 +2519,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// Whether a type is written the same as a method's result and as its parameter: no type
     /// argument gets a wildcard from the class's own variance.
     fn same_in_java(&mut self, t: &Ty) -> bool {
-        let Ty::Class { fq, args, .. } = t else { return matches!(t, Ty::Param { .. }) };
+        let Ty::Class { fq, args, flex_mut, .. } = t else { return matches!(t, Ty::Param { .. }) };
         let variances: Vec<Variance> = match self.cx.sem.class(fq) {
             Some(Cls::Proj(id)) => self.cx.sem.w.decl(id).type_param_variance.clone(),
             Some(Cls::Lib(l)) => l.type_params.iter().map(|p| p.variance).collect(),
@@ -2270,8 +2533,10 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 return false;
             }
             match (a.variance, variances.get(i)) {
-                (Variance::In | Variance::Out, _) | (_, Some(Variance::Inv)) => true,
-                (_, Some(Variance::Out)) => self.is_final_class(&a.ty),
+                (Variance::In | Variance::Out, Some(Variance::Inv)) => true,
+                // Java's `Set` is `MutableSet` and `Set` in one.
+                (_, Some(Variance::Inv)) if !flex_mut => true,
+                (Variance::Inv, Some(Variance::Inv)) | (Variance::Inv | Variance::Out, Some(Variance::Out)) => self.is_final_class(&a.ty),
                 _ => false,
             }
         })
@@ -2297,9 +2562,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         if v.field.any {
             self.validate(&v.field, &own, &Member::Field(at), false, d, off, out);
         }
-        let get = v.get.guards.any && !v.get.renamed && !is_prefixed(&v.name);
-        let set = v.set.guards.any && !v.set.renamed && !is_prefixed(&v.name) && v.mutable;
-        if (get || set) && !v.private && !v.bare {
+        let found = |a: &Accessor| a.guards.any && !a.renamed && !a.mangled;
+        if (found(&v.get) || found(&v.set) && v.mutable) && is_looked_up(&v.name) && !v.private && !v.bare {
             let t = self.type_of_var(at);
             if self.is_value_class(&t) == Some(false) {
                 out.report(
@@ -2341,7 +2605,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                             continue;
                         }
                         let v = self.var(at);
-                        let guarded = match via.unwrap_or_else(|| Self::via(&v, self.is_written(self.whole(n)))) {
+                        let guarded = match via.unwrap_or_else(|| self.via_in(at, &v, self.is_written(self.whole(n)))) {
                             Via::Field => v.field.any,
                             via @ (Via::Get | Via::Set) => Self::var_guards(&v, via).any || v.field.any && self.accessed_field(at, &v),
                             Via::Nothing | Via::Unknown => false,
@@ -2371,7 +2635,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             return None;
         }
         let at = self.at_decl(id);
-        self.fun(at).guards.any.then_some(at)
+        let fun = self.fun(at);
+        (fun.guards.any && !fun.hidden).then_some(at)
     }
 
     /// `getContainingUMethod`: the function, accessor or constructor a place is in. `None` for a
@@ -2424,6 +2689,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let (owner, jvm_static, synchronized, guards, member) = if accessor {
             let Some(p) = f.tree.parent_of(m) else { return };
             let at = (self.cur, p);
+            if self.is_value_class_member(at) {
+                return;
+            }
             let v = self.var(at);
             let (a, member) = if v.get.node == Some(m) { (&v.get, Method::Get(at)) } else { (&v.set, Method::Set(at)) };
             (v.owner, v.jvm_static, a.synchronized, a.guards.clone(), member)
@@ -2524,10 +2792,10 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         for m in &all {
             let guarded = match m {
-                Member::Method(Method::Fun(at)) => self.same_module(at.0) && self.fun(*at).guards.any,
+                Member::Method(Method::Fun(at)) => self.same_module(at.0) && self.fun(*at).guards.any && !self.fun(*at).hidden,
                 Member::Method(Method::Get(at)) => {
                     let v = self.var(*at);
-                    self.same_module(at.0) && !v.ctor && Self::via(&v, Some(false)) == Via::Get && v.get.guards.any
+                    self.same_module(at.0) && !v.ctor && self.via_in(*at, &v, Some(false)) == Via::Get && v.get.guards.any
                 }
                 _ => false,
             };
@@ -2593,7 +2861,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let (at, via) = match self.named(n) {
             Named::Var(at) if self.same_module(at.0) => {
                 let v = self.var(at);
-                (at, Self::via(&v, self.is_written(whole)))
+                (at, self.via_in(at, &v, self.is_written(whole)))
             }
             Named::FieldWord => match self.field_word(n) {
                 Some(x) => x,
@@ -3095,7 +3363,6 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let mut open = std::mem::take(&mut s.open);
         open.retain(|l| !unknown && unlocked.iter().all(|u| self.same_lock(l, u) == Some(false)));
         s.open = open;
-        let before = s.held.len();
         if unknown {
             s.held.push(Held::Any);
         }
@@ -3107,8 +3374,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         for &c in kids.iter().filter(|&&c| tree.k(c) == K::Block) {
             self.visit(c, s, out);
         }
-        if unknown {
-            s.held.remove(before);
+        // A `try` in it can have taken locks from before it: it is not where it was put.
+        if let Some(i) = s.held.iter().rposition(|l| matches!(l, Held::Any)).filter(|_| unknown) {
+            s.held.remove(i);
         }
         let mut held = std::mem::take(&mut s.held);
         held.retain(|l| match l {

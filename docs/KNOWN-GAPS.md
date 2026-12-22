@@ -360,8 +360,8 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 
 Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
 compiles to, resolves the text of each guard as lint does, and walks the methods that use something
-guarded with the locks held on the way. On its fixtures it finds 1,708 of lint's 1,806
-(`tests/fixtures/lint-types/guarded_by/`, 98 in the cases' `missed.txt`), with no extra. A lock it
+guarded with the locks held on the way. On its fixtures it finds 2,213 of lint's 2,416
+(`tests/fixtures/lint-types/guarded_by/`, 203 in the cases' `missed.txt`), with no extra. A lock it
 cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
 Left to lint:
 
@@ -370,7 +370,9 @@ Left to lint:
   reported as unresolved only when another package has a class of that name and no `.java` file may
   declare it.
 - **Other Gradle modules:** the uses of what another module guards. lint reads it from the
-  compiled classes.
+  compiled classes. There a property is its getter, so that `synchronized(lock)` does not hold what
+  the guard `lock` names, the field, and lint reports the use inside. greenlight takes a lock that
+  is another module's property for any lock (`modules`, recorded with `gradle lint`).
 - **Names of other files' classes:** a use of a top-level declaration whose guard is a top-level
   lock of another file (`FooKt.lock`), and `FooKt.class` for another file.
 - **Receivers and locks the resolver does not type:** an element of a list or map whose type is
@@ -386,8 +388,15 @@ Left to lint:
   second report lint makes of a use in them when the function around is looked at too.
 - **A guarded `operator fun invoke`** called on `this` or on an object (`this(1)`, `Foo(1)`), and
   extensions declared as members with a receiver that is a literal (`1.extension`).
-- **Value classes:** the default accessors of a guarded property of such a type, and guards on
-  functions whose JVM name they change.
+- **Value classes:** the default accessors of a guarded property of such a type, and uses whose
+  guard is a function or getter that leaves such a type to be inferred.
+- **Members Java does not see:** `@JvmSynthetic` and `@Deprecated(level = HIDDEN)` properties and
+  functions, as what is guarded or as a guard, and `expect`, `actual` and `external` ones.
+- **`@JvmMultifileClass` files:** the guards and uses of their top-level declarations.
+- **Classes a Kotlin library declares:** a method or getter of a superclass as a guard, whose name
+  in the class file may be another (`@JvmName`), and what a companion object there declares.
+- **Annotations of the project or another library called `GuardedBy`** whose value is a default, an
+  array or one of several arguments.
 - **`@JvmStatic` functions guarded by `this`** called elsewhere: lint looks at one of the two
   methods they compile to, by the call.
 - **Guards on the parameters of functions**, which the annotation does not allow.

@@ -1819,14 +1819,17 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     /// Whether a contract of what a call calls can make a smart cast.
     fn contract(&mut self, call: u32) -> Casts {
-        let Ok(all) = self.cx.callees_rc(call) else { return Casts::None };
+        let implies = |g: &Self, id: DeclId| g.read(id.0, |f| f.text_str(g.cx.sem.w.decl(id).node).contains("implies"));
+        let Ok(all) = self.cx.callees_rc(call) else {
+            let Some(callee) = self.f.tree.first_child(call) else { return Casts::None };
+            let named = self.free(name_of(self.f, callee), DeclKind::Fun);
+            return if named.into_iter().any(|id| implies(self, id)) { Casts::Some } else { Casts::None };
+        };
         let mut casts = Casts::None;
         for c in all.iter().filter(|c| c.sig.flags & flag::CONTRACT != 0) {
             casts = casts.max(match c.sig.decl {
-                Some(id) => {
-                    let implies = self.read(id.0, |f| f.text_str(self.cx.sem.w.decl(id).node).contains("implies"));
-                    if implies { Casts::Some } else { Casts::None }
-                }
+                Some(id) if implies(self, id) => Casts::Some,
+                Some(_) => Casts::None,
                 None if c.sig.owner.starts_with("kotlin") && &*c.sig.owner != "kotlin.test" => Casts::None,
                 // Of a library's contracts nothing else is known. Of a function that takes another
                 // they say how often that one is called.
@@ -1845,7 +1848,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         w.files.iter().any(|fs| fs.decls.iter().any(|d| d.name == *name && d.receiver.is_none() && d.parent != crate::sem::stub::NONE))
     }
 
-    /// Whether a class of the project overrides a member.
+    /// Whether a class of the project overrides a member, or has another of the name beside it.
     fn is_overridden(&mut self, at: At) -> bool {
         if let Some(&known) = self.overridden.get(&at) {
             return known;
@@ -1856,7 +1859,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             let d = w.decl(id);
             let own = C::Src(self.at_decl((id.0, d.parent)));
             for (i, fs) in w.files.iter().enumerate() {
-                for o in fs.decls.iter().filter(|o| o.flags & flag::OVERRIDE != 0 && o.name == d.name && o.kind == d.kind && o.parent != crate::sem::stub::NONE) {
+                for o in fs.decls.iter().filter(|o| o.name == d.name && o.kind == d.kind && o.parent != crate::sem::stub::NONE) {
                     let c = C::Src(self.at_decl((i as u32, o.parent)));
                     found |= c != own && self.inherits(&c, &own) != Some(false);
                 }

@@ -2652,6 +2652,14 @@ impl<'a> Sem<'a> {
         !complete || ty::fq_of(t).is_none() || mems.iter().any(|m| m.sig.recv.is_some())
     }
 
+    /// Whether a class has properties of one name and different types from two supertypes, neither
+    /// overriding the other.
+    fn are_of_two_types(&mut self, mems: &[Mem]) -> bool {
+        let mut plain = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none());
+        let Some(first) = plain.next() else { return false };
+        plain.any(|m| m.sig.ret != first.sig.ret && m.sig.owner != first.sig.owner && !self.strict_subclass(&first.sig.owner, &m.sig.owner))
+    }
+
     /// Whether `name` at `at` may be a member extension (`val View.x` in a class around) on a receiver
     /// nearer than the one it was found on, which comes first: `found` has the functions of a call, or
     /// it is a value.
@@ -2677,6 +2685,9 @@ impl<'a> Sem<'a> {
                         None => !nodes.is_empty() || mems.iter().any(|m| m.sig.kind == kind && m.sig.recv.is_none()),
                     };
                     if own && nearer.is_none() {
+                        if found.is_none() && self.are_of_two_types(&mems) {
+                            return true;
+                        }
                         nearer = Some(receivers.len());
                     }
                     extensions.extend(mems.into_iter().map(|m| m.sig).filter(|s| s.kind == kind && s.recv.is_some()));
@@ -2717,8 +2728,11 @@ impl<'a> Sem<'a> {
                     let of = f.tree.parent_of(n).filter(|&p| matches!(f.tree.k(p), K::DotQualified | K::SafeQualified)).and_then(|p| f.tree.first_child(p)).filter(|&r| r != n);
                     if let Some(of) = of {
                         let t = self.type_of(of);
-                        if t != Ty::Unknown && self.members(&t, name_str(f.text(n))).0.iter().any(|m| self.may_be_hidden(&m.sig, n, Some(&t))) {
-                            return true;
+                        if t != Ty::Unknown {
+                            let mems = self.members(&t, name_str(f.text(n))).0;
+                            if self.are_of_two_types(&mems) || mems.iter().any(|m| self.may_be_hidden(&m.sig, n, Some(&t))) {
+                                return true;
+                            }
                         }
                         continue;
                     }

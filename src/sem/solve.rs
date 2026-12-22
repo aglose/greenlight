@@ -1282,7 +1282,7 @@ impl<'a> Sem<'a> {
     // --- choosing among candidates ------------------------------------------------------------
 
     /// Whether the class `a` is a proper subclass of the class `b`.
-    fn strict_subclass(&mut self, a: &str, b: &str) -> bool {
+    pub(super) fn strict_subclass(&mut self, a: &str, b: &str) -> bool {
         if a == b {
             return false;
         }

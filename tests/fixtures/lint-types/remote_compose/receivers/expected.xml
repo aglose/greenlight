@@ -1,0 +1,880 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;receivers&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="receivers"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    if (this is Has) { use(LocalDensity); use(LocalContext) } else use(LocalDensity)"
+        errorLine2="                                                                       ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="18"
+            column="72"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    use(LocalDensity)"
+        errorLine2="        ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="19"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="        else -> use(LocalDensity)"
+        errorLine2="                    ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="32"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    with(a) { if (this is Has) use(LocalDensity) else use(LocalDensity) }"
+        errorLine2="                                                          ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="56"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    with(a) { if (this@SmartWith is Has) use(LocalDensity) else use(LocalDensity) }"
+        errorLine2="                                                                    ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="57"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    a.run { use(LocalDensity) }"
+        errorLine2="                ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="66"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    with(a) { use(LocalDensity) }"
+        errorLine2="                  ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="81"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="        if (this is Has3) use(LocalDensity) else use(LocalDensity)"
+        errorLine2="                                                     ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="101"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="        when (this) { is Has3 -> use(LocalDensity); else -> use(LocalDensity) }"
+        errorLine2="                                                                ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="102"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    if (this == h) use(LocalDensity)"
+        errorLine2="                       ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="116"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    rec2(f = { use(LocalDensity) }, a = LocalDensity)"
+        errorLine2="                                        ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="29"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    gen(i) { use(LocalDensity, LocalContext) }"
+        errorLine2="                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="31"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    gen(rn) { use(LocalDensity) }"
+        errorLine2="                  ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="32"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    rec(fun(r: Rec) { use(LocalDensity) })"
+        errorLine2="                          ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="37"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    val f6 = { use(LocalDensity) } as Rec.() -> Unit"
+        errorLine2="                   ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="44"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    buildList&lt;Any> { use(LocalDensity); this.add(LocalContext) }"
+        errorLine2="                                                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="50"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    buildList&lt;Any> { use(LocalDensity); this.add(LocalContext) }"
+        errorLine2="                         ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="50"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    buildString { use(LocalDensity) }"
+        errorLine2="                      ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="51"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    sequence&lt;Any> { yield(LocalDensity) }"
+        errorLine2="                          ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="52"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    r.also { use(LocalDensity) }.apply { use(LocalDensity) }"
+        errorLine2="                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="55"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="fun Def(f: Rec.() -> Unit = { use(LocalDensity) }, g: (Rec) -> Unit = { use(LocalDensity) }) {}"
+        errorLine2="                                                                            ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="66"
+            column="77"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="fun Boxes(b: Box&lt;Rec>, c: Box&lt;out Rec>, d: Box&lt;*>) { b.on { LocalDensity }; b.In().on { LocalDensity }; c.on { LocalDensity }; d.on { LocalDensity }; with(b) { on { LocalDensity } }; Box(Rec()).on { LocalDensity } }"
+        errorLine2="                                                                                                                                      ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Lambdas.kt"
+            line="73"
+            column="135"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    do { val x = 1; val LocalDensity = 1; use(LocalDensity) } while (x == 1 &amp;&amp; LocalDensity == use(LocalContext))"
+        errorLine2="                                                                                                   ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="15"
+            column="100"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    for (LocalDensity in listOf(LocalDensity)) use(LocalDensity)"
+        errorLine2="                                ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="16"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    when (val LocalDensity = LocalDensity) { else -> use(LocalDensity) }"
+        errorLine2="                             ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="17"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    run { val (LocalDensity, b) = LocalDensity to 1; use(LocalDensity) }"
+        errorLine2="                                  ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="18"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    val f3: (LocalDensity: Int) -> Any = { LocalDensity }"
+        errorLine2="                                           ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="21"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    run { val LocalDensity by lazy { LocalDensity }; use(LocalDensity) }"
+        errorLine2="                                     ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="24"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    run { fun LocalDensity() { }; use(LocalDensity) }"
+        errorLine2="                                      ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="27"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    try { val LocalDensity = 1 } catch (e: Exception) { use(LocalDensity) } finally { use(LocalDensity) }"
+        errorLine2="                                                            ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="31"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    try { val LocalDensity = 1 } catch (e: Exception) { use(LocalDensity) } finally { use(LocalDensity) }"
+        errorLine2="                                                                                          ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="31"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    if (p == 1) { val LocalDensity = 1 } else { use(LocalDensity) }"
+        errorLine2="                                                    ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="32"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    while (p == 1) { use(LocalDensity); val LocalDensity = 1; use(LocalDensity) }"
+        errorLine2="                         ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="33"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    `LocalDensity`.current"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="36"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    use(`LocalDensity`, &quot;$`LocalDensity` ${`LocalDensity`}&quot;)"
+        errorLine2="        ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="37"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    use(`LocalDensity`, &quot;$`LocalDensity` ${`LocalDensity`}&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="37"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    use(`LocalDensity`, &quot;$`LocalDensity` ${`LocalDensity`}&quot;)"
+        errorLine2="                                           ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="37"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    val s = &quot;é🙂🙂&quot; + LocalDensity.current; use(&quot;👨‍👩‍👧&quot;, LocalDensity)"
+        errorLine2="                      ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="38"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    val s = &quot;é🙂🙂&quot; + LocalDensity.current; use(&quot;👨‍👩‍👧&quot;, LocalDensity)"
+        errorLine2="                                                            ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="38"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1=" use(&quot; &quot;, LocalDensity)"
+        errorLine2="          ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="39"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    object { val LocalContext = 1; init { use(LocalContext, LocalDensity) }; val z = LocalContext }"
+        errorLine2="                                                            ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="40"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    object { init { use(LocalContext, LocalDensity) }; val LocalContext = 1 }"
+        errorLine2="                                      ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="41"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    class K(a: Any = LocalDensity, val b: Any = LocalContext) { val LocalDensity = 1; val c = LocalDensity }"
+        errorLine2="                                                ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="42"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    class K(a: Any = LocalDensity, val b: Any = LocalContext) { val LocalDensity = 1; val c = LocalDensity }"
+        errorLine2="                                                ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="42"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    class K(a: Any = LocalDensity, val b: Any = LocalContext) { val LocalDensity = 1; val c = LocalDensity }"
+        errorLine2="                     ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="42"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    class K2(LocalDensity: Any = LocalDensity) { val c = LocalDensity; fun d() { LocalDensity }; init { use(LocalDensity) } }"
+        errorLine2="                                                                                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="43"
+            column="82"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    class K3 { constructor(LocalDensity: Any) { use(LocalDensity, LocalContext) }; constructor() : this(LocalDensity) }"
+        errorLine2="                                                                  ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="44"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    class K3 { constructor(LocalDensity: Any) { use(LocalDensity, LocalContext) }; constructor() : this(LocalDensity) }"
+        errorLine2="                                                                                                        ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="44"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    x = LocalDensity.also { x = LocalContext }"
+        errorLine2="                                ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="46"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    x = LocalDensity.also { x = LocalContext }"
+        errorLine2="        ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="46"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalDensity` in a `@RemoteComposable` will bake static values into the document. Use `LocalRemoteDensity.current` instead to support dynamic host density."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    p.let { l.map { LocalDensity -> LocalDensity }; LocalDensity }"
+        errorLine2="                                                    ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="48"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="fun WithProp.Recv() { use(LocalDensity); use(LocalContext); with(&quot;&quot;) { use(LocalContext) }; &quot;&quot;.apply { use(LocalContext, this@Recv.LocalDensity) }; &quot;&quot;.LocalContext }"
+        errorLine2="                                             ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="53"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    object : WithProp by w { fun a() { LocalDensity }; fun b() { LocalContext } }"
+        errorLine2="                                                                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="56"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="RemoteCompositionLocalUsage"
+        severity="Warning"
+        message="Using `LocalContext` in a `@RemoteComposable` will bake static values into the document at capture time. The captured context will not represent the host player&apos;s context. For loading resources, use host-resolved alternatives like named RemoteString expressions fed with values from app resources by the host device to the player."
+        category="Correctness"
+        priority="5"
+        summary="Usage of standard Compose CompositionLocals in Remote Compose"
+        explanation="Using standard Compose CompositionLocals (such as LocalDensity, LocalContext, or LocalConfiguration) inside a @RemoteComposable is not recommended. Their values are statically resolved at capture time and baked into the document, so they will not adapt to the player device at runtime. Use Remote Compose equivalents (e.g. LocalRemoteDensity) or responsive layout primitives instead."
+        errorLine1="    o.apply { use(LocalDensity, LocalContext) }"
+        errorLine2="                                ~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Locals.kt"
+            line="60"
+            column="33"/>
+    </issue>
+
+</issues>

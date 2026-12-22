@@ -8,12 +8,13 @@
 # action.yml, scripts/install.sh, Cargo.toml's binstall metadata and the Homebrew cask
 # download them by these names.
 #
-# --pgo: profile-guided optimization. An instrumented build is run over tests/fixtures (detekt,
+# --pgo: profile-guided optimization. Releases are built without it: on bench/synth its binary runs
+# as fast as the plain one (x86-64 Linux, within 1%), and it more than doubles the build. It is kept
+# to measure again with other fixtures or toolchains. An instrumented build is run over tests/fixtures (detekt,
 # lint, ktlint and type fixtures: the lexer, parser, resolver and rules on real code), its
 # profiles merged with the toolchain's llvm-profdata (`rustup component add llvm-tools`), and the
 # release rebuilt with them. It needs a binary the build machine can run (no cross builds). If any
-# step of it fails, the plain release build is made instead and a warning says so: a release is
-# never held up by its optimization.
+# step of it fails, the plain release build is made instead and a warning says so.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -40,6 +41,19 @@ native() {
 
 # Unset RUSTFLAGS from the environment is fine; one that is set is kept and added to.
 base_flags=${RUSTFLAGS:-}
+
+# macOS: thin LTO, not Cargo.toml's fat. These are the slowest legs, on three cores, and a release
+# waits for them: fat LTO's last step runs on one core. The higher import limit (LLVM's default is
+# 100) gives back most of the speed that thin LTO costs: on x86-64 Linux the build takes 200 s
+# instead of 289 on three cores, for a binary about 1% slower on bench/synth. A profile set in the
+# environment wins.
+case $target in
+  *-apple-darwin)
+    export CARGO_PROFILE_RELEASE_LTO="${CARGO_PROFILE_RELEASE_LTO:-thin}"
+    export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-6}"
+    base_flags="${base_flags:+$base_flags }-Cllvm-args=-import-instr-limit=300"
+    ;;
+esac
 flags() { printf '%s' "${base_flags:+$base_flags }$1"; }
 
 build() {
@@ -95,7 +109,7 @@ if [ "$pgo" = --pgo ]; then
 else
   build "" target
 fi
-# What the build cost, PGO or not, for comparing the two in the release run's logs.
+# What the build cost, PGO or not, for comparing the two.
 say "build of $target${pgo:+ ($pgo)}: $(($(date +%s) - start)) s"
 
 bin=target/$target/release/$exe

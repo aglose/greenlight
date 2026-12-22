@@ -9,14 +9,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 
-// A second read in a lambda that is not composable would not count, but the overloads of
-// `LinearProgressIndicator` (`progress: Float` and `progress: () -> Float`) disagree, so whether
-// `{ shown }` runs in composition is not known: taken as a composition read, silent. (The
-// specification reports this case.)
+// A second read in a lambda that is not composable (`progress: () -> Float`) does not count: the
+// first is reported.
 @Composable
 fun Progress(loading: Boolean) {
     val shown by animateFloatAsState(if (loading) 1f else 0f, label = "shown")
-    LinearProgressIndicator(progress = { shown }, modifier = Modifier.alpha(shown))
+    LinearProgressIndicator(progress = { shown }, modifier = Modifier.alpha(shown)) // EXPECT
 }
 
 // Two reads, each in a call this rule reports: both reported.

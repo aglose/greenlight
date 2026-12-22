@@ -176,25 +176,36 @@ Remaining work to reach real parity on `callisto`/`home`:
 
    `UElementAsPsi` (`u_element_as_psi`) was ported afterwards: it is on by default in lint 9.6 (not off, as first triaged), and a `JDK_SET` issue, so it runs only in custom-lint-check modules (a JVM module applying `com.android.lint`). Its 11 fixture cases (`tools/lint/oracle-jdk.sh`) hold 208 lint findings, of which greenlight makes 183 and leaves 25; on slack-lints' `slack-lint-checks` (lint 9.6 run on its sources with lint-api's classpath) it makes 31 of lint's 48 and on compose-lints' `compose-lint-checks` none of 4 (all `UParameter.name`), with no extra finding in either. `docs/KNOWN-GAPS.md` lists what it leaves.
 
-   The remaining **45** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
+   Another batch followed, against lint 9.6 (fixture findings: lint's, then greenlight's; no extra finding on any fixture). `docs/KNOWN-GAPS.md` lists what each leaves to lint.
+
+   | Check (module) | lint findings | greenlight | Notes |
+   |---|---|---|---|
+   | `GuardedBy` (`guarded_by`) | 2,824 | 2,554 | Off by default. |
+   | `ReflectionAnnotation` (`keep_rule`) | 3,257 | 2,610 | Off by default, the certain subset. |
+   | `ReflectionWithoutKeepAnnotations` (`androidx_annotation_keep`) | 1,447 | 1,239 | From `androidx.annotation:annotation-keep`'s lint.jar, the certain subset. |
+   | `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope`, `UnrememberedGetBackStackEntry` (`androidx_navigation_compose`) | 960 | 693 | Silent where a smart cast before the call may change what it resolves to. |
+   | `RemoteCompositionLocalUsage`, `RemoteModifierParameter` (`remote_compose`), `LocalContentColorUsage`, `LocalTextStyleUsage` (`wear_remote_material3`) | 1,910 | 1,753 | From the lint.jars of Remote Compose and its Wear Material 3. |
+   | The seven `WearWidget…` issues of the provider XML (`glance_wear_xml`) | in the `gap-` cases | | From Glance Wear's lint.jar. |
+   | `BomWithoutPlatform`, `GradleDeprecatedConfiguration` (`gradle_dsl`) | exact but for `gap-names`, `gap-dynamic-features` | | Measured with `./gradlew lint`. |
+   | `MipmapIcons` (`manifest`) | exact but for the `gap-mipmap_*` cases | | Reads the densities a build keeps (`ModuleInfo::densities`); the icon density checks use them too. |
+   | `InstantAppCall` (`instant_app`) | 186 | 173 | |
+
+   The remaining **40** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 
    | Blocker | Count | Checks |
    |---|---|---|
-   | Network or external data (Maven, Play SDK Index, Google Play policy dates, `assetlinks.json`) | 14 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `BomWithoutPlatform`, `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `GradleDependency`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
-   | AGP build state or build-script-only checks | 8 | `FragmentGradleConfiguration`, `GlobalOptionInConsumerRules`, `GradleDeprecatedConfiguration`, `GradlePluginVersion`, `LifecycleAnnotationProcessorWithJava8`, `MipmapIcons`, `R8GradualApi`, `TestManifestGradleConfiguration` |
+   | Network or external data (Maven, Play SDK Index, Google Play policy dates, `assetlinks.json`) | 14 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `GradleDependency`, `GradlePluginVersion`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
+   | AGP build state or build-script-only checks | 6 | `FragmentGradleConfiguration`, `GlobalOptionInConsumerRules`, `LifecycleAnnotationProcessorWithJava8`, `MissingKeepAnnotationPlugin` (not blocked, not done yet), `R8GradualApi`, `TestManifestGradleConfiguration` |
    | Java sources only (out of scope per `AGENTS.md`) | 6 | `FindViewByIdCast`, `KotlinPropertyAccess`, `LambdaLast`, `LintImplUseKotlin`, `NoHardKeywords`, `NotificationTrampoline` |
-   | Off-by-default lint-9.6-only type checks, not attempted | 2 | `GuardedBy` (deferred: needs lock-set analysis over resolved Kotlin properties and accessors), `ReflectionAnnotation` |
    | Compiled bytecode or library jars only | 4 | `Aligned16KB`, `BadPeriodicWorkRequestEnqueue`, `InvalidPackage`, `TrulyRandom` |
    | IDE-only or lint's own history | 3 | `DevModeObsolete`, `EditedTargetSdkVersion`, `GradleIdeError` |
    | Groovy build scripts only | 3 | `AccidentalOctal`, `GradleGetter`, `NotInterpolated` |
    | SDK platform data greenlight does not read (`permission-versions.xml`) | 2 | `InvalidPurposeString`, `MissingPurpose` |
-   | Measured silent in lint 9.6 / removed from lint / needs overload resolution beyond the resolver | 3 | `ContextCastToActivity`, `InstantAppCall`, `CoilErrorFunction` |
+   | Measured silent in lint 9.6 / needs overload resolution beyond the resolver | 2 | `ContextCastToActivity`, `CoilErrorFunction` |
 
    `CoreLibDesugaringV1` is ported (`gradle_dsl.rs`, fixtures `tests/fixtures/lint/gradle/desugar` and `desugar-sdk`, exact against lint 9.6 run by `./gradlew lint`): the literal `com.android.tools:desugar_jdk_libs:1.x` declarations of a module whose compile SDK is 35 or later. Its misses are in `docs/KNOWN-GAPS.md`.
 
    `GlobalOptionInConsumerRules` stays unported after an assessment against lint 9.6 (AGP 9.6.0-alpha02). It reads the `proguard.txt` of resolved external AARs only: AGP itself fails the build for a global option in a module's own consumer rules. Under `./gradlew lint` lint reports a library at its literal declaration in the build script when there is one. Every other copy is at the AAR's `proguard.txt` in the Gradle transform cache (an absolute path with a hash, no line), one per analysed compile classpath, or at a version catalog entry. Only the literal-declaration subset could be exact, which misses most findings of a catalog-based project.
-
-   Possibly worth a later look: the off-by-default `ReflectionAnnotation` above (it reports only where `androidx.annotation.keep.UsesReflectionTo*` is on the classpath, which no released androidx artifact ships yet).
 
    On the detekt side nothing is left unported: the last rule, `Deprecation` (off by default), is ported as the certain subset of the compiler's `DEPRECATION` (calls and type references of project declarations and Java libraries; 209 of 275 findings on its fixture, 0 extra). What it leaves to detekt, Kotlin libraries' deprecations and properties first, is in `docs/KNOWN-GAPS.md`.
 3. **Run a real `./gradlew lint` parity comparison on one composite with `.greenlight/model` (after B0):**

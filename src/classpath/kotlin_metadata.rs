@@ -1138,15 +1138,16 @@ pub(crate) fn decode_class(d1: &[&[u8]], d2: &[&[u8]], lookup: &dyn Fn(&str) -> 
     class(&names, msg, Origin::Kotlin, lookup, jvm)
 }
 
-/// Marks the members whose JVM method (`jvm`, in the members' order) is among `deprecated`.
-pub(crate) fn mark_deprecated(members: &mut [Callable], jvm: &[Option<JvmSig>], deprecated: &[(String, String)]) {
+/// Marks the members whose JVM method (`jvm`, in the members' order) is among `deprecated`, whose
+/// flag says whether it is so at level `HIDDEN`.
+pub(crate) fn mark_deprecated(members: &mut [Callable], jvm: &[Option<JvmSig>], deprecated: &[((String, String), bool)]) {
     if deprecated.is_empty() {
         return;
     }
     for (member, sig) in members.iter_mut().zip(jvm) {
         let method = sig.as_ref().and_then(|sig| super::kotlin_jvm::jvm_method(member, sig));
-        if method.is_some_and(|m| deprecated.contains(&m)) {
-            member.flags |= cf::DEPRECATED;
+        if let Some((_, hidden)) = method.and_then(|m| deprecated.iter().find(|(d, _)| *d == m)) {
+            member.flags |= if *hidden { cf::DEPRECATED | cf::HIDDEN } else { cf::DEPRECATED };
         }
     }
 }
@@ -1179,8 +1180,9 @@ pub(crate) struct Part {
     first_nullable: i32,
     /// For builtins: each `Class` message, by the class's name.
     pub classes: Vec<(Box<str>, (u32, u32))>,
-    /// For a class file: its deprecated methods, as `kotlin_jvm::jvm_method` names them.
-    pub deprecated: Vec<(String, String)>,
+    /// For a class file: its deprecated methods, as `kotlin_jvm::jvm_method` names them, and
+    /// whether each is so at level `HIDDEN`.
+    pub deprecated: Vec<((String, String), bool)>,
 }
 
 /// Where `sub`, a slice of `whole`, is in it.

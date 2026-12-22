@@ -839,20 +839,29 @@ calendar set). A newer lint that knows a later requirement needs the constants o
   `KNOWN_PLUGINS` (an id under `com.google.` or `androidx.` may be the build's own), anything applied
   but a known plugin (`apply(from = …)`, `apply<X>()`), a project named otherwise than by a literal or
   by its accessor (`project(path)`, `findProject(…)`, `rootProject.subprojects`), a root project's
-  script or settings that configure projects, and a `project(…)` in the sources of `buildSrc` or of an
-  included build.
+  script or settings that configure projects, a project in the sources of `buildSrc` or of an included
+  build, a configuration that extends another (`extendsFrom`), and settings that compute a module's
+  directory. A library's test fixtures count as the library.
+- **A build with a part out of sight, without a build model** (`gap-target-sdk-outside`): greenlight
+  reports none of the three on any application of a build whose settings name something outside the root
+  (`includeBuild("../x")`, `includeFlat`, a `projectDir` there) or apply another script, that has the
+  watch feature in a manifest of an included build or of an `.aar` file in the tree, or of which the run
+  has one directory only (`greenlight check app`, where `app` is not the root of its build).
+- **A merged manifest the build changes** (`SingleArtifact.MERGED_MANIFEST` in a module's or the root
+  project's script, or transformed in the sources of the build).
 - **A build whose default variant may not be the debug one**: a script of the module or of the root
   project, or the sources of `buildSrc` or of an included build, name `isDefault`, `testBuildType`,
   `beforeVariants` or `variantFilter`. What only the debug or the release variant has is then not
   known.
-- **An external library that names the watch feature, without a build model** (`gap-target-sdk-libraries`).
-  greenlight does not see its manifest. Most of Horologist's libraries name the feature (0.8.4-alpha),
-  so greenlight is silent on an application whose build script, the root project's, or that of a module
-  it may be merged with names `com.google.android.horologist` or a catalog alias or bundle of it, also
-  where lint does report (`compileOnly`, `horologist-datalayer-phone`), and, when a catalog has such a
-  library, or another script of the build names one, on one whose dependencies it cannot read (as
-  above). No library of Google's `androidx.wear` and `com.google.android.wearable` groups names it
-  (read on 2026-12-22). With another library that
+- **An external library that names the watch feature, without a build model**
+  (`gap-target-sdk-libraries`, `gap-target-sdk-aliases`). greenlight does not see its manifest. Most
+  of Horologist's libraries name the feature (0.8.4-alpha), so greenlight is silent on an
+  application whose build script, the root project's, or that of a module it may be merged with has
+  the word `horologist`, or every part of a catalog alias or bundle of one of them, also where lint
+  does report (`compileOnly`, `horologist-datalayer-phone`), and, when a catalog has such a library,
+  or another script of the build or a catalog outside `gradle/` names one, on one whose dependencies
+  it cannot read (as above; `findLibrary(…)` too). No library of Google's `androidx.wear` and
+  `com.google.android.wearable` groups names it (read on 2026-12-22). With another library that
   does, or Horologist's added by a plugin whose source is not in the build, greenlight takes the
   application for a phone's.
 - **A manifest of a product flavor** (`src/free/AndroidManifest.xml`), or at a place the build script

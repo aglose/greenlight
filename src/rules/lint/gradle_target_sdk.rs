@@ -591,6 +591,13 @@ mod tests {
             assert!(!may_apply_another(s.as_bytes()), "{s}");
         }
         assert_eq!(mentions_projects(b"project(\":a\"); projects.a; project (x); findProject(x); rootProject.subprojects; project.name; Project"), 5);
+        assert_eq!(mentions_projects(b"evaluationDependsOn(\":a\"); childProjects"), 2);
+        for s in ["includeBuild(\"../x\")", "includeFlat(\"x\")", "project(\":a\").projectDir = File(rootDir.parentFile, \"a\")", "file(\"$rootDir/..\")", "apply(from = \"x.settings.gradle.kts\")"] {
+            assert!(reaches_outside(s.as_bytes()), "{s}");
+        }
+        for s in ["pluginManagement { includeBuild(\"build-logic\") }", "include(\":a:b\")\nprintln(\"Loading...\")", "id(\"x\") version \"1\" apply false"] {
+            assert!(!reaches_outside(s.as_bytes()), "{s}");
+        }
         assert!(is_known_plugin("com.google.gms.google-services") && !is_known_plugin("com.google.samples.wear") && !is_known_plugin("com.android.application.wear"));
     }
 }

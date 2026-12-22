@@ -1741,14 +1741,9 @@ fn when_entry_body(f: &KtFile, entry: u32) -> Option<u32> {
     f.tree.last_child(entry).filter(|&b| !matches!(f.tree.k(b), K::WhenConditionExpr | K::WhenConditionInRange | K::WhenConditionIsPattern | K::WhenGuard))
 }
 
-/// `VersionChecks.findPrecedingVersionCheckExitConstraints`: narrows `env` by every version check
-/// before `node` that leaves when it fails (`if (SDK_INT < 26) return`, an `if` whose `else`
-/// leaves, a `when` whose failing cases leave). lint walks up through every expression around
-/// `node` (out of lambdas, local functions and local classes too, to the outermost function or
-/// property) and, at each, looks at every `if` and `when` that ends before `node`, however deep
-/// (`VersionCheckWithExitFinder`). `Err` when one of them cannot be decided.
-fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
-    let f = cx.f;
+/// Every `if` and `when` that ends before `node`, however deep, in the outermost function,
+/// accessor, initializer or property around it.
+fn checks_before(f: &KtFile, node: u32) -> Vec<u32> {
     let tree = f.tree;
     // The outermost function, accessor, initializer or property around `node`.
     let mut top = None;
@@ -1759,7 +1754,7 @@ fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
         }
         cur = tree.parent_of(p);
     }
-    let Some(top) = top else { return Ok(()) };
+    let Some(top) = top else { return Vec::new() };
     let mut before: Vec<u32> = Vec::new();
     let mut child = node;
     let mut cur = tree.parent_of(node);
@@ -1781,12 +1776,24 @@ fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
         child = p;
         cur = tree.parent_of(p);
     }
+    before
+}
+
+/// `VersionChecks.findPrecedingVersionCheckExitConstraints`: narrows `env` by every version check
+/// before `node` that leaves when it fails (`if (SDK_INT < 26) return`, an `if` whose `else`
+/// leaves, a `when` whose failing cases leave). lint walks up through every expression around
+/// `node` (out of lambdas, local functions and local classes too, to the outermost function or
+/// property) and, at each, looks at every `if` and `when` that ends before `node`, however deep
+/// (`VersionCheckWithExitFinder`). `Err` when one of them cannot be decided.
+fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
+    let f = cx.f;
+    let tree = f.tree;
     let mut narrow = |c: C| {
         if c.sdk == 0 && !c.is_empty() {
             *env = env.and(&c);
         }
     };
-    for n in before {
+    for n in checks_before(f, node) {
         if tree.k(n) == K::If {
             let Some(cond) = tree.child(n, K::Condition).and_then(|c| tree.first_child(c)) else { continue };
             let leaves = |branch: K| tree.child(n, branch).is_some_and(|b| unconditionally_exits(f, b));
@@ -1898,6 +1905,13 @@ pub(super) fn effective_min_at(f: &KtFile, node: u32, min_sdk: u32) -> Option<u3
 /// `None`: not certain. With `false` come the names (for `unsure_names`) lint would have looked
 /// into had the project declared them.
 pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u8>)> {
+    // lint goes by the name of the variable: a local `SDK_INT` is a version check too, a member not
+    // always.
+    let own = |n: u32| f.tree.k(n) == K::NameRef && f.text(n) == b"SDK_INT" && matches!(super::tile_service_activity::types::resolve_name_scoped(f, n, b"SDK_INT"), (super::tile_service_activity::types::Found::Decl(_), _));
+    let outermost = std::iter::successors(Some(node), |&n| f.tree.parent_of(n)).take_while(|&n| f.tree.parent_of(n).is_some()).last();
+    if outermost.is_some_and(|d| f.tree.descendants(d).any(own)) {
+        return None;
+    }
     let mut cx = Cx { f, names: Vec::new(), full: false };
     let covers = |c: &C| c.is_empty() || c.iv.from_inclusive() >= i64::from(api);
     let mut guarded = cx.within(node).ok()?.is_some_and(|c| covers(&c));
@@ -1907,7 +1921,14 @@ pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u
     guarded |= env.iv != all.iv && covers(&env);
     let mut at = Some(node);
     while let Some(n) = at {
-        let from = target_annotation_on(&mut cx, n).ok()?;
+        let mut from = target_annotation_on(&mut cx, n).ok()?;
+        // An `init` block and a superclass's arguments are in the constructor to UAST.
+        if matches!(f.tree.k(n), K::ClassInitializer | K::SuperTypeCallEntry) {
+            let class = f.tree.parent_of(n).and_then(|l| f.tree.parent_of(l));
+            if let Some(c) = class.and_then(|c| f.tree.child(c, K::PrimaryConstructor)) {
+                from = from.max(target_annotation_on(&mut cx, c).ok()?);
+            }
+        }
         guarded |= from.is_some_and(|l| l >= api);
         at = f.tree.parent_of(n);
     }
@@ -1915,6 +1936,34 @@ pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u
         return None;
     }
     Some((guarded, cx.noted()))
+}
+
+/// The branches of the version checks before `node` that `unconditionally_exits` does not take for
+/// leaving. lint does where one calls a function that returns `Nothing`, which takes types to tell:
+/// a caller of `guarded_at` that has them asks here.
+pub(super) fn staying_branches(f: &KtFile, node: u32) -> Vec<u32> {
+    let tree = f.tree;
+    let on_level = |cond: u32| {
+        let mut cx = Cx { f, names: Vec::new(), full: false };
+        !matches!(cx.constraint(cond, None, 0), Ok(None)) || !cx.names.is_empty()
+    };
+    let mut out = Vec::new();
+    for n in checks_before(f, node) {
+        if tree.k(n) == K::If {
+            if tree.child(n, K::Condition).and_then(|c| tree.first_child(c)).is_some_and(on_level) {
+                out.extend([K::Then, K::Else].into_iter().filter_map(|b| tree.child(n, b)));
+            }
+            continue;
+        }
+        let entries: Vec<u32> = tree.children(n).filter(|&x| tree.k(x) == K::WhenEntry).collect();
+        let subject = tree.children(n).any(|x| tree.k(x) != K::WhenEntry);
+        let on = |e: u32| tree.children(e).filter(|&c| tree.k(c) == K::WhenConditionExpr).filter_map(|c| tree.first_child(c)).any(on_level);
+        if subject || entries.iter().any(|&e| on(e)) {
+            out.extend(entries.iter().filter_map(|&e| when_entry_body(f, e)));
+        }
+    }
+    out.retain(|&b| !unconditionally_exits(f, b));
+    out
 }
 
 /// Compute the effective inclusive upper-bound API level guaranteed by enclosing `SDK_INT`

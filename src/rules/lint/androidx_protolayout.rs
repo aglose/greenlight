@@ -17,7 +17,7 @@
 //! `setResponsiveContentInsetEnabled(true)` is not called, following the value (`dataflow`)
 //! inside the innermost call around it, else the function or property.
 
-use super::api::{guarded_at, int_literal, unsure_names};
+use super::api::{guarded_at, int_literal, staying_branches, unsure_names};
 use super::bidirectional_text::use_site;
 use super::chrome_os_source::{call_arg_count, call_start, first_arg};
 use super::dataflow::{self, DataFlowHandler};
@@ -26,7 +26,7 @@ use super::tile_service_activity::types::resolve_name;
 use super::types::Typed;
 use crate::rules::prelude::*;
 use crate::sem::infer::Val;
-use crate::sem::stub::{flag, DeclId, DeclKind};
+use crate::sem::stub::{flag, DeclId, DeclKind, Hint};
 use crate::sem::ty::{self, Ty};
 use crate::sem::{Cls, Local, Sig, SigKind};
 
@@ -143,11 +143,12 @@ impl Schema {
     }
 
     /// `toMinSdk`: the API level that brings the schema, by its minor version alone; `None`
-    /// when lint knows of none. Past the versions it knows, `ApiConstraint.get(Int.MAX_VALUE)`
+    /// when lint knows of none. Past the versions it knows (`newest`), `ApiConstraint.get(Int.MAX_VALUE)`
     /// overflows to a level any constraint is above: 0 here.
-    fn min_sdk(self) -> Option<u32> {
+    fn min_sdk(self, newest: i64) -> Option<u32> {
         Some(match self.minor {
             ..=100 => return None,
+            minor if minor > newest => 0,
             101..=200 => 33,
             201..=300 => 34,
             301..=400 => 35,
@@ -155,6 +156,20 @@ impl Schema {
             501..=600 => 37,
             _ => 0,
         })
+    }
+}
+
+/// The newest minor version whose API level the detector knows, by the release of the library: what
+/// a class of protolayout-expression's 1.4 or 1.3 says of its `lint.jar`. 1.2 knows 400 and 1.1
+/// 300, and no class tells those two apart: the lower one, with which less is reported.
+fn newest_schema(cx: &mut Typed) -> i64 {
+    let mut has = |class: &str| cx.sem.class(&format!("androidx.wear.protolayout.expression.{class}")).is_some();
+    if has("PlatformEventSources.DynamicLayoutUpdateStatus") {
+        600
+    } else if has("DynamicDataMap") {
+        500
+    } else {
+        300
     }
 }
 
@@ -196,9 +211,13 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
     if times == 0 {
         return;
     }
-    let names = match schema.min_sdk() {
+    if is_under_alias(cx, call) {
+        return;
+    }
+    let newest = newest_schema(cx);
+    let names = match schema.min_sdk(newest) {
         Some(api) => match guarded_at(f, call, api) {
-            Some((false, names)) => names,
+            Some((false, names)) if staying_branches(f, call).into_iter().all(|b| leaves(cx, b) == Some(false)) => names,
             _ => return,
         },
         None => Vec::new(),
@@ -208,6 +227,75 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
     }
     let msg = format!("This API is not guaranteed to be available on the device (requires schema {}.{}).", schema.major, schema.minor);
     out.fact(NEEDS_SCHEMA, call, call_start(f, call), msg.as_bytes(), b"", &names, times);
+}
+
+/// `UExpression.isUnconditionalReturn`, with the calls that never return (`exitProcess(1)`, a
+/// project function of type `Nothing`). `None`: not certain.
+fn leaves(cx: &mut Typed, e: u32) -> Option<bool> {
+    let f = cx.f;
+    let tree = f.tree;
+    let any = |cx: &mut Typed, mut of: Box<dyn Iterator<Item = u32> + '_>| of.try_fold(false, |seen, c| if seen { Some(true) } else { leaves(cx, c) });
+    match tree.k(e) {
+        K::Return | K::Throw => Some(true),
+        K::Block | K::Then | K::Else | K::Parenthesized | K::Annotated => any(cx, Box::new(tree.children(e))),
+        K::If => {
+            let part = |cx: &mut Typed, k: K| tree.child(e, k).map_or(Some(false), |p| tree.first_child(p).map_or(Some(false), |x| leaves(cx, x)));
+            Some(part(cx, K::Condition)? || part(cx, K::Then)? && part(cx, K::Else)?)
+        }
+        K::When => {
+            for entry in tree.children(e).filter(|&x| tree.k(x) == K::WhenEntry) {
+                if !tree.last_child(entry).map_or(Some(false), |b| leaves(cx, b))? {
+                    return Some(false);
+                }
+            }
+            // Whether it has every case.
+            None
+        }
+        K::Call => {
+            if callee_name(f, e) == Some(b"fail") {
+                return None;
+            }
+            match cx.sem.type_of(e) {
+                Ty::Class { fq, .. } if &*fq == "kotlin.Nothing" => return Some(true),
+                Ty::Unknown => return None,
+                _ => {}
+            }
+            any(cx, Box::new(value_args(f, e).filter_map(|a| arg_expression(f, a))))
+        }
+        K::DotQualified | K::SafeQualified => any(cx, Box::new(tree.children(e))),
+        _ => Some(false),
+    }
+}
+
+/// Whether an annotation around `node` that silences lint or raises the level goes by another name
+/// here (an alias of an import, a typealias): `guarded_at` and the suppressions go by the names.
+fn is_under_alias(cx: &mut Typed, node: u32) -> bool {
+    const ASKED: [&str; 6] = [
+        "android.annotation.SuppressLint",
+        "android.annotation.TargetApi",
+        "android.support.annotation.RequiresApi",
+        "androidx.annotation.RequiresApi",
+        "java.lang.SuppressWarnings",
+        "kotlin.Suppress",
+    ];
+    let f = cx.f;
+    let tree = f.tree;
+    let mut at = Some(node);
+    while let Some(n) = at {
+        let written = tree.children(n).chain(tree.child(n, K::FileAnnotationList).into_iter().flat_map(|l| tree.children(l)));
+        for a in f.annotations(n).chain(written.filter(|&a| tree.k(a) == K::AnnotationEntry)) {
+            let name = f.annotation_name(a);
+            let class = match tree.child(a, K::TypeReference).map(|t| cx.sem.type_of_ref(t)) {
+                Some(Ty::Class { fq, .. }) => fq.as_bytes().to_vec(),
+                _ => cx.imported(name).unwrap_or(name).to_vec(),
+            };
+            if ASKED.iter().any(|q| q.as_bytes() == class) && class.rsplit(|&b| b == b'.').next() != Some(name) {
+                return true;
+            }
+        }
+        at = tree.parent_of(n);
+    }
+    false
 }
 
 /// Whether what a name `guarded_at` notes stands for around `call` is certain not to say, by a
@@ -372,9 +460,12 @@ fn resolvable(cx: &mut Typed, call: u32, sig: &Sig) -> Option<bool> {
             return Some(false);
         }
     }
-    // Without a declared type, a member's result is what the call gives.
+    // A constructor keeps its name, and so does a member whose result type is not written, unless
+    // it overrides one.
     let result = match &sig.ret {
-        _ if !sig.member || sig.kind != SigKind::Fun => None,
+        _ if sig.kind != SigKind::Fun => return Some(true),
+        _ if !sig.member => None,
+        _ if sig.flags & flag::OVERRIDE == 0 && infers_result(cx, sig) => None,
         Ty::Unknown => Some(cx.sem.type_of(call)),
         t => Some(t.clone()),
     };
@@ -390,6 +481,11 @@ fn resolvable(cx: &mut Typed, call: u32, sig: &Sig) -> Option<bool> {
         }
     }
     Some(true)
+}
+
+/// Whether a function's result type is not written.
+fn infers_result(cx: &Typed, sig: &Sig) -> bool {
+    sig.decl.is_some_and(|id| !matches!(cx.sem.w.decl(id).ret, Hint::Text(_)))
 }
 
 /// Whether a class is a `value` class; `None` when it is not known.
@@ -408,7 +504,8 @@ fn is_value_type(cx: &mut Typed, fq: &str) -> Option<bool> {
 /// - twice: in the default value of a primary constructor's property (the parameter's and the
 ///   property's), in the arguments of an anonymous object's superclass (the expression's and the
 ///   constructor's), in the superclass arguments and `init` blocks of a class to which Kotlin adds a
-///   constructor without parameters, and on the right of an assignment that calls a Java setter.
+///   constructor without parameters, in a `@JvmStatic` function or accessor of a companion object
+///   (the class around it has it too), and on the right of an assignment that calls a Java setter.
 ///
 /// What holds of an outer declaration holds of all that is in it.
 ///
@@ -439,12 +536,20 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
             K::Fun if f.name(p).is_some() && is_local(f, p) => {
                 variable.get_or_insert_with(Vec::new);
             }
-            K::Fun if f.name(p).is_some() => break (Some(own(p)), tree.parent_of(p)),
+            K::Fun if f.name(p).is_some() => {
+                if is_static_too(cx, p, p)? {
+                    twice(&mut done, &mut open);
+                }
+                break (Some(own(p)), tree.parent_of(p));
+            }
             K::SecondaryConstructor => break (Some(own(p)), tree.parent_of(p)),
             K::PropertyAccessor => {
                 let prop = tree.parent_of(p)?;
                 if class_of(prop).is_some_and(|c| is_value_class(f, c)) {
                     return Some(Vec::new());
+                }
+                if is_static_too(cx, p, prop)? {
+                    twice(&mut done, &mut open);
                 }
                 let target = if crate::sem::stub::is_getter(f, p) { Soft::Get } else { Soft::Set };
                 let on_property = f.annotations(prop).filter(|&a| use_site(f, a) == Some(target));
@@ -458,7 +563,7 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
                 if tree.child(class, K::PrimaryConstructor).is_none() && members(f, class).any(|m| tree.k(m) == K::SecondaryConstructor && !own(m).is_empty()) {
                     return None;
                 }
-                if has_jvm_no_arg_constructor(f, class) {
+                if has_twin(cx, class)? {
                     twice(&mut done, &mut open);
                 }
                 break (Some(on_constructor(class)), tree.parent_of(p));
@@ -467,7 +572,7 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
                 let class = tree.parent_of(p).and_then(|l| tree.parent_of(l))?;
                 match tree.k(class) {
                     K::Class => {
-                        if has_jvm_no_arg_constructor(f, class) {
+                        if has_twin(cx, class)? {
                             twice(&mut done, &mut open);
                         }
                         break (Some(on_constructor(class)), tree.parent_of(p));
@@ -529,6 +634,69 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
     Some(std::iter::repeat_n(done, times).flatten().collect())
 }
 
+/// Whether Kotlin adds a constructor without parameters to a class: not beside a parameter of a
+/// value class, which the constructor hides behind a marker (measured).
+fn has_twin(cx: &mut Typed, class: u32) -> Option<bool> {
+    let f = cx.f;
+    let tree = f.tree;
+    if !has_jvm_no_arg_constructor(f, class) {
+        return Some(false);
+    }
+    let constructor = tree.child(class, K::PrimaryConstructor)?;
+    let mut overloads = f.annotations(constructor).filter_map(|a| tree.child(a, K::TypeReference));
+    if overloads.any(|t| matches!(cx.sem.type_of_ref(t), Ty::Class { fq, .. } if &*fq == "kotlin.jvm.JvmOverloads")) {
+        return Some(false);
+    }
+    Some(!names_value_class(cx, constructor)?)
+}
+
+/// Whether a type written for the declaration `d` (a parameter's, the receiver's, its own) is a
+/// value class; `None` when it is not known.
+fn names_value_class(cx: &mut Typed, d: u32) -> Option<bool> {
+    let tree = cx.f.tree;
+    let params = tree.child(d, K::ValueParameterList).into_iter().flat_map(|l| tree.children(l));
+    for t in tree.children(d).chain(params.filter_map(|p| tree.child(p, K::TypeReference))).filter(|&t| tree.k(t) == K::TypeReference) {
+        match cx.sem.type_of_ref(t) {
+            Ty::Class { fq, .. } => {
+                if is_value_type(cx, &fq)? {
+                    return Some(true);
+                }
+            }
+            Ty::Unknown => return None,
+            _ => {}
+        }
+    }
+    Some(false)
+}
+
+/// Whether a function or accessor `d` of a companion object is `@JvmStatic`, there or on its
+/// property `on`, and one Java can call (measured: else UAST has it once).
+fn is_static_too(cx: &mut Typed, d: u32, on: u32) -> Option<bool> {
+    let f = cx.f;
+    let tree = f.tree;
+    let holder = tree.parent_of(on).filter(|&b| tree.k(b) == K::ClassBody).and_then(|b| tree.parent_of(b));
+    if !holder.is_some_and(|o| tree.k(o) == K::ObjectDeclaration && f.has_modifier(o, Soft::Companion)) {
+        return Some(false);
+    }
+    let accessor = if crate::sem::stub::is_getter(f, d) { Soft::Get } else { Soft::Set };
+    let on_property = f.annotations(on).filter(|&a| d == on || use_site(f, a).is_none_or(|s| s == accessor));
+    let mut is_static = false;
+    for a in f.annotations(d).chain(on_property) {
+        let name = f.annotation_name(a);
+        match tree.child(a, K::TypeReference).map_or(Ty::Unknown, |t| cx.sem.type_of_ref(t)) {
+            Ty::Class { fq, .. } if &*fq == "kotlin.jvm.JvmStatic" => is_static = true,
+            Ty::Class { fq, .. } if &*fq == "kotlin.jvm.JvmSynthetic" => return None,
+            Ty::Unknown if matches!(name, b"JvmStatic" | b"JvmSynthetic") => return None,
+            _ => {}
+        }
+    }
+    if !is_static {
+        return Some(false);
+    }
+    let reified = tree.child(on, K::TypeParameterList).is_some_and(|l| tree.children(l).any(|p| f.has_modifier(p, Soft::Reified)));
+    Some(!reified && !names_value_class(cx, on)?)
+}
+
 /// Whether an assignment to `to` calls a Java setter.
 fn is_java_setter(cx: &mut Typed, to: u32) -> bool {
     match (cx.f.tree.k(to), qualified_parts(cx.f, to)) {
@@ -587,6 +755,9 @@ fn responsive(cx: &mut Typed, call: u32, out: &mut Sink) {
         if !handler.set_otherwise && (handler.set_true || unsure) {
             return;
         }
+    }
+    if is_under_alias(cx, call) {
+        return;
     }
     let Some(visits) = callers(cx, call) else { return };
     for _ in visits {
@@ -897,4 +1068,22 @@ fn enclosing_body(f: &KtFile, d: u32) -> Option<u32> {
         at = f.tree.parent_of(p);
     }
     top
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Schema;
+
+    /// The levels each release's detector knows (`toMinSdk` of the lint.jars of protolayout-expression
+    /// 1.1, 1.3 and 1.4; measured with lint on 1.1.0, 1.2.0 and 1.3.0).
+    #[test]
+    fn levels_by_release() {
+        let level = |minor, newest| Schema { major: 1, minor }.min_sdk(newest);
+        for newest in [300, 500, 600] {
+            assert_eq!((level(100, newest), level(200, newest), level(300, newest)), (None, Some(33), Some(34)));
+        }
+        assert_eq!((level(400, 300), level(500, 300)), (Some(0), Some(0)));
+        assert_eq!((level(400, 500), level(500, 500), level(600, 500)), (Some(35), Some(36), Some(0)));
+        assert_eq!((level(600, 600), level(700, 600)), (Some(37), Some(0)));
+    }
 }

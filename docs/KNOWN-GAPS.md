@@ -357,13 +357,25 @@ Measured against lint 9.6 with protolayout 1.4.2's `lint.jar` on the fixtures of
   certain; a call on `super` (`super.render()`), which the resolver does not follow; constructors
   chosen among overloads with as many parameters (`: this(3)`); two early returns that exclude
   the lower levels only together; a condition of a `when` branch joined by `&&` with another,
-  and what follows that branch; calls in test sources.
+  and what follows that branch; what follows a version check that calls something greenlight cannot
+  tell to return (lint takes a call of type `Nothing` for leaving: `exitProcess(1)`); a parameter's
+  default value beside a constructor with `@RequiresApi`; a property with a getter and
+  `@RequiresApi` on the property alone; a function whose name a local variable or a property of an
+  anonymous object shadows; a member that overrides two with different versions; a call beside a
+  variable of the file named `SDK_INT`; calls in test sources.
+- **`ProtoLayoutMinSchema` with an older protolayout**: which schema version comes with which API
+  level is in the library's `lint.jar`, up to 1.300 in protolayout 1.1, 1.400 in 1.2, 1.500 in 1.3
+  and 1.600 in 1.4; past them any version check will do. greenlight tells 1.3 and 1.4 by a class of
+  each, but 1.2 from 1.1 by none: with 1.2 a function that needs 1.301 to 1.400 is not reported
+  under a check for too low a level.
 - **`ProtoLayoutPrimaryLayoutResponsive`, `ProtoLayoutEdgeContentLayoutResponsive`**: the
   argument of `setResponsiveContentInsetEnabled` decides, and lint evaluates it as a constant.
   Not reported where greenlight cannot tell what lint gets: a `val` of another file (its
   initializer is not read), an enum entry's property, a reassigned local variable, and a call on a
   constant (`true.not()`). A builder passed to a callable reference (`.also(::configure)`) is
   left out too.
+- **None of the three is reported** under a suppression, `@RequiresApi` or `@TargetApi` written by
+  another name (an import's alias, a typealias), whatever its arguments say.
 
 ## Compose runtime checks on the typed pass (`compose_runtime.rs`)
 

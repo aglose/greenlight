@@ -102,7 +102,9 @@ fn enclosing_class(cx: &mut Typed, node: u32) -> EnclosingClass {
     }
 }
 
-fn facade_simple_name(f: &KtFile) -> String {
+/// The simple name of the class a file's top-level declarations compile to: `FooKt`, or what
+/// `@file:JvmName` says.
+pub(super) fn facade_simple_name(f: &KtFile) -> String {
     if let Some(list) = f.tree.child(0, K::FileAnnotationList) {
         for a in f.tree.descendants(list).filter(|&n| f.tree.k(n) == K::AnnotationEntry) {
             let name = f.annotation_name(a);

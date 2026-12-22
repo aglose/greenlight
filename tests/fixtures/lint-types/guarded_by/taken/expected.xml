@@ -1,0 +1,2806 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;taken&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="taken"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `bf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;bf&quot;) override fun i() = 1"
+        errorLine2="                                      ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="15"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `bf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;bf&quot;) override fun i() = 1"
+        errorLine2="                                      ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="15"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `fin`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;fin&quot;) fun a() = 1"
+        errorLine2="                              ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="16"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `fin`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;fin&quot;) fun a() = 1"
+        errorLine2="                              ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="16"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `mine`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;mine&quot;) fun b() = 1"
+        errorLine2="                               ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="17"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `mine`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;mine&quot;) fun b() = 1"
+        errorLine2="                               ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="17"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `tv` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;tv&quot;) fun c() = 1"
+        errorLine2="                             ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="18"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `tv` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;tv&quot;) fun c() = 1"
+        errorLine2="                             ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="18"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `pm()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;pm()&quot;) fun e() = 1"
+        errorLine2="                               ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="20"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `pm()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;pm()&quot;) fun e() = 1"
+        errorLine2="                               ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="20"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `P.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;P.this&quot;) fun f() = 1"
+        errorLine2="                                 ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="21"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `P.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;P.this&quot;) fun f() = 1"
+        errorLine2="                                 ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="21"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `Top.tv`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        fun u() { i(); a(); b(); c(); d(); e(); f(); g() }"
+        errorLine2="                                 ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="23"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `Top.tf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        fun u() { i(); a(); b(); c(); d(); e(); f(); g() }"
+        errorLine2="                                      ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="23"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `Top.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        fun u() { i(); a(); b(); c(); d(); e(); f(); g() }"
+        errorLine2="                                                     ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="23"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `bf` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        @GuardedBy(&quot;bf&quot;) fun z() = 1"
+        errorLine2="                             ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="26"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `z` should be guarded by `P.bf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        fun y() { z() }"
+        errorLine2="                  ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="27"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `Top.tf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    val o2 = object : P(run { object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;tf&quot;) fun d() = 1; fun u() { i(); d() } } }) {}"
+        errorLine2="                                                                                                                               ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="29"
+            column="128"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `bf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    val o2 = object : P(run { object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;tf&quot;) fun d() = 1; fun u() { i(); d() } } }) {}"
+        errorLine2="                                                                         ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="29"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `bf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    val o2 = object : P(run { object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;tf&quot;) fun d() = 1; fun u() { i(); d() } } }) {}"
+        errorLine2="                                                                         ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="29"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `Top.tf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    val o3 = object : I by object : I { @GuardedBy(&quot;tf&quot;) override fun i() = 1; @GuardedBy(&quot;om&quot;) fun d() = 1; fun u() { i(); d() } } { private var om = 1 }"
+        errorLine2="                                                                                                                       ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="30"
+            column="120"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `om`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    val o3 = object : I by object : I { @GuardedBy(&quot;tf&quot;) override fun i() = 1; @GuardedBy(&quot;om&quot;) fun d() = 1; fun u() { i(); d() } } { private var om = 1 }"
+        errorLine2="                                                                                                    ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="30"
+            column="101"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Named.own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Named : P(object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;own&quot;) fun a() = 1; fun u() { i(); a() } }) { private var own = 1; private val ofin = 1"
+        errorLine2="                                                                                                                  ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="33"
+            column="115"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `P.bf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Named : P(object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;own&quot;) fun a() = 1; fun u() { i(); a() } }) { private var own = 1; private val ofin = 1"
+        errorLine2="                                                                                                             ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="33"
+            column="110"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `bf` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Named : P(object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;own&quot;) fun a() = 1; fun u() { i(); a() } }) { private var own = 1; private val ofin = 1"
+        errorLine2="                                                           ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="33"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Named : P(object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;own&quot;) fun a() = 1; fun u() { i(); a() } }) { private var own = 1; private val ofin = 1"
+        errorLine2="                                                                                          ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="33"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `bf` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;bf&quot;) fun z() = 1"
+        errorLine2="                         ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="34"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `z` should be guarded by `P.bf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun y() { z() } }"
+        errorLine2="              ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="35"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Sec.own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Sec : P { constructor() : super(object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;own&quot;) fun a() = 1; fun u() { i(); a() } }) ; private var own = 1 }"
+        errorLine2="                                                                                                                                        ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="36"
+            column="137"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `P.bf`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Sec : P { constructor() : super(object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;own&quot;) fun a() = 1; fun u() { i(); a() } }) ; private var own = 1 }"
+        errorLine2="                                                                                                                                   ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="36"
+            column="132"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `bf` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Sec : P { constructor() : super(object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;own&quot;) fun a() = 1; fun u() { i(); a() } }) ; private var own = 1 }"
+        errorLine2="                                                                                 ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="36"
+            column="82"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Sec : P { constructor() : super(object : I { @GuardedBy(&quot;bf&quot;) override fun i() = 1; @GuardedBy(&quot;own&quot;) fun a() = 1; fun u() { i(); a() } }) ; private var own = 1 }"
+        errorLine2="                                                                                                                ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="36"
+            column="113"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Dfl.ofin`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Dfl(val q: Any = object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) { private var own = 1; private val ofin = 1 }"
+        errorLine2="                                                                                                                           ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="37"
+            column="124"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `Dfl.own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Dfl(val q: Any = object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) { private var own = 1; private val ofin = 1 }"
+        errorLine2="                                                                                                                      ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="37"
+            column="119"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Dfl(val q: Any = object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) { private var own = 1; private val ofin = 1 }"
+        errorLine2="                                                                   ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="37"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Dfl(val q: Any = object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) { private var own = 1; private val ofin = 1 }"
+        errorLine2="                                                                   ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="37"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Dele.ofin`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Dele : I by object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } } { private var own = 1; private val ofin = 1 }"
+        errorLine2="                                                                                                                      ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="38"
+            column="119"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `Dele.own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Dele : I by object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } } { private var own = 1; private val ofin = 1 }"
+        errorLine2="                                                                                                                 ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="38"
+            column="114"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Dele : I by object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } } { private var own = 1; private val ofin = 1 }"
+        errorLine2="                                                              ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="38"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Fn.ofin`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(q: Any = object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) {}"
+        errorLine2="                                                                                                                       ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="40"
+            column="120"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `Fn.own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(q: Any = object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) {}"
+        errorLine2="                                                                                                                  ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="40"
+            column="115"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(q: Any = object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) {}"
+        errorLine2="                                                               ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="40"
+            column="64"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Fn.ofin`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    init { object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } } } }"
+        errorLine2="                                                                                                               ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="41"
+            column="112"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `Fn.own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    init { object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } } } }"
+        errorLine2="                                                                                                          ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="41"
+            column="107"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    init { object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } } } }"
+        errorLine2="                                                       ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="41"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `En.ofin`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="enum class En(val q: Any) { A(object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) { private var inA = 1; fun g() = 1 },"
+        errorLine2="                                                                                                                                  ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="42"
+            column="131"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `En.own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="enum class En(val q: Any) { A(object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) { private var inA = 1; fun g() = 1 },"
+        errorLine2="                                                                                                                             ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="42"
+            column="126"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="enum class En(val q: Any) { A(object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; @GuardedBy(&quot;ofin&quot;) fun a() = 1; fun u() { i(); a() } }) { private var inA = 1; fun g() = 1 },"
+        errorLine2="                                                                          ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="42"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `B.inB`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    B(object : I { @GuardedBy(&quot;inB&quot;) override fun i() = 1; fun u() { i() } }) { private var inB = 1 };"
+        errorLine2="                                                                     ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="43"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `inB` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    B(object : I { @GuardedBy(&quot;inB&quot;) override fun i() = 1; fun u() { i() } }) { private var inB = 1 };"
+        errorLine2="                                                  ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="43"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `i` should be guarded by `Lm.own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Lm : P({ object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; fun u() { i() } } }) { private var own = 1 }"
+        errorLine2="                                                                              ~~~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="45"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="The lock `own` should be final, but is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Lm : P({ object : I { @GuardedBy(&quot;own&quot;) override fun i() = 1; fun u() { i() } } }) { private var own = 1 }"
+        errorLine2="                                                           ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="45"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `own`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Loc : P(run { class L { @GuardedBy(&quot;own&quot;) fun i() = 1; fun u() { i() } }; L() }) { private var own = 1 }"
+        errorLine2="                                                    ~">
+        <location
+            file="src/taken/Arguments.kt"
+            line="46"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Co.Co()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f() { a; b; c; d; synchronized(Co()) { a; b; c; d } }"
+        errorLine2="              ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="12"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `Co.Co()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f() { a; b; c; d; synchronized(Co()) { a; b; c; d } }"
+        errorLine2="                 ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="12"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `Co.Co()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f() { a; b; c; d; synchronized(Co()) { a; b; c; d } }"
+        errorLine2="                    ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="12"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `Object.Object()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f() { a; b; c; d; synchronized(Co()) { a; b; c; d } }"
+        errorLine2="                       ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="12"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `Object.Object()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f() { a; b; c; d; synchronized(Co()) { a; b; c; d } }"
+        errorLine2="                                                        ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="12"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `Ne.Ne()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    class Ne { @GuardedBy(&quot;Co()&quot;) private var a = 1; @GuardedBy(&quot;Ne()&quot;) private var b = 1; fun f() { a; b } }"
+        errorLine2="                                                                                                        ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="13"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `Co()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    class Ne { @GuardedBy(&quot;Co()&quot;) private var a = 1; @GuardedBy(&quot;Ne()&quot;) private var b = 1; fun f() { a; b } }"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="13"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Co.Co()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    inner class In { @GuardedBy(&quot;Co()&quot;) private var a = 1; fun f() { a } }"
+        errorLine2="                                                                     ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="14"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Co.Co()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    companion object { @GuardedBy(&quot;Co()&quot;) private var a = 1; @GuardedBy(&quot;Companion()&quot;) private var b = 1; fun f() { a; b } }"
+        errorLine2="                                                                                                                    ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="15"
+            column="117"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `Companion()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    companion object { @GuardedBy(&quot;Co()&quot;) private var a = 1; @GuardedBy(&quot;Companion()&quot;) private var b = 1; fun f() { a; b } }"
+        errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="15"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Co.Co()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Cs : Co() { @GuardedBy(&quot;Co()&quot;) private var a = 1; @GuardedBy(&quot;Cs()&quot;) private var b = 1; fun k() { a; b } }"
+        errorLine2="                                                                                                        ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="17"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `Cs.Cs()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Cs : Co() { @GuardedBy(&quot;Co()&quot;) private var a = 1; @GuardedBy(&quot;Cs()&quot;) private var b = 1; fun k() { a; b } }"
+        errorLine2="                                                                                                           ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="17"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `Two()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Two(i: Int) { constructor() : this(1); @GuardedBy(&quot;Two()&quot;) private var a = 1; fun f() { a } }"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="18"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `Dfl()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Dfl(i: Int = 1) { @GuardedBy(&quot;Dfl()&quot;) private var a = 1; fun f() { a } }"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="19"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `Ci()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="interface Ci { @GuardedBy(&quot;Ci()&quot;) fun g() = 1; fun f() { g() } }"
+        errorLine2="                                      ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="20"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Ob.Ob()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="object Ob { @GuardedBy(&quot;Ob()&quot;) private var a = 1; fun f() { a } }"
+        errorLine2="                                                            ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="21"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Ce.Ce()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="enum class Ce { A; @GuardedBy(&quot;Ce()&quot;) private var a = 1; @GuardedBy(&quot;Enum()&quot;) private var b = 1; fun f() { a; b } }"
+        errorLine2="                                                                                                           ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="22"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `Enum.Enum()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="enum class Ce { A; @GuardedBy(&quot;Ce()&quot;) private var a = 1; @GuardedBy(&quot;Enum()&quot;) private var b = 1; fun f() { a; b } }"
+        errorLine2="                                                                                                              ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="22"
+            column="111"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `ReentrantLock()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class Lk : ReentrantLock() { @GuardedBy(&quot;ReentrantLock()&quot;) private var a = 1; fun f() { a } }"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="23"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Co.Co()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class An { val x = object : Co() { @GuardedBy(&quot;Co()&quot;) private var a = 1; @GuardedBy(&quot;An()&quot;) private var b = 1; fun k() { a; b } } }"
+        errorLine2="                                                                                                                         ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="24"
+            column="122"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `An.An()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class An { val x = object : Co() { @GuardedBy(&quot;Co()&quot;) private var a = 1; @GuardedBy(&quot;An()&quot;) private var b = 1; fun k() { a; b } } }"
+        errorLine2="                                                                                                                            ~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="24"
+            column="125"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `CtorKt()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;CtorKt()&quot;) fun top() = 1"
+        errorLine2="                           ~~~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="25"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `Ca()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="annotation class Ca(val i: Int) { companion object { @GuardedBy(&quot;Ca()&quot;) private var a = 1; fun f() { a } } }"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Constructors.kt"
+            line="27"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `mon()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;mon()&quot;) var a = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="10"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `getMonP()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;getMonP()&quot;) var b = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="11"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `monP`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;monP&quot;) var c = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="12"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `two()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;two()&quot;) var e = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="13"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `mon()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;mon()&quot;) private var a = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="18"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `D2.mon()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;D2.mon()&quot;) private var b = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="19"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `D2.this.mon()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;D2.this.mon()&quot;) private var c = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="20"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `mon()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;mon()&quot;) fun g() = 1"
+        errorLine2="                            ~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="21"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `mon()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;mon()&quot;) private var a = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="25"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `iterator()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;iterator()&quot;) private var b = 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="30"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `D4.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f() { a; b; synchronized(this) { a } }"
+        errorLine2="              ~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="31"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class D5(j: J) : J by j { fun f() { g(); p; this.g(); synchronized(this) { g(); p } }; inner class N { fun f() { g(); p; this@D5.g() } } }"
+        errorLine2="                                    ~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="35"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class D5(j: J) : J by j { fun f() { g(); p; this.g(); synchronized(this) { g(); p } }; inner class N { fun f() { g(); p; this@D5.g() } } }"
+        errorLine2="                                            ~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="35"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class D5(j: J) : J by j { fun f() { g(); p; this.g(); synchronized(this) { g(); p } }; inner class N { fun f() { g(); p; this@D5.g() } } }"
+        errorLine2="                                                                                                                 ~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="35"
+            column="114"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class D5(j: J) : J by j { fun f() { g(); p; this.g(); synchronized(this) { g(); p } }; inner class N { fun f() { g(); p; this@D5.g() } } }"
+        errorLine2="                                                                                                                         ~~~~~~~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="35"
+            column="122"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `p` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class D5(j: J) : J by j { fun f() { g(); p; this.g(); synchronized(this) { g(); p } }; inner class N { fun f() { g(); p; this@D5.g() } } }"
+        errorLine2="                                         ~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="35"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `p` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="class D5(j: J) : J by j { fun f() { g(); p; this.g(); synchronized(this) { g(); p } }; inner class N { fun f() { g(); p; this@D5.g() } } }"
+        errorLine2="                                                                                                                      ~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="35"
+            column="119"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun u(d: D5, j: J) { d.g(); d.p; j.g(); j.p; synchronized(d) { d.g(); d.p } }"
+        errorLine2="                     ~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="36"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun u(d: D5, j: J) { d.g(); d.p; j.g(); j.p; synchronized(d) { d.g(); d.p } }"
+        errorLine2="                                 ~~~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="36"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `p` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun u(d: D5, j: J) { d.g(); d.p; j.g(); j.p; synchronized(d) { d.g(); d.p } }"
+        errorLine2="                            ~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="36"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `p` should be guarded by `J.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun u(d: D5, j: J) { d.g(); d.p; j.g(); j.p; synchronized(d) { d.g(); d.p } }"
+        errorLine2="                                        ~~~">
+        <location
+            file="src/taken/Delegated.kt"
+            line="36"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W1.java`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(o.java) { o.a; a }"
+        errorLine2="                                    ~">
+        <location
+            file="src/taken/Java.kt"
+            line="20"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(javaClass) { a; b }"
+        errorLine2="                                  ~">
+        <location
+            file="src/taken/Java.kt"
+            line="35"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `W2.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(javaClass) { a; b }"
+        errorLine2="                                     ~">
+        <location
+            file="src/taken/Java.kt"
+            line="35"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(this.javaClass) { a; b }"
+        errorLine2="                                       ~">
+        <location
+            file="src/taken/Java.kt"
+            line="36"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `W2.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(this.javaClass) { a; b }"
+        errorLine2="                                          ~">
+        <location
+            file="src/taken/Java.kt"
+            line="36"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(o.javaClass) { a; b }"
+        errorLine2="                                    ~">
+        <location
+            file="src/taken/Java.kt"
+            line="37"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `W2.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(o.javaClass) { a; b }"
+        errorLine2="                                       ~">
+        <location
+            file="src/taken/Java.kt"
+            line="37"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(this::class) { a }"
+        errorLine2="                                    ~">
+        <location
+            file="src/taken/Java.kt"
+            line="38"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(W2::class) { a }"
+        errorLine2="                                  ~">
+        <location
+            file="src/taken/Java.kt"
+            line="41"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(W2::class.java as Any) { a }"
+        errorLine2="                                              ~">
+        <location
+            file="src/taken/Java.kt"
+            line="43"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized((W2::class.java)) { a }"
+        errorLine2="                                         ~">
+        <location
+            file="src/taken/Java.kt"
+            line="44"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(W2::class.javaObjectType) { a }"
+        errorLine2="                                                 ~">
+        <location
+            file="src/taken/Java.kt"
+            line="45"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Variables being locked on should be final, but W2::class.javaObjectType is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(W2::class.javaObjectType) { a }"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Java.kt"
+            line="45"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(W2::class.java.name) { a }"
+        errorLine2="                                            ~">
+        <location
+            file="src/taken/Java.kt"
+            line="46"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Variables being locked on should be final, but W2::class.java.name is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(W2::class.java.name) { a }"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Java.kt"
+            line="46"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(c) { a }"
+        errorLine2="                          ~">
+        <location
+            file="src/taken/Java.kt"
+            line="48"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `W2.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        synchronized(k.java) { a }"
+        errorLine2="                               ~">
+        <location
+            file="src/taken/Java.kt"
+            line="50"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `L2.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        s.apply { synchronized(this) { a } }"
+        errorLine2="                                       ~">
+        <location
+            file="src/taken/Mapped.kt"
+            line="30"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `E1.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        r.apply { synchronized(this) { a } }"
+        errorLine2="                                       ~">
+        <location
+            file="src/taken/Mapped.kt"
+            line="44"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `M1.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        h.apply { synchronized(this) { a } }"
+        errorLine2="                                       ~">
+        <location
+            file="src/taken/Mapped.kt"
+            line="60"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `F1.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(n: () -> Int, m: Function&lt;Int>, k: Function0&lt;Int>, x: (Int) -> Int) { n.apply { synchronized(this) { a } }; m.apply { synchronized(this) { a } }; k.apply { synchronized(this) { a } }; x.apply { synchronized(this) { a } } }"
+        errorLine2="                                                                                                                                                                                                                                 ~">
+        <location
+            file="src/taken/Mapped.kt"
+            line="72"
+            column="226"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `f` should be guarded by `Base.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        f(a)"
+        errorLine2="        ~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="17"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `f` should be guarded by `K.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        f(a, a)"
+        errorLine2="        ~~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="18"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `f` should be guarded by `K.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        f()"
+        errorLine2="        ~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="19"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `f` should be guarded by `Base.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        this.f(A())"
+        errorLine2="        ~~~~~~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="20"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `f` should be guarded by `Base.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        o.f(o)"
+        errorLine2="        ~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="21"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `f` should be guarded by `Base.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        with(o) { f(this) }"
+        errorLine2="                  ~~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="22"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `h` should be guarded by `K.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        h(1)"
+        errorLine2="        ~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="23"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `h` should be guarded by `Base.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        h(1, 2)"
+        errorLine2="        ~~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="24"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `only` should be guarded by `K.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        only(a)"
+        errorLine2="        ~~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="25"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `only` should be guarded by `K.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        only()"
+        errorLine2="        ~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="26"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `ext` should be guarded by `A.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun here() { ext; fext() }"
+        errorLine2="                 ~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="30"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `fext` should be guarded by `A.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun here() { ext; fext() }"
+        errorLine2="                      ~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="30"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `ext` should be guarded by `A.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    inner class Inner { fun f() { ext.toString() } }"
+        errorLine2="                                  ~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="36"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun refs(o: M) { o::plain; this::plain }"
+        errorLine2="                     ~~~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="44"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun refs(o: M) { o::plain; this::plain }"
+        errorLine2="                               ~~~~~~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="44"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    o::top"
+        errorLine2="    ~~~~~~">
+        <location
+            file="src/taken/Overloads.kt"
+            line="51"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` in implicit accessor `getA` should be guarded by `O1.lock`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @JvmField @GuardedBy(&quot;lock&quot;) var a = 1"
+        errorLine2="                                     ~">
+        <location
+            file="src/taken/Own.kt"
+            line="14"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` in implicit accessor `setA` should be guarded by `O1.lock`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @JvmField @GuardedBy(&quot;lock&quot;) var a = 1"
+        errorLine2="                                     ~">
+        <location
+            file="src/taken/Own.kt"
+            line="14"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `e` in implicit accessor `getE` should be guarded by `O1.d()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;d()&quot;) @JvmSynthetic var e = 1"
+        errorLine2="                                        ~">
+        <location
+            file="src/taken/Own.kt"
+            line="18"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `e` in implicit accessor `setE` should be guarded by `O1.d()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;d()&quot;) @JvmSynthetic var e = 1"
+        errorLine2="                                        ~">
+        <location
+            file="src/taken/Own.kt"
+            line="18"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `O1.lock`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @Synchronized fun f(o: O1) { a; b; c(); d(); e; o.a; o.b; o.d(); g }"
+        errorLine2="                                    ~">
+        <location
+            file="src/taken/Own.kt"
+            line="20"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `O1.lock`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @Synchronized fun f(o: O1) { a; b; c(); d(); e; o.a; o.b; o.d(); g }"
+        errorLine2="                                                         ~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="20"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `O1.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @Synchronized fun f(o: O1) { a; b; c(); d(); e; o.a; o.b; o.d(); g }"
+        errorLine2="                                       ~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="20"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `O1.lock`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @Synchronized fun f(o: O1) { a; b; c(); d(); e; o.a; o.b; o.d(); g }"
+        errorLine2="                                            ~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="20"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `O1.lock`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @Synchronized fun f(o: O1) { a; b; c(); d(); e; o.a; o.b; o.d(); g }"
+        errorLine2="                                                              ~~~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="20"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `O1.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @Synchronized fun f(o: O1) { a; b; c(); d(); e; o.a; o.b; o.d(); g }"
+        errorLine2="                                                                     ~">
+        <location
+            file="src/taken/Own.kt"
+            line="20"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `Companion.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        fun f() { s(); t; u(); synchronized(O1::class.java) { t; u() } }"
+        errorLine2="                  ~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="26"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `u` should be guarded by `O1.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        fun f() { s(); t; u(); synchronized(O1::class.java) { t; u() } }"
+        errorLine2="                          ~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="26"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b` should be guarded by `O1.lock`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun u(o: O1) { o.a; o.b; o.d(); O1.s(); O1.t; O1.u() }"
+        errorLine2="                    ~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="29"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `O1.lock`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun u(o: O1) { o.a; o.b; o.d(); O1.s(); O1.t; O1.u() }"
+        errorLine2="                         ~~~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="29"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `Companion.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun u(o: O1) { o.a; o.b; o.d(); O1.s(); O1.t; O1.u() }"
+        errorLine2="                                ~~~~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="29"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `u` should be guarded by `O1.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun u(o: O1) { o.a; o.b; o.d(); O1.s(); O1.t; O1.u() }"
+        errorLine2="                                              ~~~~~~">
+        <location
+            file="src/taken/Own.kt"
+            line="29"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Scopes.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun inCondition() { do { val a = 1; a } while (a > 0); a }"
+        errorLine2="                                                           ~">
+        <location
+            file="src/taken/Scopes.kt"
+            line="11"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Scopes.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun notInCondition() { do { run { val a = 1; a } } while (a > 0) }"
+        errorLine2="                                                              ~">
+        <location
+            file="src/taken/Scopes.kt"
+            line="12"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Scopes.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun after() { do { val b = 1 } while (b > 0); while (a > 1) { val a = 1; a } }"
+        errorLine2="                                                         ~">
+        <location
+            file="src/taken/Scopes.kt"
+            line="13"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a` should be guarded by `Scopes.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun calledWith(l: (Int) -> Int) { synchronized(other) { }; l(a) }"
+        errorLine2="                                                                 ~">
+        <location
+            file="src/taken/Scopes.kt"
+            line="20"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Variables being locked on should be final, but other is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun calledWith(l: (Int) -> Int) { synchronized(other) { }; l(a) }"
+        errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Scopes.kt"
+            line="20"
+            column="39"/>
+    </issue>
+
+</issues>

@@ -388,12 +388,14 @@ fn is_expected(f: &KtFile, n: u32) -> bool {
 
 /// The class, object or enum entry with a body around a node.
 fn class_around(f: &KtFile, n: u32) -> Option<u32> {
-    let mut p = f.tree.parent_of(n);
-    while let Some(x) = p {
-        if is_class_like(f, x) {
+    let mut from = n;
+    while let Some(x) = f.tree.parent_of(from) {
+        // What an object literal hands its supertypes is outside of it.
+        let outside = f.tree.k(from) == K::SuperTypeList && f.tree.parent_of(x).is_some_and(|p| f.tree.k(p) == K::ObjectLiteral);
+        if is_class_like(f, x) && !outside {
             return Some(x);
         }
-        p = f.tree.parent_of(x);
+        from = x;
     }
     None
 }
@@ -1799,7 +1801,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             return Some(first);
         }
         // The others are what it overrides, when their parameters are the same.
-        let params = |s: &Sig| s.params.iter().map(|p| p.ty.clone()).collect::<Vec<Ty>>();
+        let params = |s: &Sig| s.params.iter().map(|p| (p.ty.clone(), p.vararg)).collect::<Vec<_>>();
         let over = first.decl.map(|id| self.at_decl(id)).is_some_and(|o| o != at && self.read(o.0, |f| f.has_modifier(o.1, Soft::Override)));
         (over && params(&first) == params(sig) && all.all(|s| params(&s) == params(sig))).then_some(first)
     }
@@ -3662,7 +3664,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
         }
         // One it overrides takes the same.
-        members.iter().any(|m| m.sig.decl != sig.decl && takes(&m.sig) && !m.sig.params.iter().map(|p| &p.ty).eq(sig.params.iter().map(|p| &p.ty)))
+        members.iter().any(|m| m.sig.decl != sig.decl && takes(&m.sig) && !m.sig.params.iter().map(|p| (&p.ty, p.vararg)).eq(sig.params.iter().map(|p| (&p.ty, p.vararg))))
     }
 
     /// The project's functions or properties of a name that are top-level or extensions.

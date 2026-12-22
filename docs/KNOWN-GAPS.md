@@ -856,17 +856,30 @@ calendar set). A newer lint that knows a later requirement needs the constants o
   project, or the sources of `buildSrc` or of an included build, name `isDefault`, `testBuildType`,
   `beforeVariants` or `variantFilter`. What only the debug or the release variant has is then not
   known.
-- **An external library that names the watch feature, without a build model**
-  (`gap-target-sdk-libraries`, `target-sdk-aliases`). greenlight does not see its manifest. Most
-  of Horologist's libraries name the feature (0.8.4-alpha), so greenlight is silent on an
-  application whose build script, the root project's, or that of a module it may be merged with has
-  the word `horologist`, or every part of a catalog alias or bundle of one of them, also where lint
-  does report (`compileOnly`, `horologist-datalayer-phone`), and, when a catalog has such a library,
-  or another script of the build or a catalog outside `gradle/` names one, on one whose dependencies
-  it cannot read (as above; `findLibrary(…)` too). No library of Google's `androidx.wear` and
-  `com.google.android.wearable` groups names it (read on 2026-12-22). With another library that
-  does, or Horologist's added by a plugin whose source is not in the build, greenlight takes the
-  application for a phone's.
+- **An external library that names the watch feature, without a build model** or with one that does not
+  know the application's libraries (`--no-manifests`, a classpath Gradle could not resolve, files that
+  are gone) (`gap-target-sdk-libraries`, `target-sdk-aliases`, `target-sdk-libraries`). greenlight does
+  not see its manifest and goes by its name. Most of Horologist's libraries name the feature
+  (0.8.4-alpha), and so do others for watches (`co.tryterra:terra-wearos`,
+  `org.jraf:android-wear-color-picker`, `com.github.fleker:hourglass-wear`,
+  `fr.nicolaspomepuy.androidwearcrashreport:crashreport-wear`), so greenlight is silent on an
+  application whose build script, the root project's, or that of a module it may be merged with has a
+  coordinate or another string with `horologist`, `wear` or `watch` in it, or every part of a catalog
+  alias or bundle of such a library, also where lint does report (`compileOnly`,
+  `horologist-datalayer-phone`), and, when a catalog has such a library, or another script of the build,
+  a `gradle.properties` or a catalog outside `gradle/` names one, on one whose dependencies it cannot
+  read (as above; `findLibrary(…)` too). Not for a project's path, a `namespace` or `applicationId`, nor
+  for `androidx.`, `com.google.android.wearable`, Play services and LeakCanary, which do not name the
+  feature. It is silent too where such a script takes a library file from outside the root, from `src`,
+  `build` or a hidden directory, or from a path it computes. None of 1,091 `.aar` files of Maven Central
+  drawn at random names the feature (2026-12-22); with a library that does and says so nowhere in its
+  coordinate, or one added by a plugin whose source is not in the build, greenlight takes the application
+  for a phone's.
+- **A dynamic feature with a watch library**: its merged manifest has no library its application has
+  too, or that only another feature has. greenlight reports only where it can read all the modules, and
+  not where the application has the library in any configuration (`compileOnly`).
+- **A manifest that only mentions the feature** (in a comment, in a `uses-permission`): greenlight
+  also reads the manifests as text, for those a run leaves out, and then says nothing of the module.
 - **A manifest of a product flavor** (`src/free/AndroidManifest.xml`), or at a place the build script
   gives (`manifest.srcFile(…)`, `addStaticManifestFile(…)`), without a build model: lint reads the
   default variant's. Which feature such a module's manifest names is not known either.

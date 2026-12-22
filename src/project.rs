@@ -1649,6 +1649,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_names_a_watch_library() {
+        for text in [
+            "implementation(\"co.tryterra:terra-wearos:0.0.6\")",
+            "implementation 'org.jraf:android-wear-color-picker:3.0.0'",
+            "implementation(\"fr.nicolaspomepuy.androidwearcrashreport\", \"crashreport-wear\", \"0.6\")",
+            "kit=co.tryterra:terra-wearos:0.0.6",
+            "implementation(\"com.example:kit:1\"); implementation(\"com.example:WatchKit:1\")",
+            "api(horologist.layout)",
+            "include(\":app\")\ncreate(\"libs\") { library(\"kit\", \"a.b\", \"c-wear\").version(\"1\") }",
+        ] {
+            assert!(names_watch_library(text), "{text}");
+        }
+        for text in [
+            "implementation(\"androidx.wear.compose:compose-material:1.4.0\")",
+            "implementation(\"com.google.android.gms:play-services-wearable:19.0.0\")",
+            "implementation(project(\":wear:ui\"))\nimplementation(projects.wear.ui)",
+            "namespace = \"com.example.wear\"\napplicationId = \"com.example.wear\"",
+            "include(\"app\", \"wear\")",
+            "// what to watch: nothing",
+        ] {
+            assert!(!names_watch_library(text), "{text}");
+        }
+    }
+
+    #[test]
     fn the_first_include_is_lints() {
         let first = |s: &str| first_included_module_path(s);
         assert_eq!(first("include(\":core\", \":app\")\n").as_deref(), Some(":core"));

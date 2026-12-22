@@ -625,6 +625,16 @@ mod tests {
     }
 
     #[test]
+    fn library_files_out_of_sight() {
+        for s in ["files(\"../x.aar\")", "fileTree(\"/opt/libs\")", "files(kit)", "files(\n\"../x.aar\")", "files(\"src/main/libs/x.aar\")", "files(\"$rootDir/x.aar\")", "flatDir { dirs(\"../libs\") }", "from(\"../x.aar\")"] {
+            assert!(takes_files_unseen(s.as_bytes()), "{s}");
+        }
+        for s in ["files(\"libs/x.aar\")", "fileTree(\"libs\") { include(\"*.aar\") }", "files(\"../x.jar\")", "proguardFiles(getDefaultProguardFile(\"x\"), \"../x.pro\")", "file(\"../x\")", "val probe by configurations.creating\nprobe(fileTree(\"/tree\"))"] {
+            assert!(!takes_files_unseen(s.as_bytes()), "{s}");
+        }
+    }
+
+    #[test]
     fn what_a_script_may_reach() {
         for s in ["apply(plugin = \"wear\")", "apply(from = \"x.gradle\")", "apply { from(\"x\") }", "apply<WearPlugin>()", "plugins.apply(\"wear\")", "apply plugin: 'wear'"] {
             assert!(may_apply_another(s.as_bytes()), "{s}");

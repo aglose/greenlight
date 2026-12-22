@@ -108,7 +108,7 @@ impl LintCheck for Check {
         }
         let invoke = own.contains("invoke") || cx.may_be_annotated("invoke", NAMES);
         let Some(cur) = cx.sem.w.file_index(fs.file) else { return };
-        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), cast_types: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None, absents: Vec::new(), crashed: false, validating: false };
+        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), cast_types: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), nothings: None, free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None, absents: Vec::new(), crashed: false, validating: false };
         g.used = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && g.may_be_guarded(n)).collect();
         if !g.used.is_empty() || !g.own.is_empty() {
             let before = out.raw.len();
@@ -613,7 +613,7 @@ fn is_looked_up(name: &str) -> bool {
 // --- guards and locks -------------------------------------------------------------------------
 
 /// The text a lock or guard stands behind (`o` of `o.lock`), without a `this` that says nothing.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Q {
     None,
     Text(String, u32),
@@ -658,13 +658,13 @@ enum Member {
 }
 
 /// `GuardedByExpression`: what a guard names, or what is locked.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Expr {
     kind: Kind,
     q: Q,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Kind {
     This(C),
     Class(C),
@@ -686,7 +686,7 @@ enum Look<X> {
 }
 
 /// A lock that is held.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Held {
     Lock(Expr),
     /// One that is not known: it may be any.
@@ -753,6 +753,8 @@ struct Guarding<'x, 's, 'a> {
     funs: FxMap<At, Rc<Fun>>,
     /// What `is_sound` found.
     sound: FxMap<u32, bool>,
+    /// What is compared with `null` and cannot be it, and the functions that is in.
+    nothings: Option<Vec<(String, Option<u32>)>>,
     /// The project's top-level functions and extensions by name.
     free: Option<FxMap<Box<str>, Vec<DeclId>>>,
     /// What `is_left_out` found.
@@ -1417,6 +1419,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = f.tree;
         let known = match tree.k(e) {
             K::Lambda | K::ObjectLiteral | K::Fun => true,
+            K::NameRef if self.is_nothing(e) => false,
             K::NameRef if self.qualified(e).is_none() => match self.cx.sem.resolve_value(e, f.text(e)) {
                 Val::Local(Local::Var(d)) if tree.k(d) == K::Property && self.is_reassigned(d) => false,
                 // It may be one of its initializer's class all the same.
@@ -1451,6 +1454,45 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         known
     }
 
+    /// An expression's text without what may be written in it or not.
+    fn path(&self, e: u32) -> String {
+        let text: String = self.f.text_str(e).chars().filter(|c| !c.is_whitespace() && !matches!(c, '?' | '`')).collect();
+        text.strip_prefix("this.").map_or_else(|| text.clone(), str::to_string)
+    }
+
+    /// Whether what `n` names is compared with `null` in the function though it cannot be `null`:
+    /// where it is then, the compiler has it for a `Nothing`, and what is inferred from it too.
+    fn is_nothing(&mut self, n: u32) -> bool {
+        if self.nothings.is_none() {
+            let f = self.f;
+            let tree = f.tree;
+            let mut found = Vec::new();
+            for x in (0..tree.len() as u32).filter(|&x| tree.k(x) == K::Null) {
+                let Some(p) = tree.parent_of(x) else { continue };
+                let other = match tree.k(p) {
+                    K::Binary if matches!(f.op_kind(p), T::EqEq | T::ExclEq | T::EqEqEq | T::ExclEqEq) => tree.children(p).find(|&c| c != x && tree.k(c) != K::OperationRef),
+                    K::WhenConditionExpr => tree.ancestor(p, &[K::When]).and_then(|w| tree.first_child(w)).filter(|&c| tree.k(c) != K::WhenEntry),
+                    _ => None,
+                };
+                let Some(other) = other else { continue };
+                let subject = if tree.k(other) == K::Property { psi::initializer(f, other).unwrap_or(other) } else { psi::deparenthesize(f, other) };
+                if matches!(self.cx.sem.type_of(subject), Ty::Class { null: Null::Nullable, .. }) {
+                    continue;
+                }
+                found.push((self.path(subject), self.method_around(subject)));
+            }
+            self.nothings = Some(found);
+        }
+        let nothings = self.nothings.take().unwrap_or_default();
+        let around = self.method_around(n);
+        let is = !nothings.is_empty() && {
+            let path = self.path(self.whole(n));
+            nothings.iter().any(|(p, m)| *m == around && *p == path)
+        };
+        self.nothings = Some(nothings);
+        is
+    }
+
     /// Whether a local variable is given a value of another class than its own somewhere: from
     /// there on it is one of that class, which the resolver does not follow.
     fn is_reassigned(&mut self, d: u32) -> bool {
@@ -1463,7 +1505,6 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             .filter(|&x| tree.k(x) == K::Binary && f.op_kind(x) == T::Eq)
             .filter(|&x| tree.first_child(x).is_some_and(|l| name_of(f, psi::deparenthesize(f, l)) == name))
             .filter_map(|x| tree.last_child(x))
-            .filter(|&v| f.text(v) != b"null")
             .collect();
         if values.is_empty() {
             return false;
@@ -4269,8 +4310,15 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 if !self.may_call(call, &["synchronized", "withLock"]) {
                     let lambdas: Vec<u32> = args.into_iter().filter(|&a| self.is_lambda(a)).collect();
                     for a in lambdas {
+                        let before = s.held.clone();
                         self.visit_body(a, s, out);
                         s.open.clear();
+                        // What it unlocks is still held if it runs later.
+                        for l in before {
+                            if !s.held.contains(&l) {
+                                s.held.push(l);
+                            }
+                        }
                     }
                 }
                 return;

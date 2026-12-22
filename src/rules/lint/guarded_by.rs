@@ -1924,7 +1924,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// field.
     fn via_in(&mut self, at: At, v: &Var, written: Option<bool>) -> Via {
         match Self::via(v, written) {
-            _ if self.shares_field(at, v) => Via::Unknown,
+            // Of a value class's own value lint resolves no use.
+            _ if self.shares_field(at, v) || v.ctor && self.is_value_class_member(at) => Via::Unknown,
             Via::Get if v.get.is_absent() => Via::Unknown,
             Via::Set if v.set.is_absent() => Via::Unknown,
             known @ (Via::Get | Via::Set) => match self.is_accessor_left_out(at, v, known == Via::Get) {
@@ -2328,7 +2329,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         match self.class_outward(c, name) {
             // It can be a Java class of the package, or another file's.
             Look::Missing if name.starts_with(|c: char| c.is_uppercase()) && name != "Companion" => {
-                if !package.is_empty() && self.is_class_elsewhere(name) {
+                if !package.is_empty() && self.is_class_elsewhere(name) && !self.is_facade(&package, name) {
                     self.absent = Some(format!("{package}.{name}"));
                 }
                 Look::Unknown
@@ -2344,6 +2345,15 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         sem.fs.imports.iter().any(|i| !i.star && &*i.name == name)
             || ["kotlin", "java.lang"].iter().any(|p| sem.class(&format!("{p}.{name}")).is_some())
             || sem.w.files.iter().any(|fs| fs.decls.iter().any(|d| d.kind.is_classifier() && &*d.name == name))
+    }
+
+    /// Whether a file of the package compiles to a class of the name (`@file:JvmName`).
+    fn is_facade(&self, package: &str, name: &str) -> bool {
+        let files = &self.cx.sem.w.files;
+        (0..files.len()).any(|i| {
+            let has = |d: &crate::sem::stub::Decl| d.parent == crate::sem::stub::NONE && matches!(d.kind, DeclKind::Fun | DeclKind::Prop);
+            *files[i].package == *package && files[i].decls.iter().any(has) && self.read(i as u32, facade_simple_name) == name
+        })
     }
 
     /// `createGuardedByExprFromString`: what a guard on a member of `c` names, used behind `q`.

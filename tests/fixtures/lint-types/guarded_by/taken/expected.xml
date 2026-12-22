@@ -2140,6 +2140,906 @@
     <issue
         id="GuardedBy"
         severity="Error"
+        message="Access to `n` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        n(1); n(i); n(ni); n(null); this.n(1); if (ni != null) n(ni); n(i = 1)"
+        errorLine2="        ~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="29"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        n(1); n(i); n(ni); n(null); this.n(1); if (ni != null) n(ni); n(i = 1)"
+        errorLine2="              ~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="29"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        n(1); n(i); n(ni); n(null); this.n(1); if (ni != null) n(ni); n(i = 1)"
+        errorLine2="                                    ~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="29"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        n(1); n(i); n(ni); n(null); this.n(1); if (ni != null) n(ni); n(i = 1)"
+        errorLine2="                                                               ~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="29"
+            column="64"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        n(1); n(i); n(ni); n(null); this.n(1); if (ni != null) n(ni); n(i = 1)"
+        errorLine2="                                                                      ~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="29"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        n(1); n(i); n(ni); n(null); this.n(1); if (ni != null) n(ni); n(i = 1)"
+        errorLine2="                    ~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="29"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        n(1); n(i); n(ni); n(null); this.n(1); if (ni != null) n(ni); n(i = 1)"
+        errorLine2="                           ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="29"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        s(&quot;&quot;); s(st); s(1); s(&quot;$i&quot;)"
+        errorLine2="        ~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="30"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        s(&quot;&quot;); s(st); s(1); s(&quot;$i&quot;)"
+        errorLine2="               ~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="30"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        s(&quot;&quot;); s(st); s(1); s(&quot;$i&quot;)"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="30"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        s(&quot;&quot;); s(st); s(1); s(&quot;$i&quot;)"
+        errorLine2="                      ~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="30"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        c(B()); c(C()); c(A()); c(b); if (bn != null) c(bn)"
+        errorLine2="        ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="31"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        c(B()); c(C()); c(A()); c(b); if (bn != null) c(bn)"
+        errorLine2="                ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="31"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        c(B()); c(C()); c(A()); c(b); if (bn != null) c(bn)"
+        errorLine2="                                ~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="31"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        c(B()); c(C()); c(A()); c(b); if (bn != null) c(bn)"
+        errorLine2="                                                      ~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="31"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        c(B()); c(C()); c(A()); c(b); if (bn != null) c(bn)"
+        errorLine2="                        ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="31"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        g(listOf(1)); g(setOf(1))"
+        errorLine2="        ~~~~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="32"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        g(listOf(1)); g(setOf(1))"
+        errorLine2="                      ~~~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="32"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `l` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        l { 1 }; l({ 1 }); l(1)"
+        errorLine2="        ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="33"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `l` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        l { 1 }; l({ 1 }); l(1)"
+        errorLine2="                 ~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="33"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `l` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        l { 1 }; l({ 1 }); l(1)"
+        errorLine2="                           ~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="33"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        d(1); d(1, 2)"
+        errorLine2="        ~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="34"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        d(1); d(1, 2)"
+        errorLine2="              ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="34"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `two` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        two(1, 1); two(ni, 1); two(1, &quot;&quot;)"
+        errorLine2="        ~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="35"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `two` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        two(1, 1); two(ni, 1); two(1, &quot;&quot;)"
+        errorLine2="                               ~~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="35"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `two` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        two(1, 1); two(ni, 1); two(1, &quot;&quot;)"
+        errorLine2="                   ~~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="35"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `prim` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        prim(1); prim(&quot;&quot;); prim(ni)"
+        errorLine2="        ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="36"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `prim` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        prim(1); prim(&quot;&quot;); prim(ni)"
+        errorLine2="                 ~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="36"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `prim` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="        prim(1); prim(&quot;&quot;); prim(ni)"
+        errorLine2="                           ~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="36"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                              ~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                                        ~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `d` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                                                                  ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `g` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                                                  ~~~~~~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="    ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                     ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                                                                                                            ~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="125"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="            ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `n` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                                                                                                                         ~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="138"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `prim` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                                                                                       ~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="104"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                             ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                                                                                                                  ~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="131"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `s` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                      ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `two` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    q.n(1); q.n(ni); p.n(1); q.s(&quot;&quot;); q.s(1); q.c(B()); q.c(A()); q.g(listOf(1)); q.d(1); q.two(1, 1); q.prim(1); q.apply { n(1); s(&quot;&quot;); n(ni) }"
+        errorLine2="                                                                                          ~~~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="40"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `ext` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun g(q: Q, p: P, ni: Int?) { p.ext(1); p.ext(ni); p.on(1); top(1); top(ni); p.rn(); q.rn() }"
+        errorLine2="                              ~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="50"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `ext` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun g(q: Q, p: P, ni: Int?) { p.ext(1); p.ext(ni); p.on(1); top(1); top(ni); p.rn(); q.rn() }"
+        errorLine2="                                        ~~~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="50"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `on` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun g(q: Q, p: P, ni: Int?) { p.ext(1); p.ext(ni); p.on(1); top(1); top(ni); p.rn(); q.rn() }"
+        errorLine2="                                                   ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="50"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `rn` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun g(q: Q, p: P, ni: Int?) { p.ext(1); p.ext(ni); p.on(1); top(1); top(ni); p.rn(); q.rn() }"
+        errorLine2="                                                                             ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="50"
+            column="78"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `rn` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun g(q: Q, p: P, ni: Int?) { p.ext(1); p.ext(ni); p.on(1); top(1); top(ni); p.rn(); q.rn() }"
+        errorLine2="                                                                                     ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="50"
+            column="86"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `top` should be guarded by `P.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun g(q: Q, p: P, ni: Int?) { p.ext(1); p.ext(ni); p.on(1); top(1); top(ni); p.rn(); q.rn() }"
+        errorLine2="                                                            ~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="50"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `top` should be guarded by `Q.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun g(q: Q, p: P, ni: Int?) { p.ext(1); p.ext(ni); p.on(1); top(1); top(ni); p.rn(); q.rn() }"
+        errorLine2="                                                                    ~~~~~~~">
+        <location
+            file="src/taken/Nearer.kt"
+            line="50"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
         message="Access to `f` should be guarded by `Base.class`"
         category="Correctness"
         priority="6"

@@ -509,8 +509,8 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 
 Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
 compiles to, resolves the text of each guard as lint does, and walks the methods that use something
-guarded with the locks held on the way. On its fixtures it finds 3,812 of lint's 4,774
-(`tests/fixtures/lint-types/guarded_by/`, 962 in the cases' `missed.txt`), with no extra. A lock it
+guarded with the locks held on the way. On its fixtures it finds 3,819 of lint's 4,824
+(`tests/fixtures/lint-types/guarded_by/`, 1,005 in the cases' `missed.txt`), with no extra. A lock it
 cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint. After
 a use of a guarded name it does not settle, it no longer reports a lock that is still open.
 Left to lint:
@@ -545,7 +545,8 @@ Left to lint:
 - **The project's own annotations named like the compiler's** (`JvmStatic`, `JvmField`, `JvmName`,
   `JvmSynthetic`, `Synchronized`): what they are on.
 - **Calls that a function with a `vararg` or with defaults takes,** when another function of the
-  name takes them too, and references to a name that a member extension has.
+  name takes them too, and references to a name that a member extension has. So is a
+  call of a function that takes `Int?` beside one that takes `Int`.
 - **The project's own `synchronized` or `withLock`:** what is in a call of the name when it is not
   known that the function takes the arguments.
 - **Smart casts of an implicit receiver, by `===` or by a contract** (`if (this is Dog) bark()`):

@@ -3585,7 +3585,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         // One that takes just these arguments comes before one with a `vararg` or with defaults.
         let whole = !sig.params.iter().any(|p| p.vararg) && self.arguments(call).len() == sig.params.len();
-        if !self.is_called_with(call, &sig).filter(|&fits| !fits || whole).unwrap_or_else(|| !self.has_rival(call, &sig)) {
+        if !self.is_called_with(call, &sig).filter(|&fits| !fits || whole).unwrap_or_else(|| !self.has_rival(call, &sig)) || self.has_nearer(call, &sig) {
             return None;
         }
         let at = self.at_decl(id);
@@ -3640,13 +3640,44 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// Whether a call can be of another function of the project: an overload, a top-level
     /// function, an extension or a member of a receiver further out.
     fn has_rival(&mut self, call: u32, sig: &Sig) -> bool {
+        // One it overrides takes the same.
+        let same = |s: &Sig| s.params.iter().map(|p| (&p.ty, p.vararg)).eq(sig.params.iter().map(|p| (&p.ty, p.vararg)));
+        self.rivals(call, sig).is_none_or(|all| all.iter().any(|(member, s)| !member || !same(s)))
+    }
+
+    /// Whether another function has a parameter that cannot be null (`i: Int`) where this one's can
+    /// (`i: Int?`), and else takes the same or less: the compiler prefers it, also when a superclass
+    /// has it, and the resolver the class's own.
+    fn has_nearer(&mut self, call: u32, sig: &Sig) -> bool {
+        let nullable = |t: &Ty| matches!(t, Ty::Class { null: Null::Nullable, .. });
+        if !sig.params.iter().any(|p| nullable(&p.ty)) {
+            return false;
+        }
+        for (_, s) in self.rivals(call, sig).unwrap_or_default() {
+            let mut pairs = s.params.iter().zip(&sig.params);
+            if pairs.clone().any(|(a, b)| nullable(&b.ty) && !nullable(&a.ty))
+                && pairs.all(|(a, b)| match (ty::fq_of(&a.ty), ty::fq_of(&b.ty)) {
+                    (Some(a), Some(b)) => self.is_a(a, b) != Some(false),
+                    _ => true,
+                })
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The other functions of the project a call can be of by the number of its arguments, and
+    /// whether they are members. `None` when a member extension has the name.
+    fn rivals(&mut self, call: u32, sig: &Sig) -> Option<Vec<(bool, Arc<Sig>)>> {
+        let mut all = Vec::new();
         let recv = self.qualified(call).map(|q| q.1);
         let count = self.arguments(call).len();
         let takes = |s: &Sig| s.params.iter().any(|p| p.vararg) || s.params.len() >= count && s.params.iter().filter(|p| !p.has_default).count() <= count;
         for id in self.free(&sig.name, DeclKind::Fun) {
             let other = self.cx.sem.proj_sig(id);
             if Some(id) != sig.decl && (recv.is_none() || other.recv.is_some()) && takes(&other) {
-                return true;
+                all.push((false, other));
             }
         }
         let mut members = Vec::new();
@@ -3658,13 +3689,13 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             while let Some(Level::Recv(r)) = self.cx.sem.next_level(&mut cur, sig.name.as_bytes()) {
                 let (found, own, _) = self.cx.sem.recv_members(&r, sig.name.as_bytes());
                 if !own.is_empty() {
-                    return true;
+                    return None;
                 }
                 members.extend(found);
             }
         }
-        // One it overrides takes the same.
-        members.iter().any(|m| m.sig.decl != sig.decl && takes(&m.sig) && !m.sig.params.iter().map(|p| (&p.ty, p.vararg)).eq(sig.params.iter().map(|p| (&p.ty, p.vararg))))
+        all.extend(members.into_iter().map(|m| (true, m.sig)).filter(|(_, s)| s.decl != sig.decl && takes(s)));
+        Some(all)
     }
 
     /// The project's functions or properties of a name that are top-level or extensions.

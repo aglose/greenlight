@@ -741,6 +741,31 @@ repository (online, or its cached index; lint is silent when it has neither). gr
 the message differs until that constant is updated from
 `https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
 
+## `Aligned16KB`, `GlobalOptionInConsumerRules` (`dependency_detector.rs`)
+
+Both open the AARs a module depends on, for native libraries that are not 16 KB aligned and for
+global options in `proguard.txt`. Ported against lint 9.6 run by `./gradlew lint`
+(`tests/fixtures/lint-model/library_contents`, judged in `tests/model_lint.rs`: no extra). They need
+the build model (`.greenlight/model`), whose AAR directories they read. What they leave to lint:
+
+- **A library that no build script or catalog names**, or that a script names only as `libs.x`
+  and the catalog's one finding is another library's. lint reports it inside the unpacked AAR, an
+  absolute path in Gradle's transform cache with a hash of its own. These are most of the findings
+  of a project that uses a catalog: lint gives a catalog one finding per check, for the first of its
+  libraries with a problem. For this reason the hand-off keeps both checks with lint.
+- **A library that not every variant has** (`debugImplementation`), has in two versions, or that is
+  on the compile classpath alone (`compileOnly`): the model does not say which variant lint
+  analyses, or where the AAR is unpacked. When such a library is in the catalog before the first one
+  with a problem, no library of the catalog is reported.
+- **A declaration that has to be evaluated** (`"com.acme:$name:1.0"`), and every one after it in that
+  script, as lint reports only the first that names the library.
+- **Several catalogs with a problem**, a catalog greenlight cannot read whole, and one where it does
+  not know which project's run reads it: then no library of a catalog is reported, in scripts either.
+- **Test artifacts.** Unless `ignoreTestSources` is set, lint reports the libraries again for the
+  tests, in the cache.
+- **Dynamic features, Groovy build scripts, a module whose dependencies the model does not have**, and
+  a model of another machine (`greenlight model --bundle` has the AARs' manifests only).
+
 ## `BomWithoutPlatform`, `GradleDeprecatedConfiguration` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom`,
@@ -1361,8 +1386,9 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
   whole when the project has `.java` files lint checks and those of build scripts when a module
   has a Groovy `build.gradle`, as greenlight reads neither, and always keeps the checks ported from
   lint's `GradleScanner` (`check_dsl_property_assignment`, `check_method_call`), which greenlight
-  hands only a part of what lint hands the original; it cannot keep only the Java files'
-  share. A `.java` file counts only in a module's source directories (the model's `src-dir`
+  hands only a part of what lint hands the original, and `Aligned16KB` and
+  `GlobalOptionInConsumerRules`, whose findings are mostly in libraries no file of the project names;
+  it cannot keep only the Java files' share. A `.java` file counts only in a module's source directories (the model's `src-dir`
   records, else `<module>/src/`) and outside `exclude`; a module the model has no Java or Kotlin
   `src-dir` for (a KMP module) is looked through whole under its `src/`, so Java in a source set
   that no variant compiles still keeps the checks.
@@ -1443,4 +1469,4 @@ Measured against `./gradlew lintDebug` (AGP 9.6.0-alpha02); fixtures in `tests/f
 - A finding a check reports with its own severity (`Incident.overrideSeverity`) and no option
   naming the issue keeps it; whether lint lets `lint.xml` override it was not measured.
 - `<option>` elements under `<issue>` in `lint.xml` are parsed and resolved across the `lint.xml` / `lintConfig` inheritance chain (`#120`, `src/lintopts.rs` and `src/config.rs`); individual lint checks read options via `LintOptions`/`Effective::option` on demand.
-- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` (`.jar`-only `JAVA_LIBRARY_SCOPE`), `TrulyRandom` (`.class`-only `CLASS_FILE_SCOPE`), and `Aligned16KB` (absent from lint 8.9.0) remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3, and Layer-7 `Deprecation` later as its certain subset: see its section above). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.
+- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` and `TrulyRandom` remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3, and Layer-7 `Deprecation` later as its certain subset: see its section above). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.

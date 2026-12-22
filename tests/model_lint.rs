@@ -4564,3 +4564,73 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
     }
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// The entries of a stored (not deflated) archive whose local headers say their sizes.
+fn stored_entries(zip: &[u8]) -> Vec<(String, &[u8])> {
+    let u16_at = |i: usize| usize::from(u16::from_le_bytes([zip[i], zip[i + 1]]));
+    let u32_at = |i: usize| u32::from_le_bytes([zip[i], zip[i + 1], zip[i + 2], zip[i + 3]]) as usize;
+    let (mut at, mut out) = (0, Vec::new());
+    while zip[at..].starts_with(b"PK\x03\x04") {
+        assert_eq!(u16_at(at + 8), 0, "a deflated entry");
+        let (size, name) = (u32_at(at + 18), at + 30);
+        let data = name + u16_at(at + 26) + u16_at(at + 28);
+        out.push((String::from_utf8(zip[name..name + u16_at(at + 26)].to_vec()).unwrap(), &zip[data..data + size]));
+        at = data + size;
+    }
+    out
+}
+
+/// `tests/fixtures/lint-model/library_contents`: what lint finds in the AARs of a build
+/// (`Aligned16KB`, `GlobalOptionInConsumerRules`), run through AGP 9.6.0-alpha02 (`expected.xml`).
+/// `repo` holds the libraries, made for the cases; `model` is what `greenlight model` wrote of the
+/// project, without the records that name the machine. The AARs are unpacked here as Gradle does. A
+/// finding at a path in Gradle's cache (absolute) is lint's alone.
+#[test]
+fn the_contents_of_libraries_are_judged_as_agp_lint_does() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-model/library_contents");
+    let base = temp_dir("library-contents");
+    // Each case with the findings in the project's files that greenlight leaves to lint: a library
+    // one variant alone has, or that is on the compile classpath alone; a declaration that has to be
+    // evaluated, and those after it; what may be in a catalog's one finding.
+    for (case, missed) in [
+        ("declarations", vec![("forms/build.gradle.kts", 23), ("gaps/build.gradle.kts", 21), ("gaps/build.gradle.kts", 23), ("gaps/build.gradle.kts", 24)]),
+        ("two-catalogs", vec![]),
+        ("unread-entry", vec![]),
+        ("catalog-order", vec![]),
+    ] {
+        let fixture = fixtures.join(case);
+        let dir = base.join(case);
+        copy_dir(&fixture, &dir);
+        let dir = greenlight::paths::canonical(&dir).unwrap();
+        let unpacked = base.join(format!("{case}-aars"));
+        let mut model = Model::parse(&std::fs::read_to_string(fixture.join("model")).unwrap()).unwrap();
+        for a in &mut model.lib_manifests {
+            let mut parts = a.coordinates.split(':');
+            let (group, name, version) = (parts.next().unwrap(), parts.next().unwrap(), parts.next().unwrap());
+            let library = a.path.parent().unwrap().file_name().unwrap().to_owned();
+            let aar = fixture.join("repo").join(group.replace('.', "/")).join(name).join(version).join(format!("{name}-{version}.aar"));
+            if let Ok(zip) = std::fs::read(&aar) {
+                for (entry, data) in stored_entries(&zip) {
+                    let to = unpacked.join(&library).join(if entry == "classes.jar" { "jars/classes.jar" } else { &entry });
+                    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+                    std::fs::write(to, data).unwrap();
+                }
+            }
+            a.path = unpacked.join(&library).join("AndroidManifest.xml");
+        }
+        model.key = key::staleness_key(&dir);
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["Aligned16KB".into(), "GlobalOptionInConsumerRules".into()];
+        cfg.model = Some(Arc::new(model));
+        let r = Engine::new(cfg).run();
+        let mut got: Vec<(String, u32, u32, String)> = r.findings.iter().map(|f| (r.files[f.file as usize].rel.clone(), f.line, f.col, f.msg.clone())).collect();
+        got.sort();
+        let mut want: Vec<(String, u32, u32, String)> = greenlight::oracle::read_lint(&fixture.join("expected.xml"), &dir, Some("")).unwrap().into_iter().map(|e| (e.file, e.line, e.col, e.msg)).filter(|(file, ..)| !Path::new(file).is_absolute()).collect();
+        want.sort();
+        let (left, both): (Vec<_>, Vec<_>) = want.into_iter().partition(|w| missed.contains(&(w.0.as_str(), w.1)));
+        assert_eq!(left.len(), missed.len(), "{case}: {left:?}");
+        assert_eq!(got, both, "{case}");
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}

@@ -21,16 +21,12 @@
 //! Nested `assets/<subdir>/cordova.js*` paths (beyond depth 1 in `engine::blob_folder`) and
 //! compiled `.class` files are not discovered by the engine and are conservatively omitted.
 //!
-//! Audited `#19` bytecode/library checks kept in `src/rules/inventory.rs` `NOT_PORTED`:
-//! - `InvalidPackage` (`InvalidPackageDetector`): implements `ClassScanner` with
-//!   `Scope.JAVA_LIBRARY_SCOPE` only (`enabledByDefault = false`). `lint` reports only on external
-//!   library `.jar` paths (e.g. `libs/foo.jar`) for non-Android packages via `ApiLookup`; source
-//!   files (`.kt`/`.java`/`.xml`) produce 0 findings.
-//! - `TrulyRandom` (`SecureRandomGeneratorDetector`): implements `ClassScanner` with
-//!   `Scope.CLASS_FILE_SCOPE` only (`enabledByDefault = true`). `lint` checks ASM bytecode
-//!   instructions in compiled `.class` files (`KeyGenerator`, `KeyPairGenerator`, `KeyAgreement`,
-//!   `SecureRandom`, `Cipher`, `Signature`, `SSLEngine`) and reports on `.class` files; source
-//!   files alone produce 0 findings.
+//! Audited `#19` bytecode/library checks kept in `src/rules/inventory.rs` `NOT_PORTED`, measured with
+//! a `gradle lint` run (lint's command line has no compiled classes and reports neither):
+//! - `InvalidPackage` (`InvalidPackageDetector`): `Scope.JAVA_LIBRARY_SCOPE`, off by default. lint
+//!   reports it at the library's `.jar`, never in a source file.
+//! - `TrulyRandom` (`SecureRandomGeneratorDetector`): `Scope.CLASS_FILE_SCOPE`, on by default. lint
+//!   reports it at the source line a compiled class's debug information gives.
 
 use crate::engine::FileKind;
 use crate::rules::prelude::*;

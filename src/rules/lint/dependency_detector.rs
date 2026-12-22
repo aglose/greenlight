@@ -57,8 +57,9 @@ struct Library<'a> {
     folder: Option<&'a Path>,
 }
 
-/// The libraries (`group:name`) of a module that may be AARs, those of its tests left out. `None`
-/// when the model does not say them all.
+/// The AARs (`group:name`) on a module's compile classpaths, tests' left out: lint's
+/// `LintModelDependencies.getAll()` has the compile dependencies, so not a `runtimeOnly` library. What
+/// greenlight cannot tell from a plain jar counts as one. `None` when the model does not say them all.
 fn libraries<'a>(model: &'a Model, dir: &str) -> Option<HashMap<&'a str, Library<'a>>> {
     let module = model.find_module(dir)?;
     let own = format!("{} ", module.path);
@@ -67,32 +68,37 @@ fn libraries<'a>(model: &'a Model, dir: &str) -> Option<HashMap<&'a str, Library
         return None;
     }
     let main = |cfg: &str| !cfg.to_ascii_lowercase().contains("test");
-    let runtime: Vec<&[usize]> = module.manifests.iter().filter(|(cfg, _)| main(cfg)).map(|(_, ids)| &ids[..]).collect();
+    let mut unpacked: HashMap<&str, &Path> = HashMap::new();
+    for &id in module.manifests.iter().filter(|(cfg, _)| main(cfg)).flat_map(|(_, ids)| ids) {
+        let art = model.lib_manifests.get(id)?;
+        unpacked.insert(&art.coordinates, art.path.parent()?);
+    }
+    let variants: Vec<&[usize]> = module.classpaths.iter().filter(|(cfg, _)| main(cfg)).map(|(_, ids)| &ids[..]).collect();
     let mut all: HashMap<&str, (Library, usize)> = HashMap::new();
-    for ids in &runtime {
+    for ids in &variants {
+        let mut here: Vec<&str> = Vec::new();
         for &id in *ids {
-            let art = model.lib_manifests.get(id)?;
+            let art = model.artifacts.get(id)?;
             let Some((library, _)) = art.coordinates.rsplit_once(':').filter(|_| !art.coordinates.starts_with("file:")) else { continue };
-            let folder = art.path.parent();
-            let (known, variants) = all.entry(library).or_insert((Library { coordinates: &art.coordinates, folder }, 0));
-            *variants += 1;
-            if known.folder != folder || known.coordinates != art.coordinates {
+            let folder = unpacked.get(art.coordinates.as_str()).copied();
+            // The classes of an AAR are in a jar Gradle made of it; a plain jar is the repository's.
+            if folder.is_none() && !art.path.components().any(|c| c.as_os_str() == "transforms") {
+                continue;
+            }
+            let (known, count) = all.entry(library).or_insert((Library { coordinates: &art.coordinates, folder }, 0));
+            // One of two artifacts, or of two versions.
+            if known.coordinates != art.coordinates || here.contains(&library) {
                 known.folder = None;
+            } else {
+                *count += 1;
+                here.push(library);
             }
         }
     }
-    for (library, variants) in all.values_mut() {
-        if *variants != runtime.len() {
+    // One that not every variant has.
+    for (library, count) in all.values_mut() {
+        if *count != variants.len() {
             library.folder = None;
-        }
-    }
-    // A library that is on a compile classpath only. The model has the classes Gradle compiles
-    // against: a jar of the repository, or for an AAR a jar Gradle made of it.
-    for &id in module.classpaths.iter().filter(|(cfg, _)| main(cfg)).flat_map(|(_, ids)| ids) {
-        let art = model.artifacts.get(id)?;
-        let Some((library, _)) = art.coordinates.rsplit_once(':').filter(|_| !art.coordinates.starts_with("file:")) else { continue };
-        if art.path.components().any(|c| c.as_os_str() == "transforms") {
-            all.entry(library).or_insert((Library { coordinates: &art.coordinates, folder: None }, 0));
         }
     }
     Some(all.into_iter().map(|(name, (library, _))| (name, library)).collect())

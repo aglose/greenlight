@@ -455,10 +455,13 @@ impl<'a, 'p> Wear<'a, 'p> {
         while let Some(&m) = seen.get(next) {
             next += 1;
             let Some(info) = self.p.module_info.get(m as usize) else { continue };
+            // `implementation.extendsFrom(compileOnly)`: a configuration may have another's.
+            let dir = self.p.modules.get(m as usize).map_or("", |dir| dir.as_ref());
+            let extends = || self.p.unread_build().extends || super::scripts(self.p, dir).chain(super::scripts(self.p, "")).any(|text| super::contains(&text, b"extendsFrom"));
             for &d in info.dependencies.iter().filter(|&&d| module_kind(self.p, d) != Some("app")) {
                 // One the model alone tells of has no configuration.
                 let configurations = info.script_dependencies.iter().filter(|s| s.0 == d).map(|s| runtime_set(self.p.str(s.1)).map_or(Some(false), |set| in_variant(set, debug)));
-                let on = configurations.reduce(|a, b| if a == Some(true) || b == Some(true) { Some(true) } else { a.and(b) }).flatten();
+                let on = configurations.reduce(|a, b| if a == Some(true) || b == Some(true) { Some(true) } else { a.and(b) }).flatten().filter(|&on| on || !extends());
                 if (on == Some(true) || on.is_none() && !sure) && !seen.contains(&d) {
                     seen.push(d);
                 }
@@ -474,8 +477,8 @@ impl<'a, 'p> Wear<'a, 'p> {
     fn is_read(&self, module: u32) -> bool {
         // In the settings: what configures every project, or a catalog written there.
         const HOOKS: &[&[u8]] = &[b"beforeProject", b"afterProject", b"allprojects", b"projectsLoaded", b"projectsEvaluated", b"gradle.rootProject", b"Listener", WATCH_LIBRARIES.as_bytes()];
-        // In a script: what gives a configuration another's dependencies, or finds one by its alias.
-        const UNFOLLOWED: &[&[u8]] = &[b"extendsFrom", b"findLibrary", b"findBundle"];
+        // In a script: what finds a dependency by its alias.
+        const UNFOLLOWED: &[&[u8]] = &[b"findLibrary", b"findBundle"];
         let p = self.p;
         if self.is_modeled(module) {
             return true;

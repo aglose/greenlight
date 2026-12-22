@@ -893,6 +893,8 @@ pub struct UnreadBuild {
     pub watch_manifests: bool,
     /// One of `VARIANT_CHOICES`, in the same scripts and sources as `watch_libraries`.
     pub variants: bool,
+    /// `extendsFrom`, in the same: a configuration may have another's dependencies.
+    pub extends: bool,
     /// A manifest put elsewhere, added or changed, in the same scripts and sources.
     pub manifests: bool,
 }
@@ -947,6 +949,7 @@ impl UnreadBuild {
                     found.android_resources |= unread && text.contains("ndroidResources");
                     found.watch_libraries |= shared && text.contains(WATCH_LIBRARIES);
                     found.variants |= shared && VARIANT_CHOICES.iter().any(|w| text.contains(w));
+                    found.extends |= shared && text.contains("extendsFrom");
                     // A task that only reads the merged manifest changes nothing.
                     let changes = text.contains("MERGED_MANIFEST") && ["toTransform", "toCreate"].iter().any(|w| text.contains(w));
                     let moves = text.contains("srcFile") && text.contains("manifest");

@@ -840,8 +840,9 @@ calendar set). A newer lint that knows a later requirement needs the constants o
   but a known plugin (`apply(from = …)`, `apply<X>()`), a project named otherwise than by a literal or
   by its accessor (`project(path)`, `findProject(…)`, `rootProject.subprojects`), a root project's
   script or settings that configure projects, a project in the sources of `buildSrc` or of an included
-  build, a configuration that extends another (`extendsFrom`), and settings that compute a module's
-  directory. A library's test fixtures count as the library.
+  build, and settings that compute a module's directory. A library's test fixtures count as the
+  library, and where the build has a configuration extend another (`extendsFrom`), any configuration
+  may be on the runtime classpath, with a model too.
 - **A build with a part out of sight, without a build model** (`gap-target-sdk-outside`): greenlight
   reports none of the three on any application of a build whose settings name something outside the root
   (`includeBuild("../x")`, `includeFlat`, a `projectDir` there) or apply another script, that has the

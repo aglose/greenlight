@@ -75,3 +75,4 @@ class Dupc { val x = Default.copy(fontFamily = null) }
 class Dupc { val x = Default.copy(fontFamily = null) }
 fun List<Int>.clash() = Default.copy(fontFamily = null)
 fun List<String>.clash() = Default.copy(fontFamily = null)
+val a1: Any; init { Default.copy(fontFamily = null) }

@@ -28,8 +28,8 @@ use super::compose_retain::known_class;
 use super::compose_stability::{accessor_is, jvm_static_in_companion, names, own_entries, target};
 use super::types::{Callee, Typed};
 use crate::rules::prelude::*;
-use crate::sem::ty::{self, Ty};
 use crate::sem::infer::Cand;
+use crate::sem::ty::{self, Ty};
 use crate::sem::{name_str, Level, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
@@ -273,6 +273,8 @@ fn visits(cx: &mut Typed, n: u32) -> u32 {
     while let Some(p) = tree.parent_of(child).filter(|_| times != 0) {
         match tree.k(p) {
             K::Binary if f.op_kind(p) == T::Eq && tree.last_child(p) == Some(child) && sets_java_property(cx, p) => times *= 2,
+            // A block outside a class (`init { … }`): the parser's function without a `fun`.
+            K::Fun if tree.first_child(p).is_some_and(|c| tree.k(c) == K::Error) => return 0,
             K::Fun if jvm_static_in_companion(f, p) && java_calls(cx, p, p) => times *= 2,
             K::PropertyAccessor => {
                 let Some(property) = tree.parent_of(p) else { return 0 };

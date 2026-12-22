@@ -574,6 +574,168 @@
     <issue
         id="GuardedBy"
         severity="Error"
+        message="Access to `total` in implicit accessor `getTotal` should be guarded by `HiddenKt.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;HiddenKt.class&quot;) var total = 1"
+        errorLine2="                                 ~~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="13"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `total` in implicit accessor `setTotal` should be guarded by `HiddenKt.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;HiddenKt.class&quot;) var total = 1"
+        errorLine2="                                 ~~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="13"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `size` in implicit accessor `getSize` should be guarded by `Holder.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;this&quot;) var size = 0"
+        errorLine2="                           ~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="24"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `size` in implicit accessor `setSize` should be guarded by `Holder.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;this&quot;) var size = 0"
+        errorLine2="                           ~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="24"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `open` should be guarded by `Holder.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun plain(a: Any) = a.run { size; open(); total; top() }"
+        errorLine2="                                      ~~~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="26"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `top` should be guarded by `HiddenKt.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun plain(a: Any) = a.run { size; open(); total; top() }"
+        errorLine2="                                                     ~~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="26"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `open` should be guarded by `Holder.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun own(a: Any) { if (a is Box) { size; open(); a.size; a.open() } }"
+        errorLine2="                                            ~~~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="32"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `open` should be guarded by `Holder.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    override fun equals(other: Any?): Boolean { if (this === other) return true; size; open(); return other is Holder &amp;&amp; size == other.size }"
+        errorLine2="                                                                                       ~~~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="33"
+            column="88"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `top` should be guarded by `HiddenKt.class`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun Any.outside() { if (this is Box) { total; top(); size } else { total; top() } }"
+        errorLine2="                                                                          ~~~~~">
+        <location
+            file="src/test/pkg/over/Hidden.kt"
+            line="35"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
         message="Access to `key` in implicit accessor `getKey` should be guarded by `InheritedKt.this`"
         category="Correctness"
         priority="6"

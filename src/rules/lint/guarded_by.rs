@@ -1359,8 +1359,12 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             around = class_around(f, x);
         }
-        let Owner::Class(owner) = owner else { return true };
-        let owner = C::Src((at.0, owner));
+        let owner = match owner {
+            Owner::Class(o) => Some(C::Src((at.0, o))),
+            _ => None,
+        };
+        // A receiver further in may be cast to a class that has a member of the name.
+        let mut may_hide = false;
         let mut cur = self.cx.sem.recv_cursor(n);
         while let Some(l) = self.cx.sem.next_level(&mut cur, b"\0this") {
             let Level::Recv(r) = l else { break };
@@ -1368,8 +1372,12 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 Some(node) => Some(C::Src((self.cur, node))),
                 None => self.class_of(&r.ty),
             };
-            if class.is_none_or(|c| self.inherits(&c, &owner) == Some(false)) {
+            if class.is_none_or(|c| owner.as_ref().is_none_or(|o| self.inherits(&c, o) == Some(false))) {
+                may_hide = may_hide || self.has_casts(n);
                 continue;
+            }
+            if may_hide {
+                return false;
             }
             let Some(node) = r.node.filter(|&c| f.tree.k(c) == K::Class) else { return true };
             let mut x = class_around(f, n);
@@ -1382,9 +1390,12 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             return true;
         }
-        // Of a superclass's companion object, or imported.
-        let C::Src(owner) = owner else { return false };
-        matches!(self.class(owner).shape, Shape::Companion | Shape::Object)
+        !may_hide
+            && match owner {
+                // Of a superclass's companion object, or imported.
+                Some(C::Src(o)) => matches!(self.class(o).shape, Shape::Companion | Shape::Object),
+                _ => true,
+            }
     }
 
     fn entry(&mut self, fq: &str, name: &str) -> Named {
@@ -1458,9 +1469,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// its own: there is one, and the method has a smart cast the resolver does not follow (of an
     /// implicit receiver, by `===` or by a contract).
     fn may_be_cast(&mut self, n: u32, at: At) -> bool {
-        if !self.is_overridden(at) {
-            return false;
-        }
+        self.is_overridden(at) && self.has_casts(n)
+    }
+
+    /// Whether a function around a place has such a cast.
+    fn has_casts(&mut self, n: u32) -> bool {
         let Some(m) = self.method_around(n) else { return false };
         if let Some(&known) = self.casts.get(&m) {
             return known;
@@ -1475,7 +1488,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 all.iter().any(|c| c.sig.flags & flag::CONTRACT != 0 && (c.sig.decl.is_some() || !c.sig.owner.starts_with("kotlin") || &*c.sig.owner == "kotlin.test"))
             }),
             _ => false,
-        });
+        }) || self.has_casts(m);
         self.casts.insert(m, casts);
         casts
     }

@@ -1024,6 +1024,7 @@ struct RawModule {
     vector_support_lib: Option<bool>,
     desugaring: Option<bool>,
     desugaring_libs: Vec<String>,
+    java_source: Option<u32>,
     source_dirs: Vec<super::SourceDir>,
     jvm_source_dirs: Vec<super::SourceDir>,
     detekt: Vec<super::DetektModel>,
@@ -1181,6 +1182,11 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                     let m = modules.entry(f[1]).or_default();
                     m.desugaring = Some(v);
                     m.desugaring_libs = f.get(3).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                }
+            }
+            (Some("java-source"), 3) => {
+                if let Ok(v) = f[2].parse::<u32>() {
+                    modules.entry(f[1]).or_default().java_source = Some(v);
                 }
             }
             (Some(record @ ("src-dir" | "jvm-src-dir")), 5) => {
@@ -1386,6 +1392,7 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                 vector_support_lib: m.vector_support_lib,
                 desugaring: m.desugaring,
                 desugaring_libs: m.desugaring_libs,
+                java_source: m.java_source,
                 source_dirs: m.source_dirs,
                 jvm_source_dirs: m.jvm_source_dirs,
                 detekt: m.detekt,
@@ -1865,6 +1872,14 @@ mod tests {
         assert_eq!(by(":app").desugaring_libs, vec!["com.android.tools:desugar_jdk_libs_nio:2.1.5"]);
         assert_eq!(by(":lib").desugaring, Some(false));
         assert!(by(":lib").desugaring_libs.is_empty());
+    }
+
+    #[test]
+    fn read_raw_parses_the_java_source_record() {
+        let raw = "module\t:app\t/p/app\nmodule\t:lib\t/p/lib\njava-source\t:app\t17\njava-source\t:lib\t\n";
+        let (m, _) = read_raw(raw, Path::new("/p"));
+        let by = |p: &str| m.modules.iter().find(|x| x.path == p).unwrap().java_source;
+        assert_eq!((by(":app"), by(":lib")), (Some(17), None));
     }
 
     #[test]

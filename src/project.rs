@@ -7,6 +7,7 @@
 //! size of the facts, not of the project.
 
 use crate::engine::{FileKind, Finding, SourceFile};
+use crate::rules::lint::gradle::java_level::{java_levels, JavaLevels};
 use crate::rules::{Fact, FactBuf, IdHash, RuleMeta, Severity, Str, CORE};
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -898,6 +899,8 @@ pub struct UnreadBuild {
     pub extends: bool,
     /// A manifest put elsewhere, added or changed, in the same scripts and sources.
     pub manifests: bool,
+    /// The Java levels set in the same, a catalog's versions unread.
+    pub java_levels: JavaLevels,
 }
 
 /// Whether an external library may name `android.hardware.type.watch` in its manifest, by its
@@ -974,6 +977,9 @@ impl UnreadBuild {
                     let watch_library = shared && names_watch_library(&text);
                     found.watch_libraries |= watch_library;
                     found.variants |= shared && VARIANT_CHOICES.iter().any(|w| text.contains(w));
+                    if shared {
+                        found.java_levels = found.java_levels.and(java_levels(&text, |_| None));
+                    }
                     found.extends |= shared && text.contains("extendsFrom");
                     // A task that only reads the merged manifest changes nothing.
                     let changes = text.contains("MERGED_MANIFEST") && ["toTransform", "toCreate"].iter().any(|w| text.contains(w));

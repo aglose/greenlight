@@ -774,6 +774,33 @@ lint:
 - **A BOM in a string of several dollars** (`$$"androidx.compose:compose-bom:1.0"`), and a finding
   under `@SuppressLint`: lint ignores the annotation in a build script, greenlight honours it.
 
+## `LifecycleAnnotationProcessorWithJava8` (`gradle_java_level.rs`)
+
+Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/lifecycle-java8`,
+exact): a dependency on `android.arch.lifecycle:compiler` or `androidx.lifecycle:lifecycle-compiler`,
+in any configuration, in the `build.gradle.kts` of a module whose Java source level is 8 or later.
+lint asks the build model for that level: `compileOptions.sourceCompatibility`, else the Java
+toolchain's version, else the plugin's default (11). greenlight takes the level of
+`.greenlight/model` (its `java-source` record). What it leaves to lint (`gap-lifecycle-java8*`):
+
+- **A coordinate that needs evaluating** before its version: a template, a constant or an escape in
+  the group or the name.
+- **A level greenlight cannot read, without a model.** It reads `JavaVersion.VERSION_17`,
+  `JavaVersion.toVersion(…)` and `valueOf(…)` of a literal or of `libs.versions.x.get()`,
+  `JavaVersion.current()`, `"1.8"` and `17`. It is silent when the module's script has any other
+  value, or one below 8, even where a later statement or an `if` makes it another.
+- **A level below 8 somewhere else in the build, without a model**: the root project's script, a
+  script beside the modules' own, or the sources of `buildSrc` or an included build name one, for
+  whatever module or in a comment. greenlight is then silent on every module.
+- **A module that states no level of its own in a statement that always runs, without a model**, where
+  something out of greenlight's sight may set one: a plugin of the module or of the root project that is
+  not Android's, Google's, Kotlin's or Gradle's Java ones, a script either applies, a level or a
+  toolchain greenlight cannot read in the rest of the build, or settings that reach outside the root.
+- **A `com.android.kotlin.multiplatform.library` module**, without a model that knows its level.
+
+`R8GradualApi` is not ported, as lint never reports it in a Gradle run: the Android Gradle Plugin always
+writes the property it asks for (`highlightGradualR8Api`) as false.
+
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 
 lint's `Project.getApplicableDensities()` is the densities (`ldpi` … `xxxhdpi`) its variant's

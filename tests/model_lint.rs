@@ -446,6 +446,60 @@ fn target_sdk_asks_the_model_for_wear_libraries() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `LifecycleAnnotationProcessorWithJava8` goes by the model's Java source level, and without one
+/// says nothing where a plugin or a script greenlight does not follow may set it.
+#[test]
+fn the_lifecycle_processor_is_judged_by_the_java_level() {
+    let dir = temp_dir("lifecycle-java8");
+    write_file(&dir, "settings.gradle.kts", "include(\":app\")\n");
+    let run = |plugin: &str, android: &str, model: Option<Option<u32>>| {
+        write_file(&dir, "app/build.gradle.kts", &format!("plugins {{ {plugin} }}\nandroid {{ {android} }}\ndependencies {{ kapt(\"androidx.lifecycle:lifecycle-compiler:2.8.0\") }}\n"));
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["LifecycleAnnotationProcessorWithJava8".into()];
+        cfg.model = model.map(|java_source| {
+            Arc::new(Model {
+                key: key::staleness_key(&dir),
+                modules: vec![Module { path: ":app".into(), dir: "app".into(), kind: Some("app".into()), java_source, ..Module::default() }],
+                ..Model::default()
+            })
+        });
+        Engine::new(cfg).run().findings.iter().map(|f| (f.line, f.col)).collect::<Vec<_>>()
+    };
+    let (app, convention) = ("id(\"com.android.application\")", "id(\"com.example.convention\")");
+    let own = "compileOptions { sourceCompatibility = JavaVersion.VERSION_17 }";
+    let (found, silent) = (vec![(3, 21)], vec![]);
+    // The model knows what a convention plugin sets.
+    for (level, expected) in [(8, &found), (17, &found), (7, &silent), (6, &silent), (99, &silent)] {
+        assert_eq!(&run(convention, "", Some(Some(level))), expected, "{level}");
+    }
+    // One written before the record is as good as none.
+    for model in [None, Some(None)] {
+        assert_eq!(run(app, "", model), found);
+        assert_eq!(run(convention, "", model), silent);
+        assert_eq!(run("`some-plugin`; id(\"com.android.application\")", "", model), silent);
+        assert_eq!(run(convention, own, model), found);
+        assert_eq!(run(convention, &format!("if (x) {{ {own} }}"), model), silent);
+        assert_eq!(run(app, "compileOptions { sourceCompatibility = JavaVersion.VERSION_1_7 }", model), silent);
+        assert_eq!(run(app, &format!("}}\napply(from = \"levels.gradle\")\nrun {{ {own}"), model), silent);
+    }
+    // The root project's script, and one of the build's.
+    let old = "subprojects { afterEvaluate { x.sourceCompatibility = JavaVersion.VERSION_1_7 } }\n";
+    for (file, text, unset, set) in [
+        ("build.gradle.kts", "subprojects { x.sourceCompatibility = JavaVersion.VERSION_1_8 }\n", &found, &found),
+        ("build.gradle.kts", "subprojects { x.sourceCompatibility = level }\n", &silent, &found),
+        ("build.gradle.kts", "plugins { id(\"com.example.levels\") }\n", &silent, &found),
+        ("build.gradle.kts", old, &silent, &silent),
+        ("buildSrc/src/main/kotlin/Levels.kt", old, &silent, &silent),
+        ("gradle/jdk.gradle", "java.toolchain.languageVersion = JavaLanguageVersion.of(7)\n", &silent, &found),
+    ] {
+        write_file(&dir, file, text);
+        assert_eq!((&run(app, "", None), &run(app, own, None)), (unset, set), "{text}");
+        std::fs::remove_file(dir.join(file)).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A manifest two modules share is each one's: an application that depends on the second is a Wear
 /// app as well.
 #[test]

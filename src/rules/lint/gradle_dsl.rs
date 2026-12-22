@@ -210,13 +210,30 @@ struct Visit<'a, 'f> {
     f: &'a KtFile<'f>,
     state: State,
     found: Vec<(u32, Out)>,
+    /// The strings `dependency_strings` asks for.
+    strings: Option<Vec<(u32, Option<Vec<u8>>)>>,
+}
+
+/// The strings a `dependencies { }` block of the script gives as `configuration("…")`, in lint's
+/// order, each with its `group:name`: `None` where greenlight cannot tell what lint makes of it. A
+/// value that is no string (`libs.x`, `project(…)`, a variable) is not listed.
+pub fn dependency_strings(f: &KtFile) -> Vec<(u32, Option<Vec<u8>>)> {
+    let mut v = Visit { f, state: State::default(), found: Vec::new(), strings: Some(Vec::new()) };
+    for n in 0..f.tree.len() {
+        match f.tree.k(n) {
+            K::Call => v.call(n),
+            K::Binary => v.binary(n),
+            _ => {}
+        }
+    }
+    v.strings.unwrap_or_default()
 }
 
 /// Whether a build script says by itself that lint analyses its module: what [`script`] returns,
 /// without its checks (`ANDROID_SCRIPT`). It reads the calls named `android`, `id` and `apply`
 /// only, and stops at the first that says so.
 pub fn says_android(f: &KtFile) -> bool {
-    let v = Visit { f, state: State::default(), found: Vec::new() };
+    let v = Visit { f, state: State::default(), found: Vec::new(), strings: None };
     let tree = f.tree;
     (0..tree.len()).any(|n| {
         if tree.k(n) != K::Call {
@@ -231,7 +248,7 @@ pub fn says_android(f: &KtFile) -> bool {
 
 /// The checks of one build script; whether it is one lint analyses by what it says itself.
 pub fn script(f: &KtFile, out: &mut Sink) -> bool {
-    let mut v = Visit { f, state: State::default(), found: Vec::new() };
+    let mut v = Visit { f, state: State::default(), found: Vec::new(), strings: None };
     let tree = f.tree;
     for n in 0..tree.len() {
         match tree.k(n) {
@@ -587,6 +604,8 @@ impl Visit<'_, '_> {
             }
         } else if parent_parent == Some(b"plugins") && property == b"version" {
             // The plugin's version: another issue's business.
+        } else if let (b"dependencies", Some(strings)) = (parent, &mut self.strings) {
+            strings.extend(dependency_string(f, value).map(|library| (value, library)));
         } else if parent == b"dependencies" || parent == b"declarativeDependencies" || parent_parent == Some(b"dependencies") && property == b"implementation" {
             self.dependency_value(property, value, property_at, statement);
         } else if property == b"packageNameSuffix" {
@@ -845,6 +864,33 @@ fn literal(f: &KtFile, e: u32) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     // lint takes a value for a string when it starts with a quote.
     (f.text(e).starts_with(b"\"") && append(f, e, &mut out)).then_some(out)
+}
+
+/// `getStringLiteralValue` and `Dependency.parse` of a value: `None` when it is no string or has no
+/// group, `Some(None)` when greenlight cannot tell its `group:name`.
+fn dependency_string(f: &KtFile, value: u32) -> Option<Option<Vec<u8>>> {
+    let text = f.text(value);
+    if text.len() <= 2 {
+        return None;
+    }
+    if !text.starts_with(b"\"") {
+        // A sum that starts with something else may be a string, and one of several dollars is;
+        // `getNamedDependency` reads any text with a `version:`.
+        let unsure = f.tree.k(value) == K::Binary || text.starts_with(b"$") || contains(text, b"version:");
+        return unsure.then_some(None);
+    }
+    let mut rendered = Vec::new();
+    if !render(f, value, &mut rendered) {
+        return Some(None);
+    }
+    let end = rendered.iter().rposition(|&b| b == b'@').unwrap_or(rendered.len());
+    let mut colons = rendered[..end].iter().enumerate().filter(|(_, &b)| b == b':').map(|(i, _)| i);
+    let first = colons.next();
+    let library = &rendered[..colons.next().unwrap_or(end)];
+    if library.iter().any(|b| matches!(b, b'$' | b'\\')) {
+        return Some(None);
+    }
+    first.map(|_| Some(library.to_vec()))
 }
 
 fn append(f: &KtFile, e: u32, out: &mut Vec<u8>) -> bool {

@@ -6,7 +6,6 @@ use crate::rules::Origin;
 
 /// (origin, rule set or category, id, on by default, why greenlight does not run it).
 pub static NOT_PORTED: &[(Origin, &str, &str, bool, &str)] = &[
-    (Origin::Lint, "Correctness", "Aligned16KB", true, "needs bytecode or binary files"),
     (Origin::Lint, "Correctness", "InvalidPackage", false, "ClassScanner on Scope.JAVA_LIBRARY_SCOPE only (reports on external .jar libraries, 0 findings on source files)"),
     (Origin::Lint, "Security", "TrulyRandom", true, "ClassScanner on Scope.CLASS_FILE_SCOPE only (reports on compiled .class bytecode, 0 findings on source files)"),
 ];

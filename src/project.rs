@@ -885,7 +885,7 @@ pub struct UnreadBuild {
     pub android_resources: bool,
     /// What may give a module other libraries than it declares, or have lint analyse another variant
     /// (`gradle_library::changes_in`): here, in a script other than a project's `build.gradle.kts`, which may
-    /// be applied to any, and, of a Groovy `build.gradle`, only one that may configure other projects.
+    /// be applied to any, and, of the projects' own scripts, only one that configures other projects.
     pub library_changes: u64,
 }
 
@@ -910,13 +910,20 @@ impl UnreadBuild {
                 let unread = name.ends_with(".gradle")
                     || name.ends_with(".gradle.kts") && !scripts.contains(rel.as_str())
                     || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x));
-                if !unread && (!name.ends_with(".gradle.kts") || name == "build.gradle.kts") {
+                if !unread && !name.ends_with(".gradle.kts") {
                     continue;
                 }
                 let text = std::fs::read(&path).unwrap_or_default();
                 let text = String::from_utf8_lossy(&text);
-                if build || !matches!(&*name, "build.gradle" | "build.gradle.kts") || gradle_library::configures_others(&text) {
-                    found.library_changes |= gradle_library::changes_in(&text);
+                let reaches_others = match &*name {
+                    "build.gradle.kts" if !unread => gradle_library::configures_another(&text),
+                    "build.gradle" | "build.gradle.kts" => gradle_library::configures_others(&text),
+                    _ => true,
+                };
+                if build || reaches_others {
+                    // An included build's settings are for its own catalogs.
+                    let own = if build && name.starts_with("settings.gradle") { gradle_library::CATALOG } else { 0 };
+                    found.library_changes |= gradle_library::changes_in(&text) & !own;
                 }
                 if unread {
                     // Java's `getResourceConfigurations()` too.

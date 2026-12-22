@@ -119,7 +119,8 @@ const UNKNOWN: u64 = 3;
 /// then the statements, then the functions and classes. The part (above) in the high half, and in
 /// the low half, 0 where lint goes by the text within the part, else what it does so in: a
 /// function, or the node alone, as in a class or object (`gap-gradle_scripts/order-object`: the
-/// properties come before the functions) and in a `do … while` (the condition comes first).
+/// properties come before the functions), in a `do … while` (the condition comes first) and in what
+/// is called when it is no name, `a("x")("y")` (the arguments come first).
 fn visited(f: &KtFile, n: u32) -> u64 {
     let tree = f.tree;
     // `Script > Block > top`.
@@ -128,7 +129,8 @@ fn visited(f: &KtFile, n: u32) -> u64 {
     let mut alone = false;
     while let Some(p) = tree.parent_of(top).filter(|&p| !is_script(p)) {
         (top, under) = (p, top);
-        alone |= matches!(tree.k(p), K::ClassBody | K::DoWhile | K::PropertyDelegate);
+        let called = tree.k(p) == K::Call && tree.first_child(p) == Some(under) && tree.k(under) != K::NameRef;
+        alone |= called || matches!(tree.k(p), K::ClassBody | K::DoWhile | K::PropertyDelegate);
     }
     let (part, within) = match tree.k(top) {
         K::ScriptInitializer => (STATEMENT, 0),

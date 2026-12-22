@@ -20,6 +20,7 @@
 //! configure it, and says nothing where they are.
 
 use super::gradle::{call_names, dependency_notation, dsl_property, in_another_build, is_module_build_script, module_kind, scripts, Notation, Property};
+use crate::catalog::Catalog;
 use crate::model::{Model, Module};
 use crate::rules::prelude::*;
 
@@ -58,8 +59,10 @@ const VERSION: u64 = 2;
 const REMOVED: u64 = 4;
 /// what a library depends on does not come with it;
 const ALONE: u64 = 8;
-/// where a library's version is not said, something else than the Compose BOM may say it.
+/// where a library's version is not said, something else than the Compose BOM may say it;
 const NO_BOM: u64 = 16;
+/// the catalog `libs` is not what `gradle/libs.versions.toml` says.
+pub const CATALOG: u64 = 32;
 
 /// The names that do so, as a build script or a plugin's Kotlin, Java or Groovy has them.
 const CHANGES: &[(&str, u64)] = &[
@@ -69,16 +72,34 @@ const CHANGES: &[(&str, u64)] = &[
     ("setDefault", VARIANT),
     ("beforeVariants", VARIANT),
     ("variantFilter", VARIANT),
+    ("strictly", VERSION),
+    ("enforcedPlatform", VERSION),
+    // The plugin `io.spring.dependency-management`.
+    ("dependencyManagement", VERSION),
     ("resolutionStrategy", VERSION),
     ("getResolutionStrategy", VERSION),
     ("eachDependency", REMOVED),
     ("dependencySubstitution", REMOVED),
     ("withDependencies", REMOVED),
     ("withModule", REMOVED),
+    ("replacedBy", REMOVED),
     ("ComponentMetadataRule", REMOVED),
     ("isTransitive", ALONE),
     ("setTransitive", ALONE),
     ("transitive", ALONE),
+];
+
+/// The texts that do so, whatever is around them.
+const TEXTS: &[(&str, u64)] = &[
+    // `"g:n:1.2.0!!"`, a strict version.
+    ("!!\"", VERSION),
+    ("!!'", VERSION),
+    // `configurations[…].dependencies.removeIf { … }`.
+    ("dependencies.remove", REMOVED),
+    ("dependencies.clear", REMOVED),
+    // The benchmark plugin sets `testBuildType` to `release`.
+    ("\"androidx.benchmark\"", VARIANT),
+    ("'androidx.benchmark'", VARIANT),
 ];
 
 /// Whether an `exclude` followed by this text may take away one of the libraries: it names one or
@@ -97,18 +118,34 @@ fn may_exclude(rest: &str) -> bool {
 /// the names in it outside `//` comments.
 pub fn changes_in(text: &str) -> u64 {
     let is_name = |c: char| c.is_alphanumeric() || c == '_';
-    let mut found = 0;
+    let mut found = texts_in(text);
     for (name, change) in CHANGES.iter().copied().chain([("exclude", REMOVED)]) {
-        for (at, _) in text.match_indices(name) {
-            let line = text[..at].rsplit('\n').next().unwrap_or("");
-            let rest = &text[at + name.len()..];
-            if !line.ends_with(is_name) && !rest.starts_with(is_name) && !line.contains("//") && (name != "exclude" || may_exclude(rest)) {
-                found |= change;
-                break;
-            }
+        if in_code(text, name).any(|(line, rest)| !line.ends_with(is_name) && !rest.starts_with(is_name) && (name != "exclude" || may_exclude(rest))) {
+            found |= change;
         }
     }
+    // `versionCatalogs { create("libs") { version("fragment", "1.2.0") } }`.
+    let names_libs = || ["\"libs\"", "'libs'", "libs {", "libs{"].iter().any(|libs| text.contains(libs));
+    if text.contains("defaultLibrariesExtensionName") || text.contains("versionCatalogs") && names_libs() {
+        found |= CATALOG;
+    }
     found
+}
+
+/// Where a text has `what`, outside `//` comments: the line before it, and all after it.
+fn in_code<'a>(text: &'a str, what: &'a str) -> impl Iterator<Item = (&'a str, &'a str)> {
+    text.match_indices(what).map(move |(at, _)| (text[..at].rsplit('\n').next().unwrap_or(""), &text[at + what.len()..])).filter(|(line, _)| !is_commented(line))
+}
+
+/// Whether a `//` that is not a URL's is in the line.
+fn is_commented(line: &str) -> bool {
+    line.match_indices("//").any(|(at, _)| !line[..at].ends_with(':'))
+}
+
+/// What the `TEXTS` in a script do; a plugin it does not apply (`apply false`) does nothing.
+fn texts_in(text: &str) -> u64 {
+    let applied = |rest: &str| !rest.lines().next().is_some_and(|l| l.contains("apply false") || l.contains("apply(false)"));
+    TEXTS.iter().filter(|&&(what, change)| in_code(text, what).any(|(_, rest)| change != VARIANT || applied(rest))).fold(0, |all, (_, change)| all | change)
 }
 
 /// What a module's own script does. An `exclude` of a dependency leaves the others there.
@@ -116,8 +153,16 @@ fn own_changes(f: &KtFile) -> u64 {
     let tree = f.tree;
     // `platform("androidx.compose:compose-bom:…")`, `platform(libs.androidx.compose.bom)`.
     let names_bom = [&b"compose-bom"[..], b"compose.bom", b"composeBom"].iter().any(|bom| crate::classpath::contains(f.src, bom));
-    let mut found = if names_bom { 0 } else { NO_BOM };
-    for n in (0..tree.len()).filter(|&n| tree.k(n) == K::NameRef) {
+    let mut found = texts_in(&String::from_utf8_lossy(f.src)) | if names_bom { 0 } else { NO_BOM };
+    for n in 0..tree.len() {
+        // `fun DependencyHandler.debugImplementation(notation: Any)`: what is called is the script's own.
+        let of_script = || tree.parent_of(n).and_then(|p| tree.parent_of(p)).is_some_and(|p| tree.k(p) == K::Script);
+        if tree.k(n) == K::Fun && of_script() && tree.child(n, K::Name).is_some_and(|name| f.text(name) == b"dependencies" || DEBUG_MAIN.contains(&f.text(name))) {
+            found |= REMOVED;
+        }
+        if tree.k(n) != K::NameRef {
+            continue;
+        }
         let name = f.text(n);
         if name != b"exclude" {
             found |= CHANGES.iter().find(|(change, _)| change.as_bytes() == name).map_or(0, |&(_, bit)| bit);
@@ -150,7 +195,15 @@ fn changes_from_outside(p: &Project, dir: &str) -> u64 {
 
 /// Whether a project's build script may configure other projects.
 pub fn configures_others(script: &str) -> bool {
-    ["subprojects", "allprojects", "childProjects", "project(", "configure("].iter().any(|name| script.contains(name))
+    const NAMES: &[&str] = &["subprojects", "allprojects", "childProjects", "project(", "configure(", "beforeProject", "afterProject", "projectsEvaluated"];
+    NAMES.iter().any(|name| script.contains(name))
+}
+
+/// Whether a project's build script configures one that is not below it: `project(":a") { … }`,
+/// `project(":a").configurations…`, not the dependency `implementation(project(":a"))`.
+pub fn configures_another(script: &str) -> bool {
+    let on_project = |(_, rest): (&str, &str)| rest.split_once(')').is_some_and(|(_, after)| after.trim_start().starts_with(['{', '.']));
+    ["rootProject.subprojects", "rootProject.allprojects"].iter().any(|name| script.contains(name)) || in_code(script, "project(").any(on_project)
 }
 
 /// Records, as facts of this tag, what the script puts on the debug variant's main classpaths: the
@@ -202,11 +255,18 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
     let Some(dir) = p.modules.get(p.module(script) as usize) else { return false };
     let of_script = || p.own(declarations).iter().filter(|d| d.file == script);
     let is_declaration = |d: &&Fact| !p.s(d.a).is_empty() || !p.s(d.b).is_empty();
-    let changes = of_script().filter(|d| !is_declaration(d)).fold(changes_from_outside(p, dir), |all, d| all | d.n);
+    let mut changes = of_script().filter(|d| !is_declaration(d)).fold(changes_from_outside(p, dir), |all, d| all | d.n);
+    // `alias(libs.plugins.benchmark)` too.
+    if p.module_info(script).is_some_and(|m| m.plugins.iter().any(|id| id == "androidx.benchmark")) {
+        changes |= VARIANT;
+    }
     if let Some(model) = p.model.as_deref() {
         if let Some((module, jars)) = model.find_module(dir).and_then(|m| Some((m, m.lint_jars.as_ref()?))) {
             return on_debug_classpath(model, module, jars, jar, changes & VARIANT != 0);
         }
+    }
+    if p.version_catalogs().iter().any(|c| has_strict_older(c, jar)) {
+        changes |= VERSION;
     }
     // Any version of a library whose every release has the jar will do.
     if changes & REMOVED != 0 || changes & VERSION != 0 && jar.since != (0, 0, 0) {
@@ -224,7 +284,7 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
         }
         // The default catalog, `gradle/libs.versions.toml`: what another accessor stands for, the
         // settings say.
-        let Some(alias) = p.str(d.b).strip_prefix("libs.") else { return false };
+        let Some(alias) = p.str(d.b).strip_prefix("libs.").filter(|_| changes & CATALOG == 0) else { return false };
         let Some(catalog) = p.version_catalog() else { return false };
         let Some(library) = catalog.library(alias) else { return false };
         let version = match &library.version {
@@ -235,6 +295,16 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
             },
         };
         (bom || version.is_some()) && brings(&format!("{}:{}", library.group, library.name), version, alone, jar)
+    })
+}
+
+/// Whether a catalog has the jar's library in a strict version not known to have the jar, which
+/// wins over the one another library asks for.
+fn has_strict_older(catalog: &Catalog, jar: &LintJar) -> bool {
+    catalog.libraries.iter().any(|l| {
+        let artifact = format!("{}:{}", l.group, l.name);
+        let version = l.version.as_ref().and_then(|v| catalog.resolve(v)).filter(|v| v.strictly.is_some());
+        jar.artifacts.contains(&artifact.as_str()) && version.is_some_and(|v| !v.named().is_some_and(|v| brings(&artifact, Some(v), false, jar)))
     })
 }
 
@@ -275,11 +345,12 @@ fn on_debug_classpath(model: &Model, module: &Module, jars: &[usize], jar: &Lint
 /// Whether lint analyses the module of this build script, as an Android application or library (the
 /// model's kind of it, else the plugin the script applies). JVM modules, other builds' modules and
 /// the root project of most builds are not. A dynamic feature is left alone: lint reports it with
-/// the application that lists it, if one does.
+/// the application that lists it, if one does. Gradle, and so lint, takes a `build.gradle` over the
+/// `build.gradle.kts` beside it.
 pub fn analysed(p: &Project, script: u32) -> bool {
     let m = p.module(script);
     let Some(dir) = p.modules.get(m as usize) else { return false };
-    matches!(module_kind(p, m), Some("app" | "lib")) && !in_another_build(&p.root.to_string_lossy(), dir)
+    matches!(module_kind(p, m), Some("app" | "lib")) && !in_another_build(&p.root.to_string_lossy(), dir) && !p.root.join(dir).join("build.gradle").is_file()
 }
 
 /// The nodes of a module's build script whose value, as lint's `checkDslPropertyAssignment` has it
@@ -332,9 +403,34 @@ mod tests {
             ("all { exclude(group = group, module = name) }", REMOVED),
             ("all*.exclude group: 'androidx.fragment'\n", REMOVED),
             ("all { exclude(group = \"org.jetbrains\", module = \"annotations\") }", 0),
+            ("implementation(\"g:n\") { version { strictly(\"1.2.0\") } }", VERSION),
+            ("implementation(\"g:n:1.2.0!!\")\nval x = \"${y!!}\"", VERSION),
+            ("implementation(enforcedPlatform(project(\":bom\")))", VERSION),
+            ("modules { module(\"g:n\") { replacedBy(\"g:m\") } }", REMOVED),
+            ("configurations[\"api\"].dependencies.removeIf { true }", REMOVED),
+            ("plugins { id(\"androidx.benchmark\") version \"1.5.0\" }", VARIANT),
+            ("plugins {\n    id(\"androidx.benchmark\") version \"1.5.0\" apply false\n}", 0),
+            ("implementation(\"androidx.benchmark:benchmark-junit4:1.5.0\")", 0),
+            ("versionCatalogs { create(\"libs\") { version(\"fragment\", \"1.2.0\") } }", CATALOG),
+            ("versionCatalogs { create(\"tools\") { from(files(\"tools.toml\")) } }", 0),
+            ("defaultLibrariesExtensionName = \"deps\"", CATALOG),
+            ("maven(\"https://x.y\"); testBuildType = \"release\"", VARIANT),
             ("resources { excludes += \"androidx\"; exclude(\"META-INF/LICENSE\") }", 0),
         ] {
             assert_eq!(changes_in(text), changes, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_script_that_configures_another_project() {
+        for (script, does) in [
+            ("project(\":a\") { configurations.configureEach { } }", true),
+            ("project(\":a\")\n    .configurations.configureEach { }", true),
+            ("rootProject.subprojects { }", true),
+            ("dependencies { implementation(project(\":a\")) { exclude(module = \"b\") } }", false),
+            ("// project(\":a\") { }", false),
+        ] {
+            assert_eq!(configures_another(script), does, "{script}");
         }
     }
 

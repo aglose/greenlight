@@ -58,8 +58,9 @@
 # - The arm64 Linux legs run natively on ubuntu-24.04-arm, not under QEMU.
 # - x86_64-apple-darwin is cross-built on the Apple Silicon runner and checked under Rosetta
 #   when the runner has it.
-# - The check unpacks the archive into a read-only folder and runs `greenlight --version` and a
-#   real `check` of tests/fixtures/detekt-sets from it, as an installed copy runs.
+# - The check unpacks the archive into a read-only folder and runs `greenlight --version`, which must
+#   print Cargo.toml's version and this commit, and a real `check` of tests/fixtures/detekt-sets from
+#   it, as an installed copy runs.
 # - The Linux legs then run that same check (tools/release/check-containers.sh) inside clean
 #   containers of the distributions users' CI runs on: the gnu archives in ubuntu:22.04 and
 #   debian:12, the musl ones in alpine:latest and ubuntu:22.04; on the runner of the target's
@@ -89,10 +90,10 @@ jobs:
   # run on main whose archives a tag's draft takes. If this job fails, everything is built.
   changes:
     if: github.event_name != 'release'
-    # A tag waits here for main's run of its commit, if that is still going: longer than the 15
-    # minutes ubuntu-slim allows.
+    # A tag waits here for main's run of its commit, if that is still going (up to two hours:
+    # macOS runners can queue for half an hour): longer than the 15 minutes ubuntu-slim allows.
     runs-on: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'ubuntu-latest' || 'ubuntu-slim' }}
-    timeout-minutes: 45
+    timeout-minutes: 130
     permissions:
       contents: read
       actions: read
@@ -217,7 +218,8 @@ jobs:
           name: greenlight-${{ matrix.target }}
           path: dist/greenlight-${{ matrix.target }}.*
           if-no-files-found: error
-          retention-days: 7
+          # Main's outlast the 30 days a tag's `draft` can wait for its approval.
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 35 }}
 
   # For a required check: passes when `changes` passed and every leg it chose passed (skipped
   # counts as passed).
@@ -252,8 +254,10 @@ jobs:
       attestations: write
       actions: read  # main's run's archives
     steps:
+      # This job can write releases: it runs nothing of the archives, and keeps no token on disk.
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           sparse-checkout: |
             Cargo.toml
             scripts
@@ -294,14 +298,6 @@ jobs:
           for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin; do
             test -s "greenlight-$t.tar.gz"
           done
-          # Wherever they were built: this version, of this commit.
-          tar -xzf greenlight-x86_64-unknown-linux-musl.tar.gz -C "$RUNNER_TEMP"
-          said=$("$RUNNER_TEMP/greenlight" --version)
-          commit=$(git rev-parse HEAD)
-          case $said in
-            "greenlight ${GITHUB_REF_NAME#v} (${commit::9} "*) echo "$said" ;;
-            *) echo "::error title=wrong binary::the archives hold '$said', not $GITHUB_REF_NAME of ${commit::9}"; exit 1 ;;
-          esac
           sha256sum greenlight-*.tar.gz install.sh > checksums.txt
           cat checksums.txt
       - name: Build provenance

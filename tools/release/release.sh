@@ -8,7 +8,7 @@
 #   release.sh next    patch|minor|major  the next version after the newest tag
 #   release.sh bump    VERSION            set VERSION in Cargo.toml and Cargo.lock (no commit)
 #   release.sh local   [--pgo] [--full]   build this checkout for the host: tarball, installed check, cask
-#   release.sh tag     VERSION [--ref REF] [--wait [MIN]] [--force]   tag REF (default origin/main), push the tag
+#   release.sh tag     VERSION [--ref REF] [--wait [MIN] | --force]   tag REF (default origin/main), push the tag
 #   release.sh wait    VERSION [draft|publish] [--timeout MIN]
 #   release.sh approve VERSION            approve the `release` environment for the `draft` job
 #   release.sh notes   VERSION [--edit FILE]
@@ -210,6 +210,12 @@ runs_going() {
     || gh_die "cannot read the workflow runs of $1"
 }
 
+# The ids of a commit's workflow runs that ended without passing.
+failed_runs() {
+  gh api "repos/$REPO/actions/runs?head_sha=$1&per_page=100" \
+    --jq '.workflow_runs[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) | .id' 2>/dev/null || true
+}
+
 cmd_next() {
   [ $# -eq 1 ] || usage
   local latest; latest=$(latest_tag)
@@ -232,7 +238,7 @@ cmd_bump() {
   awk -v v="$ver" 'prev == "name = \"greenlight\"" && /^version = "/ { $0 = "version = \"" v "\"" } { print; prev = $0 }' Cargo.lock > Cargo.lock.tmp && mv Cargo.lock.tmp Cargo.lock
   cargo metadata --locked --offline --format-version 1 > /dev/null 2> "$LOGS/metadata.log" || { cat "$LOGS/metadata.log" >&2; die "Cargo.lock does not match Cargo.toml after the bump"; }
   say "bumped $cur -> $ver: $(git diff --stat -- Cargo.toml Cargo.lock | tail -n 1)"
-  say "next: commit just Cargo.toml and Cargo.lock (\"Release $ver\"), land it on main, then: release.sh tag $ver"
+  say "next: commit just Cargo.toml and Cargo.lock (\"Release $ver\"), land it on main, then: release.sh tag $ver --wait"
 }
 
 cmd_local() {
@@ -284,11 +290,12 @@ cmd_tag() {
     case $1 in
       --ref) need "$@"; ref=$2; shift ;;
       --force) force=1 ;;
-      --wait) wait=45; case ${2:-} in ''|*[!0-9]*) ;; *) wait=$2; shift ;; esac ;;
+      --wait) wait=120; case ${2:-} in ''|*[!0-9]*) ;; *) wait=$2; shift ;; esac ;;
       *) usage ;;
     esac
     shift
   done
+  [ -z "$force" ] || [ "$wait" -eq 0 ] || die "--wait waits for the checks and --force ignores them: one or the other"
   fetch
   local sha cv
   sha=$(git rev-parse --verify -q "$ref^{commit}") || die "no commit $ref"
@@ -307,10 +314,11 @@ cmd_tag() {
     git tag -d "$tag" > /dev/null
   fi
   # The commit's own checks (CI, and the Release run on main that built its archives) must be done
-  # and passed. --wait: until they are, or one failed. Just after a merge there may be none yet.
-  local checks failed pending going last='' deadline=$(( $(date +%s) + wait * 60 )) more
+  # and passed. --wait: until they are done, also after one failed, since GitHub gives the log of a
+  # failed job, and re-runs it, only when its run is over. Just after a merge there may be none yet.
+  local checks failed pending going last='' deadline=$(( $(date +%s) + wait * 60 )) more id
   while :; do
-    more=''; [ -n "$force" ] || [ "$(date +%s)" -ge "$deadline" ] || more=1
+    more=''; [ "$(date +%s)" -ge "$deadline" ] || more=1
     if ! { going=$(runs_going "$sha") && checks=$(commit_checks_line "$sha"); }; then
       [ -n "$more" ] || exit 4
       sleep 15; continue
@@ -320,14 +328,22 @@ cmd_tag() {
     [ "${pending:-0}" -ge "$going" ] || pending=$going
     [ "$checks" = "$last" ] || say "checks on ${sha:0:9}: $checks"
     last=$checks
-    if [ -z "$more" ] || [ -n "$failed" ]; then break; fi
-    case "$pending $checks" in "0 ok=0 "*) ;; "0 "*) break ;; esac
+    [ -n "$more" ] || break
+    case "$pending $checks" in "0 ok=0 pending=0") ;; "0 "*) break ;; esac
     sleep 15
   done
   if [ -z "$force" ]; then
-    [ -z "$failed" ] || die "not tagging a commit with failed checks (--force to anyway)"
+    if [ -n "$failed" ]; then
+      if [ "${pending:-0}" -eq 0 ]; then
+        for id in $(failed_runs "$sha"); do
+          show_failed "$id"
+          say "if that was the runner: gh run rerun $id --failed -R $REPO"
+        done
+      fi
+      die "not tagging a commit with failed checks (--force to anyway)"
+    fi
     [ "${pending:-0}" -eq 0 ] || die "$pending check(s) still running on ${sha:0:9}: tag with --wait, or rerun when they finish (--force to tag now)"
-    case $checks in ok=0\ *) die "no checks on ${sha:0:9} (--force to tag anyway)" ;; esac
+    case $checks in ok=0\ *) die "no checks on ${sha:0:9} yet: tag with --wait (--force to tag anyway)" ;; esac
   fi
   git tag "$tag" "$sha"
   git push -q origin "refs/tags/$tag" || { git tag -d "$tag" > /dev/null; die "push of $tag failed"; }

@@ -6,7 +6,8 @@
 #
 # The checkout, RUSTUP_HOME and CARGO_HOME are mounted at their own paths, so the command sees the
 # paths it would see outside. The image's own compiler and linker are used, found by its own PATH.
-# The variables of a release build are passed on. Needs `docker` and rustup.
+# The variables of a release build are passed on. Needs `docker` and rustup. The command runs as the
+# image's user, root: what it writes to target/ and dist/ then belongs to root.
 #
 # Not a job container: that would leave the leg without docker, for check-containers.sh.
 set -eu

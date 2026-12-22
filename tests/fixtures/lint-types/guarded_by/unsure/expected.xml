@@ -790,6 +790,618 @@
     <issue
         id="GuardedBy"
         severity="Error"
+        message="Could not resolve lock identifier `getX()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@JvmInline value class W(val i: Int) { @GuardedBy(&quot;getX()&quot;) fun q() {}; val x get() = 1 }"
+        errorLine2="                                                                ~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="5"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `setTop()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;setTop()&quot;) fun a2() {}"
+        errorLine2="                           ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="22"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `getExt()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;getExt()&quot;) fun a3() {}"
+        errorLine2="                           ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="23"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `getExt2()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;getExt2()&quot;) fun a4() {}"
+        errorLine2="                            ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="24"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `setNul()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;setNul()&quot;) fun a8() {}"
+        errorLine2="                           ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="28"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `getPri()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;getPri()&quot;) fun b1() {}"
+        errorLine2="                           ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="30"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `arg()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;arg()&quot;) fun b4() {}"
+        errorLine2="                        ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="33"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `rec()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="@GuardedBy(&quot;rec()&quot;) fun b5() {}"
+        errorLine2="                        ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="34"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a1` should be guarded by `GKt.getTop()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="            ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a1` should be guarded by `GKt.getTop()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                                                                  ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="147"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a5` should be guarded by `GKt.getExt3()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                    ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a6` should be guarded by `GKt.getInf()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                          ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a6` should be guarded by `GKt.getInf()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                                                                                                                                                                     ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="246"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a7` should be guarded by `GKt.getNul()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `a9` should be guarded by `GKt.getInt()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                            ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b2` should be guarded by `GKt.getBody()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                        ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b2` should be guarded by `GKt.getBody()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                                                                                                                                         ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="218"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b3` should be guarded by `GKt.ret()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                              ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b6` should be guarded by `GKt.inf2()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="97"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b7` should be guarded by `GKt.sus()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                      ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="103"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b8` should be guarded by `GKt.list()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                            ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="109"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b9` should be guarded by `GKt.getTop()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                                  ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="115"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b9` should be guarded by `GKt.getTop()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                                                                        ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="153"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `c1` should be guarded by `GKt.ret()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                                        ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="121"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Variables being locked on should be final, but top is not"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="fun use() { a1(); a2(); a3(); a4(); a5(); a6(); a7(); a8(); a9(); b1(); b2(); b3(); b4(); b5(); b6(); b7(); b8(); b9(); c1(); synchronized(top) { a1(); b9() }; synchronized(ret()) { b3(); c1() }; synchronized(body) { b2() }; synchronized(inf) { a6() } }"
+        errorLine2="                                                                                                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="40"
+            column="127"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `getTop()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;getTop()&quot;) fun a1() {}"
+        errorLine2="                               ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="43"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `getBody()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;getBody()&quot;) fun b2() {}"
+        errorLine2="                                ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="44"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `ret()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;ret()&quot;) fun b3() {}"
+        errorLine2="                            ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="45"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `arg()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    @GuardedBy(&quot;arg()&quot;) fun b4() {}"
+        errorLine2="                            ~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="46"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b6` should be guarded by `Me.inf2()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun use() { a1(); b2(); b3(); b4(); b6(); b7() }"
+        errorLine2="                                        ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="49"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `b7` should be guarded by `Me.getInf()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun use() { a1(); b2(); b3(); b4(); b6(); b7() }"
+        errorLine2="                                              ~~~~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="49"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `getP()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="object Ob { fun ret(): W = W(1); val p: W = W(1); @GuardedBy(&quot;ret()&quot;) fun a() {}; @GuardedBy(&quot;getP()&quot;) fun b() {}; @JvmStatic fun rs(): W = W(1); @GuardedBy(&quot;rs()&quot;) fun c() {}; fun use() { a(); b(); c() } }"
+        errorLine2="                                                                                                           ~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="51"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `ret()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="object Ob { fun ret(): W = W(1); val p: W = W(1); @GuardedBy(&quot;ret()&quot;) fun a() {}; @GuardedBy(&quot;getP()&quot;) fun b() {}; @JvmStatic fun rs(): W = W(1); @GuardedBy(&quot;rs()&quot;) fun c() {}; fun use() { a(); b(); c() } }"
+        errorLine2="                                                                          ~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="51"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Could not resolve lock identifier `rs()`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="object Ob { fun ret(): W = W(1); val p: W = W(1); @GuardedBy(&quot;ret()&quot;) fun a() {}; @GuardedBy(&quot;getP()&quot;) fun b() {}; @JvmStatic fun rs(): W = W(1); @GuardedBy(&quot;rs()&quot;) fun c() {}; fun use() { a(); b(); c() } }"
+        errorLine2="                                                                                                                                                                         ~">
+        <location
+            file="src/jvm/test/pkg/G.kt"
+            line="51"
+            column="170"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
         message="Access to `o2` should be guarded by `P.this`"
         category="Correctness"
         priority="6"
@@ -1163,6 +1775,744 @@
             file="src/jvm/test/pkg/Overrides.kt"
             line="58"
             column="9"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `one` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun a(c: Collection&lt;A1>) { c.forEach(::one); c.forEach(this::one); c.map(::one); c.onEach(::one); c.forEach { one(it) }; synchronized(this) { c.forEach { one(it); x } } }"
+        errorLine2="                                         ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="19"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `one` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun a(c: Collection&lt;A1>) { c.forEach(::one); c.forEach(this::one); c.map(::one); c.onEach(::one); c.forEach { one(it) }; synchronized(this) { c.forEach { one(it); x } } }"
+        errorLine2="                                                           ~~~~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="19"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `one` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun a(c: Collection&lt;A1>) { c.forEach(::one); c.forEach(this::one); c.map(::one); c.onEach(::one); c.forEach { one(it) }; synchronized(this) { c.forEach { one(it); x } } }"
+        errorLine2="                                                                                                                  ~~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="19"
+            column="115"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun a(c: Collection&lt;A1>) { c.forEach(::one); c.forEach(this::one); c.map(::one); c.onEach(::one); c.forEach { one(it) }; synchronized(this) { c.forEach { one(it); x } } }"
+        errorLine2="                                                                             ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="19"
+            column="78"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun a(c: Collection&lt;A1>) { c.forEach(::one); c.forEach(this::one); c.map(::one); c.onEach(::one); c.forEach { one(it) }; synchronized(this) { c.forEach { one(it); x } } }"
+        errorLine2="                                                                                              ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="19"
+            column="95"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun c(c: List&lt;Int>, d: List&lt;A2>) { c.forEach(::three); d.forEach(::three); c.map(::three); d.map(this::three) }"
+        errorLine2="                                                 ~~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="21"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun c(c: List&lt;Int>, d: List&lt;A2>) { c.forEach(::three); d.forEach(::three); c.map(::three); d.map(this::three) }"
+        errorLine2="                                                                                     ~~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="21"
+            column="86"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun d(c: List&lt;Int>, d: Set&lt;String>) { c.forEach(::four); d.forEach(::four); c.map(::four); d.map(this::four) }"
+        errorLine2="                                                    ~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="22"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun d(c: List&lt;Int>, d: Set&lt;String>) { c.forEach(::four); d.forEach(::four); c.map(::four); d.map(this::four) }"
+        errorLine2="                                                                       ~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="22"
+            column="72"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun d(c: List&lt;Int>, d: Set&lt;String>) { c.forEach(::four); d.forEach(::four); c.map(::four); d.map(this::four) }"
+        errorLine2="                                                                                      ~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="22"
+            column="87"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun d(c: List&lt;Int>, d: Set&lt;String>) { c.forEach(::four); d.forEach(::four); c.map(::four); d.map(this::four) }"
+        errorLine2="                                                                                                     ~~~~~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="22"
+            column="102"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `one` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun e(c: List&lt;List&lt;A1>>, d: Array&lt;A1>, m: Map&lt;A1, Int>) { c.forEach(::five); d.forEach(::five); d.forEach(::one); d.map(::one); m.forEach { x }; m.keys.forEach(::one); m.keys.forEach { x } }"
+        errorLine2="                                                                                                                                                                    ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="23"
+            column="165"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun e(c: List&lt;List&lt;A1>>, d: Array&lt;A1>, m: Map&lt;A1, Int>) { c.forEach(::five); d.forEach(::five); d.forEach(::one); d.map(::one); m.forEach { x }; m.keys.forEach(::one); m.keys.forEach { x } }"
+        errorLine2="                                                                                                                                                ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="23"
+            column="145"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun e(c: List&lt;List&lt;A1>>, d: Array&lt;A1>, m: Map&lt;A1, Int>) { c.forEach(::five); d.forEach(::five); d.forEach(::one); d.map(::one); m.forEach { x }; m.keys.forEach(::one); m.keys.forEach { x } }"
+        errorLine2="                                                                                                                                                                                             ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="23"
+            column="190"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun e(c: List&lt;List&lt;A1>>, d: Array&lt;A1>, m: Map&lt;A1, Int>) { c.forEach(::five); d.forEach(::five); d.forEach(::one); d.map(::one); m.forEach { x }; m.keys.forEach(::one); m.keys.forEach { x } }"
+        errorLine2="                                                                        ~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="23"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun e(c: List&lt;List&lt;A1>>, d: Array&lt;A1>, m: Map&lt;A1, Int>) { c.forEach(::five); d.forEach(::five); d.forEach(::one); d.map(::one); m.forEach { x }; m.keys.forEach(::one); m.keys.forEach { x } }"
+        errorLine2="                                                                                                              ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="23"
+            column="111"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun e(c: List&lt;List&lt;A1>>, d: Array&lt;A1>, m: Map&lt;A1, Int>) { c.forEach(::five); d.forEach(::five); d.forEach(::one); d.map(::one); m.forEach { x }; m.keys.forEach(::one); m.keys.forEach { x } }"
+        errorLine2="                                                                                                                            ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="23"
+            column="125"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `seven` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                              ~~~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="127"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                    ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                        ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                                                    ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="149"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                                                                               ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="176"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                                                                                                        ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="201"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                                                                                                                         ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="218"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                                                                                                                                                                                     ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="278"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                                                                                                                                        ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="233"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                                                                                                                                                      ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="247"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun f(c: MutableList&lt;A1>, m: MutableMap&lt;A1, A2>, s: Sequence&lt;A1>) { c.forEach { x }; c.replaceAll { x; it }; c.replaceAll(::seven); m.forEach { x }; m.forEach { (k, v) -> x }; m.forEach { k, v -> x }; s.forEach { x }; s.forEach(::one); s.map(::six); c.map(::six).forEach { x } }"
+        errorLine2="                                                                                                                                                                                                                                                                    ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="24"
+            column="261"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `one` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun g(c: List&lt;A1>?) { c?.forEach(::one); c?.forEach { x }; c?.map(::one); listOf&lt;A1>().forEach(::one); c.orEmpty().forEach(::one); c?.let { it.forEach(::one) } }"
+        errorLine2="                                     ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="25"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `one` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun g(c: List&lt;A1>?) { c?.forEach(::one); c?.forEach { x }; c?.map(::one); listOf&lt;A1>().forEach(::one); c.orEmpty().forEach(::one); c?.let { it.forEach(::one) } }"
+        errorLine2="                                                                                                   ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="25"
+            column="100"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `one` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun g(c: List&lt;A1>?) { c?.forEach(::one); c?.forEach { x }; c?.map(::one); listOf&lt;A1>().forEach(::one); c.orEmpty().forEach(::one); c?.let { it.forEach(::one) } }"
+        errorLine2="                                                                                                                               ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="25"
+            column="128"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `one` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun g(c: List&lt;A1>?) { c?.forEach(::one); c?.forEach { x }; c?.map(::one); listOf&lt;A1>().forEach(::one); c.orEmpty().forEach(::one); c?.let { it.forEach(::one) } }"
+        errorLine2="                                                                                                                                                           ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="25"
+            column="156"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun g(c: List&lt;A1>?) { c?.forEach(::one); c?.forEach { x }; c?.map(::one); listOf&lt;A1>().forEach(::one); c.orEmpty().forEach(::one); c?.let { it.forEach(::one) } }"
+        errorLine2="                                                          ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="25"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun g(c: List&lt;A1>?) { c?.forEach(::one); c?.forEach { x }; c?.map(::one); listOf&lt;A1>().forEach(::one); c.orEmpty().forEach(::one); c?.let { it.forEach(::one) } }"
+        errorLine2="                                                                      ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="25"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun h(c: A1) { c.items.forEach(::one); c.items.forEach { x }; c.let(::one); c.apply(::one); c.forEach(::one); c.forEach { x }; run { x } }"
+        errorLine2="                                                             ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="26"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun h(c: A1) { c.items.forEach(::one); c.items.forEach { x }; c.let(::one); c.apply(::one); c.forEach(::one); c.forEach { x }; run { x } }"
+        errorLine2="                                                                                                                              ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="26"
+            column="127"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="Access to `x` should be guarded by `Pool.this`"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun h(c: A1) { c.items.forEach(::one); c.items.forEach { x }; c.let(::one); c.apply(::one); c.forEach(::one); c.forEach { x }; run { x } }"
+        errorLine2="                                                                                                                                         ~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="26"
+            column="138"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun h(c: A1) { c.items.forEach(::one); c.items.forEach { x }; c.let(::one); c.apply(::one); c.forEach(::one); c.forEach { x }; run { x } }"
+        errorLine2="                                   ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="26"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun h(c: A1) { c.items.forEach(::one); c.items.forEach { x }; c.let(::one); c.apply(::one); c.forEach(::one); c.forEach { x }; run { x } }"
+        errorLine2="                                                                        ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="26"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun h(c: A1) { c.items.forEach(::one); c.items.forEach { x }; c.let(::one); c.apply(::one); c.forEach(::one); c.forEach { x }; run { x } }"
+        errorLine2="                                                                                        ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="26"
+            column="89"/>
+    </issue>
+
+    <issue
+        id="GuardedBy"
+        severity="Error"
+        message="This member should be guarded by a lock; saving a reference to it is unsafe"
+        category="Correctness"
+        priority="6"
+        summary="Unguarded accesses to fields and methods with @GuardedBy annotations"
+        explanation="The GuardedBy analysis checks that fields or methods annotated with `@GuardedBy(lock)` are only accessed when the specified lock is held."
+        url="https://errorprone.info/bugpattern/GuardedBy"
+        urls="https://errorprone.info/bugpattern/GuardedBy"
+        errorLine1="    fun h(c: A1) { c.items.forEach(::one); c.items.forEach { x }; c.let(::one); c.apply(::one); c.forEach(::one); c.forEach { x }; run { x } }"
+        errorLine2="                                                                                                          ~~~~~">
+        <location
+            file="src/jvm/test/pkg/Refs.kt"
+            line="26"
+            column="107"/>
     </issue>
 
     <issue

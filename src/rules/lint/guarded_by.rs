@@ -108,7 +108,7 @@ impl LintCheck for Check {
         }
         let invoke = own.contains("invoke") || cx.may_be_annotated("invoke", NAMES);
         let Some(cur) = cx.sem.w.file_index(fs.file) else { return };
-        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None, validating: false };
+        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), cast_types: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None, validating: false };
         g.used = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && g.may_be_guarded(n)).collect();
         if !g.used.is_empty() || !g.own.is_empty() {
             g.declarations(out);
@@ -720,6 +720,8 @@ struct Guarding<'x, 's, 'a> {
     overridden: FxMap<At, bool>,
     /// The functions and accessors that may cast something the resolver does not know of.
     casts: FxMap<u32, bool>,
+    /// The types a function casts to.
+    cast_types: FxMap<u32, Rc<[Ty]>>,
     classes: FxMap<At, Rc<Class>>,
     vars: FxMap<At, Rc<Var>>,
     funs: FxMap<At, Rc<Fun>>,
@@ -1648,7 +1650,54 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// its own: there is one, and the method has a smart cast the resolver does not follow (of an
     /// implicit receiver, by `===` or by a contract).
     fn may_be_cast(&mut self, n: u32, at: At) -> bool {
-        self.is_overridden(at) && self.has_casts(n)
+        self.is_overridden(at) && self.has_casts(n) || self.is_hidden_by_cast(n, at)
+    }
+
+    /// Whether a type that the functions around cast `this` to, or a variable that is `this`, has
+    /// another member of the name, which is then meant.
+    fn is_hidden_by_cast(&mut self, n: u32, at: At) -> bool {
+        if self.qualified(n).is_some_and(|(_, r)| self.f.tree.k(r) != K::This) {
+            return false;
+        }
+        let Some(m) = self.method_around(n) else { return false };
+        let types = match self.cast_types.get(&m) {
+            Some(known) => known.clone(),
+            None => {
+                let tree = self.f.tree;
+                let casts: Vec<u32> = tree.descendants(m).filter(|&x| matches!(tree.k(x), K::IsExpr | K::BinaryWithType | K::WhenConditionIsPattern)).collect();
+                let refs: Vec<u32> = casts.into_iter().filter(|&x| self.casts_this(x)).filter_map(|x| tree.child(x, K::TypeReference)).collect();
+                let types: Rc<[Ty]> = refs.into_iter().map(|t| self.cx.sem.type_of_ref(t)).collect();
+                self.cast_types.insert(m, types.clone());
+                types
+            }
+        };
+        let name = self.read(at.0, |f| f.name(at.1).map(|s| String::from_utf8_lossy(s).into_owned())).unwrap_or_default();
+        let own = self.decl_at(at);
+        types.iter().any(|t| {
+            let (all, complete) = self.cx.sem.members(t, &name);
+            !complete || all.iter().any(|m| m.sig.decl.is_none() || m.sig.decl != own)
+        }) || self.is_hidden_by_cast(m, at)
+    }
+
+    /// Whether what a cast or type test is of is `this`.
+    fn casts_this(&mut self, cast: u32) -> bool {
+        let f = self.f;
+        let tree = f.tree;
+        let of = if tree.k(cast) == K::WhenConditionIsPattern { tree.ancestor(cast, &[K::When]).unwrap_or(cast) } else { cast };
+        let mut of = tree.first_child(of);
+        while let Some(x) = of {
+            of = match tree.k(x) {
+                K::This => return true,
+                K::Parenthesized | K::Labeled | K::Annotated => tree.last_child(x),
+                K::Property => psi::initializer(f, x),
+                K::NameRef => match self.cx.sem.resolve_value(x, f.text(x)) {
+                    Val::Local(Local::Var(d)) if tree.k(d) == K::Property && d < x => psi::initializer(f, d),
+                    _ => return false,
+                },
+                _ => return false,
+            };
+        }
+        false
     }
 
     /// Whether a function around a place has such a cast.
@@ -1856,10 +1905,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             _ if self.shares_field(at, v) => Via::Unknown,
             Via::Get if v.get.is_absent() => Via::Unknown,
             Via::Set if v.set.is_absent() => Via::Unknown,
-            known @ (Via::Get | Via::Set) => match self.is_left_out(at) {
+            known @ (Via::Get | Via::Set) => match self.is_accessor_left_out(at, v, known == Via::Get) {
                 Some(false) => known,
-                // A file's class has the getter: only parameters change a top-level function's name.
-                Some(true) if known == Via::Get && v.owner == Owner::File && !v.ext => known,
                 Some(true) if Self::has_field(v) => Via::Field,
                 Some(true) => Via::Nothing,
                 None => Via::Unknown,
@@ -1880,7 +1927,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 let w = self.cx.sem.w;
                 let d = w.decl(id);
                 let sig = self.cx.sem.proj_sig(id);
-                let ret = (matches!(d.ret, crate::sem::stub::Hint::Text(_)) || !self.same_module(at.0)).then(|| sig.ret.clone());
+                let named = d.kind == DeclKind::Fun && d.parent == crate::sem::stub::NONE;
+                let ret = (!named && matches!(d.ret, crate::sem::stub::Hint::Text(_)) || !self.same_module(at.0)).then(|| sig.ret.clone());
                 let types: Vec<Ty> = sig.params.iter().map(|p| p.ty.clone()).chain(sig.recv.clone()).chain(ret).collect();
                 (types, self.is_value_class_member(at))
             }
@@ -1907,6 +1955,17 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         self.left_out.insert(at, out);
         out
+    }
+
+    /// `is_left_out` for one accessor: the getter of a top-level property is there, as only
+    /// parameters and receivers change a top-level function's name.
+    fn is_accessor_left_out(&mut self, at: At, v: &Var, getter: bool) -> Option<bool> {
+        let out = self.is_left_out(at)?;
+        if !out || !getter || v.owner != Owner::File {
+            return Some(out);
+        }
+        let recv = self.decl_at(at).and_then(|id| self.cx.sem.proj_sig(id).recv.clone());
+        recv.map_or(Some(false), |t| self.is_value_class(&t))
     }
 
     fn is_ctor_property(&self, at: At) -> bool {
@@ -2121,7 +2180,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
                 if a.mangled {
                     *mangled = true;
-                } else if a.renamed || !self.is_left_out(at)? {
+                } else if a.renamed || !self.is_accessor_left_out(at, &v, matches!(m, Method::Get(_)))? {
                     out.push((m, fixed || v.jvm_static));
                 }
             }
@@ -3472,7 +3531,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 return None;
             }
         }
-        // Overloads are told apart by the type expected: all of them are guarded.
+        // Overloads are told apart by the type expected, when theirs are known: all of them are
+        // guarded.
+        if all.len() > 1 && sigs.iter().any(|s| s.params.iter().any(|p| !is_known(&p.ty))) {
+            return None;
+        }
         all.into_iter().next()
     }
 
@@ -3799,9 +3862,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             _ => return Some(false),
         };
         let exact = matches!(owners[0], "java.util.Optional" | "com.google.common.collect.Iterables");
+        // Of `Iterable.forEach` and Kotlin's either may be left when the elements are not known.
+        let known = self.qualified(call).is_none_or(|(_, r)| is_known(&self.cx.sem.type_of(r)));
         self.for_callees(call, |g, s| {
             if !s.member && s.decl.is_none() && !exact {
-                return Some(false);
+                return known.then_some(false);
             }
             if exact {
                 return Some(&*s.owner == owners[0]);

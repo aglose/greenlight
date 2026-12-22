@@ -1044,6 +1044,16 @@ impl<'a> Sem<'a> {
         None
     }
 
+    fn companion_of(&mut self, class_fq: &str) -> Option<String> {
+        match self.class(class_fq)? {
+            Cls::Proj(id) => {
+                let fsd = &self.w.files[id.0 as usize];
+                fsd.decls[id.1 as usize].children.iter().find(|&&c| fsd.decls[c as usize].kind == DeclKind::Companion).map(|&c| fsd.decls[c as usize].fq.to_string())
+            }
+            Cls::Lib(l) => l.companion.as_ref().map(|c| format!("{class_fq}.{c}")),
+        }
+    }
+
     /// What the simple name `name` means as a classifier inside the body of the class `fq`:
     /// what the class declares, else what its companion object declares or one of its
     /// superclasses declares (not its interfaces, nor its superclasses' companions). `Err` when
@@ -1053,15 +1063,7 @@ impl<'a> Sem<'a> {
             return Ok(Some(format!("{class_fq}.{name}")));
         }
         let mut found: Option<String> = None;
-        let companion = match self.class(class_fq) {
-            Some(Cls::Proj(id)) => {
-                let fsd = &self.w.files[id.0 as usize];
-                fsd.decls[id.1 as usize].children.iter().find(|&&c| fsd.decls[c as usize].kind == DeclKind::Companion).map(|&c| fsd.decls[c as usize].fq.to_string())
-            }
-            Some(Cls::Lib(l)) => l.companion.as_ref().map(|c| format!("{class_fq}.{c}")),
-            None => None,
-        };
-        if let Some(c) = companion {
+        if let Some(c) = self.companion_of(class_fq) {
             if self.declares_nested(&c, name) {
                 found = Some(format!("{c}.{name}"));
             }
@@ -1379,7 +1381,22 @@ impl<'a> Sem<'a> {
                 for c in &ctx.classes {
                     let t = cls(c);
                     let (mems, complete) = self.members_walk(&t, name, false);
-                    if !mems.is_empty() || !complete {
+                    if !mems.is_empty() || !complete || !matches!(self.scope_nested(c, name), Ok(None)) {
+                        return Ty::Unknown;
+                    }
+                    // Its companion object's and those of its superclasses too.
+                    for item in &self.lin(c).items {
+                        let Some(companion) = ty::fq_of(item).and_then(|fq| self.companion_of(fq)) else { continue };
+                        let (mems, complete) = self.members_walk(&cls(&companion), name, false);
+                        if !mems.is_empty() || !complete {
+                            return Ty::Unknown;
+                        }
+                    }
+                }
+                // An initializer sees the constructor's parameters.
+                if d.kind == DeclKind::Prop && d.parent != NONE {
+                    let decls = &ctx.fs.decls;
+                    if decls[d.parent as usize].children.iter().map(|&c| &decls[c as usize]).any(|c| c.kind == DeclKind::Ctor && c.params.iter().any(|p| p.name == *name)) {
                         return Ty::Unknown;
                     }
                 }

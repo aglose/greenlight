@@ -509,8 +509,8 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 
 Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
 compiles to, resolves the text of each guard as lint does, and walks the methods that use something
-guarded with the locks held on the way. On its fixtures it finds 2,554 of lint's 2,824
-(`tests/fixtures/lint-types/guarded_by/`, 270 in the cases' `missed.txt`), with no extra. A lock it
+guarded with the locks held on the way. On its fixtures it finds 3,006 of lint's 3,398
+(`tests/fixtures/lint-types/guarded_by/`, 392 in the cases' `missed.txt`), with no extra. A lock it
 cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
 Left to lint:
 
@@ -536,13 +536,19 @@ Left to lint:
 - **Names the compiler may take for something else than the resolver:** a use where a Java property
   of an implicit receiver, a private member, a member of a class around a nested class or one of a
   superclass's companion object has the name, and a use of anything whose type hangs on such a
-  name; a property read with `.` from a value that may be null when an extension has the name.
+  name; a property read with `.` from a value that may be null when an extension has the name; a
+  member of an implicit receiver that may be null, and a private or protected one of a value the
+  class does not see it in (`shown`).
+- **The project's own `synchronized` or `withLock`:** what is in a call of the name when it is not
+  known that the function takes the arguments.
 - **Smart casts of an implicit receiver, by `===` or by a contract** (`if (this is Dog) bark()`):
   the uses in such a function of a member that a class of the project overrides, or of what a
   receiver further in could hide.
 - **Calls of guarded functions with arguments the resolver does not type**, when another function
   of the name takes as many: an overload, an extension, a top-level function or a member of a
   receiver further out.
+- **Calls of an `override fun`** with a type in its signature that has one inside which is not found
+  (`List<Missing>`): lint reports those that override nothing.
 - **Lambdas in an `inline fun`** given to a function that is not inline.
 - **Locks of a type that is not known** or that is a library's value class (`synchronized(uint)`).
 - **Members of object literals and local classes:** calls of their guarded functions, and the
@@ -553,7 +559,8 @@ Left to lint:
   guard is a function or getter that leaves such a type to be inferred.
 - **Members Java does not see:** `@JvmSynthetic` and `@Deprecated(level = HIDDEN)` properties and
   functions, as what is guarded or as a guard, and `expect`, `actual` and `external` ones and the
-  members of an `expect` class. An `internal` function as a guard (`itself`): lint's message has
+  members of an `expect` class or of an `actual` one with the `expect` one beside it, and uses whose
+  type is inferred from an `expect` function (`unsure`, `inferred`). An `internal` function as a guard (`itself`): lint's message has
   the module's name in it.
 - **`@JvmMultifileClass` files:** the guards and uses of their top-level declarations.
 - **Classes a Kotlin library declares:** a method or getter of a superclass as a guard, whose name

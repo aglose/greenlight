@@ -24,7 +24,7 @@ use crate::rules::prelude::*;
 use crate::rules::psi;
 use crate::sem::fx::{FxMap, FxSet};
 use crate::sem::infer::{Qual, Val};
-use crate::sem::stub::{flag, DeclId, DeclKind};
+use crate::sem::stub::{flag, DeclId, DeclKind, Hint};
 use crate::sem::ty::{self, Ty};
 use crate::sem::{Cls, Level, Local, Sig, SigKind};
 use std::rc::Rc;
@@ -1388,22 +1388,56 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 },
                 Val::Local(Local::It(_)) => self.lambdas_are_sound(e),
                 Val::Local(_) => true,
-                _ => !matches!(self.named(e), Named::Unknown),
+                _ => self.is_name_sound(e),
             },
-            K::NameRef => !matches!(self.named(e), Named::Unknown),
+            K::NameRef => self.is_name_sound(e),
             K::Call => {
                 let Some(all) = self.callees(e) else {
                     self.sound.insert(e, false);
                     return false;
                 };
                 let decl = all.first().and_then(|c| c.sig.decl).map(|id| self.at_decl(id));
-                let there = decl.is_none_or(|at| self.is_visible(e, at) && self.is_there(e, at));
+                let there = decl.is_none_or(|at| self.is_visible(e, at) && self.is_there(e, at) && self.is_type_sound(at));
                 there && tree.children(e).skip(1).all(|c| self.is_sound(c))
             }
             _ => tree.children(e).all(|c| self.is_sound(c)),
         };
         self.sound.insert(e, known);
         known
+    }
+
+    fn is_name_sound(&mut self, n: u32) -> bool {
+        match self.named(n) {
+            Named::Unknown => false,
+            Named::Var(at) => self.is_type_sound(at),
+            _ => true,
+        }
+    }
+
+    /// Whether the type of a property or a function's result is what the resolver says. An
+    /// inferred one hangs on names too, and is not known for a call of an `expect` function: that
+    /// can be the `actual` one.
+    fn is_type_sound(&mut self, at: At) -> bool {
+        let w = self.cx.sem.w;
+        let doubled = |id: DeclId| w.decl(id).flags & (flag::EXPECT | flag::ACTUAL) != 0;
+        let Some(id) = self.decl_at(at) else { return true };
+        if doubled(id) {
+            return false;
+        }
+        let hint = &w.decl(id).ret;
+        if matches!(hint, Hint::Text(_)) {
+            return true;
+        }
+        if at.0 != self.cur {
+            return !matches!(hint, Hint::CallOf(name) if self.free(name, DeclKind::Fun).into_iter().any(doubled));
+        }
+        let f = self.f;
+        let from = match f.tree.k(at.1) {
+            K::Property => psi::initializer(f, at.1).or_else(|| f.tree.child(at.1, K::PropertyAccessor).and_then(|a| psi::body_expression(f, a))),
+            K::Fun => psi::body_expression(f, at.1),
+            _ => None,
+        };
+        from.filter(|&e| f.tree.k(e) != K::Block).is_none_or(|e| self.is_sound(e))
     }
 
     /// Whether what the lambdas around `n` are called on is sound: their `it`, their `this`.
@@ -3138,6 +3172,12 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// Whether a function takes the arguments of a call. The resolver only compares their number
     /// when it has found one function, where the compiler goes on to the next scope.
     fn is_called_with(&mut self, call: u32, sig: &Sig) -> Option<bool> {
+        // A lambda's own type is not looked at.
+        self.fits(call, sig).filter(|_| self.f.tree.child(call, K::LambdaArgument).is_none())
+    }
+
+    /// `is_called_with`, but for the lambda behind the parentheses.
+    fn fits(&mut self, call: u32, sig: &Sig) -> Option<bool> {
         let f = self.f;
         let mut known = Some(true);
         for (i, a) in psi::value_args(f, call).enumerate() {
@@ -3163,8 +3203,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 None => known = None,
             }
         }
-        // A lambda's own type is not looked at.
-        known.filter(|_| f.tree.child(call, K::LambdaArgument).is_none())
+        known
     }
 
     /// Whether a call can be of another function of the project: an overload, a top-level
@@ -3725,11 +3764,17 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         })
     }
 
-    /// What holds for every function a call can mean.
+    /// What holds for every function a call can mean. Nothing does when one does not take the
+    /// arguments, or when it is not known that the project's own `synchronized` or `withLock` does:
+    /// then the call can be of another one further out.
     fn for_callees<X: PartialEq>(&mut self, call: u32, mut ask: impl FnMut(&mut Self, &Sig) -> Option<X>) -> Option<X> {
         let callees = self.callees(call)?;
         let mut out: Option<X> = None;
         for c in callees.iter() {
+            let fits = self.fits(call, &c.sig);
+            if fits == Some(false) || fits.is_none() && c.sig.decl.is_some() && matches!(&*c.sig.name, "synchronized" | "withLock") {
+                return None;
+            }
             let x = ask(self, &c.sig)?;
             if out.as_ref().is_some_and(|o| *o != x) {
                 return None;

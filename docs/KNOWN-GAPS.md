@@ -299,6 +299,26 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
   integers and characters: `AutoboxingStateCreation` misses a value built with any other infix
   call.
 
+## Glance Wear's Kotlin checks (`glance_wear.rs`)
+
+Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (473 of
+lint's 489 findings, no extra). What they leave to lint:
+
+- **GlanceWearWidgetAnnotationMissing** on a class with an annotation greenlight cannot resolve: it may be
+  a typealias of `@AssociateWithGlanceWearWidget`, which counts for lint.
+- **WearWidgetCustomFontFamily** on a call greenlight cannot resolve: one on the `field` or the untyped
+  `value` of an accessor, one in a lambda whose own call or expected type is not known
+  (`listOf(this).also { … }` on a type parameter, a lambda assigned to an `Object` property).
+- **How often lint repeats a finding.** lint makes one for each JVM element that holds the code, so twice in a
+  `@JvmStatic` function of a companion. Where greenlight does not know that both elements exist, it
+  makes the finding once: a `@JvmStatic` setter of a property with no type written, a getter whose
+  `@JvmStatic` is on the accessor or has the target `@get:`, a value class or an unknown type in the
+  signature. A class with secondary constructors only, one of them `@JvmSynthetic`, has none in its
+  `init` blocks.
+
+`WearWidgetEmptyBackground` is not ported: the detector in alpha24's and alpha25's `lint.jar` holds the issue
+and visits nothing. Androidx has a new one that no release has yet.
+
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 
 Each was ported fixtures-first against lint 9.6 and adversarially reviewed; none reports a finding

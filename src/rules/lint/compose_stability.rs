@@ -259,7 +259,7 @@ fn jvm_name<'a>(f: &KtFile<'a>, mut entries: impl Iterator<Item = u32>) -> Optio
 }
 
 /// Whether a function or property is a `@JvmStatic` member of a companion object.
-fn jvm_static_in_companion(f: &KtFile, decl: u32) -> bool {
+pub(super) fn jvm_static_in_companion(f: &KtFile, decl: u32) -> bool {
     let in_companion = f.tree.parent_of(decl).filter(|&b| f.tree.k(b) == K::ClassBody).and_then(|b| f.tree.parent_of(b)).is_some_and(|o| f.tree.k(o) == K::ObjectDeclaration && is_companion(f, o));
     in_companion && own_entries(f, decl).any(|e| target(f, e).is_none() && names(f, e, "kotlin.jvm.JvmStatic"))
 }

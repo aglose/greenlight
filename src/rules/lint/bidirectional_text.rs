@@ -353,7 +353,7 @@ pub(super) fn uast_visits(f: &KtFile, n: u32) -> u32 {
 
 /// Whether the JVM class has a parameterless constructor beside the primary one, made because
 /// every parameter of the primary constructor has a default value.
-fn has_no_arg_twin(f: &KtFile, class: u32) -> bool {
+pub(super) fn has_no_arg_twin(f: &KtFile, class: u32) -> bool {
     let Some(ctor) = f.tree.child(class, K::PrimaryConstructor) else { return false };
     let Some(params) = f.tree.child(ctor, K::ValueParameterList) else { return false };
     let mut any = false;

@@ -220,10 +220,16 @@ impl P<'_> {
     fn ty(&mut self) -> TExpr {
         // Annotations and modifiers before the type.
         let mut suspend = false;
+        // `@ExtensionFunctionType Function1<A, B>` is `A.() -> B`: left unknown.
+        let mut extends = false;
         loop {
             if self.peek() == b'@' {
                 self.i += 1;
-                while self.ident().is_some() && self.s.get(self.i) == Some(&b'.') {
+                while let Some(name) = self.ident() {
+                    extends |= name == "ExtensionFunctionType";
+                    if self.s.get(self.i) != Some(&b'.') {
+                        break;
+                    }
                     self.i += 1;
                 }
                 if self.s.get(self.i) == Some(&b':') {
@@ -250,6 +256,9 @@ impl P<'_> {
             if let TExpr::User { null, .. } = &mut t {
                 *null = false;
             }
+        }
+        if extends {
+            return TExpr::Unknown;
         }
         t
     }

@@ -450,8 +450,8 @@ Left to lint (`parameter_types`: 38 missed, `imports`: 35, `scopes`: 25, `receiv
 
 ## `CoilErrorFunction` (`coil.rs`)
 
-Against lint 9.6 with the lint.jar of coil-core-android 3.7.0 (3.6.3 in the Gradle case): 562 of the
-729 findings of `tests/fixtures/lint-types/coil/*`, none extra. Left to lint:
+Against lint 9.6 with the lint.jar of coil-core-android 3.7.0 (3.6.3 in the Gradle case): 877 of the
+1190 findings of `tests/fixtures/lint-types/coil/*`, none extra. Left to lint:
 
 - **`error(…)` that may be another function than `kotlin.error`.** The compiler takes the nearest
   `error` that accepts the argument, so every one before `kotlin.error` must certainly refuse it: the
@@ -467,6 +467,12 @@ Against lint 9.6 with the lint.jar of coil-core-android 3.7.0 (3.6.3 in the Grad
 - **The call around the lambda**: a value of a function type (`named { error("x") }`), `load` with several
   overloads in scope that greenlight does not choose between, a function that is `@Deprecated` at level
   `HIDDEN` or has context parameters, a member of a local class, a superclass's constructor call.
+- **A lambda whose expected type is not worked out**, around the builder's: the operand of an operator or
+  of `?:`, a value put in a map, one of several arguments for the same type parameter, an argument whose
+  type parameter another call infers.
+- **The second of two findings at one place**: lint visits some code twice (the default value of a
+  constructor's property, `init` blocks of a class whose parameters all have defaults) and reports it
+  as often.
 - **Views and builders of an unknown type**: `by lazy { ImageView(context) }`, the values of a map, a
   destructured `Pair`, a generated view binding class.
 - **Smart casts**: where the code before the call, in the same function, checks or casts a value that could

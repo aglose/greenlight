@@ -12,7 +12,8 @@
 //!   `ImageView` when the function is called `load`; or
 //! - of a function that has `ImageRequest.Builder` in the text of its result's or a parameter's type.
 //!
-//! Both halves are answered only where they are certain.
+//! Both halves are answered only where they are certain, and only for code that lint visits (not the
+//! guard of a `when` branch, a value class's accessors, `{ … }()`).
 //!
 //! Which `error` it is: in a builder's lambda its members `error(Image?)` and
 //! `error((ImageRequest) -> Image?)`, the extensions `coil3.request.error` where they are imported, and
@@ -31,6 +32,7 @@
 use super::chrome_os_source::call_start;
 use super::smart_casts::{self, Checked};
 use super::types::Typed;
+use super::{intent_null_action, keep_rule};
 use crate::classpath::class_flags;
 use crate::rules::prelude::*;
 use crate::sem::infer::{Cand, Qual};
@@ -84,7 +86,7 @@ impl LintCheck for Check {
         if cx.sem.class("coil3.request.ImageRequest").is_none() {
             return;
         }
-        if in_builder_lambda(cx, call) && is_kotlin_error(cx, call) {
+        if intent_null_action::is_visited(f, call) && keep_rule::is_visited(cx, call) && in_builder_lambda(cx, call) && is_kotlin_error(cx, call) {
             out.report(&COIL_ERROR_FUNCTION, call, call_start(f, call), MESSAGE);
         }
     }

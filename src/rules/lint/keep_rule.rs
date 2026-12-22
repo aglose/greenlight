@@ -278,7 +278,7 @@ fn target(f: &KtFile, n: u32) -> Option<Target> {
 
 /// Whether lint comes across the code at all: it does not go into what is left out of the classes
 /// it takes a file for, nor into what a call calls where that is no name.
-fn is_visited(cx: &mut Typed, n: u32) -> bool {
+pub(super) fn is_visited(cx: &mut Typed, n: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
     let mut child = n;
@@ -290,7 +290,7 @@ fn is_visited(cx: &mut Typed, n: u32) -> bool {
                 let property = tree.parent_of(p);
                 let class = property.and_then(|p| tree.parent_of(p)).and_then(|b| tree.parent_of(b));
                 let site = if f.own_token(p, T::Ident).is_some_and(|t| f.tok_text(t) == b"set") { "set" } else { "get" };
-                !class.is_some_and(|c| is_value_class(f, c)) && !is_synthetic(cx, p, &[""]) && !property.is_some_and(|p| is_synthetic(cx, p, &[site]))
+                !class.is_some_and(|c| is_value_class(f, c)) && !property.is_some_and(|p| is_reified(f, p)) && !is_synthetic(cx, p, &[""]) && !property.is_some_and(|p| is_synthetic(cx, p, &[site]))
             }
             K::Property if !is_local(f, p) && tree.k(child) != K::PropertyAccessor => {
                 // A field of a class made of several files is in none of them.
@@ -309,6 +309,12 @@ fn is_visited(cx: &mut Typed, n: u32) -> bool {
         child = p;
     }
     true
+}
+
+/// Whether a property has a `reified` type parameter: lint finds no accessor of it. (It does find such a
+/// function.)
+fn is_reified(f: &KtFile, property: u32) -> bool {
+    f.tree.child(property, K::TypeParameterList).is_some_and(|l| f.tree.children(l).any(|t| f.has_modifier(t, Soft::Reified)))
 }
 
 /// `@JvmSynthetic`, on one of the sites: Java, and lint with it, does not see the declaration.

@@ -15,10 +15,13 @@
 //!
 //! The build may do otherwise than its declarations say, and lint may analyse another variant than
 //! the debug one (measured: `androidx_activity_fragment/gradle_library_not_loaded`). So greenlight looks
-//! for the names that do it (`changes_in`, `own_changes`): `resolutionStrategy`, an `exclude` of a
-//! configuration, `testBuildType`, … in the module's script, in the scripts and build logic that may
-//! configure it, and says nothing where they are.
+//! for what does it, in the module's script and in the scripts and build logic that may configure it,
+//! and says nothing where it is: the names of the Android DSL that choose a variant
+//! (`testBuildType`, …) and of Gradle's that change a dependency (`resolutionStrategy`, …), any use of
+//! `configurations` but the few known to change nothing (`configurations_in`), and any plugin but
+//! those measured to change nothing (`applied_in`).
 
+use crate::catalog::Catalog;
 use super::gradle::{call_names, dependency_notation, dsl_property, in_another_build, is_module_build_script, module_kind, scripts, Notation, Property};
 use crate::model::{Model, Module};
 use crate::rules::prelude::*;
@@ -62,6 +65,53 @@ const ALONE: u64 = 8;
 const NO_BOM: u64 = 16;
 /// the catalog `libs` is not what `gradle/libs.versions.toml` says.
 pub const CATALOG: u64 = 32;
+/// All of it: what greenlight does not know may do anything.
+const ANYTHING: u64 = VARIANT | VERSION | REMOVED | ALONE | NO_BOM | CATALOG;
+
+/// The plugins that leave a module's debug libraries and the variant lint analyses alone, by id or, with
+/// a `.` at the end, by the start of it (measured, but for Gradle's own and Android's:
+/// `androidx_activity_fragment/gradle_plugins`).
+const PLUGINS: &[&str] = &[
+    "androidx.baselineprofile",
+    "androidx.navigation.safeargs",
+    "androidx.navigation.safeargs.kotlin",
+    "app.cash.licensee",
+    "app.cash.paparazzi",
+    "app.cash.sqldelight",
+    "com.android.",
+    "com.autonomousapps.dependency-analysis",
+    "com.diffplug.spotless",
+    "com.github.ben-manes.versions",
+    "com.github.triplet.play",
+    "com.google.android.gms.oss-licenses-plugin",
+    "com.google.devtools.ksp",
+    "com.google.firebase.crashlytics",
+    "com.google.firebase.firebase-perf",
+    "com.google.protobuf",
+    "com.mikepenz.aboutlibraries.plugin",
+    "com.vanniktech.maven.publish",
+    "dev.detekt",
+    "dev.zacsweers.metro",
+    "io.github.takahirom.roborazzi",
+    "io.gitlab.arturbosch.detekt",
+    "io.sentry.android.gradle",
+    "org.jetbrains.dokka",
+    "org.jetbrains.kotlin.",
+    "org.jetbrains.kotlinx.kover",
+    "org.jlleitschuh.gradle.ktlint",
+    // Of settings scripts.
+    "com.gradle.develocity",
+    "org.gradle.toolchains.foojay-resolver-convention",
+    // Gradle's own.
+    "base",
+    "checkstyle",
+    "idea",
+    "jacoco",
+    "maven-publish",
+    "pmd",
+    "reporting-base",
+    "signing",
+];
 
 /// The names that do so (not `strictly`: an older strict version of a library the script declares
 /// fails the build), as a build script or a plugin's Kotlin, Java or Groovy has them.
@@ -88,16 +138,6 @@ const CHANGES: &[(&str, u64)] = &[
     ("transitive", ALONE),
 ];
 
-/// The texts that do so, whatever is around them.
-const TEXTS: &[(&str, u64)] = &[
-    // `configurations[…].dependencies.removeIf { … }`.
-    ("dependencies.remove", REMOVED),
-    ("dependencies.clear", REMOVED),
-    // The benchmark plugin sets `testBuildType` to `release`.
-    ("\"androidx.benchmark\"", VARIANT),
-    ("'androidx.benchmark'", VARIANT),
-];
-
 /// Whether an `exclude` followed by this text may take away one of the libraries: it names one or
 /// its group, or has no literal to say what it names.
 fn may_exclude(rest: &str) -> bool {
@@ -114,7 +154,7 @@ fn may_exclude(rest: &str) -> bool {
 /// the names in it outside `//` comments.
 pub fn changes_in(text: &str) -> u64 {
     let is_name = |c: char| c.is_alphanumeric() || c == '_';
-    let mut found = texts_in(text);
+    let mut found = configurations_in(text);
     for (name, change) in CHANGES.iter().copied().chain([("exclude", REMOVED)]) {
         if in_code(text, name).any(|(line, rest)| !line.ends_with(is_name) && !rest.starts_with(is_name) && (name != "exclude" || may_exclude(rest))) {
             found |= change;
@@ -125,7 +165,167 @@ pub fn changes_in(text: &str) -> u64 {
     if text.contains("defaultLibrariesExtensionName") || text.contains("versionCatalogs") && names_libs() {
         found |= CATALOG;
     }
+    // `fun DependencyHandler.debugImplementation(notation: Any)`: what a script then calls.
+    let declared = |rest: &str| rest.split('(').next().and_then(|name| name.rsplit(['.', ' ']).next()).is_some_and(|name| is_configuration(name.as_bytes()));
+    if in_code(text, "fun ").any(|(_, rest)| declared(rest)) {
+        found |= REMOVED;
+    }
     found
+}
+
+/// Whether a call of this name in a script declares a dependency of the debug variant, or holds
+/// such calls: what no function or variable of the project's own may be named.
+fn is_configuration(name: &[u8]) -> bool {
+    name == b"dependencies" || DEBUG_MAIN.contains(&name)
+}
+
+/// What a text does with Gradle's `configurations`, by which a build can do anything to a
+/// dependency: nothing where it makes one of its own, or excludes from them all
+/// (`configurations.all { exclude(…) }`, which `changes_in` reads).
+fn configurations_in(text: &str) -> u64 {
+    let changes = |(before, rest): (&str, &str)| {
+        if before.ends_with(is_name) || rest.starts_with(is_name) {
+            return before.ends_with("get") && rest.starts_with("()");
+        }
+        let rest = rest.trim_start();
+        if [".create(", ".register(", ".creating", ".registering"].iter().any(|own| rest.starts_with(own)) {
+            return false;
+        }
+        let all = [".all", ".configureEach"].iter().find_map(|all| rest.strip_prefix(all));
+        !all.is_some_and(|rest| rest.starts_with("*.exclude") || block(rest).is_some_and(only_excludes))
+    };
+    let found = in_code(text, "configurations").chain(in_code(text, "Configurations")).any(changes);
+    if found { VERSION | REMOVED | ALONE } else { 0 }
+}
+
+/// Whether a block of a configuration has nothing but `exclude`s and `resolutionStrategy`, whose names
+/// say the rest.
+fn only_excludes(body: &str) -> bool {
+    let mut rest = body.trim_start();
+    while !rest.is_empty() {
+        rest = if rest.starts_with("//") {
+            rest.split_once('\n').map_or("", |(_, after)| after)
+        } else if let Some(args) = rest.strip_prefix("exclude") {
+            match args.trim_start().strip_prefix('(') {
+                Some(args) => args.split_once(')').map_or("", |(_, after)| after),
+                None => args.split_once('\n').map_or("", |(_, after)| after),
+            }
+        } else if let Some(strategy) = rest.strip_prefix("resolutionStrategy") {
+            match block(strategy) {
+                Some(b) => strategy.split_once('{').and_then(|(_, after)| after.get(b.len() + 1..)).unwrap_or(""),
+                None => strategy.split_once('\n').map_or("", |(_, after)| after),
+            }
+        } else {
+            return false;
+        }
+        .trim_start_matches(|c: char| c.is_whitespace() || c == ';');
+    }
+    true
+}
+
+/// What is between the braces a text starts with (all after the first where they do not close).
+fn block(text: &str) -> Option<&str> {
+    let body = text.trim_start().strip_prefix('{')?;
+    let mut depth = 1;
+    let end = body.char_indices().find(|&(_, c)| {
+        depth += i32::from(c == '{') - i32::from(c == '}');
+        depth == 0
+    });
+    Some(&body[..end.map_or(body.len(), |(at, _)| at)])
+}
+
+fn is_name(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// What a plugin may do.
+fn of_plugin(id: &str) -> u64 {
+    match id {
+        // It sets `testBuildType` to `release`.
+        "androidx.benchmark" => VARIANT,
+        _ if PLUGINS.iter().any(|known| id == *known || known.ends_with('.') && id.starts_with(known)) => 0,
+        _ => ANYTHING,
+    }
+}
+
+/// What the plugins and scripts that a script or a source of build logic applies may do. `catalog` says
+/// what a `libs.plugins.…` is; `depth` is how many directories the script is below the root's.
+pub fn applied_in(text: &str, catalog: Option<&Catalog>, depth: usize) -> u64 {
+    // What `pluginManagement { plugins { } }` names is not applied.
+    let managed = in_code(text, "pluginManagement").filter_map(|(_, rest)| Some(text.len() - rest.len()..text.len() - rest.len() + block(rest)?.len())).next().unwrap_or(0..0);
+    let mut found = 0;
+    for (before, rest) in in_code(text, "plugins") {
+        let Some(body) = block(rest).filter(|_| !before.ends_with(is_name) && !managed.contains(&(text.len() - rest.len()))) else { continue };
+        found = body.split(['\n', ';']).fold(found, |all, statement| all | of_statement(statement, catalog));
+    }
+    for (before, rest) in in_code(text, "apply") {
+        // `fun apply(target: Project)`, `void apply(Project target)`.
+        if before.ends_with(is_name) || ["fun", "void"].iter().any(|word| before.trim_end().ends_with(word)) {
+            continue;
+        }
+        let args = match rest.chars().next() {
+            Some('(') => rest[1..].split_once(')').map_or("", |(args, _)| args),
+            Some('<') => "",
+            Some(' ') => {
+                let line = rest.lines().next().unwrap_or("").trim();
+                // `id("x") version "1" apply false`; `x.apply { }`, Kotlin's own.
+                if line.starts_with("false") || line.starts_with('{') && before.ends_with('.') || !line.starts_with(['{', 'p', 'f']) {
+                    continue;
+                }
+                line
+            }
+            _ => continue,
+        };
+        if args.trim() == "false" {
+            continue;
+        }
+        let from = args.trim_start().starts_with("from");
+        let known = literal(args).filter(|_| from || args.trim_start().starts_with(['"', '\'']) || args.trim_start().starts_with("plugin"));
+        found |= match known {
+            Some(path) if from => u64::from(!is_read_script(path, depth)) * ANYTHING,
+            Some(id) => of_plugin(id),
+            None => ANYTHING,
+        };
+    }
+    found
+}
+
+/// What a statement (a line) of a `plugins { }` may do.
+fn of_statement(statement: &str, catalog: Option<&Catalog>) -> u64 {
+    let s = statement.split("//").next().unwrap_or("").trim();
+    let goes_on = [".version", "version", ".apply", "/*", "*"].iter().any(|start| s.starts_with(start));
+    if s.is_empty() || goes_on || s.contains("apply false") || s.contains("apply(false)") {
+        return 0;
+    }
+    if s.starts_with("kotlin(") {
+        return 0;
+    }
+    if let Some(alias) = s.strip_prefix("alias(") {
+        let accessor = alias.split(')').next().unwrap_or("").trim();
+        let plugin = accessor.strip_prefix("libs.plugins.").and_then(|alias| catalog?.plugin(alias));
+        return plugin.map_or(ANYTHING, |plugin| of_plugin(&plugin.id));
+    }
+    let id = match s.strip_prefix("id").filter(|rest| rest.starts_with(['(', ' '])) {
+        Some(rest) => rest.trim_start_matches(['(', ' ']).starts_with(['"', '\'']).then(|| literal(rest)).flatten(),
+        None => Some(s.trim_matches('`')),
+    };
+    id.map_or(ANYTHING, of_plugin)
+}
+
+/// The first string literal of a text, without its quotes.
+fn literal(text: &str) -> Option<&str> {
+    let start = text.find(['"', '\''])?;
+    let quote = text[start..].chars().next()?;
+    text[start + 1..].split_once(quote).map(|(value, _)| value)
+}
+
+/// Whether `apply(from = "…")` of this path, in a script `depth` directories below the root's, is one that
+/// `Project::unread_build` reads.
+fn is_read_script(path: &str, depth: usize) -> bool {
+    let mut segments = path.split('/').rev();
+    let is_script = segments.next().is_some_and(|name| name.ends_with(".gradle") || name.ends_with(".gradle.kts"));
+    let up = path.split('/').filter(|s| *s == "..").count();
+    is_script && !path.contains("://") && up <= depth && !path.starts_with('/') && segments.all(|s| s == ".." || s == "." || !s.starts_with('.') && s != "src" && !crate::engine::SKIP_DIRS.contains(&s))
 }
 
 /// Where a text has `what`, outside `//` comments: the line before it, and all after it.
@@ -133,28 +333,34 @@ fn in_code<'a>(text: &'a str, what: &'a str) -> impl Iterator<Item = (&'a str, &
     text.match_indices(what).map(move |(at, _)| (text[..at].rsplit('\n').next().unwrap_or(""), &text[at + what.len()..])).filter(|(line, _)| !is_commented(line))
 }
 
-/// Whether a `//` that is not a URL's is in the line.
+/// Whether a `//` that is not a URL's is in the line, or it is one of a KDoc.
 fn is_commented(line: &str) -> bool {
-    line.match_indices("//").any(|(at, _)| !line[..at].ends_with(':'))
-}
-
-/// What the `TEXTS` in a script do; a plugin it does not apply (`apply false`) does nothing.
-fn texts_in(text: &str) -> u64 {
-    let applied = |rest: &str| !rest.lines().next().is_some_and(|l| l.contains("apply false") || l.contains("apply(false)"));
-    TEXTS.iter().filter(|&&(what, change)| in_code(text, what).any(|(_, rest)| change != VARIANT || applied(rest))).fold(0, |all, (_, change)| all | change)
+    line.trim_start().starts_with(['*', '/']) || line.match_indices("//").any(|(at, _)| !line[..at].ends_with(':'))
 }
 
 /// What a module's own script does. An `exclude` of a dependency leaves the others there.
 fn own_changes(f: &KtFile) -> u64 {
     let tree = f.tree;
-    // `platform("androidx.compose:compose-bom:…")`, `platform(libs.androidx.compose.bom)`.
-    let names_bom = [&b"compose-bom"[..], b"compose.bom", b"composeBom"].iter().any(|bom| crate::classpath::contains(f.src, bom));
-    let mut found = texts_in(&String::from_utf8_lossy(f.src)) | if names_bom { 0 } else { NO_BOM };
+    // `implementation(platform("androidx.compose:compose-bom:…"))`, `platform(libs.androidx.compose.bom)`.
+    let names_bom = |n: u32| [&b"compose-bom"[..], b"compose.bom", b"composeBom"].iter().any(|bom| crate::classpath::contains(f.text(n), bom));
+    let has_bom = (0..tree.len()).any(|n| tree.k(n) == K::Call && callee_name(f, n).is_some_and(|c| DEBUG_MAIN.contains(&c)) && names_bom(n));
+    let mut found = configurations_in(&String::from_utf8_lossy(f.src)) | if has_bom { 0 } else { NO_BOM };
     for n in 0..tree.len() {
-        // `fun DependencyHandler.debugImplementation(notation: Any)`: what is called is the script's own.
-        let of_script = || tree.parent_of(n).and_then(|p| tree.parent_of(p)).is_some_and(|p| tree.k(p) == K::Script);
-        if tree.k(n) == K::Fun && of_script() && tree.child(n, K::Name).is_some_and(|name| f.text(name) == b"dependencies" || DEBUG_MAIN.contains(&f.text(name))) {
-            found |= REMOVED;
+        // `val libs = deps`, `import a.debugImplementation`, a function `dependencies` of the script's:
+        // what is named is not Gradle's.
+        match tree.k(n) {
+            K::Fun | K::Property | K::ValueParameter | K::DestructuringEntry | K::Class | K::ObjectDeclaration => {
+                let of_script = tree.parent_of(n).and_then(|p| tree.parent_of(p)).is_some_and(|p| tree.k(p) == K::Script);
+                let name = f.name(n).unwrap_or_default();
+                found |= u64::from(name == b"libs") * CATALOG;
+                found |= u64::from(is_configuration(name) && of_script && tree.k(n) == K::Fun) * REMOVED;
+            }
+            K::ImportDirective => {
+                let name = f.text(n).rsplit(|b| matches!(b, b'.' | b' ')).next().unwrap_or_default();
+                found |= u64::from(name == b"libs") * CATALOG | u64::from(is_configuration(name)) * REMOVED;
+            }
+            K::NameRef => {}
+            _ => continue,
         }
         if tree.k(n) != K::NameRef {
             continue;
@@ -181,12 +387,18 @@ fn changes_from_outside(p: &Project, dir: &str) -> u64 {
         d = d.rsplit_once('/').map_or("", |(up, _)| up);
         for script in scripts(p, d) {
             let script = String::from_utf8_lossy(&script);
+            found |= applied_in(&script, p.version_catalog(), depth(d));
             if configures_others(&script) {
                 found |= changes_in(&script);
             }
         }
     }
     found
+}
+
+/// How many directories a relative path has.
+fn depth(dir: &str) -> usize {
+    dir.split('/').filter(|s| !s.is_empty()).count()
 }
 
 /// Whether a project's build script may configure other projects.
@@ -218,7 +430,14 @@ pub fn record_declarations(f: &KtFile, tag: u16, out: &mut Sink) {
             continue;
         }
         let body = tree.child(block, K::LambdaArgument).and_then(|a| tree.descendants(a).find(|&x| tree.k(x) == K::Block));
-        for n in body.into_iter().flat_map(|b| tree.children(b)).filter(|&n| tree.k(n) == K::Call) {
+        // `fun debugImplementation(…)` in the block hides Gradle's.
+        let hides = |n: u32| matches!(tree.k(n), K::Fun | K::Property) && is_configuration(f.name(n).unwrap_or_default());
+        if body.is_some_and(|b| tree.children(b).any(hides)) {
+            continue;
+        }
+        // `if (…) return@dependencies`: what follows may not be declared.
+        let leaves = |n: u32| tree.descendants(n).any(|x| matches!(tree.k(x), K::Return | K::Throw));
+        for n in body.into_iter().flat_map(|b| tree.children(b)).take_while(|&n| !leaves(n)).filter(|&n| tree.k(n) == K::Call) {
             if !callee_name(f, n).is_some_and(|c| DEBUG_MAIN.contains(&c)) {
                 continue;
             }
@@ -226,8 +445,9 @@ pub fn record_declarations(f: &KtFile, tag: u16, out: &mut Sink) {
             let (Some(arg), None) = (args.next(), args.next()) else { continue };
             let Some(value) = arg_expression(f, arg).map(|v| deparenthesize(f, v)) else { continue };
             // `{ version { strictly("1.2.0") } }`, `{ artifact { } }`: not what the coordinate says.
+            const HARMLESS: &[&[u8]] = &[b"because", b"exclude", b"isTransitive", b"isChanging", b"group", b"module"];
             let lambda = tree.child(n, K::LambdaArgument);
-            if lambda.is_some_and(|l| tree.descendants(l).any(|x| tree.k(x) == K::NameRef && matches!(f.text(x), b"version" | b"artifact"))) {
+            if lambda.is_some_and(|l| tree.descendants(l).any(|x| tree.k(x) == K::NameRef && !HARMLESS.contains(&f.text(x)))) {
                 continue;
             }
             let configuration = callee_name(f, n).unwrap_or_default();
@@ -252,9 +472,9 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
     let of_script = || p.own(declarations).iter().filter(|d| d.file == script);
     let is_declaration = |d: &&Fact| !p.s(d.a).is_empty() || !p.s(d.b).is_empty();
     let mut changes = of_script().filter(|d| !is_declaration(d)).fold(changes_from_outside(p, dir), |all, d| all | d.n);
-    // `alias(libs.plugins.benchmark)` too.
-    if p.module_info(script).is_some_and(|m| m.plugins.iter().any(|id| id == "androidx.benchmark")) {
-        changes |= VARIANT;
+    let catalog = p.version_catalog().filter(|_| changes & CATALOG == 0);
+    for text in scripts(p, dir) {
+        changes |= applied_in(&String::from_utf8_lossy(&text), catalog, depth(dir));
     }
     if let Some(model) = p.model.as_deref() {
         if let Some((module, jars)) = model.find_module(dir).and_then(|m| Some((m, m.lint_jars.as_ref()?))) {
@@ -282,7 +502,8 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
         let Some(library) = catalog.library(alias) else { return false };
         let version = match &library.version {
             None => None,
-            Some(decl) => match catalog.resolve(decl).and_then(|v| v.named()) {
+            // What a version only prefers or rejects, others decide.
+            Some(decl) => match catalog.resolve(decl).filter(|v| v.prefer.is_none() && v.reject.is_empty() && !v.reject_all).and_then(|v| v.named()) {
                 Some(v) => Some(v),
                 None => return false,
             },
@@ -329,11 +550,12 @@ fn on_debug_classpath(model: &Model, module: &Module, jars: &[usize], jar: &Lint
 /// model's kind of it, else the plugin the script applies). JVM modules, other builds' modules and
 /// the root project of most builds are not. A dynamic feature is left alone: lint reports it with
 /// the application that lists it, if one does. Gradle, and so lint, takes a `build.gradle` over the
-/// `build.gradle.kts` beside it.
+/// `build.gradle.kts` beside it, and the script `buildFileName` names in the settings over both.
 pub fn analysed(p: &Project, script: u32) -> bool {
     let m = p.module(script);
     let Some(dir) = p.modules.get(m as usize) else { return false };
-    matches!(module_kind(p, m), Some("app" | "lib")) && !in_another_build(&p.root.to_string_lossy(), dir) && !p.root.join(dir).join("build.gradle").is_file()
+    let renamed = || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| std::fs::read_to_string(p.root.join(s)).is_ok_and(|s| s.contains("buildFileName")));
+    matches!(module_kind(p, m), Some("app" | "lib")) && !in_another_build(&p.root.to_string_lossy(), dir) && !p.root.join(dir).join("build.gradle").is_file() && !renamed()
 }
 
 /// The nodes of a module's build script whose value, as lint's `checkDslPropertyAssignment` has it
@@ -379,7 +601,7 @@ mod tests {
             ("release { isDefault true }", VARIANT),
             ("extension.setTestBuildType(\"release\");", VARIANT),
             ("// testBuildType = \"release\"\nval isDefaultName = 1", 0),
-            ("configurations.all { resolutionStrategy { force(x) } }", VERSION),
+            ("configurations.all { resolutionStrategy { force(x) }; exclude(group = \"a\", module = \"b\") }", VERSION),
             ("implementation('g:n:1') { transitive = false }", ALONE),
             ("all { exclude(group = \"androidx.fragment\", module = \"fragment-testing\") }", REMOVED),
             ("all { exclude(\n        module = \"fragment-testing-manifest\") }", REMOVED),
@@ -388,10 +610,9 @@ mod tests {
             ("all { exclude(group = \"org.jetbrains\", module = \"annotations\") }", 0),
             ("implementation(enforcedPlatform(project(\":bom\")))", VERSION),
             ("modules { module(\"g:n\") { replacedBy(\"g:m\") } }", REMOVED),
-            ("configurations[\"api\"].dependencies.removeIf { true }", REMOVED),
-            ("plugins { id(\"androidx.benchmark\") version \"1.5.0\" }", VARIANT),
-            ("plugins {\n    id(\"androidx.benchmark\") version \"1.5.0\" apply false\n}", 0),
-            ("implementation(\"androidx.benchmark:benchmark-junit4:1.5.0\")", 0),
+            ("fun DependencyHandler.debugImplementation(notation: Any) = add(\"api\", notation)", REMOVED),
+            ("fun DependencyHandler.tests(notation: Any) = debugImplementation(notation)", 0),
+            ("/**\n * The configurations a module has.\n */", 0),
             ("versionCatalogs { create(\"libs\") { version(\"fragment\", \"1.2.0\") } }", CATALOG),
             ("versionCatalogs { create(\"tools\") { from(files(\"tools.toml\")) } }", 0),
             ("defaultLibrariesExtensionName = \"deps\"", CATALOG),
@@ -399,6 +620,52 @@ mod tests {
             ("resources { excludes += \"androidx\"; exclude(\"META-INF/LICENSE\") }", 0),
         ] {
             assert_eq!(changes_in(text), changes, "{text}");
+        }
+    }
+
+    #[test]
+    fn what_configurations_does() {
+        const ANY: u64 = VERSION | REMOVED | ALONE;
+        for (text, changes) in [
+            ("val fake = configurations.create(\"fake\")", 0),
+            ("val fake by configurations.creating { isCanBeConsumed = false }", 0),
+            ("configurations.all {\n    // Twice.\n    exclude(group = \"a\", module = \"b\")\n}", 0),
+            ("configurations.all*.exclude group: 'a'", 0),
+            ("android { resourceConfigurations += \"en\" }", 0),
+            ("configurations.all { dependencies.clear() }", ANY),
+            ("configurations.getByName(\"debugImplementation\")\n    .dependencies\n    .clear()", ANY),
+            ("configurations { all { } }", ANY),
+            ("target.getConfigurations().all(c -> strip(c));", ANY),
+        ] {
+            assert_eq!(configurations_in(text), changes, "{text}");
+        }
+    }
+
+    #[test]
+    fn what_plugins_do() {
+        let catalog = Catalog::parse("[plugins]\nandroid-library = { id = \"com.android.library\", version = \"9.6.0\" }\nspeed = { id = \"androidx.benchmark\", version = \"1.5.0\" }\n");
+        for (text, does) in [
+            ("plugins {\n    id(\"com.android.library\") // Android.\n    kotlin(\"plugin.compose\")\n    `maven-publish`\n    alias(libs.plugins.android.library)\n}", 0),
+            ("plugins { id 'com.android.library' }\napply plugin: 'com.google.devtools.ksp'\napply from: '../gradle/a.gradle'", 0),
+            ("plugins {\n    id(\"androidx.benchmark\") version \"1.5.0\" apply false\n    alias(libs.plugins.other) apply false\n}", 0),
+            ("plugins { alias(libs.plugins.speed) }", VARIANT),
+            ("apply(plugin = \"androidx.benchmark\")", VARIANT),
+            ("plugins { alias(libs.plugins.other) }", ANYTHING),
+            ("plugins { id(libs.plugins.speed.get().pluginId) }", ANYTHING),
+            ("plugins { `my-tests` }", ANYTHING),
+            ("plugins { id(\"com.android.library\"); id(\"tests\") }", ANYTHING),
+            ("pluginManagement {\n    plugins { id(\"tests\") version \"1\" }\n}\nplugins { id(\"org.gradle.toolchains.foojay-resolver-convention\") version \"1.0.0\" }", 0),
+            ("apply<Tests>()", ANYTHING),
+            ("pluginManager.apply(Tests::class)", ANYTHING),
+            ("override fun apply(target: Project) = target.pluginManager.apply(\"com.android.library\")", 0),
+            ("public void apply(Project target) {}\nval all = list.apply { add(1) }", 0),
+            ("apply(from = \"../gradle/a.gradle.kts\")", 0),
+            ("apply(from = \"../../a.gradle.kts\")", ANYTHING),
+            ("apply(from = \"../gradle/a.kts\")", ANYTHING),
+            ("apply(from = \"https://x.y/a.gradle\")", ANYTHING),
+            ("apply(from = \"src/a.gradle.kts\")", ANYTHING),
+        ] {
+            assert_eq!(applied_in(text, Some(&catalog), 1), does, "{text}");
         }
     }
 

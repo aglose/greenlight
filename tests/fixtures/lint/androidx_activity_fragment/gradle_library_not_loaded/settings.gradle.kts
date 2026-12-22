@@ -6,7 +6,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "fixture"
 include(":nontransitive")
-include(":cp-nontransitive")
 include(":conf-exclude")
 include(":force")
 include(":each-dependency")

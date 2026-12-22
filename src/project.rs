@@ -928,6 +928,10 @@ impl UnreadBuild {
                     let own = if build && name.starts_with("settings.gradle") { gradle_library::CATALOG } else { 0 };
                     found.library_changes |= gradle_library::changes_in(&text) & !own;
                 }
+                // A build script of `buildSrc` or an included build applies to that build alone.
+                if !matches!(&*name, "build.gradle" | "build.gradle.kts") && !(build && name.starts_with("settings.gradle")) {
+                    found.library_changes |= gradle_library::applied_in(&text, None, dir.split('/').filter(|s| !s.is_empty()).count());
+                }
                 if unread {
                     // Java's `getResourceConfigurations()` too.
                     found.res_configs |= ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));

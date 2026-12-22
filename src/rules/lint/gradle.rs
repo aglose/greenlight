@@ -1005,7 +1005,7 @@ fn is_listed_feature(p: &Project, feature: u32) -> bool {
 }
 
 /// The text of a module's build script, in Kotlin or in Groovy (the root project's directory is "").
-fn scripts(p: &Project, dir: &str) -> impl Iterator<Item = Vec<u8>> {
+pub(crate) fn scripts(p: &Project, dir: &str) -> impl Iterator<Item = Vec<u8>> {
     let dir = p.root.join(dir);
     ["build.gradle.kts", "build.gradle"].into_iter().filter_map(move |name| std::fs::read(dir.join(name)).ok())
 }

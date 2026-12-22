@@ -12,8 +12,14 @@
 //! says so: `debugImplementation("androidx.fragment:fragment-testing:1.9.2")`, or the same through
 //! the version catalog. Anything else is left alone: a library another module brings, a version
 //! greenlight cannot read or whose AAR is not known to have the jar.
+//!
+//! The build may do otherwise than its declarations say, and lint may analyse another variant than
+//! the debug one (measured: `androidx_activity_fragment/gradle_library_not_loaded`). So greenlight looks
+//! for the names that do it (`changes_in`, `own_changes`): `resolutionStrategy`, an `exclude` of a
+//! configuration, `testBuildType`, … in the module's script, in the scripts and build logic that may
+//! configure it, and says nothing where they are.
 
-use super::gradle::{dependency_notation, dsl_property, in_another_build, is_module_build_script, module_kind, Notation, Property};
+use super::gradle::{call_names, dependency_notation, dsl_property, in_another_build, is_module_build_script, module_kind, scripts, Notation, Property};
 use crate::model::{Model, Module};
 use crate::rules::prelude::*;
 
@@ -43,13 +49,117 @@ const DEBUG_MAIN: &[&[u8]] = &[
     b"runtimeOnly",
 ];
 
+/// What a build may do to the classpath lint loads a library's jar from, whatever a script
+/// declares, as bits: lint analyses another variant than the debug one;
+const VARIANT: u64 = 1;
+/// a library has another version than the one declared;
+const VERSION: u64 = 2;
+/// a library that is declared is not there, or another is in its place;
+const REMOVED: u64 = 4;
+/// what a library depends on does not come with it.
+const ALONE: u64 = 8;
+
+/// The names that do so, as a build script or a plugin's Kotlin, Java or Groovy has them.
+const CHANGES: &[(&str, u64)] = &[
+    ("testBuildType", VARIANT),
+    ("setTestBuildType", VARIANT),
+    ("isDefault", VARIANT),
+    ("setDefault", VARIANT),
+    ("beforeVariants", VARIANT),
+    ("variantFilter", VARIANT),
+    ("resolutionStrategy", VERSION),
+    ("getResolutionStrategy", VERSION),
+    ("eachDependency", REMOVED),
+    ("dependencySubstitution", REMOVED),
+    ("withDependencies", REMOVED),
+    ("withModule", REMOVED),
+    ("ComponentMetadataRule", REMOVED),
+    ("isTransitive", ALONE),
+    ("setTransitive", ALONE),
+    ("transitive", ALONE),
+];
+
+/// Whether an `exclude` followed by this text may take away one of the libraries: it names one or
+/// its group, or has no literal to say what it names.
+fn may_exclude(rest: &str) -> bool {
+    let args = rest.trim_start();
+    if !args.starts_with(['(', '\'', '"']) && !args.starts_with("group") && !args.starts_with("module") {
+        return false;
+    }
+    let end = if args.starts_with('(') { args.find(')') } else { args.find('\n') };
+    let args = &args[..end.unwrap_or(args.len())];
+    !args.contains(['"', '\'']) || ["androidx", "fragment-testing", "ui-test-manifest", "keep"].iter().any(|name| args.contains(name))
+}
+
+/// What a script or a source of build logic greenlight does not follow may do (the bits above), by
+/// the names in it outside `//` comments.
+pub fn changes_in(text: &str) -> u64 {
+    let is_name = |c: char| c.is_alphanumeric() || c == '_';
+    let mut found = 0;
+    for (name, change) in CHANGES.iter().copied().chain([("exclude", REMOVED)]) {
+        for (at, _) in text.match_indices(name) {
+            let line = text[..at].rsplit('\n').next().unwrap_or("");
+            let rest = &text[at + name.len()..];
+            if !line.ends_with(is_name) && !rest.starts_with(is_name) && !line.contains("//") && (name != "exclude" || may_exclude(rest)) {
+                found |= change;
+                break;
+            }
+        }
+    }
+    found
+}
+
+/// What a module's own script does. An `exclude` of a dependency leaves the others there.
+fn own_changes(f: &KtFile) -> u64 {
+    let tree = f.tree;
+    let mut found = 0;
+    for n in (0..tree.len()).filter(|&n| tree.k(n) == K::NameRef) {
+        let name = f.text(n);
+        if name != b"exclude" {
+            found |= CHANGES.iter().find(|(change, _)| change.as_bytes() == name).map_or(0, |&(_, bit)| bit);
+            continue;
+        }
+        let names = tree.parent_of(n).filter(|&call| tree.k(call) == K::Call).and_then(|call| call_names(f, call));
+        let of_dependency = names.is_some_and(|c| [c.parent, c.parent_parent].iter().any(|p| p.as_deref() == Some(b"dependencies")));
+        let rest = f.src.get(f.span(n).1 as usize..).unwrap_or_default();
+        found |= if of_dependency { ALONE } else { u64::from(may_exclude(&String::from_utf8_lossy(rest))) * REMOVED };
+    }
+    found
+}
+
+/// What the rest of the build may do to a module: the scripts of the projects above it that
+/// configure others, and what greenlight does not follow (`Project::unread_build`).
+fn changes_from_outside(p: &Project, dir: &str) -> u64 {
+    let mut found = p.unread_build().library_changes;
+    let mut d = dir;
+    while !d.is_empty() {
+        d = d.rsplit_once('/').map_or("", |(up, _)| up);
+        for script in scripts(p, d) {
+            let script = String::from_utf8_lossy(&script);
+            if configures_others(&script) {
+                found |= changes_in(&script);
+            }
+        }
+    }
+    found
+}
+
+/// Whether a project's build script may configure other projects.
+pub fn configures_others(script: &str) -> bool {
+    ["subprojects", "allprojects", "childProjects", "project(", "configure("].iter().any(|name| script.contains(name))
+}
+
 /// Records, as facts of this tag, what the script puts on the debug variant's main classpaths: the
 /// declarations in such a configuration that are statements of a top-level `dependencies { }`
-/// (`a` the coordinate, or `b` the catalog accessor; `n` 1 when what the library depends on may not
-/// come with it).
+/// (`a` the coordinate, or `b` the catalog accessor; `n` `ALONE` when what the library depends on
+/// may not come with it, `VARIANT` when the debug variant alone has it). A fact with neither has
+/// what the script does to them otherwise (`own_changes`).
 pub fn record_declarations(f: &KtFile, tag: u16, out: &mut Sink) {
     let tree = f.tree;
-    let excludes = crate::classpath::contains(f.src, b"exclude");
+    let changes = own_changes(f);
+    if changes != 0 {
+        out.fact(tag, 0, 0, b"", b"", b"", changes);
+    }
     for block in (0..tree.len()).filter(|&n| tree.k(n) == K::Call && callee_name(f, n) == Some(b"dependencies")) {
         if !tree.parent_of(block).is_some_and(|p| tree.k(p) == K::ScriptInitializer) {
             continue;
@@ -62,12 +172,21 @@ pub fn record_declarations(f: &KtFile, tag: u16, out: &mut Sink) {
             let mut args = value_args(f, n);
             let (Some(arg), None) = (args.next(), args.next()) else { continue };
             let Some(value) = arg_expression(f, arg).map(|v| deparenthesize(f, v)) else { continue };
+            // `{ version { strictly("1.2.0") } }`, `{ artifact { } }`: not what the coordinate says.
+            let lambda = tree.child(n, K::LambdaArgument);
+            if lambda.is_some_and(|l| tree.descendants(l).any(|x| tree.k(x) == K::NameRef && matches!(f.text(x), b"version" | b"artifact"))) {
+                continue;
+            }
+            let configuration = callee_name(f, n).unwrap_or_default();
             // A `compileOnly` library brings what its POM has in the `compile` scope only.
-            let alone = u64::from(excludes || callee_name(f, n).is_some_and(|c| c.ends_with(b"ompileOnly")));
+            let mut how = if configuration.ends_with(b"ompileOnly") { ALONE } else { 0 };
+            if configuration.starts_with(b"debug") {
+                how |= VARIANT;
+            }
             if let Some(coordinate) = plain_string(f, value) {
-                out.fact(tag, n, f.span(n).0, coordinate, b"", b"", alone);
+                out.fact(tag, n, f.span(n).0, coordinate, b"", b"", how);
             } else if let Some(Notation::Catalog(accessor)) = dependency_notation(f, value) {
-                out.fact(tag, n, f.span(n).0, b"", accessor, b"", alone);
+                out.fact(tag, n, f.span(n).0, b"", accessor, b"", how);
             }
         }
     }
@@ -77,17 +196,25 @@ pub fn record_declarations(f: &KtFile, tag: u16, out: &mut Sink) {
 /// tell; `declarations` is the tag of [`record_declarations`]'s facts.
 pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> bool {
     let Some(dir) = p.modules.get(p.module(script) as usize) else { return false };
+    let of_script = || p.own(declarations).iter().filter(|d| d.file == script);
+    let is_declaration = |d: &&Fact| !p.s(d.a).is_empty() || !p.s(d.b).is_empty();
+    let changes = of_script().filter(|d| !is_declaration(d)).fold(changes_from_outside(p, dir), |all, d| all | d.n);
     if let Some(model) = p.model.as_deref() {
         if let Some((module, jars)) = model.find_module(dir).and_then(|m| Some((m, m.lint_jars.as_ref()?))) {
-            return on_debug_classpath(model, module, jars, jar);
+            return on_debug_classpath(model, module, jars, jar, changes & VARIANT != 0);
         }
     }
-    p.own(declarations).iter().filter(|d| d.file == script).any(|d| {
+    // Any version of a library whose every release has the jar will do.
+    if changes & REMOVED != 0 || changes & VERSION != 0 && jar.since != (0, 0, 0) {
+        return false;
+    }
+    of_script().filter(is_declaration).filter(|d| d.n & changes & VARIANT == 0).any(|d| {
+        let alone = (d.n | changes) & ALONE != 0;
         let coordinate = p.str(d.a);
         if !coordinate.is_empty() {
             let mut parts = coordinate.splitn(3, ':');
             let (Some(group), Some(name)) = (parts.next(), parts.next()) else { return false };
-            return brings(&format!("{group}:{name}"), parts.next(), d.n != 0, jar);
+            return brings(&format!("{group}:{name}"), parts.next(), alone, jar);
         }
         // The default catalog, `gradle/libs.versions.toml`: what another accessor stands for, the
         // settings say.
@@ -101,7 +228,7 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
                 None => return false,
             },
         };
-        brings(&format!("{}:{}", library.group, library.name), version, d.n != 0, jar)
+        brings(&format!("{}:{}", library.group, library.name), version, alone, jar)
     })
 }
 
@@ -127,15 +254,15 @@ fn version_number(v: &str) -> Option<(Version, bool)> {
 }
 
 /// Whether the model has the library on the runtime classpath of every debug variant (of every
-/// variant, in a module with no debug one), with its jar.
-fn on_debug_classpath(model: &Model, module: &Module, jars: &[usize], jar: &LintJar) -> bool {
+/// variant, in a module with no debug one, or where lint may analyse `another`), with its jar.
+fn on_debug_classpath(model: &Model, module: &Module, jars: &[usize], jar: &LintJar, another: bool) -> bool {
     let is_it = |coordinates: &str| jar.artifacts.iter().any(|a| coordinates.strip_prefix(a).is_some_and(|rest| rest.starts_with(':')));
     if !jars.iter().filter_map(|&i| model.lint_jars.get(i)).any(|a| is_it(&a.coordinates)) {
         return false;
     }
-    let main: Vec<&(String, Vec<usize>)> = module.manifests.iter().filter(|(c, _)| !c.to_ascii_lowercase().contains("test")).collect();
+    let main: Vec<&(String, Vec<usize>)> = module.manifests.iter().filter(|(c, _)| !c.contains("Test") && !c.starts_with("test")).collect();
     let debug: Vec<&(String, Vec<usize>)> = main.iter().copied().filter(|(c, _)| c.to_ascii_lowercase().ends_with("debugruntimeclasspath")).collect();
-    let analysed = if debug.is_empty() { main } else { debug };
+    let analysed = if debug.is_empty() || another { main } else { debug };
     !analysed.is_empty() && analysed.iter().all(|(_, ids)| ids.iter().filter_map(|&i| model.lib_manifests.get(i)).any(|a| is_it(&a.coordinates)))
 }
 
@@ -182,6 +309,26 @@ mod tests {
         assert_eq!(version_number("1.10.0-alpha01"), Some(((1, 10, 0), true)));
         for v in ["", "1.9", "1.+", "latest.release", "[1.0,2.0)", "1.9.2.1", "1.9.x"] {
             assert_eq!(version_number(v), None, "{v}");
+        }
+    }
+
+    #[test]
+    fn what_changes_a_classpath() {
+        for (text, changes) in [
+            ("android { testBuildType = \"release\" }", VARIANT),
+            ("release { isDefault true }", VARIANT),
+            ("extension.setTestBuildType(\"release\");", VARIANT),
+            ("// testBuildType = \"release\"\nval isDefaultName = 1", 0),
+            ("configurations.all { resolutionStrategy { force(x) } }", VERSION),
+            ("implementation('g:n:1') { transitive = false }", ALONE),
+            ("all { exclude(group = \"androidx.fragment\", module = \"fragment-testing\") }", REMOVED),
+            ("all { exclude(\n        module = \"fragment-testing-manifest\") }", REMOVED),
+            ("all { exclude(group = group, module = name) }", REMOVED),
+            ("all*.exclude group: 'androidx.fragment'\n", REMOVED),
+            ("all { exclude(group = \"org.jetbrains\", module = \"annotations\") }", 0),
+            ("resources { excludes += \"androidx\"; exclude(\"META-INF/LICENSE\") }", 0),
+        ] {
+            assert_eq!(changes_in(text), changes, "{text}");
         }
     }
 

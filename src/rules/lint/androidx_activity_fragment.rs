@@ -287,7 +287,7 @@ const TESTING_DEPENDENCY: u16 = 15;
 /// `gradle_library::record_declarations`, in a script with such a statement.
 const TESTING_DECLARATION: u16 = 16;
 
-static FRAGMENT_TESTING_JAR: LintJar = LintJar { artifacts: &["androidx.fragment:fragment-testing"], since: (1, 2, 5), by_platform: false, through: None };
+static FRAGMENT_TESTING_JAR: LintJar = LintJar { artifacts: &["androidx.fragment:fragment-testing"], since: (1, 2, 2), by_platform: false, through: None };
 static FRAGMENT_TESTING_MANIFEST_JAR: LintJar = LintJar {
     artifacts: &["androidx.fragment:fragment-testing-manifest"],
     since: (1, 6, 0),

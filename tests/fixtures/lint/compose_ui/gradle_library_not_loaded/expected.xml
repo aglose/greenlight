@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="TestManifestGradleConfiguration"
+        severity="Warning"
+        message="Please use debugImplementation."
+        category="Correctness"
+        priority="5"
+        summary="The ui-test-manifest library should be included using the debugImplementation configuration."
+        explanation="The androidx.compose.ui:ui-test-manifest dependency is needed for launching a Compose host, such as with createComposeRule. However, it only needs to be present in testing configurations therefore use this dependency with the debugImplementation configuration"
+        url="https://developer.android.com/jetpack/compose/testing#setup"
+        urls="https://developer.android.com/jetpack/compose/testing#setup"
+        errorLine1="    androidTestImplementation(&quot;androidx.compose.ui:ui-test-manifest:1.13.1&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="baseline/build.gradle.kts"
+            line="21"
+            column="5"/>
+    </issue>
+
+
+
+
+
+
+
+
+
+</issues>

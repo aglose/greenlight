@@ -7,6 +7,7 @@
 //! size of the facts, not of the project.
 
 use crate::engine::{FileKind, Finding, SourceFile};
+use crate::rules::lint::gradle_library;
 use crate::rules::{Fact, FactBuf, IdHash, RuleMeta, Severity, Str, CORE};
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -882,6 +883,10 @@ pub struct UnreadBuild {
     pub res_configs: bool,
     /// `androidResources`.
     pub android_resources: bool,
+    /// What may give a module other libraries than it declares, or have lint analyse another variant
+    /// (`gradle_library::changes_in`): here, in a script other than a project's `build.gradle.kts`, which may
+    /// be applied to any, and, of a Groovy `build.gradle`, only one that may configure other projects.
+    pub library_changes: u64,
 }
 
 impl UnreadBuild {
@@ -900,12 +905,20 @@ impl UnreadBuild {
                     if !name.starts_with('.') && !crate::engine::SKIP_DIRS.contains(&&*name) && (build || name != "src") {
                         dirs.push((rel, build));
                     }
-                } else if name.ends_with(".gradle")
+                    continue;
+                }
+                let unread = name.ends_with(".gradle")
                     || name.ends_with(".gradle.kts") && !scripts.contains(rel.as_str())
-                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x))
-                {
-                    let text = std::fs::read(&path).unwrap_or_default();
-                    let text = String::from_utf8_lossy(&text);
+                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x));
+                if !unread && (!name.ends_with(".gradle.kts") || name == "build.gradle.kts") {
+                    continue;
+                }
+                let text = std::fs::read(&path).unwrap_or_default();
+                let text = String::from_utf8_lossy(&text);
+                if build || !matches!(&*name, "build.gradle" | "build.gradle.kts") || gradle_library::configures_others(&text) {
+                    found.library_changes |= gradle_library::changes_in(&text);
+                }
+                if unread {
                     // Java's `getResourceConfigurations()` too.
                     found.res_configs |= ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
                     found.android_resources |= text.contains("ndroidResources");

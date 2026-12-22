@@ -118,14 +118,17 @@ const UNKNOWN: u64 = 3;
 /// When lint visits a node of a script: the initializers of the top-level properties come first,
 /// then the statements, then the functions and classes. The part (above) in the high half, and in
 /// the low half, 0 where lint goes by the text within the part, else what it does so in: a
-/// function, or the node alone.
+/// function, or the node alone, as in a class or object (`gradle_scripts/order-object`: the
+/// properties come before the functions) and in a `do … while` (the condition comes first).
 fn visited(f: &KtFile, n: u32) -> u64 {
     let tree = f.tree;
     // `Script > Block > top`.
     let is_script = |x: u32| tree.parent_of(x).is_some_and(|p| tree.k(p) == K::Script);
     let (mut top, mut under) = (n, n);
+    let mut alone = false;
     while let Some(p) = tree.parent_of(top).filter(|&p| !is_script(p)) {
         (top, under) = (p, top);
+        alone |= matches!(tree.k(p), K::ClassBody | K::DoWhile | K::PropertyDelegate);
     }
     let (part, within) = match tree.k(top) {
         K::ScriptInitializer => (STATEMENT, 0),
@@ -134,6 +137,7 @@ fn visited(f: &KtFile, n: u32) -> u64 {
         K::Class | K::ObjectDeclaration => (DECLARATIONS, n),
         _ => (UNKNOWN, n),
     };
+    let within = if alone { n } else { within };
     part << 32 | u64::from(within)
 }
 

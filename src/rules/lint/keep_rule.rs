@@ -1011,6 +1011,10 @@ impl Checker<'_, '_, '_> {
     /// Whether the type of a value says the class it was found to stand for, or nothing: after
     /// `c = value` the variable has that type, for as long as the flow keeps it.
     fn is_class_by_type(&mut self, value: u32, class: &Name) -> bool {
+        // `X::class.java` of a class that is no builtin.
+        if self.cx.f.text(value).ends_with(b"::class.java") && class.as_deref().is_some_and(|c| c.contains('.') && !c.starts_with("java.") && !c.starts_with("kotlin.")) {
+            return true;
+        }
         match self.cx.sem.type_of(value) {
             Ty::Class { fq, args, .. } if &*fq == CLASS && args.len() == 1 => match &args[0].ty {
                 _ if args[0].variance == Variance::Star => true,
@@ -1567,7 +1571,7 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
             Val::Local(Local::Var(_)) if !in_method(f, e) => if depth == 0 { Const::No } else { Const::Unsure },
             Val::Local(Local::Var(d)) => match asked_about(cx, e, d) {
                 Some(false) => local_constant(cx, d, depth),
-                // In a template it does take the value.
+                // In a template it may take the value.
                 Some(true) if depth == 0 => Const::No,
                 _ => Const::Unsure,
             },
@@ -1831,10 +1835,19 @@ fn declared_constant(cx: &mut Typed, at: u32, decl: u32, depth: u32) -> Const {
 /// What the compiler may smart cast in a file, beyond what the resolver follows: by name, in the
 /// member of the file it is in.
 struct Narrowing {
-    /// The member, the offset from which it holds, the name, and whether it is by an assignment.
-    names: Vec<(u32, u32, Box<str>, bool)>,
+    names: Vec<Narrowed>,
     /// In a member, a name and one its type may be from.
     from: Vec<(u32, Box<str>, Box<str>)>,
+}
+
+struct Narrowed {
+    /// What does it.
+    by: u32,
+    member: u32,
+    /// The offset from which it holds.
+    from: u32,
+    name: Box<str>,
+    assigned: bool,
 }
 
 impl Narrowing {
@@ -1875,8 +1888,7 @@ impl Narrowing {
                 }
                 K::Property if is_local(f, n) => {
                     let Some(init) = initializer(f, n) else { continue };
-                    let alias = tree.k(deparenthesize(f, init)) == K::NameRef;
-                    if declared_type(f, n).is_none() || alias {
+                    if declared_type(f, n).is_none() || same_value(f, init).is_some() {
                         found.typed_from(f, n, init);
                     }
                 }
@@ -1901,7 +1913,7 @@ impl Narrowing {
     fn add(&mut self, f: &KtFile, at: u32, name: Option<&str>, assigned: bool) {
         if let Some(name) = name {
             let from = if assigned { f.span(at).1 } else { f.span(at).0 };
-            self.names.push((member_of(f, at), from, name.into(), assigned));
+            self.names.push(Narrowed { by: at, member: member_of(f, at), from, name: name.into(), assigned });
         }
     }
 
@@ -1912,10 +1924,6 @@ impl Narrowing {
         let value = deparenthesize(f, value);
         let Some(name) = narrowed_name(f, value) else { return };
         if f.tree.k(deparenthesize(f, other)) == K::Null {
-            // What is never null is nothing at all where it is.
-            if matches!(cx.sem.type_of(value), Ty::Class { null: Null::NotNull, .. }) {
-                self.add(f, value, Some(name), false);
-            }
             return;
         }
         let is_class = |t: &Ty| matches!(t, Ty::Unknown) || ty::is_class(t, CLASS);
@@ -1936,9 +1944,8 @@ impl Narrowing {
         }
         let name = unquote(f.text_str(to));
         self.add(f, assignment, Some(name), true);
-        let value = deparenthesize(f, value);
-        if f.tree.k(value) == K::NameRef {
-            self.link(f, assignment, name, unquote(f.text_str(value)));
+        if let Some(value) = same_value(f, value) {
+            self.link(f, assignment, name, value);
         }
     }
 
@@ -1946,9 +1953,8 @@ impl Narrowing {
     fn typed_from(&mut self, f: &KtFile, decl: u32, value: u32) {
         let Some(name) = f.name(decl).and_then(|n| std::str::from_utf8(n).ok()) else { return };
         let name = unquote(name);
-        let alias = deparenthesize(f, value);
-        if f.tree.k(alias) == K::NameRef {
-            self.link(f, decl, name, unquote(f.text_str(alias)));
+        if let Some(alias) = same_value(f, value) {
+            self.link(f, decl, name, alias);
             return;
         }
         for n in names_in(f, value) {
@@ -1968,6 +1974,7 @@ impl Narrowing {
         let tree = f.tree;
         let (member, at) = (member_of(f, e), f.span(e).0);
         let mut names = names_in(f, e);
+        let own = names.len();
         // An implicit receiver, or a lambda's parameter.
         names.push("this");
         let mut n = e;
@@ -1982,7 +1989,9 @@ impl Narrowing {
         let mut i = 0;
         while i < names.len() {
             let name = names[i];
-            if is_null_there(f, e, name) || self.names.iter().any(|(m, from, n, by_assignment)| *m == member && *from <= at && &**n == name && (assigned || !by_assignment)) {
+            if is_null_there(f, e, name) || self.names.iter().any(|n| {
+                n.member == member && n.from <= at && &*n.name == name && (assigned || !n.assigned) && (i < own || !gives_type(f, n.by, e, &names[..own]))
+            }) {
                 return true;
             }
             for (m, to, from) in &self.from {
@@ -1994,6 +2003,27 @@ impl Narrowing {
         }
         false
     }
+}
+
+/// Whether a cast is why the expression, of the names given, has the type the resolver says:
+/// `val c = x as T; c`, `(x as? T)?.run { this }`.
+fn gives_type(f: &KtFile, cast: u32, e: u32, names: &[&str]) -> bool {
+    let tree = f.tree;
+    if tree.k(cast) != K::BinaryWithType {
+        return false;
+    }
+    let mut n = cast;
+    while let Some(p) = tree.parent_of(n) {
+        match tree.k(p) {
+            K::Parenthesized | K::Postfix => {}
+            K::Binary if f.op_kind(p) == T::Elvis && tree.first_child(p) == Some(n) => {}
+            K::Property => return f.name(p).and_then(|n| std::str::from_utf8(n).ok()).is_some_and(|n| names.contains(&unquote(n))),
+            K::DotQualified | K::SafeQualified => return tree.first_child(p) == Some(n) && tree.last_child(p).is_some_and(|s| tree.descendants(s).any(|d| d == e)),
+            _ => return false,
+        }
+        n = p;
+    }
+    false
 }
 
 /// Whether code is where a name was found to be null: it has no other type there.
@@ -2012,11 +2042,30 @@ fn is_null_there(f: &KtFile, e: u32, name: &str) -> bool {
         let found = match (tree.k(p), tree.k(n)) {
             (K::If, K::Then) => tree.child(p, K::Condition).is_some_and(|c| compares(c, T::EqEq)),
             (K::If, K::Else) => tree.child(p, K::Condition).is_some_and(|c| compares(c, T::ExclEq)),
+            (K::When, K::WhenEntry) if tree.children(n).any(|c| tree.k(c) == K::WhenConditionExpr && tree.first_child(c).is_some_and(|v| tree.k(v) == K::Null)) => {
+                tree.first_child(p).is_some_and(|s| names_in(f, s).contains(&name) || f.name(s) == Some(name.as_bytes()))
+            }
+            // `c == null && …`, `c != null || …`, `c ?: …`
+            (K::Binary, _) if tree.last_child(p) == Some(n) => {
+                let left = tree.first_child(p).unwrap_or(p);
+                match f.op_kind(p) {
+                    T::AndAnd => compares(left, T::EqEq),
+                    T::OrOr => compares(left, T::ExclEq),
+                    T::Elvis => narrowed_name(f, left) == Some(name),
+                    _ => false,
+                }
+            }
             (K::When, K::WhenEntry) => tree.children(p).take_while(|&c| c != n).any(|c| compares(c, T::ExclEq)) || tree.children(n).any(|c| tree.k(c) == K::WhenConditionExpr && compares(c, T::EqEq)),
             // `if (c != null) return` before it.
             (K::Block, _) => tree.children(p).take_while(|&c| c != n).any(|c| {
                 let leaves = |t: u32| tree.descendants(t).any(|j| matches!(tree.k(j), K::Return | K::Throw | K::Break | K::Continue));
-                tree.k(c) == K::If && tree.child(c, K::Then).is_some_and(leaves) && tree.child(c, K::Condition).is_some_and(|c| compares(c, T::ExclEq))
+                match tree.k(c) {
+                    K::If => tree.child(c, K::Then).is_some_and(leaves) && tree.child(c, K::Condition).is_some_and(|c| compares(c, T::ExclEq)),
+                    K::While | K::DoWhile => compares(c, T::ExclEq),
+                    K::Call => matches!(callee_name(f, c), Some(b"require" | b"check")) && compares(c, T::EqEq),
+                    K::Property => compares(c, T::EqEq) || compares(c, T::ExclEq),
+                    _ => false,
+                }
             }),
             _ => false,
         };
@@ -2037,6 +2086,16 @@ fn narrowed_name<'a>(f: &KtFile<'a>, value: u32) -> Option<&'a str> {
         K::NameRef => Some(unquote(f.text_str(value))),
         K::DotQualified | K::SafeQualified => tree.last_child(value).filter(|&s| tree.k(s) == K::NameRef).map(|s| unquote(f.text_str(s))).filter(|n| !matches!(*n, "javaClass" | "java")),
         K::BinaryWithType => tree.first_child(value).and_then(|v| narrowed_name(f, v)),
+        _ => None,
+    }
+}
+
+/// The name of the value an expression is: `b` of `b`, `b!!` and `b as T`.
+fn same_value<'a>(f: &KtFile<'a>, value: u32) -> Option<&'a str> {
+    let value = deparenthesize(f, value);
+    match f.tree.k(value) {
+        K::NameRef => Some(unquote(f.text_str(value))),
+        K::Postfix | K::BinaryWithType => same_value(f, f.tree.first_child(value)?),
         _ => None,
     }
 }

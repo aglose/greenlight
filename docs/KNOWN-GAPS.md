@@ -741,18 +741,16 @@ repository (online, or its cached index; lint is silent when it has neither). gr
 the message differs until that constant is updated from
 `https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
 
-## `BomWithoutPlatform`, `GradleDeprecatedConfiguration`, `KtxExtensionAvailable` (`gradle_dsl.rs`)
+## `BomWithoutPlatform`, `GradleDeprecatedConfiguration` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom`,
-`deprecated-config`, `ktx`, `names-forms`, `names-plugins` and `names-conventions`, exact), for a
+`deprecated-config`, `names-forms`, `names-plugins` and `names-conventions`, exact), for a
 module's `build.gradle.kts`. `gap-names` and `gap-dynamic-features` beside them show what is left to
 lint:
 
 - **A coordinate that needs evaluating.** A template or an escape before the last colon
   (`"$group:core:1.0"`), or for a BOM a version that may bring a colon of its own (`":"` in the
-  initializer of what it names, `\u003a`). `KtxExtensionAvailable` needs the version too:
-  `"androidx.core:core:$v"`, a range (`[1.12.0,1.13.0)`) and another spelling of a published
-  version (`1.12.00`) are misses.
+  initializer of what it names, `\u003a`).
 - **A dependency in `return@label …`, or in an anonymous function** (`dependencies(fun … { … })`).
 - **`GradleDeprecatedConfiguration` of a `compile` configuration outside tests**, where greenlight
   does not know the module's type: lint's message offers `api` as well when another module can
@@ -775,17 +773,7 @@ lint:
   script's `targetProjectPath` says so, else the build model.)
 - **A BOM in a string of several dollars** (`$$"androidx.compose:compose-bom:1.0"`), and a finding
   under `@SuppressLint`: lint ignores the annotation in a build script, greenlight honours it.
-- **`KtxExtensionAvailable` of a version published after greenlight's table.** lint looks for the
-  `-ktx` artifact of the very version in Google's Maven repository. greenlight has the versions in
-  `src/rules/lint/gradle_ktx.rs` (read on 2026-12-22, how to read them again is written there); a
-  published version stays published, so an old table only misses. It answers as lint does online,
-  or with its cached index: with neither, lint has only the few versions it ships (`gradle lint
-  --offline` finds 5 of the 36 in `ktx/app`), and greenlight reports the others all the same.
-- **`KtxExtensionAvailable` where the Kotlin plugin is declared `apply false` in the module's own
-  script**, or, without a model, where `gradle.properties` names
-  `kotlin.stdlib.default.dependency`, or the script or the root project's may exclude the standard
-  library: lint asks the resolved dependencies. A convention plugin or an applied script that
-  excludes it is seen in the build model only: without one greenlight reports what lint does not.
+
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 
 lint's `Project.getApplicableDensities()` is the densities (`ldpi` … `xxxhdpi`) its variant's

@@ -1658,10 +1658,10 @@ dependencies {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `GradleDeprecatedConfiguration` and `KtxExtensionAvailable` ask the build model first: whether
-/// the application has a dynamic feature, and whether the module has the Kotlin standard library.
+/// `GradleDeprecatedConfiguration` asks the build model first whether the application has a dynamic
+/// feature.
 #[test]
-fn deprecated_configurations_and_ktx_ask_the_model() {
+fn deprecated_configurations_ask_the_model() {
     let dir = temp_dir("gradle-names");
     write_file(&dir, "settings.gradle.kts", "include(\":app\", \":feature\")\n");
     let script = |plugin: &str| {
@@ -1699,47 +1699,42 @@ dependencies {{
     let run = |model: Option<&Arc<Model>>| {
         let mut cfg = Config::new(dir.clone());
         cfg.detekt_enabled = false;
-        cfg.only = vec!["GradleDeprecatedConfiguration".into(), "KtxExtensionAvailable".into()];
+        cfg.only = vec!["GradleDeprecatedConfiguration".into()];
         cfg.model = model.cloned();
         let r = Engine::new(cfg).run();
         r.findings.iter().map(|f| format!("{}:{}:{} {}", r.files[f.file as usize].rel, f.line, f.col, f.msg)).collect::<Vec<_>>()
     };
     let either = "`fooCompile` is deprecated; replace with either `fooApi` to maintain current behavior, or `fooImplementation` to improve build performance by not sharing this dependency transitively.";
-    let ktx = "Add suffix `-ktx` to enable the Kotlin extensions for this library";
     let plain = "`fooCompile` is deprecated; replace with `fooImplementation`";
     let feature = format!("feature/build.gradle.kts:7:5 {either}");
-    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:5 {either}"), format!("app/build.gradle.kts:7:16 {ktx}"), feature.clone()]);
+    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:5 {either}"), feature.clone()]);
     // Without it, only the other module's convention plugin knows what that module is.
-    assert_eq!(run(None), [format!("app/build.gradle.kts:7:16 {ktx}")]);
+    assert_eq!(run(None), [] as [&str; 0]);
     // lint reads `dynamicFeatures`: that a dynamic feature depends on the application is not enough,
     // and one that no application lists is in no report.
     app("com.android.application", "android { }");
-    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:5 {plain}"), format!("app/build.gradle.kts:7:16 {ktx}")]);
-    assert_eq!(run(None), [format!("app/build.gradle.kts:7:5 {plain}"), format!("app/build.gradle.kts:7:16 {ktx}")]);
+    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:5 {plain}")]);
+    assert_eq!(run(None), [format!("app/build.gradle.kts:7:5 {plain}")]);
     // A convention plugin may set them.
     app("com.example.application", "android { }");
-    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:16 {ktx}")]);
+    assert_eq!(run(Some(&model)), [] as [&str; 0]);
     app("com.android.application", "android { } // dynamicFeatures");
-    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:16 {ktx}")]);
+    assert_eq!(run(Some(&model)), [] as [&str; 0]);
     for unsure in ["android { if (big) { dynamicFeatures += \":feature\" } }", "android { println(dynamicFeatures) }"] {
         app("com.android.application", unsure);
-        assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:16 {ktx}"), feature.clone()], "{unsure}");
+        assert_eq!(run(Some(&model)), [feature.clone()], "{unsure}");
     }
     // A script it applies, or the root project's, may too.
     app("com.android.application", "apply(from = \"features.gradle\")");
-    assert_eq!(run(None), [format!("app/build.gradle.kts:7:16 {ktx}")]);
+    assert_eq!(run(None), [] as [&str; 0]);
     app("com.android.application", "android { }");
     write_file(&dir, "build.gradle.kts", "subprojects { apply(from = rootProject.file(\"features.gradle\")) }\n");
-    assert_eq!(run(None), [format!("app/build.gradle.kts:7:16 {ktx}")]);
+    assert_eq!(run(None), [] as [&str; 0]);
     // A test-only module has no lint task, whatever applies its plugin.
     for test_only in ["apply(plugin = \"com.android.test\")", "android { targetProjectPath = \":app\" }"] {
         app("com.example.application", test_only);
-        assert_eq!(run(None), [format!("feature/build.gradle.kts:7:16 {ktx}")], "{test_only}");
+        assert_eq!(run(None), [] as [&str; 0], "{test_only}");
     }
-    app("com.android.application", "android { }");
-    // The root project's script may take the standard library off every module's classpath.
-    write_file(&dir, "build.gradle.kts", "subprojects { configurations.configureEach { exclude(group = \"org.jetbrains.kotlin\", module = \"kotlin-stdlib\") } }\n");
-    assert_eq!(run(None), [] as [&str; 0]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

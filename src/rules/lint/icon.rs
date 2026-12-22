@@ -468,7 +468,8 @@ impl LintCheck for Check {
                     check_duplicates(p, out, &sizes);
                 }
                 if check_folders && !density.is_empty() {
-                    let kept = if p.module_info(*any).is_some() { p.densities(*any) } else { Some(&Densities::default()) };
+                    let none = Densities::default();
+                    let kept = if p.module_info(*any).is_some() { p.densities(*any) } else { Some(&none) };
                     let required = kept.and_then(|d| required_densities(d, ldpi));
                     check_densities(p, out, res, &density, &other, required.as_deref());
                 }

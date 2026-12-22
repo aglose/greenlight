@@ -23,9 +23,6 @@
 use super::contains;
 use crate::rules::prelude::*;
 
-#[path = "gradle_ktx.rs"]
-mod ktx;
-
 const fn issue(id: &'static str, set: &'static str, severity: Severity, default_active: bool) -> RuleMeta {
     RuleMeta { id, origin: Origin::Lint, set, default_active, severity, default_excludes: &[], aliases: &[] }
 }
@@ -42,7 +39,6 @@ pub static HIGH_APP_VERSION_CODE: RuleMeta = issue("HighAppVersionCode", "Correc
 pub static INSTANT_APP_DEPRECATION: RuleMeta = issue("InstantAppDeprecation", "Correctness", Severity::Warning, true);
 pub static JAVA_PLUGIN_LANGUAGE_LEVEL: RuleMeta = issue("JavaPluginLanguageLevel", "Interoperability", Severity::Warning, true);
 pub static JCENTER_REPOSITORY_OBSOLETE: RuleMeta = issue("JcenterRepositoryObsolete", "Correctness", Severity::Warning, true);
-pub static KTX_EXTENSION_AVAILABLE: RuleMeta = issue("KtxExtensionAvailable", "Productivity", Severity::Info, true);
 pub static MIN_SDK_TOO_LOW: RuleMeta = issue("MinSdkTooLow", "Correctness", Severity::Warning, false);
 pub static PATH: RuleMeta = issue("GradlePath", "Correctness", Severity::Warning, true);
 pub static PLUS: RuleMeta = issue("GradleDynamicVersion", "Correctness", Severity::Warning, true);
@@ -156,7 +152,6 @@ static BOMS: &[&str] = &[
 ];
 
 pub const BOM_MESSAGE: &str = "BOM should be added with a call to platform()";
-pub const KTX_MESSAGE: &str = "Add suffix `-ktx` to enable the Kotlin extensions for this library";
 
 /// Whether a version catalog's coordinate (`group:name:version`) is one of lint's common BOMs.
 pub fn is_bom(coordinate: &str) -> bool {
@@ -171,10 +166,6 @@ struct State {
     kotlin_kapt: bool,
     /// An `alias(…)` in a `plugins { }` block: which plugin it is only the catalog says.
     alias: bool,
-    /// The Kotlin Android plugin by its id in `plugins { }`, applied to this module.
-    kotlin_android_applied: bool,
-    /// The aliases of the `libs` catalog's plugins applied in `plugins { }`, each before a space.
-    plugin_aliases: Vec<u8>,
     /// The `id(…)` call that applied a Java plugin.
     java_plugin: Option<u32>,
     source_compatibility: bool,
@@ -213,9 +204,6 @@ enum Out {
     Bom(u32, Vec<u8>),
     /// A deprecated configuration, at its name: the message may depend on the module's type.
     DeprecatedConfiguration(u32, Vec<u8>),
-    /// A library that has a `-ktx` artifact of the same version (`KtxExtensionAvailable`), at its
-    /// node: whether it is reported depends on the module's plugins and dependencies.
-    Ktx(u32),
 }
 
 struct Visit<'a, 'f> {
@@ -272,7 +260,7 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
     let no_lint_task = !has_lint_task(v.state.applied_plugins.iter().map(String::as_str)) || contains(f.src, b"targetProjectPath");
     for (node, found) in v.found {
         match found {
-            Out::Bom(..) | Out::DeprecatedConfiguration(..) | Out::Ktx(_) if no_lint_task => {}
+            Out::Bom(..) | Out::DeprecatedConfiguration(..) if no_lint_task => {}
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
             Out::Target(at) => out.fact(super::SCRIPT_TARGET, node, f.span(at).0, b"", b"", b"", 0),
             Out::Desugar(at, version) => {
@@ -288,10 +276,6 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
             Out::DeprecatedConfiguration(at, name) => {
                 let features = contains(f.src, b"dynamicFeatures") && (0..tree.len()).any(|n| sets_dynamic_features(f, n));
                 out.fact(super::SCRIPT_CONFIGURATION, node, f.span(at).0, &name, b"", b"", u64::from(features));
-            }
-            Out::Ktx(at) => {
-                let excluded = may_exclude_kotlin_stdlib(f.src);
-                out.fact(super::SCRIPT_KTX, node, f.span(at).0, &v.state.plugin_aliases, b"", b"", u64::from(v.state.kotlin_android_applied) | u64::from(excluded) << 1);
             }
         }
     }
@@ -586,18 +570,9 @@ impl Visit<'_, '_> {
             }
         } else if parent == b"plugins" {
             match property {
-                b"alias" => {
-                    self.state.alias = true;
-                    if let Some(alias) = text.strip_prefix(b"libs.plugins.").filter(|a| is_accessor(a) && !self.is_not_applied(statement)) {
-                        self.state.plugin_aliases.extend_from_slice(alias);
-                        self.state.plugin_aliases.push(b' ');
-                    }
-                }
+                b"alias" => self.state.alias = true,
                 b"id" => match literal(f, value).as_deref() {
-                    Some(b"kotlin-android" | b"org.jetbrains.kotlin.android") => {
-                        self.state.kotlin_android = true;
-                        self.state.kotlin_android_applied |= !self.is_not_applied(statement);
-                    }
+                    Some(b"kotlin-android" | b"org.jetbrains.kotlin.android") => self.state.kotlin_android = true,
                     Some(b"kotlin-kapt" | b"org.jetbrains.kotlin.kapt") => self.state.kotlin_kapt = true,
                     Some(b"java" | b"java-library" | b"application" | b"org.gradle.java" | b"org.gradle.java-library" | b"org.gradle.application") => {
                         self.state.java_plugin = Some(statement);
@@ -719,9 +694,8 @@ impl Visit<'_, '_> {
         }
     }
 
-    /// `checkDependency`, for the Google Play services issues, `CoreLibDesugaringV1` and
-    /// `KtxExtensionAvailable`. `at` is the version (or the whole coordinate), `statement` the
-    /// declaration.
+    /// `checkDependency`, for the Google Play services issues and `CoreLibDesugaringV1`. `at` is the
+    /// version (or the whole coordinate), `statement` the declaration.
     fn dependency(&mut self, group: &[u8], artifact: &[u8], version: &[u8], at: u32, statement: u32) {
         if group == b"com.android.tools" && artifact == b"desugar_jdk_libs" {
             if let Some(lower) = desugar_v1(version) {
@@ -729,17 +703,13 @@ impl Visit<'_, '_> {
             }
             return;
         }
+        if group != GMS.as_bytes() {
+            return;
+        }
         let required = match version.windows(2).position(|w| w == b"!!") {
             Some(i) => &version[..i],
             None => version,
         };
-        if has_ktx(group, artifact, required) {
-            self.found.push((at, Out::Ktx(at)));
-            return;
-        }
-        if group != GMS.as_bytes() {
-            return;
-        }
         if artifact == b"play-services" && at_least_650(required) {
             self.report(&BUNDLED_GMS, at, at, "Avoid using bundled version of Google Play services SDK.");
         }
@@ -850,12 +820,6 @@ pub fn deprecated_configuration_message(configuration: &str, suggest_api: impl F
     Some(format!(
         "`{configuration}` is deprecated; replace with either `{api}` to maintain current behavior, or `{replacement}` to improve build performance by not sharing this dependency transitively."
     ))
-}
-
-/// Whether Google's Maven repository has the library's `-ktx` artifact at this very version.
-fn has_ktx(group: &[u8], artifact: &[u8], version: &[u8]) -> bool {
-    let is_library = |l: &&str| l.as_bytes().split(|&b| b == b':').eq([group, artifact]);
-    ktx::KTX_VERSIONS.iter().any(|(libraries, versions)| libraries.iter().any(|l| is_library(&l)) && versions.split(',').any(|v| v.as_bytes() == version))
 }
 
 /// `checkCoreLibraryDesugaringCompatibility`: the version's lower bound, when its major version is
@@ -972,13 +936,6 @@ pub fn has_lint_task<'s>(plugins: impl Iterator<Item = &'s str>) -> bool {
     !without
 }
 
-/// Whether a script may take the Kotlin standard library off a classpath:
-/// `exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")`, or the whole group. A
-/// Groovy script may write it with the other quotes.
-pub fn may_exclude_kotlin_stdlib(script: &[u8]) -> bool {
-    contains(script, b"exclude") && [&b"kotlin-stdlib"[..], b"\"org.jetbrains.kotlin\"", b"'org.jetbrains.kotlin'"].iter().any(|name| contains(script, name))
-}
-
 /// Whether a node is the `dynamicFeatures` of a statement that gives them a literal module and
 /// always runs: `dynamicFeatures += setOf(":x")`, `android.dynamicFeatures.add(":x")`.
 fn sets_dynamic_features(f: &KtFile, n: u32) -> bool {
@@ -1085,7 +1042,7 @@ fn decode(token: &[u8]) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{deprecated_configuration_message, desugar_v1, has_ktx};
+    use super::{deprecated_configuration_message, desugar_v1};
 
     #[test]
     fn desugar_v1_lower_bounds() {
@@ -1112,16 +1069,5 @@ mod tests {
         assert_eq!(message("debugProvided", None), replaced("debugProvided", "debugCompileOnly"));
         assert_eq!(message("apk", None), replaced("apk", "runtimeOnly"));
         assert_eq!(message("compileOnly", Some(true)), None);
-    }
-
-    #[test]
-    fn ktx_versions() {
-        assert!(has_ktx(b"androidx.core", b"core", b"1.12.0"));
-        assert!(has_ktx(b"androidx.lifecycle", b"lifecycle-viewmodel", b"2.0.0"));
-        assert!(!has_ktx(b"androidx.core", b"core", b"1.12"));
-        assert!(!has_ktx(b"androidx.core", b"core-ktx", b"1.12.0"));
-        assert!(!has_ktx(b"androidx.core", b"core", b""));
-        // Released, but without a `-ktx` artifact.
-        assert!(!has_ktx(b"androidx.dynamicanimation", b"dynamicanimation", b"1.0.0"));
     }
 }

@@ -1,0 +1,17 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'test.both_scripts'
+    compileSdk 37
+    defaultConfig {
+        minSdk 24
+    }
+    lint {
+        checkOnly 'FragmentGradleConfiguration'
+        disable 'ObsoleteLintCustomCheck', 'UnknownIssueId'
+        abortOnError false
+        xmlReport true
+    }
+}

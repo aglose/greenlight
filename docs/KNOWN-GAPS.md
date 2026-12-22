@@ -789,41 +789,49 @@ Ported against lint 9.6 run by `./gradlew lint`
 `androidx_keep_plugin/gradle_scripts`, exact). greenlight reports only where it knows that the jar is
 loaded: from the build model (`.greenlight/model`), the debug variants' runtime classpaths; without
 one, a declaration of the module's own script, in a top-level `dependencies { }`, in a configuration
-the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside them: 23 of lint's
-29 findings missed):
+the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside them: 28 of lint's
+34 findings missed):
 
 - **A library greenlight does not see on the classpath.** Without a model: one that another module or
   library brings, or whose version it cannot read (a variable, a range, a catalog version that is no
   plain string, one the script does not say unless it names the Compose BOM), and what a `compileOnly` library, or any in a script that says `exclude` or
   `isTransitive`, brings with it. With a model: one that is on the compile classpath only.
 - **A release whose AAR has no `lint.jar` of the check**: fragment-testing before 1.2.2,
-  fragment-testing-manifest before 1.6.0-alpha04, ui-test-manifest before 1.2.0-rc01 (read from every
-  published AAR); a prerelease of 1.6.0 and of 1.2.0 is left alone too.
+  ui-test-manifest before 1.2.0-rc01 (read from every published AAR; fragment-testing-manifest has had
+  it since its first, 1.6.0-alpha04). A prerelease of 1.6.0 and of 1.2.0 is left alone too.
 - **A build that may give the module other libraries than it declares**, without a model:
   `resolutionStrategy` (not for the keep library, whose only release has the jar),
-  `dependencySubstitution`, `eachDependency`, `withDependencies`, `withModule`, a component metadata
-  rule, or an `exclude` of a configuration that may name one of the libraries. They count in the
-  module's script, in one above it that configures other projects (`subprojects { }`), in a
-  script other than a `build.gradle(.kts)`, and in the sources of `buildSrc` and of included builds
+  `dependencySubstitution`, `eachDependency`, `withDependencies`, `withModule`, `replacedBy`, a component
+  metadata rule, a strict version (`strictly`, `!!`), `enforcedPlatform`, Spring's
+  `dependencyManagement`, `dependencies.remove…`, or an `exclude` of a configuration that may name one of
+  the libraries. They count in the module's script, in one above it that configures other projects
+  (`subprojects { }`), in one that names another project (`project(":a") { }`), in a script other than
+  a `build.gradle(.kts)`, and in the sources of `buildSrc` and of included builds
   (`Project::unread_build`): for every module, since greenlight does not know which they reach
-  (`gap-gradle_build_changes`).
+  (`gap-gradle_build_changes`, `gap-gradle_sibling`). So does a script's own function named
+  `dependencies` or as a configuration, in that script.
+- **A catalog `libs` that is not `gradle/libs.versions.toml` alone**: a library through it, where the
+  settings (or build logic) create or change `libs` or name `defaultLibrariesExtensionName`.
 - **A build whose lint may analyse another variant than the debug one**: `testBuildType`, `isDefault`,
-  `beforeVariants` or `variantFilter` in the same places. A library in a `debug…` configuration then
+  `beforeVariants` or `variantFilter` in the same places, or the plugin `androidx.benchmark`, which has
+  lint analyse the release variant. A library in a `debug…` configuration then
   counts for nothing; with a model, only one on the classpath of every variant does.
-- **Not seen, so an extra finding is possible**: a published plugin, or a build outside the root, that
-  does one of these. A model has the classpaths right, but not the variant.
+- **Not seen, so an extra finding is possible**: another published plugin, or a build outside the root,
+  that does one of these, and `androidx.benchmark` applied under a name that is not its id by a convention
+  plugin. A model has the classpaths right, but not the variant.
 - **A dependency in `return@label …`, or in an anonymous function.**
 - **The module's kind.** A dynamic feature's script; one whose convention plugin makes it an Android
   module, without a model.
-- **Other scripts**: Groovy ones, and one a module's script applies with `apply(from = …)`.
+- **Other scripts**: Groovy ones, and one a module's script applies with `apply(from = …)`. A
+  `build.gradle.kts` beside a `build.gradle` is not read by Gradle, and nothing is reported in it.
 - **`MissingKeepAnnotationPlugin` through a version catalog** that lint's TOML parser reads otherwise
   than Gradle (`Catalog::irregular`), and in every script of a project with a second catalog that
   names the library or the plugin: lint has read that one in one module's run only.
 - **`MissingKeepAnnotationPlugin` where greenlight does not know which dependency lint visits first**: it
   reports one per script, by the order of top-level properties, statements, then functions and classes.
   Left alone are a script with one of several such dependencies in a property's getter or delegate, and
-  one with several where the first are in different functions, in a class or object, or in a
-  `do … while`.
+  one with several where the first are in different functions, in a class or object, in a
+  `do … while`, or in what is called when it is no name (`a("x")("y")`).
 
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 

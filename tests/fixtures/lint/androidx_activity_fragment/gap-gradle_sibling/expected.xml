@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="FragmentGradleConfiguration"
+        severity="Error"
+        message="Replace with debugImplementation."
+        category="Correctness"
+        priority="5"
+        summary="Include the fragment-testing-manifest library using the debugImplementation configuration."
+        explanation="The fragment-testing-manifest library defines an EmptyActivity                used when using FragmentScenario. Howver, it only needs to be present in testing                configurations therefore use this dependency with the debugImplementation                configuration."
+        url="https://d.android.com/training/basics/fragments/testing#configure"
+        urls="https://d.android.com/training/basics/fragments/testing#configure"
+        errorLine1="    androidTestImplementation(&quot;androidx.fragment:fragment-testing:1.9.2&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="sibling/build.gradle.kts"
+            line="25"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="FragmentGradleConfiguration"
+        severity="Error"
+        message="Replace with debugImplementation."
+        category="Correctness"
+        priority="5"
+        summary="Include the fragment-testing-manifest library using the debugImplementation configuration."
+        explanation="The fragment-testing-manifest library defines an EmptyActivity                used when using FragmentScenario. Howver, it only needs to be present in testing                configurations therefore use this dependency with the debugImplementation                configuration."
+        url="https://d.android.com/training/basics/fragments/testing#configure"
+        urls="https://d.android.com/training/basics/fragments/testing#configure"
+        errorLine1="    androidTestImplementation(&quot;androidx.fragment:fragment-testing-manifest:1.9.2&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="sibling/build.gradle.kts"
+            line="26"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="FragmentGradleConfiguration"
+        severity="Error"
+        message="Replace with debugImplementation."
+        category="Correctness"
+        priority="5"
+        summary="Include the fragment-testing-manifest library using the debugImplementation configuration."
+        explanation="The fragment-testing-manifest library defines an EmptyActivity                used when using FragmentScenario. Howver, it only needs to be present in testing                configurations therefore use this dependency with the debugImplementation                configuration."
+        url="https://d.android.com/training/basics/fragments/testing#configure"
+        urls="https://d.android.com/training/basics/fragments/testing#configure"
+        errorLine1="    androidTestImplementation(&quot;androidx.fragment:fragment-testing-manifest:1.9.2&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="sibling/build.gradle.kts"
+            line="26"
+            column="5"/>
+    </issue>
+
+
+
+</issues>

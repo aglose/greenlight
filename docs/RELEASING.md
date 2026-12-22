@@ -2,6 +2,12 @@
 
 `.github/workflows/release.yml` does the work; its header comment explains each job.
 
+`tools/release/release.sh` runs the steps below from a terminal, with short output: `status`,
+`bump X.Y.Z`, `local` (host build, tarball, installed check, cask render), `tag X.Y.Z`, `wait X.Y.Z`,
+`approve X.Y.Z`, `notes X.Y.Z`, `publish X.Y.Z`, `verify X.Y.Z` and `tap X.Y.Z` (the `tap` job's
+push, with your gh login). Its header lists the options; `.claude/skills/release/SKILL.md` is the
+agent's playbook built on it.
+
 1. Set `version` in `Cargo.toml` to the new version, commit it on `main`, and tag that commit:
 
    ```bash
@@ -28,7 +34,7 @@
    on this page, once per release, which is why releases stay drafts until a person publishes
    them. Leave the box unticked for a prerelease.
 
-4. Publishing runs the `tap` job. It fills in the macOS cask `packaging/homebrew/greenlight.rb` from the
+4. Publishing (not a prerelease) runs the `tap` job. It fills in the macOS cask `packaging/homebrew/greenlight.rb` from the
    release's `checksums.txt` and pushes it to
    [aglose/homebrew-tap](https://github.com/aglose/homebrew-tap) as `Casks/greenlight.rb`. It
    pushes with the `TAP_DEPLOY_KEY` secret, which is already set on this repository: the private

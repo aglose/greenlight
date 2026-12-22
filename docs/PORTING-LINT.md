@@ -332,24 +332,21 @@ Make a small project per case under `tests/fixtures/lint/<detector>/<case>/` (th
 command line reads: `AndroidManifest.xml`, `res/…`, `src/…/*.kt`), run the real lint on it, and
 keep its report next to the fixture:
 
-    cd tests/fixtures/lint/<detector>/<case>
-    S=/private/tmp/claude-501/s/745839119948/scratchpad
-    SDK=/Users/aglose/Library/Android/sdk
-    STDLIB=/Users/aglose/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.4.21/c343e135bd1e7dd94b7ed76b4159068d888d09db/kotlin-stdlib-2.4.21.jar
-    $S/tools/lint96 --quiet --sdk-home $SDK --compile-sdk-version 35 \
-        --libraries $SDK/platforms/android-35/android.jar:$STDLIB \
-        --check IssueA,IssueB --xml expected.xml .
+    # LINT is a lint 9.6 command (`$LINT --version`), KOTLIN_STDLIB the jar of kotlin-stdlib.
+    LINT=… ANDROID_HOME=… JAVA_HOME=… KOTLIN_STDLIB=… \
+        tools/lint/oracle.sh tests/fixtures/lint/<detector>/<case> IssueA,IssueB
 
     # from the crate root
     cargo build
     ./target/debug/greenlight parity tests/fixtures/lint/<detector>/<case> --only IssueA,IssueB \
         --lint-report tests/fixtures/lint/<detector>/<case>/expected.xml --examples
 
-`lint96` is lint 9.6 (32.6.0-alpha02), the version of the project oracles and of the reference
-source; `cmdline-tools/latest/bin/lint` is 9.4 and differs (fonts in `checkResourceFolder`, for
-one). kotlin-stdlib must be on `--libraries`: without it lint resolves no standard-library call and
-silently reports nothing for checks that need one. lint's command line refuses a directory with a
-Gradle build file: for a check of the build scripts, write a small Android project and run
+The fixtures and project oracles were recorded with lint 9.6 (32.6.0-alpha02), the version of the
+reference source. `cmdline-tools/latest/bin/lint` is whatever the SDK manager last installed, and
+versions differ (9.4 does in fonts in `checkResourceFolder`), so check `--version` and say in your
+report which one you used. `oracle.sh` puts kotlin-stdlib on `--libraries`: without it lint
+resolves no standard-library call and silently reports nothing for checks that need one. lint's
+command line refuses a directory with a Gradle build file: for a check of the build scripts, write a small Android project and run
 `./gradlew lint` on it (`checkOnly` the issues, `xmlReport = true`), and merge the modules'
 reports into `expected.xml` with paths relative to the project.
 

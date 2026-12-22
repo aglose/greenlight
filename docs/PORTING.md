@@ -242,13 +242,15 @@ get an oracle, and compare the same way.
 
 The project oracles (detekt 2.0.0-alpha.7, every rule on, default options, no type resolution):
 
-    S=/private/tmp/claude-501/s/745839119948/scratchpad
+    # The project oracles are not in the repository. Set GREENLIGHT_ORACLES to the directory that
+    # holds them (scripts/verify.sh lists the files). Without them, check the port with fixtures.
+    S=$GREENLIGHT_ORACLES
     # HomeSafe: 1,273 files, 32,059 findings
-    ./target/debug/greenlight parity /Users/aglose/AndroidStudioProjects/HomeSafe --all-rules \
+    ./target/debug/greenlight parity "$HOMESAFE" --all-rules \
         --include '*/src/**/*.kt,features/*/src/**/*.kt' \
         --detekt-report $S/oracle/homesafe-detekt-all.xml --only RuleA,RuleB --examples
     # Element X: 4,400 files, 25,266 findings
-    ./target/debug/greenlight parity $S/oss/element-x-android --all-rules \
+    ./target/debug/greenlight parity "$ELEMENT_X" --all-rules \
         --exclude 'tools/**,**/build/**' \
         --detekt-report $S/oracle/elementx-detekt-all.xml --only RuleA,RuleB --examples
 
@@ -257,11 +259,12 @@ Both source trees are read-only: never write into them.
 A fixture, for a rule (or a branch of one) the projects never trigger. Keep it in the crate, with
 detekt's own report beside it:
 
+    # detekt itself: fetched once and checksum-verified, then kept in target/. JAVA_HOME is a JDK 21.
+    DETEKT=$(tools/rulesrc/fetch.sh 2.0.0-alpha.7)
     mkdir -p tests/fixtures/detekt/RuleA && cd tests/fixtures/detekt/RuleA
     # write Cases.kt (and more files if the rule is about files); config.yml only if a
     # non-default option is under test
-    JAVA=/Users/aglose/.gradle/jdks/eclipse_adoptium-21-aarch64-os_x.2/jdk-21.0.6+7/Contents/Home/bin/java
-    $JAVA -jar $S/tools/detekt-cli-2.0.0-alpha.7-all.jar --input "$PWD" --all-rules --base-path "$PWD" \
+    "$JAVA_HOME/bin/java" -jar "$DETEKT" --input "$PWD" --all-rules --base-path "$PWD" \
         --report checkstyle:"$PWD/expected.xml" --fail-on-severity Never      # add: --config config.yml
 
     # from the crate root
@@ -275,5 +278,4 @@ detekt's own tests for a rule are in the detekt source next to the rule
 (`…/src/test/kotlin/…/<Rule>Spec.kt`): the best source of cases, both the ones that must report
 and the ones that must not.
 
-`cargo` is at `/opt/homebrew/opt/rustup/bin`; `cargo build` (the dev profile) is all a port
-needs.
+`cargo build` (the dev profile) is all a port needs.

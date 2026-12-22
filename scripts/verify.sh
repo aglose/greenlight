@@ -4,18 +4,33 @@
 # non-zero if anything differs. Run from the crate root (or any copy of it).
 #   scripts/verify.sh            everything
 #   scripts/verify.sh quick      unit tests and fixtures only
-set -u
-cd "$(dirname "$0")/.."
-export PATH=/opt/homebrew/opt/rustup/bin:$PATH
-S=/private/tmp/claude-501/s/745839119948/scratchpad
-H=/Users/aglose/AndroidStudioProjects/HomeSafe
-E=$S/oss/element-x-android
+# Everything needs the project oracles, which are not in the repository: GREENLIGHT_ORACLES is the
+# directory that holds oracle/, bench/ and compose/. HOMESAFE and ELEMENT_X are the two projects.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+export PATH="$PATH:/opt/homebrew/opt/rustup/bin"
+if [ "${1:-}" != quick ]; then
+  S=${GREENLIGHT_ORACLES:?set GREENLIGHT_ORACLES to the oracle directory, or run: scripts/verify.sh quick}
+  H=${HOMESAFE:?set HOMESAFE to the HomeSafe checkout the oracles were made from}
+  E=${ELEMENT_X:?set ELEMENT_X to the Element X checkout the oracles were made from}
+  for f in oracle/homesafe-detekt-all.xml oracle/elementx-detekt-all.xml oracle/homesafe-lint-full.norm.xml \
+    oracle/elementx-lint-full.xml oracle/homesafe-compose-default.xml oracle/elementx-compose-default.xml \
+    bench/homesafe-copy compose/default.yml; do
+    [ -e "$S/$f" ] || { echo "verify.sh: no $S/$f" >&2; exit 2; }
+  done
+fi
 OUT=${VERIFY_OUT:-target/verify}
 mkdir -p "$OUT"
 fail=0
-cargo build --release -q 2>&1 | grep -E '^(error|warning: unused)' && fail=1
-cargo test --release -q --lib 2>&1 | grep -E 'test result|FAILED|panicked' | sed 's/^/unit: /'
-cargo test --release -q --test parser 2>&1 | grep -E 'test result|FAILED|panicked' | sed 's/^/parser: /'
+cargo build --release -q || { echo "build: FAILED"; exit 1; }
+# The status is cargo's, not grep's: a failing test fails this script.
+run_tests() {
+  local name=$1; shift
+  cargo test --release -q "$@" > "$OUT/$name.txt" 2>&1 || fail=1
+  grep -E 'test result|FAILED|panicked|^error' "$OUT/$name.txt" | sed "s/^/$name: /"
+}
+run_tests unit --lib
+run_tests parser --test parser
 cargo test --release -q --test fixtures -- --nocapture > "$OUT/fixtures.txt" 2>&1 || fail=1
 grep -oE '(detekt|lint|custom) fixtures: .*' "$OUT/fixtures.txt" | sed 's/^/fixtures: /'
 [ "${1:-}" = quick ] && exit $fail

@@ -974,7 +974,7 @@ the resolver, since nothing in them depends on it.
 | #14 library and SDK types | Track T layer 2; classpath from track M |
 | #15 Java | Track J; out of scope for now |
 | #16 AGP model | Track M; library AAR manifests in `#86`; `placeholder`/`res-value`/`build-config-field` in `#120`; cross-module resources by compile classpath (SpUsage, NegativeMargin, AppLinksValid) |
-| #17 detekt type rules | Track T rule ports, 100/102 ported (`#121`, `#123`–`#125`); 2 Layer-7 diagnostics remain |
+| #17 detekt type rules | Done: Track T rule ports, 102/102 (`#121`, `#123`–`#125`, then `UnsafeCast` and `Deprecation`) |
 | #18 lint resolved checks | Track T rule ports (`#78`–`#120`), plus upgrade of partial ports |
 | #19 binary and bytecode | Track W (headers, sizes, Cordova `#120`); track T layer 2 (bytecode) |
 | #20 source-decidable lint | Track W |

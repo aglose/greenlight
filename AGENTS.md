@@ -1,38 +1,44 @@
 # AGENTS.md
 
-`greenlight` is a single, zero-dependency Rust crate (`edition = "2021"`) implementing detekt's rules, Android lint's checks, compose-rules, and ktlint in one fast static-analysis binary.
+`greenlight` is one zero-dependency Rust crate that runs detekt's rules, Android lint's checks, compose-rules, ktlint and its own rules in a single static-analysis binary.
 
 ## Build and test
 
-- **Full CI suite** (matches `.github/workflows/ci.yml`):
+- While you work, run the tests for what you changed: `cargo test <filter>`, or `cargo test --test <integration_test_name>`. A rule's own fixture is the quickest check of a rule.
+- Once at the end, run what CI runs:
   ```bash
   [ -f "$HOME/.local/share/dittomark-env.sh" ] && source "$HOME/.local/share/dittomark-env.sh"
   tools/ci/test.sh
   ```
-  This compiles with `RUSTFLAGS="-D warnings"`, fetches/verifies the classpath jars (`tools/ci/classpath.sh` and `tools/ci/lint-classpath.sh` when `ANDROID_HOME` has `platforms/android-35/android.jar`), and runs `cargo test --locked --no-fail-fast`.
-- **Fast iteration**:
-  ```bash
-  cargo test <filter>
-  cargo test --test <integration_test_name>
-  ```
-- **Check rule coverage**:
-  ```bash
-  cargo run --release -- rules --unported
-  ```
+  It needs a JDK 21 (`JAVA_HOME`). Without `ANDROID_HOME` holding `platforms/android-35`, it skips the lint-type fixtures, so say so when you report the result.
+- Don't re-run passing tests or benchmark unless the change is about speed or the user asks. Check as much as you need for a parser, resolver (`src/sem/`) or engine change, because those reach every rule.
+- `cargo run --release -- rules --unported` lists what is not ported, with reasons.
 
-## Engineering constraints
+## Constraints
 
-- **Zero crate dependencies**: Do not add dependencies to `[dependencies]` in `Cargo.toml`.
-- **Warnings are errors**: CI builds with `RUSTFLAGS="-D warnings"`. Ensure all code and tests compile cleanly with zero warnings.
-- **Exact parity / fidelity**: Every ported rule must match the original tool's file, line, column, and message. Fixtures in `tests/fixtures/` carry the real tool's `expected.xml` — never over-report compared to the original tool.
-- **No `.java` source parsing**: Parsing project `.java` files is out of scope; library `.class` / `.jmod` files are read via the classpath resolver.
+- Add nothing to `[dependencies]` in `Cargo.toml`: the whole tool is this crate, on purpose.
+- Code and tests compile without warnings, because CI builds with `RUSTFLAGS="-D warnings"`, also on the `rust-version` in `Cargo.toml`.
+- A ported rule reports what the original tool reports: same file, line, column and message, quirks included. Where greenlight can't be sure, it stays silent. A miss is still caught by the real tool, but an extra finding fails someone's build for nothing.
+- `expected.xml` under `tests/fixtures/` is the real tool's own report. Regenerate it with that tool and never edit it to make a test pass, or the test proves nothing.
+- Don't add parsing of project `.java` files or Groovy build scripts (`build.gradle`). They are out of scope and left to Android lint: scope the work to Kotlin and the Kotlin DSL, and record the gap in `docs/KNOWN-GAPS.md`. Library `.class` and `.jmod` files are read through the classpath resolver.
 
-## Key documentation
+## Working in this repository
 
-- `docs/PLAN.md` — current priorities, roadmap, and rule porting status
-- `docs/PORTING.md` — porting detekt rules
-- `docs/PORTING-LINT.md` — porting Android lint checks
-- `docs/PORTING-TYPES.md` — rules that require resolved types / classpath
-- `docs/KNOWN-GAPS.md` — tracked fidelity gaps
-- `docs/CUSTOM-RULES.md` — custom rule packs and plugins
-- `docs/OWN-RULES.md` — greenlight's own rules (no upstream tool): configuration, quality bar, writing one
+- Local `main` is often far behind. Run `git fetch` and branch from `origin/main`, in a worktree when the checkout has uncommitted work.
+- Do what was asked. If you notice other work worth doing, list it at the end and leave it alone.
+
+## Documentation
+
+Read the one that fits the task. Several are long, so search them instead of reading them whole.
+
+- `docs/PORTING.md`: porting a detekt rule; the tree and the rule interface. Read it before the next two.
+- `docs/PORTING-LINT.md`: porting an Android lint check
+- `docs/PORTING-TYPES.md`: rules that need resolved types or the classpath
+- `docs/OWN-RULES.md`: greenlight's own rules (no upstream tool): configuration, quality bar, writing one
+- `docs/CUSTOM-RULES.md`: custom rule packs and plugins
+- `docs/RULESRC.md`: running a project's detekt rules from their Kotlin source (`src/rulesrc/`)
+- `docs/KNOWN-GAPS.md`: where greenlight differs from the real tools; update it when a change opens or closes a gap
+- `docs/PLAN.md`: porting status and design by track
+- `docs/RELEASING.md`: releases, driven by `tools/release/release.sh`
+
+The other `docs/*-PLAN.md` files are records of past work. Check their claims against the code.

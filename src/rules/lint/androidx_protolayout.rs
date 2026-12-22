@@ -24,11 +24,13 @@ use super::dataflow::{self, DataFlowHandler};
 use super::rtl::{has_jvm_no_arg_constructor, is_value_class};
 use super::tile_service_activity::types::resolve_name;
 use super::types::Typed;
+use crate::classpath::Ann;
 use crate::rules::prelude::*;
-use crate::sem::infer::Val;
+use crate::sem::infer::{Qual, Val};
 use crate::sem::stub::{flag, DeclId, DeclKind, Hint};
 use crate::sem::ty::{self, Null, Ty};
 use crate::sem::{Cls, Local, Sig, SigKind};
+use std::sync::Arc;
 
 pub const IMPLEMENTED: bool = true;
 
@@ -199,7 +201,7 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
     if cx.is_test_source() {
         return;
     }
-    if is_unvisited(f, call) {
+    if is_unvisited(f, call) || has_quoted_alias(f) || expects(cx) {
         return;
     }
     let Some(callers) = callers(cx, call) else { return };
@@ -220,7 +222,7 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
     let newest = newest_schema(cx);
     let names = match schema.min_sdk(newest) {
         Some(api) => match guarded_at(f, call, api) {
-            Some((false, names)) if staying_branches(f, call).into_iter().all(|b| leaves(cx, b) == Some(false)) => names,
+            Some((false, names, codes)) if staying_branches(f, call).into_iter().all(|b| leaves(cx, b) == Some(false)) && codes.iter().all(|&n| is_version_code(cx, n)) => names,
             _ => return,
         },
         None => Vec::new(),
@@ -230,6 +232,20 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
     }
     let msg = format!("This API is not guaranteed to be available on the device (requires schema {}.{}).", schema.major, schema.minor);
     out.fact(NEEDS_SCHEMA, call, call_start(f, call), msg.as_bytes(), b"", &names, times);
+}
+
+/// Whether a name `guarded_at` took for one of `Build.VERSION_CODES` is: not a constant of the
+/// project by that name, nor an alias of another code.
+fn is_version_code(cx: &mut Typed, name: u32) -> bool {
+    const CODES: &str = "android.os.Build.VERSION_CODES";
+    let f = cx.f;
+    if let Some((recv, _)) = f.tree.parent_of(name).and_then(|q| qualified_parts(f, q)).filter(|&(_, s)| s == name) {
+        return matches!(cx.sem.qualifier(recv), Qual::Class(c) if &*c == CODES);
+    }
+    match cx.sem.resolve_value(name, f.text(name)) {
+        Val::Top(sigs) => sigs.iter().all(|s| &*s.owner == CODES && s.name.as_bytes() == f.text(name)),
+        _ => false,
+    }
 }
 
 /// `UExpression.isUnconditionalReturn`, with the calls that never return (`exitProcess(1)`, a
@@ -277,6 +293,13 @@ fn is_unvisited(f: &KtFile, node: u32) -> bool {
     std::iter::successors(Some(node), |&n| tree.parent_of(n)).any(|n| tree.parent_of(n).is_some_and(|p| tree.k(p) == K::Call && tree.first_child(p) == Some(n)))
 }
 
+/// Whether the module declares anything `expect`. UAST lacks what is declared so, and where the
+/// `actual` is beside it, a call can be ambiguous to lint (measured).
+fn expects(cx: &Typed) -> bool {
+    let w = cx.sem.w;
+    w.files.iter().filter(|f| f.module == cx.sem.fs.module).any(|f| f.decls.iter().any(|d| d.flags & flag::EXPECT != 0))
+}
+
 /// Whether the primary constructor silences `issue` in an `init` block or a superclass's arguments
 /// around `node`: they are in the constructor to UAST.
 fn silenced_on_constructor(f: &KtFile, node: u32, issue: &RuleMeta) -> bool {
@@ -292,7 +315,8 @@ fn silenced_on_constructor(f: &KtFile, node: u32, issue: &RuleMeta) -> bool {
 }
 
 /// Whether an annotation around `node` that silences lint or raises the level goes by another name
-/// here (an alias of an import, a typealias): `guarded_at` and the suppressions go by the names.
+/// here (an alias of an import, a typealias), or names what it silences in more than a plain string
+/// (`"ProtoLayout${"MinSchema"}"`): `guarded_at` and the suppressions go by what is written.
 fn is_under_alias(cx: &mut Typed, node: u32) -> bool {
     const ASKED: [&str; 6] = [
         "android.annotation.SuppressLint",
@@ -307,7 +331,9 @@ fn is_under_alias(cx: &mut Typed, node: u32) -> bool {
     let mut at = Some(node);
     while let Some(n) = at {
         let written = tree.children(n).chain(tree.child(n, K::FileAnnotationList).into_iter().flat_map(|l| tree.children(l)));
-        for a in f.annotations(n).chain(written.filter(|&a| tree.k(a) == K::AnnotationEntry)) {
+        // An `init` block and a superclass's arguments are in the primary constructor to UAST.
+        let constructor = matches!(tree.k(n), K::ClassInitializer | K::SuperTypeCallEntry).then(|| tree.parent_of(n).and_then(|l| tree.parent_of(l))).flatten().and_then(|c| tree.child(c, K::PrimaryConstructor));
+        for a in f.annotations(n).chain(constructor.into_iter().flat_map(|c| f.annotations(c))).chain(written.filter(|&a| tree.k(a) == K::AnnotationEntry)) {
             let name = f.annotation_name(a);
             let class = match tree.child(a, K::TypeReference).map(|t| cx.sem.type_of_ref(t)) {
                 Some(Ty::Class { fq, .. }) => fq.as_bytes().to_vec(),
@@ -316,10 +342,19 @@ fn is_under_alias(cx: &mut Typed, node: u32) -> bool {
             if ASKED.iter().any(|q| q.as_bytes() == class) && class.rsplit(|&b| b == b'.').next() != Some(name) {
                 return true;
             }
+            if matches!(name, b"Suppress" | b"SuppressLint" | b"SuppressWarnings") && tree.descendants(a).any(|s| matches!(tree.k(s), K::EscapeStringEntry | K::ShortTemplateEntry | K::LongTemplateEntry)) {
+                return true;
+            }
         }
         at = tree.parent_of(n);
     }
     false
+}
+
+/// Whether an import of the file gives its alias in backticks: lint resolves nothing by such a
+/// name (measured), an annotation's neither.
+fn has_quoted_alias(f: &KtFile) -> bool {
+    imports(f).any(|i| i.alias.is_some_and(|a| a.starts_with(b"`")))
 }
 
 /// Whether what a name `guarded_at` notes stands for around `call` is certain not to say which level
@@ -333,6 +368,10 @@ fn says_no_level(cx: &mut Typed, call: u32, noted: &[u8]) -> bool {
     let (kind, name) = (noted[0], &noted[1..]);
     if name == b"SDK_INT" {
         return true;
+    }
+    // `guarded_at` does not find a declaration of the file by a name in backticks.
+    if name.starts_with(b"`") {
+        return false;
     }
     let mut top = call;
     while let Some(p) = tree.parent_of(top).filter(|&p| tree.k(p) != K::File) {
@@ -383,6 +422,11 @@ fn on_method(cx: &mut Typed, call: u32, sig: &Sig, depth: u32) -> Option<OnMetho
         return None;
     }
     let anns = cx.own_method_anns(sig)?;
+    // Kotlin does not resolve a call to a hidden function, and lint finds no annotation on one that
+    // is overridden.
+    if is_hidden(sig, &anns)? {
+        return if depth == 0 { Some(OnMethod::Nothing) } else { None };
+    }
     let compiled = cx.sem.w.files[id.0 as usize].module != cx.sem.fs.module;
     if let Some(ann) = anns.iter().find(|a| *a.fq == *SCHEMA[0]) {
         if compiled {
@@ -412,6 +456,38 @@ fn on_method(cx: &mut Typed, call: u32, sig: &Sig, depth: u32) -> Option<OnMetho
         return Some(OnMethod::Nothing);
     }
     Some(found)
+}
+
+/// Whether a declaration annotated `anns` is hidden from Kotlin's calls or from Java's;
+/// `None`: not certain.
+fn is_hidden(sig: &Sig, anns: &[Arc<Ann>]) -> Option<bool> {
+    if sig.flags & flag::HIDDEN != 0 {
+        return Some(true);
+    }
+    for a in anns {
+        match &*a.fq {
+            "kotlin.jvm.JvmSynthetic" => return Some(true),
+            // By the version of Kotlin the project is compiled for.
+            "kotlin.DeprecatedSinceKotlin" | "kotlin.SinceKotlin" => return None,
+            // The flag is a function's.
+            "kotlin.Deprecated" if sig.kind == SigKind::Ctor && a.values.len() > 1 => return None,
+            _ => {}
+        }
+    }
+    Some(false)
+}
+
+/// Whether one of the annotation entries `on` makes a declaration of this file synthetic, or (with
+/// `hidden`) hides it from calls: UAST then has not every accessor and constructor (measured).
+fn is_out_of_uast(cx: &mut Typed, on: &[u32], hidden: bool) -> bool {
+    let f = cx.f;
+    on.iter().any(|&a| match cx.annotation_fq(a).as_deref() {
+        Some("kotlin.jvm.JvmSynthetic") => true,
+        Some("kotlin.DeprecatedSinceKotlin") => hidden,
+        Some("kotlin.Deprecated") => hidden && !(f.text(a).ends_with(b"ERROR)") || f.text(a).ends_with(b"WARNING)")) && f.tree.child(a, K::ValueArgumentList).is_some_and(|l| f.tree.children(l).count() > 1),
+        Some(_) => false,
+        None => matches!(f.annotation_name(a), b"JvmSynthetic" | b"Deprecated"),
+    })
 }
 
 /// Whether the method `sig` is certain to override `of` to Java too, as lint asks it. It does not
@@ -492,16 +568,13 @@ fn project_class(cx: &mut Typed, type_ref: u32) -> Option<DeclId> {
 
 /// Whether lint resolves a call of the project's function to a method. It does not (measured)
 /// where Java could not call it: an inline function with a `reified` parameter, one whose name
-/// is mangled for a value class among its types, a value class's constructor and members, and
-/// one marked `@JvmSynthetic`. `None`: not certain.
+/// is mangled for a value class among its types, and a value class's constructor and members.
+/// `None`: not certain.
 fn resolvable(cx: &mut Typed, call: u32, sig: &Sig) -> Option<bool> {
     if sig.flags & (flag::EXPECT | flag::CONTEXT) != 0 {
         return None;
     }
     if sig.member && is_value_type(cx, &sig.owner)? {
-        return Some(false);
-    }
-    if cx.own_method_anns(sig)?.iter().any(|a| &*a.fq == "kotlin.jvm.JvmSynthetic") {
         return Some(false);
     }
     if sig.flags & flag::INLINE != 0 && !sig.tparams.is_empty() {
@@ -595,7 +668,8 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
                 if is_static_too(cx, p, p)? {
                     twice(&mut done, &mut open);
                 }
-                break (Some(own(p)), tree.parent_of(p));
+                // Its receiver's (`@receiver:`) among them (measured).
+                break (Some(all(p)), tree.parent_of(p));
             }
             // Not all of it is there in a value class.
             K::SecondaryConstructor if class_of(p).is_none_or(|c| is_value_class(f, c)) => return None,
@@ -607,6 +681,9 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
                 }
                 if is_static_too(cx, p, prop)? {
                     twice(&mut done, &mut open);
+                }
+                if is_out_of_uast(cx, &all(p), true) || is_out_of_uast(cx, &all(prop), false) {
+                    return None;
                 }
                 let target = if crate::sem::stub::is_getter(f, p) { Soft::Get } else { Soft::Set };
                 let on_property = f.annotations(prop).filter(|&a| use_site(f, a) == Some(target));
@@ -620,6 +697,9 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
                 if tree.child(class, K::PrimaryConstructor).is_none() && members(f, class).any(|m| tree.k(m) == K::SecondaryConstructor && !own(m).is_empty()) {
                     return None;
                 }
+                if is_out_of_uast(cx, &on_constructor(class), true) {
+                    return None;
+                }
                 if has_twin(cx, class)? {
                     twice(&mut done, &mut open);
                 }
@@ -629,6 +709,9 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
                 let class = tree.parent_of(p).and_then(|l| tree.parent_of(l))?;
                 match tree.k(class) {
                     K::Class => {
+                        if is_out_of_uast(cx, &on_constructor(class), true) {
+                            return None;
+                        }
                         if has_twin(cx, class)? {
                             twice(&mut done, &mut open);
                         }
@@ -654,7 +737,7 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
                 let owner = tree.parent_of(p).and_then(|l| tree.parent_of(l))?;
                 if tree.k(owner) == K::PrimaryConstructor {
                     let class = tree.parent_of(owner)?;
-                    if is_value_class(f, class) {
+                    if is_value_class(f, class) || is_out_of_uast(cx, &own(owner), true) || is_out_of_uast(cx, &all(p), false) {
                         return None;
                     }
                     if f.own_token(p, T::Val).is_none() && f.own_token(p, T::Var).is_none() {
@@ -667,7 +750,12 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
             K::EnumEntry => {
                 variable.get_or_insert_with(|| all(p));
             }
+            // Only a script has one outside a function.
+            K::DestructuringDeclaration if !is_local(f, p) => return None,
             K::Property | K::DestructuringDeclaration => {
+                if is_out_of_uast(cx, &all(p), false) {
+                    return None;
+                }
                 variable.get_or_insert_with(|| all(p));
             }
             K::Binary if f.op_kind(p) == T::Eq && tree.last_child(p) == Some(child) => {
@@ -742,13 +830,16 @@ fn is_static_too(cx: &mut Typed, d: u32, on: u32) -> Option<bool> {
         let name = f.annotation_name(a);
         match tree.child(a, K::TypeReference).map_or(Ty::Unknown, |t| cx.sem.type_of_ref(t)) {
             Ty::Class { fq, .. } if &*fq == "kotlin.jvm.JvmStatic" => is_static = true,
-            Ty::Class { fq, .. } if &*fq == "kotlin.jvm.JvmSynthetic" => return None,
-            Ty::Unknown if matches!(name, b"JvmStatic" | b"JvmSynthetic") => return None,
+            Ty::Unknown if name == b"JvmStatic" => return None,
             _ => {}
         }
     }
     if !is_static {
         return Some(false);
+    }
+    let on_both = f.annotations(d).chain(f.annotations(on)).collect::<Vec<u32>>();
+    if is_out_of_uast(cx, &on_both, true) {
+        return None;
     }
     let reified = tree.child(on, K::TypeParameterList).is_some_and(|l| tree.children(l).any(|p| f.has_modifier(p, Soft::Reified)));
     Some(!reified && !names_value_class(cx, on)?)
@@ -803,11 +894,11 @@ fn responsive(cx: &mut Typed, call: u32, out: &mut Sink) {
     if !out.is_enabled(issue) {
         return;
     }
-    if is_unvisited(f, call) {
+    if is_unvisited(f, call) || has_quoted_alias(f) || expects(cx) {
         return;
     }
     let Some(scope) = flow_scope(f, call) else { return };
-    let sets = f.tree.descendants(scope).any(|n| f.tree.k(n) == K::Call && callee_name(f, n) == Some(SET_RESPONSIVE));
+    let sets = f.tree.descendants(scope).any(|n| f.tree.k(n) == K::Call && is_setter(f, n));
     if sets {
         let mut handler = Responsive::default();
         let state = dataflow::analyze(cx, scope, &[call], &mut handler);
@@ -823,6 +914,11 @@ fn responsive(cx: &mut Typed, call: u32, out: &mut Sink) {
     for _ in visits {
         out.report(issue, call, call_start(f, call), msg);
     }
+}
+
+/// Whether a call is of `setResponsiveContentInsetEnabled`, by its name.
+fn is_setter(f: &KtFile, call: u32) -> bool {
+    callee_name(f, call).is_some_and(|n| n.strip_prefix(b"`").and_then(|n| n.strip_suffix(b"`")).unwrap_or(n) == SET_RESPONSIVE)
 }
 
 /// What `ResponsiveLayoutDetector` follows the builder through: `getParentOfType` of a call (an
@@ -858,7 +954,7 @@ struct Responsive {
 impl DataFlowHandler for Responsive {
     fn receiver(&mut self, cx: &mut Typed, call: u32) {
         let f = cx.f;
-        if callee_name(f, call) != Some(SET_RESPONSIVE) || call_arg_count(f, call) != 1 || is_unvisited(f, call) {
+        if !is_setter(f, call) || call_arg_count(f, call) != 1 || is_unvisited(f, call) {
             return;
         }
         match first_arg(f, call).map_or(ANY, |e| outcomes(cx, e, 0)) {

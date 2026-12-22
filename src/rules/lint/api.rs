@@ -266,7 +266,7 @@ impl LintCheck for Check {
             b = tree.parent_of(x);
         }
         let Some(binary) = b else { return };
-        let mut cx = Cx { f, names: Vec::new(), full: false };
+        let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
         // A plain `SDK_INT` that is the file's own (lint resolves it to no field).
         let plain = !tree.parent_of(n).is_some_and(|q| matches!(tree.k(q), K::DotQualified | K::SafeQualified) && tree.last_child(q) == Some(n));
         if plain && cx.unqualified_sdk_int(n) != Ok(true) {
@@ -909,6 +909,8 @@ struct Cx<'f, 'a> {
     /// version, `ApiLevel.isFullSdkInt`), which greenlight does not decode, so the constraints
     /// built from it are not lint's.
     full: bool,
+    /// The names read as a `Build.VERSION_CODES` constant.
+    codes: Vec<u32>,
 }
 
 impl<'f, 'a> Cx<'f, 'a> {
@@ -1057,6 +1059,7 @@ impl<'f, 'a> Cx<'f, 'a> {
                     }
                 }
                 if let Some(l) = api_by_build_code(name) {
+                    self.codes.push(name_node);
                     // Codes past the platform greenlight compiles against may not resolve.
                     return if l > 35 { Err(()) } else { Ok(Some(l)) };
                 }
@@ -1932,7 +1935,7 @@ fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
 /// `if`/`when`/`&&`/`||` version checks, early-return `if` guards, and `@RequiresApi`/`@TargetApi`
 /// (independent of module `minSdk`). Returns `None` if an unmodelled guard is present.
 fn effective_bounds_at(f: &KtFile, node: u32) -> Option<(u32, Option<u32>)> {
-    let mut cx = Cx { f, names: Vec::new(), full: false };
+    let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
     let outer = cx.within(node).ok()?;
     let target = target_annotation(&mut cx, node).ok()?;
     if !cx.names.is_empty() || cx.full {
@@ -1975,8 +1978,9 @@ pub(super) fn effective_min_at(f: &KtFile, node: u32, min_sdk: u32) -> Option<u3
 /// With `api` 0 any version check or annotation will do. The module's `minSdk` is not asked.
 ///
 /// `None`: not certain. With `false` come the names (for `unsure_names`) lint would have looked
-/// into had the project declared them.
-pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u8>)> {
+/// into had the project declared them, and the nodes read as a constant of `Build.VERSION_CODES` by
+/// their name alone.
+pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u8>, Vec<u32>)> {
     // lint goes by the name of the variable: a local `SDK_INT` is a version check too, a member not
     // always.
     let own = |n: u32| f.tree.k(n) == K::NameRef && f.text(n) == b"SDK_INT" && matches!(super::tile_service_activity::types::resolve_name_scoped(f, n, b"SDK_INT"), (super::tile_service_activity::types::Found::Decl(_), _));
@@ -1984,7 +1988,7 @@ pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u
     if outermost.is_some_and(|d| f.tree.descendants(d).any(own)) {
         return None;
     }
-    let mut cx = Cx { f, names: Vec::new(), full: false };
+    let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
     let covers = |c: &C| c.is_empty() || c.iv.from_inclusive() >= i64::from(api);
     let mut guarded = cx.within(node).ok()?.is_some_and(|c| covers(&c));
     let all = C::at_least(0);
@@ -2007,7 +2011,7 @@ pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u
     if cx.full {
         return None;
     }
-    Some((guarded, cx.noted()))
+    Some((guarded, cx.noted(), cx.codes))
 }
 
 /// The branches of the version checks before `node` that `unconditionally_exits` does not take for
@@ -2016,7 +2020,7 @@ pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u
 pub(super) fn staying_branches(f: &KtFile, node: u32) -> Vec<u32> {
     let tree = f.tree;
     let on_level = |cond: u32| {
-        let mut cx = Cx { f, names: Vec::new(), full: false };
+        let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
         !matches!(cx.constraint(cond, None, 0), Ok(None)) || !cx.names.is_empty()
     };
     let mut out = Vec::new();
@@ -2042,7 +2046,7 @@ pub(super) fn staying_branches(f: &KtFile, node: u32) -> Vec<u32> {
 /// version checks around `node` (`VersionChecks.getOuterVersionCheckConstraint`), or `None` if
 /// unbounded or an unmodelled guard is present.
 pub(super) fn outer_max_at(f: &KtFile, node: u32) -> Option<u32> {
-    let mut cx = Cx { f, names: Vec::new(), full: false };
+    let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
     let outer = cx.within(node).ok()?;
     let target = target_annotation(&mut cx, node).ok()?;
     let mut env = C::at_least(1);

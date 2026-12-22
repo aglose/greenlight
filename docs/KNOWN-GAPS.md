@@ -375,6 +375,17 @@ Measured against lint 9.6 with protolayout 1.4.2's `lint.jar` on the fixtures of
   does match, unreported.
 - **An `invoke` on the result of a call** (`h(1)(2)`, `H()(1)`) is left to lint. What is called there
   (`f()` in `f()()`, the lambda in `{ f() }()`) lint does not visit, and greenlight does not report.
+- **Hidden declarations**: Kotlin resolves no call to a function or constructor that is
+  `@Deprecated` at level `HIDDEN`, and UAST lacks some of what is `@JvmSynthetic` or hidden. greenlight
+  reports nothing in a `@JvmSynthetic` property, in what a `@JvmSynthetic` or hidden primary constructor
+  runs, in a hidden or synthetic `@JvmStatic` function, for a call of a `@SinceKotlin` function, and for
+  one that overrides a hidden function. lint reports some of these.
+- **Version constants**: lint takes `S` for API level 31 by its name alone or for its value, by what
+  kind of property it is. greenlight leaves a check or a `@RequiresApi` to lint where the name is not
+  the one of `Build.VERSION_CODES` (`Api.S`, or `TIRAMISU` imported as `S`).
+- **A file that imports by an alias in backticks** (``import a.b as `c` ``) is left out by all three checks:
+  lint resolves no call by such an alias. And a call inside `when (val x = …)`, which lint does
+  report, is not.
 - **`ProtoLayoutMinSchema` with an older protolayout**: which schema version comes with which API
   level is in the library's `lint.jar`, up to 1.300 in protolayout 1.1, 1.400 in 1.2, 1.500 in 1.3
   and 1.600 in 1.4; past them any version check will do. greenlight tells 1.3 and 1.4 by a class of
@@ -387,7 +398,8 @@ Measured against lint 9.6 with protolayout 1.4.2's `lint.jar` on the fixtures of
   constant (`true.not()`). A builder passed to a callable reference (`.also(::configure)`) is
   left out too.
 - **None of the three is reported** under a suppression, `@RequiresApi` or `@TargetApi` written by
-  another name (an import's alias, a typealias), whatever its arguments say.
+  another name (an import's alias, a typealias), whatever its arguments say, nor under a suppression
+  whose string holds a template or an escape.
 
 ## Compose runtime checks on the typed pass (`compose_runtime.rs`)
 

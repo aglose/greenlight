@@ -189,6 +189,7 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `BomWithoutPlatform`, `GradleDeprecatedConfiguration` (`gradle_dsl`) | exact but for `gap-names`, `gap-dynamic-features` | | Measured with `./gradlew lint`. |
    | `MipmapIcons` (`manifest`) | exact but for the `gap-mipmap_*` cases | | Reads the densities a build keeps (`ModuleInfo::densities`); the icon density checks use them too. |
    | `InstantAppCall` (`instant_app`) | 186 | 173 | |
+   | `IncorrectReferencesDeclaration`, `IncorrectMatchParentUsage`, `IncorrectChainMarginsUsage` (`constraintlayout_compose`) | 1,011 | 811 | From constraintlayout-compose's lint.jar, 1.1.0 to 1.1.2. Silent where a type or a callee is not known for certain. |
 
    The remaining **40** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 

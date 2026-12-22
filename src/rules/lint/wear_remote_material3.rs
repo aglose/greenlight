@@ -17,7 +17,7 @@
 //! code only the libraries themselves could have, and is left out.
 
 use super::compose_ui::strip_backticks;
-use super::remote_compose::{annotated, is_reference, met, receiver_of, REMOTE_COMPOSABLE};
+use super::remote_compose::{annotated, has_callable, is_reference, may_be_nearer, met, receiver_of, REMOTE_COMPOSABLE};
 use super::types::Typed;
 use crate::classpath::{contains, ClassKind};
 use crate::rules::prelude::*;
@@ -68,7 +68,8 @@ impl LintCheck for Check {
 
     fn sem_file(&self, cx: &mut Typed, out: &mut Sink) {
         let f = cx.f;
-        if !contains(f.src, b"RemoteComposable") || !LOCALS.iter().any(|(name, issue)| out.is_enabled(issue) && contains(f.src, name.as_bytes())) {
+        let named = LOCALS.iter().any(|(name, issue)| out.is_enabled(issue) && contains(f.src, name.as_bytes()));
+        if !named || !contains(f.src, b"RemoteComposable") || f.tree.kind.contains(&K::Error) {
             return;
         }
         for n in f.tree.descendants(0).filter(|&n| f.tree.k(n) == K::NameRef) {
@@ -104,11 +105,12 @@ fn object(cx: &mut Typed, n: u32) -> Option<String> {
     let name = std::str::from_utf8(strip_backticks(f.text(n))).ok()?;
     let fq = match receiver_of(f, n) {
         Some(receiver) => match cx.sem.qualifier(receiver) {
-            Qual::Package(package) => format!("{package}.{name}"),
+            // The property comes before the object.
+            Qual::Package(package) if !has_callable(cx, &package, name) => format!("{package}.{name}"),
             _ => return None,
         },
         None => match cx.sem.resolve_value(n, name.as_bytes()) {
-            Val::Classifier(fq) => fq.into(),
+            Val::Classifier(fq) if !may_be_nearer(cx, n, name) => fq.into(),
             _ => return None,
         },
     };

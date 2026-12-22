@@ -390,11 +390,14 @@ fn is_composable(f: &KtFile, decl: u32) -> bool {
 /// parameter). The return type is `Unit` when declared so or when the body is a block without a
 /// declared type; an expression body without a declared type needs inference (left out).
 fn modifier_parameter(f: &KtFile, fun: u32, out: &mut Sink) {
-    if !returns_unit(f, fun) || !is_composable(f, fun) {
+    if !returns_unit(f, fun) || !is_composable(f, fun) || is_absent_expect(f, fun) {
         return;
     }
+    let params = uast_params(f, fun);
     // A `vararg` parameter's type is an array.
-    let Some((index, param)) = value_params(f, fun)
+    let Some((index, param)) = params
+        .iter()
+        .copied()
         .enumerate()
         .find(|&(_, p)| !f.has_modifier(p, Soft::Vararg) && declared_type(f, p).is_some_and(|t| type_is(f, t, MODIFIER)))
     else {
@@ -403,7 +406,7 @@ fn modifier_parameter(f: &KtFile, fun: u32, out: &mut Sink) {
     let Some(name_node) = f.name_node(param) else { return };
     // "should have a type of Modifier": never, as only a parameter written `Modifier` is taken
     // (`Modifier?` is the same class to lint).
-    let [name, default, order] = modifier_parameter_faults(f, fun, index, b"Modifier");
+    let [name, default, order] = modifier_parameter_faults(f, &params, index, b"Modifier");
     let messages = [
         name.then_some("Modifier parameter should be named modifier"),
         default.then_some("Optional Modifier parameter should have a default value of `Modifier`"),
@@ -412,7 +415,7 @@ fn modifier_parameter(f: &KtFile, fun: u32, out: &mut Sink) {
     if messages.iter().all(Option::is_none) {
         return;
     }
-    if value_params(f, fun).take(index).any(|p| !f.has_modifier(p, Soft::Vararg) && declared_type(f, p).is_some_and(|t| may_be_modifier(f, fun, t))) {
+    if params[..index].iter().any(|&p| !f.has_modifier(p, Soft::Vararg) && declared_type(f, p).is_some_and(|t| may_be_modifier(f, fun, t))) {
         return;
     }
     let at = f.span(name_node).0;
@@ -425,18 +428,47 @@ fn modifier_parameter(f: &KtFile, fun: u32, out: &mut Sink) {
     }
 }
 
-/// What `ModifierParameterDetector` holds against the parameter of `fun` at `index`, a `class`,
-/// whatever its type (`RemoteModifierParameterDetector` is a copy of it for `RemoteModifier`): its
-/// name is not `modifier`; its default value is not `class`; it is optional and not the first
-/// that is.
-pub(super) fn modifier_parameter_faults(f: &KtFile, fun: u32, index: usize, class: &[u8]) -> [bool; 3] {
-    let Some(param) = value_params(f, fun).nth(index) else { return [false; 3] };
+/// Whether a declaration is an `expect` one that UAST does not have: what an `expect` class or
+/// object declares, a property, and a function of a file without a facade class, which it has for a
+/// property, a function or a type alias that is not `expect`.
+pub(super) fn is_absent_expect(f: &KtFile, decl: u32) -> bool {
+    let tree = f.tree;
+    let mut class = tree.ancestor(decl, &[K::Class, K::ObjectDeclaration]);
+    while let Some(c) = class {
+        if f.has_modifier(c, Soft::Expect) {
+            return true;
+        }
+        class = tree.ancestor(c, &[K::Class, K::ObjectDeclaration]);
+    }
+    let has_facade = || tree.children(0).any(|d| matches!(tree.k(d), K::Fun | K::Property | K::TypeAlias) && !f.has_modifier(d, Soft::Expect));
+    f.has_modifier(decl, Soft::Expect) && (tree.k(decl) == K::Property || !has_facade())
+}
+
+/// What the `context(…)` of a declaration lists: context parameters, or the types of context
+/// receivers.
+pub(super) fn contexts<'a>(f: &'a KtFile, decl: u32) -> impl Iterator<Item = u32> + 'a {
+    let list = f.tree.child(decl, K::ModifierList).and_then(|m| f.tree.child(m, K::ContextReceiverList));
+    list.into_iter().flat_map(|l| f.tree.children(l))
+}
+
+/// The `KtParameter`s of a function in the order of `UMethod.uastParameters`: its context
+/// parameters come first.
+pub(super) fn uast_params(f: &KtFile, fun: u32) -> Vec<u32> {
+    contexts(f, fun).filter(|&c| f.tree.k(c) == K::ValueParameter).chain(value_params(f, fun)).collect()
+}
+
+/// What `ModifierParameterDetector` holds against the parameter at `index` of a function's
+/// `params`, a `class`, whatever its type (`RemoteModifierParameterDetector` is a copy of it for
+/// `RemoteModifier`): its name is not `modifier`; its default value is not `class`; it is optional
+/// and not the first that is.
+pub(super) fn modifier_parameter_faults(f: &KtFile, params: &[u32], index: usize, class: &[u8]) -> [bool; 3] {
+    let param = params[index];
     let name = f.name(param) != Some(b"modifier");
     let Some(default) = default_value(f, param) else { return [name, false, false] };
     // `defaultValue as? KtNameReferenceExpression` whose `getReferencedName()` is the class's
     // (backticks are not part of the name): not parenthesized, not qualified.
     let is_class = f.tree.k(default) == K::NameRef && strip_backticks(f.text(default)) == class;
-    let first_optional = value_params(f, fun).position(|p| default_value(f, p).is_some());
+    let first_optional = params.iter().position(|&p| default_value(f, p).is_some());
     [name, !is_class, first_optional != Some(index)]
 }
 

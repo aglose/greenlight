@@ -1335,6 +1335,10 @@ pub const LINT_TEST_SCOPE: &[&str] = &[
     "NoCollectCallFound",
     "PermissionLaunchedDuringComposition",
     "ProduceStateDoesNotAssignValue",
+    "RemoteCompositionLocalUsage",
+    "RemoteModifierParameter",
+    "LocalContentColorUsage",
+    "LocalTextStyleUsage",
 ];
 
 /// Test source sets, which lint does not check unless `checkTestSources` is on.

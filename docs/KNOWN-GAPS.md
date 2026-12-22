@@ -299,6 +299,27 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
   integers and characters: `AutoboxingStateCreation` misses a value built with any other infix
   call.
 
+## Remote Compose (`remote_compose.rs`, `wear_remote_material3.rs`)
+
+Measured against lint 9.6 with `remote-creation-compose` 1.0.0-alpha26 and Wear's
+`remote-material3` 1.0.0-alpha18. `RemoteCompositionLocalUsage` and `RemoteModifierParameter`
+reproduce every finding of their fixtures. Left to lint:
+
+- **An annotation through a typealias of another file** (`typealias Remote = RemoteComposable`),
+  when the file itself never says `RemoteComposable`.
+- **What does not resolve:** a parameter before the modifier, or a function's inferred result,
+  whose type is unknown; a name in a class with a supertype that is local to a function
+  (`wear_remote_material3/object`: 1 missed).
+- **How often lint repeats a finding** (a `@JvmStatic` function of a companion is two methods to
+  it): once where a type in the signature is unknown, as a value class there makes it one.
+- **`LocalContentColorUsage` and `LocalTextStyleUsage` never fire on the published library**, in
+  lint 9.6 as here (`wear_remote_material3/library`, `source`: 0 findings): the detectors ask for an
+  element *named* `LocalContentColor`, and Wear Material's is a property, to lint its getter
+  `getLocalContentColor`. Only an object of that name is reported (`object`), which is what the
+  detectors' own tests declare. lint also reports private properties, locals and parameters called
+  so in a file of the library's own package, and the construction of a class called so; greenlight
+  does not (5 missed).
+
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 
 Each was ported fixtures-first against lint 9.6 and adversarially reviewed; none reports a finding

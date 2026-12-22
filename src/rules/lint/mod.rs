@@ -230,6 +230,7 @@ pub mod registered;
 pub mod relative_class_attribute;
 pub mod relative_overlap;
 pub mod remember_in_composition;
+pub mod remote_compose;
 pub mod remote_view;
 pub mod required_attribute;
 pub mod required_feature;
@@ -321,6 +322,7 @@ pub mod wear_back_navigation;
 pub mod wear_material_theme;
 pub mod wear_password_input;
 pub mod wear_recents;
+pub mod wear_remote_material3;
 pub mod wear_splash_screen;
 pub mod wear_standalone_app;
 pub mod wearable_configuration_action;
@@ -594,6 +596,7 @@ checks! {
     relative_class_attribute,
     relative_overlap,
     remember_in_composition,
+    remote_compose,
     remote_view,
     required_attribute,
     required_feature,
@@ -685,6 +688,7 @@ checks! {
     wear_material_theme,
     wear_password_input,
     wear_recents,
+    wear_remote_material3,
     wear_splash_screen,
     wear_standalone_app,
     wearable_configuration_action,

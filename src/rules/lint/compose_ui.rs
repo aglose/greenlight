@@ -393,37 +393,26 @@ fn modifier_parameter(f: &KtFile, fun: u32, out: &mut Sink) {
     if !returns_unit(f, fun) || !is_composable(f, fun) {
         return;
     }
-    let Some(list) = f.tree.child(fun, K::ValueParameterList) else { return };
-    let params = || f.tree.children(list).filter(|&p| f.tree.k(p) == K::ValueParameter);
     // A `vararg` parameter's type is an array.
-    let Some((index, param)) = params()
+    let Some((index, param)) = value_params(f, fun)
         .enumerate()
         .find(|&(_, p)| !f.has_modifier(p, Soft::Vararg) && declared_type(f, p).is_some_and(|t| type_is(f, t, MODIFIER)))
     else {
         return;
     };
     let Some(name_node) = f.name_node(param) else { return };
-    let mut messages: [Option<&str>; 3] = [None; 3];
-    if f.name(param) != Some(b"modifier") {
-        messages[0] = Some("Modifier parameter should be named modifier");
-    }
     // "should have a type of Modifier": never, as only a parameter written `Modifier` is taken
     // (`Modifier?` is the same class to lint).
-    if let Some(default) = default_value(f, param) {
-        // `defaultValue as? KtNameReferenceExpression` whose `getReferencedName()` is `Modifier`
-        // (backticks are not part of the name): not parenthesized, not qualified.
-        if !(f.tree.k(default) == K::NameRef && matches!(f.text(default), b"Modifier" | b"`Modifier`")) {
-            messages[1] = Some("Optional Modifier parameter should have a default value of `Modifier`");
-        }
-        let first_optional = params().position(|p| default_value(f, p).is_some());
-        if first_optional != Some(index) {
-            messages[2] = Some("Modifier parameter should be the first optional parameter");
-        }
-    }
+    let [name, default, order] = modifier_parameter_faults(f, fun, index, b"Modifier");
+    let messages = [
+        name.then_some("Modifier parameter should be named modifier"),
+        default.then_some("Optional Modifier parameter should have a default value of `Modifier`"),
+        order.then_some("Modifier parameter should be the first optional parameter"),
+    ];
     if messages.iter().all(Option::is_none) {
         return;
     }
-    if params().take(index).any(|p| !f.has_modifier(p, Soft::Vararg) && declared_type(f, p).is_some_and(|t| may_be_modifier(f, fun, t))) {
+    if value_params(f, fun).take(index).any(|p| !f.has_modifier(p, Soft::Vararg) && declared_type(f, p).is_some_and(|t| may_be_modifier(f, fun, t))) {
         return;
     }
     let at = f.span(name_node).0;
@@ -434,6 +423,21 @@ fn modifier_parameter(f: &KtFile, fun: u32, out: &mut Sink) {
             out.report(&MODIFIER_PARAMETER, param, at, msg);
         }
     }
+}
+
+/// What `ModifierParameterDetector` holds against the parameter of `fun` at `index`, a `class`,
+/// whatever its type (`RemoteModifierParameterDetector` is a copy of it for `RemoteModifier`): its
+/// name is not `modifier`; its default value is not `class`; it is optional and not the first
+/// that is.
+pub(super) fn modifier_parameter_faults(f: &KtFile, fun: u32, index: usize, class: &[u8]) -> [bool; 3] {
+    let Some(param) = value_params(f, fun).nth(index) else { return [false; 3] };
+    let name = f.name(param) != Some(b"modifier");
+    let Some(default) = default_value(f, param) else { return [name, false, false] };
+    // `defaultValue as? KtNameReferenceExpression` whose `getReferencedName()` is the class's
+    // (backticks are not part of the name): not parenthesized, not qualified.
+    let is_class = f.tree.k(default) == K::NameRef && strip_backticks(f.text(default)) == class;
+    let first_optional = value_params(f, fun).position(|p| default_value(f, p).is_some());
+    [name, !is_class, first_optional != Some(index)]
 }
 
 /// Whether a parameter's written type could be a subtype of `Modifier` (`inheritsFrom`), as far
@@ -1291,7 +1295,7 @@ fn callee_ident_offset(f: &KtFile, call: u32) -> u32 {
         .map_or_else(|| f.span(call).0, |c| f.span(c).0)
 }
 
-fn strip_backticks(bytes: &[u8]) -> &[u8] {
+pub(super) fn strip_backticks(bytes: &[u8]) -> &[u8] {
     bytes.strip_prefix(b"`").and_then(|b| b.strip_suffix(b"`")).unwrap_or(bytes)
 }
 

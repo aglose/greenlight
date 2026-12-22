@@ -51,7 +51,9 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "compose_saveable",
     "compose_stability",
     "compose_ui",
+    "remote_compose",
     "timber",
+    "wear_remote_material3",
 ];
 
 /// The ids of the issues of `LIBRARY_CHECKS`, cached for the process.

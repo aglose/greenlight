@@ -269,6 +269,17 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
 - **FragmentLiveDataObserve** with the receiver lint 9.6 names `null.onViewCreated`
   (`androidx_activity_fragment/unsafe_observer`: 1 missed).
 
+## LaunchActivityFromNotification beside Java receivers (`notification_trampoline.rs`)
+
+lint 9.6 reports `NotificationTrampoline` only for a receiver or service whose Java source it has,
+and `LaunchActivityFromNotification` for every other one, Kotlin classes included. greenlight does
+not read the Java class, so it says nothing where the `Intent` may name one
+(`notification_trampoline/java_receivers`: 6 missed): a class it cannot resolve at all, an `Intent`
+in a property that is not private (lint follows only the field of a private one) or in another file,
+and a variable set to a Java class's `Intent` in one place and to another in the last. It also
+leaves to lint a `PendingIntent` kept in a private property, and a receiver class declared inside a
+function (`kotlin_receivers`: 2 missed).
+
 ## UnsafeOptInUsage (annotation-experimental's `ExperimentalDetector`)
 
 Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and

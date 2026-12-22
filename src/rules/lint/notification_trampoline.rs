@@ -3,25 +3,23 @@
 //! Source: lint-checks `com/android/tools/lint/checks/NotificationTrampolineDetector.kt`.
 //! Issues:
 //! - LaunchActivityFromNotification: Notification Launches Services or BroadcastReceivers (kotlin-semantic)
-//! - NotificationTrampoline (UNPORTED): lint 8.9.0's `findClassFromLiteral` rejects Kotlin
-//!   `KtLightClassForSourceDeclaration` as `PsiBinaryFile` (`FakeFileForLightClass extends
-//!   ClsFileImpl`), so `NotificationTrampoline` only fires on Java receiver/service classes,
-//!   which greenlight does not parse.
+//! - NotificationTrampoline (UNPORTED): only for a receiver or service written in Java, see there.
 //!
 //! Reports `androidx.core.app.NotificationCompat.Builder.{setContentIntent, setFullScreenIntent}`
-//! (not `addAction`) when passed a `PendingIntent.getBroadcast` or `PendingIntent.getService`
-//! whose `Intent` is implicit/uninspectable or points to a Kotlin `BroadcastReceiver`/`Service`
-//! that does not launch an activity. Stays silent when the target Kotlin receiver/service calls
-//! `startActivity` or `startActivities`, so greenlight will never over-report
-//! `LaunchActivityFromNotification` even against newer lint versions that fix `PsiBinaryFile`.
+//! (not `addAction`) when passed a `PendingIntent.getBroadcast` or `PendingIntent.getService`,
+//! unless lint finds the source of the receiver or service class its `Intent` names: it then looks
+//! for the `startActivity` in that class and reports `NotificationTrampoline` or nothing. The
+//! detector takes a Kotlin class for one without source (its light class's file is a
+//! `PsiBinaryFile`), so a Kotlin receiver is reported here whatever it does, as a library's is. For
+//! a class that greenlight cannot resolve, which may be a Java one, it says nothing.
 
 use super::intent_null_action::method_of;
 use super::types::Typed;
 use crate::rules::prelude::*;
 use crate::rules::psi;
 use crate::sem::infer::Val;
-use crate::sem::{ty, Local, SigKind};
-use std::collections::HashSet;
+use crate::sem::ty::{self, Ty};
+use crate::sem::{Local, SigKind};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -40,19 +38,11 @@ pub static ISSUES: &[&RuleMeta] = &[&LAUNCH_ACTIVITY_FROM_NOTIFICATION];
 /// Issues of this detector that greenlight does not report, with the reason for each.
 pub static UNPORTED: &[(&str, &str)] = &[(
     "NotificationTrampoline",
-    "lint 8.9.0's findClassFromLiteral rejects Kotlin KtLightClassForSourceDeclaration as PsiBinaryFile, so NotificationTrampoline only fires on Java receiver/service classes, which greenlight does not parse",
+    "needs the receiver or service in Java source, which greenlight does not parse: findClassFromLiteral drops a class whose containingFile is a PsiBinaryFile, which a Kotlin class's light class has too (measured with lint 9.6: a Kotlin receiver that starts an activity is a LaunchActivityFromNotification)",
 )];
 
 const BUILDER: &str = "androidx.core.app.NotificationCompat.Builder";
 const PENDING_INTENT: &str = "android.app.PendingIntent";
-
-const KIND_BROADCAST: u64 = 0;
-const KIND_SERVICE: u64 = 1;
-
-/// `a = class_fq`, `n = KIND_BROADCAST (onReceive) | KIND_SERVICE (onStartCommand)`.
-const CLASS_STARTS_ACTIVITY: u16 = 1;
-/// `a = target_class_fq (or empty)`, `n = KIND_BROADCAST | KIND_SERVICE`.
-const LAUNCH_NOTIF: u16 = 2;
 
 #[derive(Default)]
 pub struct Check;
@@ -63,262 +53,157 @@ impl LintCheck for Check {
     }
 
     fn sem_kinds(&self) -> &'static [K] {
-        &[K::Call, K::Fun]
+        &[K::Call]
     }
 
-    fn sem_node(&self, cx: &mut Typed, node: u32, out: &mut Sink) {
+    fn sem_node(&self, cx: &mut Typed, call: u32, out: &mut Sink) {
         let f = cx.f;
-        match f.tree.k(node) {
-            K::Fun => check_handler_fun(cx, node, out),
-            K::Call => check_builder_call(cx, node, out),
-            _ => {}
-        }
-    }
-
-    fn wants_project(&self) -> bool {
-        true
-    }
-
-    fn finish(&self, p: &Project, out: &mut ProjectSink) {
-        if !out.is_enabled(&LAUNCH_ACTIVITY_FROM_NOTIFICATION) {
+        if !matches!(callee_name(f, call), Some(b"setContentIntent" | b"setFullScreenIntent")) {
             return;
         }
-        let mut starts_activity: HashSet<(&str, u64)> = HashSet::new();
-        for f in p.own(CLASS_STARTS_ACTIVITY) {
-            starts_activity.insert((p.str(f.a), f.n));
-        }
-        for fact in p.own(LAUNCH_NOTIF) {
-            let target_fq = p.str(fact.a);
-            if !target_fq.is_empty() && starts_activity.contains(&(target_fq, fact.n)) {
-                continue;
+        let arg0 = cx.for_all_callees(call, |cx, callee| {
+            if callee.sig.kind != SigKind::Fun || &*callee.sig.owner != BUILDER {
+                return Some(None);
             }
-            let kind_name = if fact.n == KIND_BROADCAST {
-                "BroadcastReceiver"
-            } else {
-                "Service"
-            };
-            let msg = format!(
-                "Notifications should only launch a `{kind_name}` from notification actions (`addAction`)"
-            );
-            out.report(&LAUNCH_ACTIVITY_FROM_NOTIFICATION, fact, msg);
+            let args = cx.arguments(call, callee)?;
+            Some(args.iter().find(|&&(_, i)| i == 0).map(|&(e, _)| e))
+        });
+        let Some(Some(pi_arg)) = arg0 else {
+            return;
+        };
+        let Some((pi_call, class_name)) = find_pending_intent_call(cx, pi_arg, call) else {
+            return;
+        };
+        if may_name_java_class(cx, pi_call) {
+            return;
         }
+        // Primary location is `getCallLocation(node, includeReceiver = false, includeArguments = true)`:
+        // the call node itself (`setContentIntent(...)`), without the receiver chain.
+        let msg = format!("Notifications should only launch a `{class_name}` from notification actions (`addAction`)");
+        out.report(&LAUNCH_ACTIVITY_FROM_NOTIFICATION, call, f.span(call).0, msg);
     }
 }
 
-fn check_handler_fun(cx: &mut Typed, fun: u32, out: &mut Sink) {
-    let f = cx.f;
-    let Some(name) = f.name(fun) else { return };
-    let (kind, expected_params) = match name {
-        b"onReceive" => (KIND_BROADCAST, 2usize),
-        b"onStartCommand" => (KIND_SERVICE, 3usize),
-        _ => return,
-    };
-    if psi::value_params(f, fun).count() != expected_params {
-        return;
-    }
-    let Some(body) = f.tree.parent_of(fun).filter(|&b| f.tree.k(b) == K::ClassBody) else {
-        return;
-    };
-    let Some(cls) = f.tree.parent_of(body) else {
-        return;
-    };
-    let Some(cls_fq) = cx.sem.class_fq_of_node(cls) else {
-        return;
-    };
-    let end = f.tree.end[fun as usize];
-    let launches = (fun + 1..end).any(|x| {
-        f.tree.k(x) == K::Call
-            && matches!(callee_name(f, x), Some(b"startActivity" | b"startActivities"))
-    });
-    if launches {
-        out.fact(
-            CLASS_STARTS_ACTIVITY,
-            fun,
-            f.span(fun).0,
-            cls_fq.as_bytes(),
-            b"",
-            b"",
-            kind,
-        );
-    }
-}
-
-fn check_builder_call(cx: &mut Typed, call: u32, out: &mut Sink) {
-    let f = cx.f;
-    let Some(name) = callee_name(f, call) else {
-        return;
-    };
-    if !matches!(name, b"setContentIntent" | b"setFullScreenIntent") {
-        return;
-    }
-    let arg0 = cx.for_all_callees(call, |cx, callee| {
-        if callee.sig.kind != SigKind::Fun || &*callee.sig.owner != BUILDER {
-            return Some(None);
-        }
-        let args = cx.arguments(call, callee)?;
-        Some(args.iter().find(|&&(_, i)| i == 0).map(|&(e, _)| e))
-    });
-    let Some(Some(pi_arg)) = arg0 else {
-        return;
-    };
-    let Some((pi_call, kind)) = find_pending_intent_call(cx, pi_arg, call, 0) else {
-        return;
-    };
-    let target_fq = find_target_kotlin_class(cx, pi_call).unwrap_or_default();
-    // Primary location is `getCallLocation(node, includeReceiver = false, includeArguments = true)`:
-    // the call node itself (`setContentIntent(...)`), without the receiver chain.
-    out.fact(
-        LAUNCH_NOTIF,
-        call,
-        cx.f.span(call).0,
-        target_fq.as_bytes(),
-        b"",
-        b"",
-        kind,
-    );
-}
-
-fn trampoline_kind(f: &KtFile, call: u32) -> Option<u64> {
-    match callee_name(f, call)? {
-        b"getBroadcast" => Some(KIND_BROADCAST),
-        b"getService" => Some(KIND_SERVICE),
+/// The kind of component (`TrampolineType.className`) a `PendingIntent` made by this method is for.
+fn trampoline_type(f: &KtFile, call: u32) -> Option<&'static str> {
+    match callee_name(f, call).filter(|_| f.tree.k(call) == K::Call)? {
+        b"getBroadcast" => Some("BroadcastReceiver"),
+        b"getService" => Some("Service"),
         _ => None,
     }
 }
 
-fn is_pending_intent_get(cx: &mut Typed, call: u32) -> Option<u64> {
-    let kind = trampoline_kind(cx.f, call)?;
+/// lint's `findPendingIntentConstruction`: the call that makes the `PendingIntent` `expr`, and the
+/// kind of component it is for. A call must be `PendingIntent`'s own; of a variable's last
+/// assignment before `end_at` lint asks only the method's name (`PendingIntentCompat.getService`
+/// counts). A function of the project that returns one is followed only in Java source.
+fn find_pending_intent_call(cx: &mut Typed, expr: u32, end_at: u32) -> Option<(u32, &'static str)> {
+    let f = cx.f;
+    let e = deparenthesize(f, expr);
+    if f.tree.k(e) == K::NameRef {
+        let Val::Local(Local::Var(decl)) = cx.sem.resolve_value(e, f.text(e)) else {
+            return None;
+        };
+        let made = unwrap_selector(f, find_last_assignment(cx, decl, f.text(e), end_at)?);
+        return trampoline_type(f, made).map(|t| (made, t));
+    }
+    let call = match f.tree.k(e) {
+        K::Call => e,
+        K::DotQualified | K::SafeQualified => qualified_parts(f, e)?.1,
+        _ => return None,
+    };
+    let class_name = trampoline_type(f, call)?;
     let ok = cx.for_all_callees(call, |_, callee| {
         Some(callee.sig.kind == SigKind::Fun && &*callee.sig.owner == PENDING_INTENT)
     });
-    (ok == Some(true)).then_some(kind)
+    (ok == Some(true)).then_some((call, class_name))
 }
 
-fn find_pending_intent_call(cx: &mut Typed, expr: u32, before_call: u32, depth: u8) -> Option<(u32, u64)> {
-    if depth > 6 {
-        return None;
-    }
+/// Whether the `Intent` that `pi_call` is given may name a class lint has the source of: a Java
+/// class of the project, which is a class literal that greenlight cannot resolve. As lint's
+/// `findIntentConstruction`, it follows a variable to the call it is set to, but to any it is ever
+/// set to and not only the last one before `pi_call`.
+fn may_name_java_class(cx: &mut Typed, pi_call: u32) -> bool {
     let f = cx.f;
-    let e = deparenthesize(f, expr);
-    match f.tree.k(e) {
-        K::Call => {
-            if let Some(kind) = is_pending_intent_get(cx, e) {
-                return Some((e, kind));
-            }
-            // Check helper function declared in the same file.
-            let decl_id = cx.for_all_callees(e, |_, callee| Some(callee.sig.decl))??;
-            if cx.sem.w.file_index(cx.sem.fs.file) == Some(decl_id.0) {
-                let fun_node = cx.sem.w.decl(decl_id).node;
-                return find_returned_pending_intent(cx, fun_node, depth + 1);
-            }
-            None
-        }
-        K::DotQualified | K::SafeQualified => {
-            let (_, sel) = qualified_parts(f, e)?;
-            if f.tree.k(sel) == K::Call {
-                return find_pending_intent_call(cx, sel, before_call, depth + 1);
-            }
-            None
-        }
-        K::NameRef => {
-            let var_name = f.text(e);
-            let Val::Local(Local::Var(decl)) = cx.sem.resolve_value(e, var_name) else {
-                return None;
-            };
-            let rhs = find_last_local_assignment(f, decl, var_name, before_call)?;
-            let rhs = deparenthesize(f, rhs);
-            let sel = unwrap_selector(f, rhs);
-            if f.tree.k(sel) == K::Call {
-                return is_pending_intent_get(cx, sel).map(|k| (sel, k));
-            }
-            None
-        }
-        _ => None,
-    }
-}
-
-fn find_returned_pending_intent(cx: &mut Typed, fun_node: u32, depth: u8) -> Option<(u32, u64)> {
-    let f = cx.f;
-    let end = f.tree.end[fun_node as usize];
-    let mut found = None;
-    for x in fun_node + 1..end {
-        if f.tree.k(x) == K::Return {
-            if let Some(ret_expr) = f.tree.last_child(x) {
-                if let Some(res) = find_pending_intent_call(cx, ret_expr, x, depth + 1) {
-                    found = Some(res);
-                }
-            }
-        }
-    }
-    found
-}
-
-/// If `pi_call` is a 4-param `PendingIntent.getBroadcast`/`getService` whose `Intent` argument
-/// is a local variable assigned from `Intent(ctx, Cls::class.java)` (or 4-arg Intent ctor)
-/// referring to a Kotlin project class, return that class's FQ name.
-fn find_target_kotlin_class(cx: &mut Typed, pi_call: u32) -> Option<String> {
     let intent_arg = cx.for_all_callees(pi_call, |cx, callee| {
-        if callee.sig.params.len() != 4 {
-            return Some(None);
-        }
         let args = cx.arguments(pi_call, callee)?;
         Some(args.iter().find(|&&(_, i)| i == 2).map(|&(e, _)| e))
-    })??;
-    let f = cx.f;
+    });
+    let Some(intent_arg) = intent_arg else { return true };
+    let Some(intent_arg) = intent_arg else { return false };
     let intent_arg = deparenthesize(f, intent_arg);
-    if f.tree.k(intent_arg) != K::NameRef {
-        return None;
+    if f.tree.k(unwrap_selector(f, intent_arg)) != K::NameRef {
+        // A call and the like is no variable: lint looks no further.
+        return false;
     }
-    let var_name = f.text(intent_arg);
-    let Val::Local(Local::Var(decl)) = cx.sem.resolve_value(intent_arg, var_name) else {
-        return None;
-    };
-    let rhs = find_last_local_assignment(f, decl, var_name, pi_call)?;
-    let intent_call = unwrap_selector(f, deparenthesize(f, rhs));
-    if f.tree.k(intent_call) != K::Call {
-        return None;
-    }
-    let cls_arg = cx.for_all_callees(intent_call, |cx, callee| {
-        let idx = match callee.sig.params.len() {
-            2 => 1,
-            4 => 3,
-            _ => return Some(None),
-        };
-        if ty::fq_of(&callee.sig.params[idx].ty) != Some("java.lang.Class") {
-            return Some(None);
-        }
-        let args = cx.arguments(intent_call, callee)?;
-        Some(args.iter().find(|&&(_, i)| i == idx).map(|&(e, _)| e))
-    })??;
-    class_fq_from_literal(cx, cls_arg)
+    let Some(values) = values_of(cx, intent_arg) else { return true };
+    values.into_iter().any(|v| {
+        let made = unwrap_selector(f, v);
+        f.tree.k(made) == K::Call && psi::value_args(f, made).any(|a| f.tree.last_child(a).is_some_and(|e| is_unresolved_literal(cx, e)))
+    })
 }
 
-fn class_fq_from_literal(cx: &mut Typed, expr: u32) -> Option<String> {
+/// What the variable `e` (`x` or `a.x`) is ever set to: a local variable's initializer and every
+/// assignment of it, a parameter's default value, a property's initializer. `None`: not known.
+fn values_of(cx: &mut Typed, e: u32) -> Option<Vec<u32>> {
     let f = cx.f;
-    let e = deparenthesize(f, expr);
-    let cls_lit = match f.tree.k(e) {
-        K::ClassLiteral => e,
-        K::DotQualified => {
-            let (r, s) = qualified_parts(f, e)?;
-            if f.tree.k(r) == K::ClassLiteral
-                && f.tree.k(s) == K::NameRef
-                && matches!(f.text(s), b"java" | b"javaObjectType")
-            {
-                r
-            } else {
-                return None;
-            }
+    let props = if f.tree.k(e) == K::NameRef {
+        match cx.sem.resolve_value(e, f.text(e)) {
+            Val::Local(Local::Var(decl) | Local::CtorParam(decl)) => return Some(local_values(f, decl, f.text(e))),
+            Val::Local(_) => return Some(Vec::new()),
+            Val::NodeMember(n) => return Some(psi::initializer(f, n).into_iter().collect()),
+            Val::Member(m) => vec![m.sig],
+            Val::Top(sigs) => sigs,
+            // `intent` in an `Activity`: a method to lint, not a variable.
+            _ => return cx.sem.implicit_java_accessor(e, false).map(|_| Vec::new()),
         }
-        _ => return None,
+    } else {
+        let (recv, sel) = qualified_parts(f, e)?;
+        match cx.sem.selector_props(recv, sel) {
+            Ok(sigs) if !sigs.is_empty() => sigs,
+            _ => return cx.getter(sel).map(|_| Vec::new()),
+        }
     };
-    let target = f.tree.first_child(cls_lit)?;
-    let text = f.text_str(target).trim();
-    let ctx = cx.sem.node_ctx(cls_lit);
-    let t = cx.sem.resolve_text(text, &ctx);
-    let fq = ty::fq_of(&t)?;
-    // Only project Kotlin classes (not library binary classes).
-    cx.sem.w.classifier(fq)?;
-    Some(fq.to_string())
+    let mut values = Vec::new();
+    for sig in props {
+        let Some(id) = sig.decl else { continue };
+        if cx.sem.w.file_index(cx.sem.fs.file) != Some(id.0) {
+            return None;
+        }
+        values.extend(psi::initializer(f, cx.sem.w.decl(id).node));
+    }
+    Some(values)
+}
+
+fn local_values(f: &KtFile, decl: u32, name: &[u8]) -> Vec<u32> {
+    let mut values: Vec<u32> = psi::initializer(f, decl).into_iter().collect();
+    let Some(scope) = f.tree.parent_of(decl) else { return values };
+    for x in f.tree.end[decl as usize]..f.tree.end[scope as usize] {
+        if f.tree.k(x) == K::Binary && f.op_kind(x) == T::Eq && f.tree.first_child(x).is_some_and(|l| f.tree.k(l) == K::NameRef && f.text(l) == name) {
+            values.extend(f.tree.last_child(x));
+        }
+    }
+    values
+}
+
+/// Whether `expr` is a class literal (`X::class`, `X::class.java`) whose class is not known to be
+/// a Kotlin class of the project, a library's or a type parameter.
+fn is_unresolved_literal(cx: &mut Typed, expr: u32) -> bool {
+    let f = cx.f;
+    let mut e = deparenthesize(f, expr);
+    while f.tree.k(e) == K::DotQualified {
+        let Some((r, _)) = qualified_parts(f, e) else { return true };
+        e = deparenthesize(f, r);
+    }
+    if f.tree.k(e) != K::ClassLiteral {
+        return false;
+    }
+    let Some(target) = f.tree.first_child(e) else { return true };
+    let ctx = cx.sem.node_ctx(e);
+    match cx.sem.resolve_text(f.text_str(target).trim(), &ctx) {
+        Ty::Param { .. } => false,
+        t => !ty::fq_of(&t).is_some_and(|fq| cx.sem.class(fq).is_some()),
+    }
 }
 
 fn unwrap_selector(f: &KtFile, mut e: u32) -> u32 {
@@ -334,29 +219,23 @@ fn unwrap_selector(f: &KtFile, mut e: u32) -> u32 {
     }
 }
 
-fn find_last_local_assignment(f: &KtFile, decl: u32, var_name: &[u8], before_call: u32) -> Option<u32> {
-    if method_of(f, decl) != method_of(f, before_call) {
-        return None;
-    }
-    let mut last: Option<u32> = None;
-    if f.tree.k(decl) == K::Property {
-        if let Some(init) = psi::initializer(f, decl) {
-            last = Some(init);
-        }
-    }
-    let limit_off = f.span(before_call).0;
-    let block = f.tree.parent_of(decl)?;
-    let start = f.tree.end[decl as usize];
-    let end = f.tree.end[block as usize];
-    for x in start..end {
-        if f.span(x).0 >= limit_off {
-            break;
-        }
-        if f.tree.k(x) == K::Binary && f.op_kind(x) == T::Eq {
-            if let (Some(lhs), Some(rhs)) = (f.tree.first_child(x), f.tree.last_child(x)) {
-                if f.tree.k(lhs) == K::NameRef && f.text(lhs) == var_name {
-                    last = Some(rhs);
-                }
+/// lint's `UastLintUtils.findLastAssignment` of a local variable or parameter: its initializer, or
+/// the last assignment of it in the method around `end_at` that is before `end_at`. `None` outside
+/// a method, as in a property's initializer.
+fn find_last_assignment(cx: &mut Typed, decl: u32, name: &[u8], end_at: u32) -> Option<u32> {
+    let f = cx.f;
+    let method = method_of(f, end_at)?;
+    let mut last = psi::initializer(f, decl);
+    if decl > method {
+        for x in f.tree.end[decl as usize]..end_at {
+            if f.tree.k(x) != K::Binary || f.op_kind(x) != T::Eq || f.tree.end[x as usize] > end_at {
+                continue;
+            }
+            let Some(lhs) = f.tree.first_child(x).filter(|&l| f.tree.k(l) == K::NameRef && f.text(l) == name) else {
+                continue;
+            };
+            if matches!(cx.sem.resolve_value(lhs, name), Val::Local(Local::Var(d)) if d == decl) {
+                last = f.tree.last_child(x);
             }
         }
     }

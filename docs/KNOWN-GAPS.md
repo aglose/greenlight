@@ -286,6 +286,41 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
 - **FragmentLiveDataObserve** with the receiver lint 9.6 names `null.onViewCreated`
   (`androidx_activity_fragment/unsafe_observer`: 1 missed).
 
+## LaunchActivityFromNotification beside Java receivers (`notification_trampoline.rs`)
+
+lint 9.6 reports `NotificationTrampoline` only for a receiver or service whose Java source it has,
+and `LaunchActivityFromNotification` for every other one, Kotlin classes included. greenlight does
+not read the Java class, so it says nothing where the `Intent` may name one
+(`notification_trampoline/java_receivers`: 4 missed): a class it cannot resolve at all (a Java one
+of another module too, which lint has only compiled and reports), an `Intent` in a property of
+another file, and a variable set to a Java class's `Intent` in one place and to another in the last.
+A class that only a star import or a default one gives (`String::class.java`), or a typealias of
+one, is among them, because a Java class of the file's own package would hide it (`java_hidden`: 1
+missed; `java_names`: 11 missed, with the `Intent`s of other files and of Java superclasses). It
+also leaves to lint a receiver class declared inside a function (`kotlin_receivers`: 1 missed), a
+`PendingIntent` kept in a `@JvmField` property (`properties`: 1 missed), a variable assigned in the
+methods of a local class or in the body of a `do … while` whose condition reads it, and
+`super.setContentIntent(…)` in a subclass of `NotificationCompat.Builder`.
+
+A `var` of a constructor that an `init` block sets, `r.copy().pi`, `super.pi`, `this.pi` in a
+lambda with a receiver and the property that overrides an interface's are left to lint too
+(`class_members`: 13 missed, `assignments`: 6). Some of these are second reports: lint visits a
+constructor whose parameters all have default values twice, and so a `@JvmStatic` function of a
+companion object, and reports what is in it twice. greenlight reports it once.
+
+## InstantAppCall (`instant_app.rs`)
+
+A call through a `typealias` of `InstantApps`, or with the class in parentheses
+(`(InstantApps).showInstallPrompt(…)`), is left to lint: the resolver does not name the method.
+
+lint does not visit the code `is_visited` (`intent_null_action.rs`) names: the guard of a `when`
+branch, an `init` block or a class in an enum entry's body, a value class's `init` blocks and
+accessors, what sets a top-level property of a `@JvmMultifileClass` file, and what `@JvmSynthetic`
+or a hidden constructor leaves out of the light class. greenlight reports nothing there, nor where
+lint does reach such code by another way, as through the constructor without parameters
+(`instant_app/unvisited`: 13 missed, with lint's second reports). Only this check and
+LaunchActivityFromNotification ask it so far.
+
 ## UnsafeOptInUsage (annotation-experimental's `ExperimentalDetector`)
 
 Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and

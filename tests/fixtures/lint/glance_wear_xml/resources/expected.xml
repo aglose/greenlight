@@ -130,6 +130,27 @@
     <issue
         id="WearWidgetDuplicateContainerType"
         severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;1&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;1&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="res/xml/nested.xml"
+            line="6"
+            column="16"/>
+        <location
+            file="res/xml/nested.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
         message="Duplicate container types are not allowed. Type &apos;@integer/to_string&apos; is duplicated."
         category="Correctness"
         priority="6"

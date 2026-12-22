@@ -1,0 +1,11 @@
+<!DOCTYPE wearwidget-provider [
+    <!ENTITY large "1">
+    <!ENTITY small "<container type='SMALL' previewImage='@drawable/a' />">
+]>
+<widgets>
+    <wearwidget-provider>
+        <container type="&large;" previewImage="@drawable/a" />
+        <container type="LARGE" previewImage="@drawable/a" />
+    </wearwidget-provider>
+    <wearwidget-provider>&small;</wearwidget-provider>
+</widgets>

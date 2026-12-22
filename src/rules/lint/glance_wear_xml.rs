@@ -3,7 +3,8 @@
 //!
 //! Source: androidx `glance/wear/wear-lint` (`WearWidgetProviderXmlDetector`,
 //! `WearWidgetConfigActivityDetector`, `WearWidgetContainerTypeResolver`), checked against wear-core
-//! 1.0.0-alpha25's `lint.jar`.
+//! 1.0.0-alpha25's `lint.jar`. The provider detector is the same back to alpha17 (alpha16 has the first
+//! two issues only, and no quotes around `previewImage`), the other back to alpha23.
 //! Issues:
 //! - WearWidgetMissingContainer: a `<wearwidget-provider>` without a `<container>` child
 //! - WearWidgetMissingPreviewImage: a `<container>` without `previewImage`
@@ -22,18 +23,21 @@
 //! A type, a `configIntentAction` and an `<action>`'s name may be references to resources, which
 //! both detectors follow through lint's resource repository: the first default (`values/`)
 //! definition, else the first of all, its value unescaped as a string's is. lint's command-line
-//! layout has the one `res` folder, so greenlight knows what that is. In a Gradle build the
-//! repository also holds the variant's other source sets, generated values, the modules the module
-//! depends on and the libraries (AARs), in that order: greenlight knows the value where the module's
-//! own `src/main/res` has a default definition, which comes before all of those, and otherwise
-//! only that `glance_wear_container_type_large` and `…_small` mean what wear-core defines them
-//! as, where the project does not define them itself. What stays unknown is not judged:
-//! a container whose type is unknown is only ever a duplicate of one with the same text.
+//! layout has the one `res` folder, so greenlight knows what that is, unless another directory of
+//! the run defines the resource too: a project's libraries, which `project.properties` names, are
+//! read after it. In a Gradle build the repository also holds the variant's other source sets,
+//! generated values, the modules the module depends on and the libraries (AARs), in that order:
+//! greenlight knows the value where the module's own `src/main/res` has a default definition, which
+//! comes before all of those, and otherwise only that `glance_wear_container_type_large` and
+//! `…_small` mean what wear-core defines them as, where the project does not define them itself.
+//! What stays unknown is not judged: a container whose type is unknown is only ever a duplicate of
+//! one with the same text.
 //!
 //! WearWidgetMissingProviderConfigCategory is decided per module (each has a lint analysis of its
 //! own). An intent filter is reported when a provider greenlight is sure is analysed with it names one
 //! of its actions (one of `src/main`, or of the filter's own source set), and no filter of any of
-//! the module's source sets has that action and the category, or might.
+//! the module's manifests has that action and the category, or might. In the command-line layout
+//! the directories of one run stand to each other as source sets do.
 
 use super::credential_manager_digital_asset_link::{text_node, unescape_resource_string};
 use super::locale_folder::folder_config;
@@ -69,15 +73,21 @@ pub static UNPORTED: &[(&str, &str)] = &[];
 
 const CATEGORY_PROVIDER_CONFIG: &str = "com.google.android.clockwork.tiles.category.PROVIDER_CONFIG";
 
-/// Facts. A `<container>`'s `type`, of a provider with a type that refers to a resource: `a` the
-/// type as written, `n` the provider (its element).
+/// Facts. A `<container>`'s `type`: `a` as written, `n` the provider (its element).
 const CONTAINER: u16 = 1;
 /// A provider's `configIntentAction`: `a` as written.
 const PROVIDER: u16 = 2;
 /// An activity's `<intent-filter>`: `n` its element, times two, plus one if it has the category.
 const FILTER: u16 = 3;
-/// An `<action>`'s name in one: `a` as written, `n` the filter's element.
+/// An `<action>`'s name in one: `a` as written, `n` the filter's element. `b` is `?` where the
+/// manifest has a document type, which may say otherwise.
 const ACTION: u16 = 4;
+/// A string or integer whose element has a prefix (`<x:string name="a">`), which lint reads by its
+/// local name and aapt2 skips: `a` the resource's name.
+const PREFIXED: u16 = 5;
+/// A provider without a container, or a container without an attribute: `n` which of `ISSUES`, `a`
+/// the message.
+const MISSING: u16 = 6;
 
 #[derive(Default)]
 pub struct Check;
@@ -92,16 +102,32 @@ impl LintCheck for Check {
     }
 
     fn elements(&self) -> &'static [&'static str] {
-        &["wearwidget-provider", "intent-filter"]
+        &["wearwidget-provider", "intent-filter", "integer", "string", "item"]
     }
 
     fn element(&self, f: &XmlFile, e: u32, out: &mut Sink) {
+        // A folder that is none of resources (`res/unknown`): lint does not look in it.
+        if f.kind == XmlKind::Other {
+            return;
+        }
         // Elements come by local name. The configuration detector then asks for the tag name.
         let tag = f.name(e);
+        if matches!(local_name(tag), b"integer" | b"string" | b"item") {
+            if f.kind == XmlKind::Values && tag.contains(&b':') {
+                if let Some(name) = f.value_of(e, b"name") {
+                    out.fact(PREFIXED, u32::MAX, f.elem(e).start, &name, b"", b"", 0);
+                }
+            }
+            return;
+        }
         if local_name(tag) == b"intent-filter" {
             if tag == b"intent-filter" && f.kind == XmlKind::Manifest && f.path.rsplit('/').next() == Some("AndroidManifest.xml") {
                 intent_filter(f, e, out);
             }
+            return;
+        }
+        // What a document type's entities and default attributes make of a provider is not known.
+        if has_document_type(f) {
             return;
         }
         if f.kind != XmlKind::Manifest {
@@ -120,9 +146,17 @@ impl LintCheck for Check {
     }
 
     fn finish(&self, p: &Project, out: &mut ProjectSink) {
-        for containers in p.own(CONTAINER).chunk_by(|a, b| (a.file, a.n) == (b.file, b.n)) {
+        // lint reads no resources of a test source set, `checkTestSources` or not.
+        let analysed = |d: &&Fact| p.modules.is_empty() || !p.in_test_sources(d.file);
+        for d in p.own(MISSING).iter().filter(analysed) {
+            out.report(ISSUES[d.n as usize], d, String::from_utf8_lossy(p.s(d.a)));
+        }
+        // By provider: one inside another has its containers among the other's.
+        let mut containers: Vec<&Fact> = p.own(CONTAINER).iter().filter(analysed).collect();
+        containers.sort_by_key(|c| (c.file, c.n));
+        for containers in containers.chunk_by(|a, b| (a.file, a.n) == (b.file, b.n)) {
             let types = containers.iter().map(|c| (p.s(c.a), container_type(p, c.file, p.s(c.a)))).collect::<Vec<_>>();
-            judge(&types, |i, issue, msg| out.report(issue, &containers[i], msg));
+            judge(&types, |i, issue, msg| out.report(issue, containers[i], msg));
         }
         config_activities(p, out);
     }
@@ -132,33 +166,38 @@ fn local_name(tag: &[u8]) -> &[u8] {
     tag.iter().position(|&b| b == b':').map_or(tag, |i| &tag[i + 1..])
 }
 
+/// Whether a file has a document type: it may declare entities, which greenlight does not expand,
+/// and attributes' default values.
+fn has_document_type(f: &XmlFile) -> bool {
+    f.root().is_some_and(|root| f.src[..f.elem(root).start as usize].windows(9).any(|w| w == b"<!DOCTYPE"))
+}
+
 // --- a provider's containers -------------------------------------------------------------------
 
 /// `WearWidgetProviderXmlDetector.visitElement`.
 fn provider(f: &XmlFile, e: u32, out: &mut Sink) {
     let containers: Vec<u32> = f.children(e).filter(|&c| local_name(f.name(c)) == b"container").collect();
+    let mut missing = |issue: &'static RuleMeta, e: u32, msg: &str| {
+        let n = ISSUES.iter().position(|i| i.id == issue.id).unwrap_or(0);
+        out.fact(MISSING, e, f.elem(e).start, msg.as_bytes(), b"", b"", n as u64);
+    };
     if containers.is_empty() {
-        out.report_elem(&MISSING_CONTAINER, f, e, "Wear widget provider info must include at least one <container> tag");
+        missing(&MISSING_CONTAINER, e, "Wear widget provider info must include at least one <container> tag");
         return;
     }
     let mut types = Vec::new();
     for c in containers {
         if f.attr(c, b"previewImage").is_none() {
-            out.report_elem(&MISSING_PREVIEW_IMAGE, f, c, "This <container> tag is missing the 'previewImage' attribute");
+            missing(&MISSING_PREVIEW_IMAGE, c, "This <container> tag is missing the 'previewImage' attribute");
         }
         match f.attr(c, b"type") {
-            Some(a) => types.push((c, a, f.value(a))),
-            None => out.report_elem(&MISSING_CONTAINER_TYPE, f, c, "This <container> tag is missing the 'type' attribute"),
+            Some(a) => types.push((c, a)),
+            None => missing(&MISSING_CONTAINER_TYPE, c, "This <container> tag is missing the 'type' attribute"),
         }
     }
-    if types.iter().any(|(_, _, raw)| value_reference(raw).is_some()) {
-        for (c, a, raw) in &types {
-            out.fact(CONTAINER, *c, a.name_start, raw, b"", b"", e as u64);
-        }
-        return;
+    for (c, a) in types {
+        out.fact(CONTAINER, c, a.name_start, &f.value(a), b"", b"", e as u64);
     }
-    let known: Vec<_> = types.iter().map(|(_, _, raw)| (&**raw, literal_type(raw))).collect();
-    judge(&known, |i, issue, msg| out.report_attr(issue, types[i].0, types[i].1, msg));
 }
 
 /// `ResolvedContainerType`.
@@ -247,7 +286,8 @@ fn intent_filter(f: &XmlFile, e: u32, out: &mut Sink) {
     if !f.parent(e).is_some_and(|a| matches!(f.name(a), b"activity" | b"activity-alias")) {
         return;
     }
-    let mut category = false;
+    let unsure = has_document_type(f);
+    let mut category = unsure;
     let mut actions = false;
     let start = f.elem(e).start;
     for c in f.children(e) {
@@ -260,7 +300,7 @@ fn intent_filter(f: &XmlFile, e: u32, out: &mut Sink) {
             category |= &*name == CATEGORY_PROVIDER_CONFIG.as_bytes();
         } else {
             actions = true;
-            out.fact(ACTION, u32::MAX, start, &name, b"", b"", e as u64);
+            out.fact(ACTION, u32::MAX, start, &name, if unsure { b"?" } else { b"" }, b"", e as u64);
         }
     }
     if actions {
@@ -301,7 +341,7 @@ fn action(p: &Project, file: u32, raw: &[u8]) -> Action {
 fn among<'a>(action: &Action, at: &Place, others: impl Iterator<Item = (&'a Place<'a>, &'a Action)>) -> Option<bool> {
     let mut answer = Some(false);
     for (place, other) in others.filter(|(place, _)| place.project == at.project) {
-        if other == action && (place.main || place == at) {
+        if other == action && (place.main || place == at && at.set.is_some()) {
             return Some(true);
         }
         if other == action || *other == Action::Unknown {
@@ -311,8 +351,8 @@ fn among<'a>(action: &Action, at: &Place, others: impl Iterator<Item = (&'a Plac
     answer
 }
 
-/// `afterCheckRootProject`, for each project lint analyses: a module, or the directory of a
-/// manifest in lint's command-line layout.
+/// `afterCheckRootProject`, for each project lint analyses: a module, or in lint's command-line
+/// layout the directory of a manifest, with those of its libraries.
 fn config_activities(p: &Project, out: &mut ProjectSink) {
     let (providers, filters) = (p.own(PROVIDER), p.own(FILTER));
     if providers.is_empty() || filters.is_empty() {
@@ -323,12 +363,12 @@ fn config_activities(p: &Project, out: &mut ProjectSink) {
         .iter()
         .filter_map(|filter| {
             let of_filter = |a: &&Fact| a.file == filter.file && a.n == filter.n >> 1;
-            let actions = p.own(ACTION).iter().filter(of_filter).map(|a| action(p, a.file, p.s(a.a)));
+            let actions = p.own(ACTION).iter().filter(of_filter).map(|a| if a.b.len == 0 { action(p, a.file, p.s(a.a)) } else { Action::Unknown });
             Some((filter, place(p, filter.file)?, actions.collect()))
         })
         .collect();
     let with_category = || filters.iter().filter(|(f, ..)| f.n & 1 == 1).flat_map(|(_, place, actions)| actions.iter().map(move |a| (place, a)));
-    for (filter, at, actions) in &filters {
+    for (filter, at, actions) in filters.iter().filter(|(_, at, _)| at.set.is_some()) {
         // The first action that a provider declares and no filter with the category has.
         for a in actions {
             let name = match a {
@@ -338,6 +378,7 @@ fn config_activities(p: &Project, out: &mut ProjectSink) {
             };
             match (among(a, at, declared.iter().map(|(place, a)| (place, a))), among(a, at, with_category())) {
                 (Some(false), _) | (_, Some(true)) => {}
+                (Some(true), Some(false)) if replaced(p, filter.file) => break,
                 (Some(true), Some(false)) => {
                     let msg = format!("Configuration activity intent-filter for action '{name}' must include '<category android:name=\"{CATEGORY_PROVIDER_CONFIG}\" />'");
                     out.report(&MISSING_PROVIDER_CONFIG_CATEGORY, filter, msg);
@@ -350,14 +391,25 @@ fn config_activities(p: &Project, out: &mut ProjectSink) {
     }
 }
 
+/// Whether a manifest under a module's `src/` may be one the build does not use: the module has
+/// another outside it, which the build script may name in its place (`manifest.srcFile`).
+fn replaced(p: &Project, file: u32) -> bool {
+    let m = p.module(file);
+    let in_src = |file: u32| p.path(file).strip_prefix(p.modules[m as usize].as_str()).is_some_and(|rest| rest.trim_start_matches('/').starts_with("src/"));
+    !p.modules.is_empty() && in_src(file) && (0..p.files.len() as u32).any(|i| p.files[i as usize].kind == FileKind::Xml(XmlKind::Manifest) && p.module(i) == m && !in_src(i))
+}
+
 // --- where a file belongs, and its resources -----------------------------------------------------
 
 /// The project whose analysis a file is part of, and the source set it is in.
 #[derive(PartialEq, Debug)]
 struct Place<'p> {
-    /// The module, or in lint's command-line layout the directory that holds the manifest and `res`.
+    /// The module. In lint's command-line layout, where a project may take others in as its libraries
+    /// (`project.properties`), all of them are one project here.
     project: &'p str,
-    set: &'p str,
+    /// In lint's command-line layout, the directory that holds the manifest and `res`. `None` where
+    /// the path does not say: a manifest the build script names, or one it does not use.
+    set: Option<&'p str>,
     /// Every variant has the source set.
     main: bool,
 }
@@ -368,8 +420,8 @@ fn place<'p>(p: &'p Project, file: u32) -> Option<Place<'p>> {
     if p.modules.is_empty() {
         let dir = |path: &'p str| path.rfind('/').map_or("", |i| &path[..i]);
         // `AndroidManifest.xml`, `res/xml/widget.xml`.
-        let project = if p.files[file as usize].kind == FileKind::Xml(XmlKind::Manifest) { dir(path) } else { dir(dir(dir(path))) };
-        return Some(Place { project, set: "main", main: true });
+        let set = if p.files[file as usize].kind == FileKind::Xml(XmlKind::Manifest) { dir(path) } else { dir(dir(dir(path))) };
+        return Some(Place { project: "", set: Some(set), main: false });
     }
     let m = p.module(file);
     if m == u32::MAX || p.in_test_sources(file) {
@@ -377,10 +429,10 @@ fn place<'p>(p: &'p Project, file: u32) -> Option<Place<'p>> {
     }
     let project = p.modules[m as usize].as_str();
     let set = match p.model.as_deref().and_then(|model| model.source_dir_for_file(path)) {
-        Some((_, sd)) => sd.set.as_str(),
-        None => path.strip_prefix(project)?.trim_start_matches('/').strip_prefix("src/")?.split('/').next()?,
+        Some((_, sd)) => Some(sd.set.as_str()),
+        None => path.strip_prefix(project)?.trim_start_matches('/').strip_prefix("src/").and_then(|p| p.split('/').next()),
     };
-    Some(Place { project, set, main: matches!(set, "main" | "androidMain") })
+    Some(Place { project, set, main: matches!(set, Some("main" | "androidMain")) })
 }
 
 /// What lint's resource repository has for a resource (`getResources(RES_AUTO, type, name)`).
@@ -396,6 +448,9 @@ enum Definition {
 /// The definition a file's reference to a resource finds.
 fn definition(p: &Project, file: u32, ty: &[u8], name: &[u8]) -> Definition {
     let Some(at) = place(p, file) else { return Definition::Unknown };
+    if p.own(PREFIXED).iter().any(|d| p.s(d.a) == name) {
+        return Definition::Unknown;
+    }
     let gradle = !p.modules.is_empty();
     // The first by folder, then file, then place in the file: facts come in the last order.
     let mut first: Option<((bool, &str, &str), &Fact)> = None;
@@ -411,7 +466,7 @@ fn definition(p: &Project, file: u32, ty: &[u8], name: &[u8]) -> Definition {
             continue;
         }
         let qualified = d.c.len != 0;
-        let here = place(p, d.file).is_some_and(|d| d.project == at.project && d.main);
+        let here = place(p, d.file).is_some_and(|d| if gradle { d.project == at.project && d.main } else { d == at });
         if !here || (gradle && qualified) {
             elsewhere = true;
             continue;
@@ -425,9 +480,11 @@ fn definition(p: &Project, file: u32, ty: &[u8], name: &[u8]) -> Definition {
         }
     }
     match first {
+        // The default definition may be the other project's.
+        Some(((true, ..), _)) if elsewhere => Definition::Unknown,
         Some((_, d)) => value(p, d.file, ty, name).map_or(Definition::Unknown, Definition::Value),
         // Another module's, another variant's or only a configuration's, unless a library has it.
-        None if gradle && elsewhere => Definition::Unknown,
+        None if elsewhere => Definition::Unknown,
         None => Definition::Absent,
     }
 }
@@ -446,6 +503,10 @@ fn value(p: &Project, file: u32, ty: &[u8], name: &[u8]) -> Option<Vec<u8>> {
         doc.parse_file(&mut src);
         let f = XmlFile { path: p.path(file), src: &src, doc: &doc, kind: XmlKind::Values };
         let e = f.children(f.root()?).find(|&e| value_type(&f, e) == Some(ty) && f.value_of(e, b"name").as_deref() == Some(name))?;
+        // An entity of the document type's.
+        if f.content(e).contains(&b'&') && has_document_type(&f) {
+            return None;
+        }
         Some(unescape_resource_string(&text_node(&f, e)))
     };
     p.read_files(&[file], read).pop().flatten()

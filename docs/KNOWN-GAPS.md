@@ -398,13 +398,14 @@ classpath as lint), with no extra. What it leaves to lint:
 
 ## Wear widget providers (`glance_wear_xml.rs`)
 
-Exact in lint's command-line layout (`tests/fixtures/lint/glance_wear_xml/`). In a Gradle build a
-container's `type`, a provider's `configIntentAction` or an `<action>`'s name may refer to a
-resource whose value lint takes from the module's repository: its variant's source sets (`main`
-first), generated values, the project modules it depends on, then the libraries. greenlight follows
-a reference only to a default (`values/`) definition in the module's own `src/main/res`, which lint
-takes before any other (`gradle`, all 18 of lint's findings). What it leaves to lint (`gap-gradle`,
-which holds little else: 12 of lint's 15 findings missed, no extra):
+Exact in lint's command-line layout (`tests/fixtures/lint/glance_wear_xml/`), but for the gaps at
+the end. In a Gradle build a container's `type`, a provider's `configIntentAction` or an `<action>`'s
+name may refer to a resource whose value lint takes from the module's repository: its variant's source
+sets (`main` first), generated values, the project modules it depends on, then the libraries.
+greenlight follows a reference only to a default (`values/`) definition in the module's own
+`src/main/res`, which lint takes before any other (`gradle-modules`, all 18 of lint's findings). What
+it leaves to lint (`gap-gradle` and `gap-gradle-source_sets`, which hold little else: 24 of lint's 36
+findings missed, no extra):
 
 - **WearWidgetUnrecognizedContainerType, WearWidgetUnsupportedContainerType and
   WearWidgetDuplicateContainerType** of a type that refers to a resource the module's `main` does not
@@ -413,8 +414,26 @@ which holds little else: 12 of lint's 15 findings missed, no extra):
   with the same text. wear-core's own `glance_wear_container_type_large` and `…_small` are known.
 - **WearWidgetMissingProviderConfigCategory** where the action is such a reference; where the provider
   is in another source set than `main` and the filter is not in the same one (`src/debug/res/xml` with
-  `src/main/AndroidManifest.xml`: not every variant has both); and where a filter of any source set of
-  the module has the action and the category, in a variant lint may not be analysing.
+  `src/main/AndroidManifest.xml`: not every variant has both); where a filter of any source set of
+  the module has the action and the category, in a variant lint may not be analysing; and, in a
+  module with a manifest outside `src/`, which the build script may name (`manifest.srcFile`), in those
+  inside it, and without a project model in that one too.
+
+A test source set's resources and manifests are not judged, as in lint, which reads none even with
+`checkTestSources`. Those of any other source set are, whichever variant lint runs for: what greenlight
+reports in `src/paid`, `lintPaidDebug` does and `lint`, which takes `freeDebug`, does not.
+
+In either layout:
+
+- **A document type** (`<!DOCTYPE … [<!ENTITY …>]>`, `gap-document_type`): greenlight expands no entities
+  and adds no default attributes. It reports nothing in such a provider file or manifest, does not
+  know the action of a filter there, nor a resource whose value is written with an `&` in such a file.
+- **Several projects in one command-line run** (`gap-libraries`): `project.properties` may make one the
+  other's library, whose resources and manifests lint then reads with its own. A reference that another
+  directory's `res` (also) defines, and a filter that another manifest satisfies, are left alone, as
+  is a provider in one directory for an activity in the other.
+- **A value whose element has a prefix** (`<x:string name="a">`, `gap-prefixed_values`): lint reads it by
+  its local name, though aapt2 skips it. A reference to a resource of that name is not followed.
 
 ## `CoreLibDesugaringV1` (`gradle_dsl.rs`)
 

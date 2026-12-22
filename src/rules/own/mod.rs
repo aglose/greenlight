@@ -105,12 +105,65 @@ pub fn known() -> Vec<(&'static RuleMeta, bool)> {
 /// The severity a heuristic rule must have, and `default_active` it must not.
 pub const HEURISTIC_SEVERITY: Severity = Severity::Info;
 
-// The list of rules: `set { rule_module, ... }`. Adding a rule is its file under `own/<set>/`
-// and one line here. Each module has `META`, `REMEDY` and `Check` (a `LintCheck`, `Default`).
+// The rules: a `mod` line each here, and a line each in the list below, which registers them. The
+// list's macro does not make the `mod` lines itself: to rustc, a macro call in any file declared that
+// way (`format!`, `matches!`) is part of the list's, so one more rule in it would have an
+// incremental build recompile all of them.
+pub mod algorithms {
+    pub mod count_for_existence;
+    pub mod duplicate_map_probe;
+    pub mod first_successful_projection;
+    pub mod flat_projection_fusion;
+    pub mod map_key_iteration_lookup;
+    pub mod mapped_null_filtering;
+    pub mod mapped_numeric_reduction;
+    pub mod projected_join;
+    pub mod regex_in_loop;
+    pub mod repeated_list_append;
+    pub mod sorted_cardinality;
+    pub mod sorted_endpoint_selection;
+}
+pub mod collections {
+    pub mod builder_snapshot_for_length;
+    pub mod discarded_eager_map;
+    pub mod distinct_count_without_list;
+    pub mod enum_values_allocation;
+    pub mod mapped_to_set;
+    pub mod redundant_collection_copy;
+    pub mod reversed_then_first;
+    pub mod reversed_traversal_copy;
+}
+pub mod compose_performance {
+    pub mod animated_value_read_in_composition;
+    pub mod backwards_state_increment;
+    pub mod collect_as_state_without_lifecycle;
+    pub mod derived_state_input_as_remember_key;
+    pub mod fresh_object_effect_key;
+    pub mod fresh_unstable_composable_arg;
+    pub mod lazy_items_without_key;
+    pub mod misleading_compose_stability_annotation;
+    pub mod random_lazy_item_key;
+    pub mod snapshot_flow_constant_capture;
+    pub mod unbounded_nested_lazy_layout;
+    pub mod unstable_composable_parameter;
+    pub mod unstable_compose_lambda_capture;
+    pub mod updated_state_value_as_effect_key;
+}
+pub mod leaks {
+    pub mod await_close_without_cleanup;
+    pub mod callback_flow_without_await_close;
+    pub mod disposable_effect_without_unregister;
+    pub mod fragment_view_field_not_cleared;
+    pub mod lifecycle_scope_never_cancelled;
+    pub mod media_resource_not_released;
+    pub mod registered_never_unregistered;
+    pub mod unclosed_files_stream;
+}
+
+// The list of rules: `set { rule_module, ... }`. Adding a rule is its file under `own/<set>/`, its
+// `mod` line above and one line here. Each module has `META`, `REMEDY` and `Check` (a `LintCheck`, `Default`).
 macro_rules! own_rules {
     ($($set:ident { $($rule:ident),* $(,)? })*) => {
-        $(pub mod $set { $(pub mod $rule;)* })*
-
         static RULES: &[(&RuleMeta, &Remedy)] = &[$($((&$set::$rule::META, &$set::$rule::REMEDY),)*)*];
 
         /// Each rule's set as a Rust module name, for the tests (`compose_performance`).

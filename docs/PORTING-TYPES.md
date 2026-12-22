@@ -69,8 +69,8 @@ are, and does not report.
    it and fails when a finding is left that it does not hold.
 
 4. **Write the rule** in `src/rules/detekt/<rule>.rs` as a rule of the second pass
-   (`wants_sem_file` and `sem_file`, or `sem_kinds` and `sem_node`), and add it to the list in
-   `src/rules/detekt/mod.rs`. `unused_parameter.rs` is the smallest example;
+   (`wants_sem_file` and `sem_file`, or `sem_kinds` and `sem_node`), and add its `pub mod` line and
+   its line in the list to `src/rules/detekt/mod.rs`. `unused_parameter.rs` is the smallest example;
    `unused_private_property.rs` has `Cand::classify`, which says whether a reference means a
    given property and is shared by the rules that need that.
 

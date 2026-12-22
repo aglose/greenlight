@@ -898,7 +898,7 @@ impl Checker<'_, '_, '_> {
         match self.class_of_type(e)? {
             FromType::Class(c) => (value.is_some() || !self.may_be_field(name)).then_some(c),
             // The value came from an unknown class. Anything else is `java.lang.Class` itself.
-            FromType::Open => value?.is_some().then_some(None),
+            FromType::Open => value?.is_some_and(|v| !self.is_narrowed(e, true) || self.is_class_by_type(v, &None)).then_some(None),
         }
     }
 
@@ -1567,8 +1567,9 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
             Val::Local(Local::Var(_)) if !in_method(f, e) => if depth == 0 { Const::No } else { Const::Unsure },
             Val::Local(Local::Var(d)) => match asked_about(cx, e, d) {
                 Some(false) => local_constant(cx, d, depth),
-                Some(true) => Const::No,
-                None => Const::Unsure,
+                // In a template it does take the value.
+                Some(true) if depth == 0 => Const::No,
+                _ => Const::Unsure,
             },
             Val::Local(Local::It(_)) => Const::No,
             Val::Member(m) => property_constant(cx, e, &m.sig, depth),
@@ -1777,8 +1778,8 @@ fn declared_constant(cx: &mut Typed, at: u32, decl: u32, depth: u32) -> Const {
             Some(_) if tree.k(at) == K::NameRef && f.own_token(decl, T::Var).is_some() => Const::Unsure,
             Some(default) if tree.k(at) == K::NameRef && in_method(f, at) => match asked_about(cx, at, decl) {
                 Some(false) => constant(cx, default, depth + 1).of_variable(),
-                Some(true) => Const::No,
-                None => Const::Unsure,
+                Some(true) if depth == 0 => Const::No,
+                _ => Const::Unsure,
             },
             _ => Const::No,
         };
@@ -1909,7 +1910,14 @@ impl Narrowing {
     fn compared(&mut self, cx: &mut Typed, value: u32, other: u32, identity: bool) {
         let f = cx.f;
         let value = deparenthesize(f, value);
-        let Some(name) = narrowed_name(f, value).filter(|_| f.tree.k(deparenthesize(f, other)) != K::Null) else { return };
+        let Some(name) = narrowed_name(f, value) else { return };
+        if f.tree.k(deparenthesize(f, other)) == K::Null {
+            // What is never null is nothing at all where it is.
+            if matches!(cx.sem.type_of(value), Ty::Class { null: Null::NotNull, .. }) {
+                self.add(f, value, Some(name), false);
+            }
+            return;
+        }
         let is_class = |t: &Ty| matches!(t, Ty::Unknown) || ty::is_class(t, CLASS);
         if !identity && !is_class(&cx.sem.type_of(value)) {
             return;
@@ -1957,9 +1965,6 @@ impl Narrowing {
     /// Whether something in the expression, or in the calls its lambdas are passed to, is narrowed
     /// where it is.
     fn reaches(&self, f: &KtFile, e: u32, assigned: bool) -> bool {
-        if self.names.is_empty() {
-            return false;
-        }
         let tree = f.tree;
         let (member, at) = (member_of(f, e), f.span(e).0);
         let mut names = names_in(f, e);
@@ -1977,7 +1982,7 @@ impl Narrowing {
         let mut i = 0;
         while i < names.len() {
             let name = names[i];
-            if self.names.iter().any(|(m, from, n, by_assignment)| *m == member && *from <= at && &**n == name && (assigned || !by_assignment)) {
+            if is_null_there(f, e, name) || self.names.iter().any(|(m, from, n, by_assignment)| *m == member && *from <= at && &**n == name && (assigned || !by_assignment)) {
                 return true;
             }
             for (m, to, from) in &self.from {
@@ -1989,6 +1994,38 @@ impl Narrowing {
         }
         false
     }
+}
+
+/// Whether code is where a name was found to be null: it has no other type there.
+fn is_null_there(f: &KtFile, e: u32, name: &str) -> bool {
+    let tree = f.tree;
+    let compares = |root: u32, op: T| {
+        std::iter::once(root).chain(tree.descendants(root)).any(|b| {
+            tree.k(b) == K::Binary && f.op_kind(b) == op && {
+                let sides = [tree.first_child(b), tree.last_child(b)].map(|s| s.map(|s| deparenthesize(f, s)));
+                sides.iter().flatten().any(|&s| tree.k(s) == K::Null) && sides.iter().flatten().any(|&s| narrowed_name(f, s) == Some(name))
+            }
+        })
+    };
+    let mut n = e;
+    while let Some(p) = tree.parent_of(n) {
+        let found = match (tree.k(p), tree.k(n)) {
+            (K::If, K::Then) => tree.child(p, K::Condition).is_some_and(|c| compares(c, T::EqEq)),
+            (K::If, K::Else) => tree.child(p, K::Condition).is_some_and(|c| compares(c, T::ExclEq)),
+            (K::When, K::WhenEntry) => tree.children(p).take_while(|&c| c != n).any(|c| compares(c, T::ExclEq)) || tree.children(n).any(|c| tree.k(c) == K::WhenConditionExpr && compares(c, T::EqEq)),
+            // `if (c != null) return` before it.
+            (K::Block, _) => tree.children(p).take_while(|&c| c != n).any(|c| {
+                let leaves = |t: u32| tree.descendants(t).any(|j| matches!(tree.k(j), K::Return | K::Throw | K::Break | K::Continue));
+                tree.k(c) == K::If && tree.child(c, K::Then).is_some_and(leaves) && tree.child(c, K::Condition).is_some_and(|c| compares(c, T::ExclEq))
+            }),
+            _ => false,
+        };
+        if found {
+            return true;
+        }
+        n = p;
+    }
+    false
 }
 
 /// The name a value is smart cast by: its own, or the last of a chain.

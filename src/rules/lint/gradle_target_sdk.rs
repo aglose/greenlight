@@ -302,7 +302,7 @@ fn takes_files_unseen(script: &[u8]) -> bool {
 }
 
 /// Where each occurrence of `word` in a script ends.
-fn words<'s>(script: &'s [u8], word: &'s [u8]) -> impl Iterator<Item = usize> + 's {
+pub(super) fn words<'s>(script: &'s [u8], word: &'s [u8]) -> impl Iterator<Item = usize> + 's {
     script.windows(word.len()).enumerate().filter(move |(_, w)| *w == word).map(move |(at, _)| at + word.len())
 }
 

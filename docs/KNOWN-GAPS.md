@@ -784,18 +784,28 @@ toolchain's version, else the plugin's default (11). greenlight takes the level 
 `.greenlight/model` (its `java-source` record). What it leaves to lint (`gap-lifecycle-java8*`):
 
 - **A coordinate that needs evaluating** before its version: a template, a constant or an escape in
-  the group or the name.
-- **A level greenlight cannot read, without a model.** It reads `JavaVersion.VERSION_17`,
-  `JavaVersion.toVersion(…)` and `valueOf(…)` of a literal or of `libs.versions.x.get()`,
-  `JavaVersion.current()`, `"1.8"` and `17`. It is silent when the module's script has any other
-  value, or one below 8, even where a later statement or an `if` makes it another.
-- **A level below 8 somewhere else in the build, without a model**: the root project's script, a
-  script beside the modules' own, or the sources of `buildSrc` or an included build name one, for
-  whatever module or in a comment. greenlight is then silent on every module.
+  the group or the name; and one inside an expression lint does not evaluate (`"x:${"…".length}"`).
+- **A level greenlight cannot read, without a model**, wherever the build sets it: the module's script,
+  the root project's, another module's that sets up projects beside its own (`subprojects`,
+  `project(":x") { … }`), a script beside the modules' own, or the sources of `buildSrc` or an
+  included build. It may be one below 8, set after the module's own. greenlight reads
+  `JavaVersion.VERSION_17`, `JavaVersion.toVersion(…)` and `valueOf(…)` of a literal or, in a module's
+  script, of `libs.versions.x.get()` (unless the settings make catalogs of their own),
+  `JavaVersion.current()`, `"1.8"` and `17`.
+- **A level below 8 in one of those places, without a model**, for whatever module, in a comment, or
+  where a later statement or an `if` makes it another. Elsewhere than in the module's own script it
+  silences every module.
+- **Scripts and builds out of greenlight's sight, without a model**: `apply(from = …)` of anything but a
+  literal path to a script it reads, and `includeBuild` of a build outside the root or without a
+  settings script.
+- **A module whose convention plugin alone makes it an Android module, without a model**: it may be a
+  module of tests, in which lint does not run.
 - **A module that states no level of its own in a statement that always runs, without a model**, where
   something out of greenlight's sight may set one: a plugin of the module or of the root project that is
-  not Android's, Google's, Kotlin's or Gradle's Java ones, a script either applies, a level or a
+  not Android's, Google's, Kotlin's or Gradle's Java ones, a script or plugin that a script applies, a
   toolchain greenlight cannot read in the rest of the build, or settings that reach outside the root.
+  A module that does state one is judged by it beside such a plugin: greenlight takes it that no
+  published plugin lowers the level to one below 8.
 - **A `com.android.kotlin.multiplatform.library` module**, without a model that knows its level.
 
 `R8GradualApi` is not ported, as lint never reports it in a Gradle run: the Android Gradle Plugin always

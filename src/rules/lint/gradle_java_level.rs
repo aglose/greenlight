@@ -5,13 +5,15 @@
 //! lint reads the level from the build model: `android.compileOptions.sourceCompatibility`, else the
 //! Java toolchain's version, else the plugin's default, 11 (8 before the plugin's version 9); in a
 //! JVM module that applies `com.android.lint`, the `java` extension's. greenlight takes the level of
-//! `.greenlight/model`. Without one it is silent unless nothing it can see sets a level below 8 and
+//! `.greenlight/model`. Without one it is silent unless it knows the module for one lint runs in, no
+//! script or source of the build sets a level that is below 8 or that greenlight cannot read, and
 //! either the module's script sets its own, in a statement that always runs, or nothing out of
 //! greenlight's sight can set one.
 
 use super::contains;
 use super::dsl::LIFECYCLE_ANNOTATION_PROCESSOR_WITH_JAVA8;
 use crate::rules::prelude::*;
+use std::path::Path;
 
 const MESSAGE: &str = "Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build.";
 
@@ -111,7 +113,10 @@ fn sets_level(f: &KtFile, statement: u32, target: u32) -> u64 {
 /// Reports the `SCRIPT_LIFECYCLE` facts of modules of Java 8 or later.
 pub(super) fn check(p: &Project, out: &mut ProjectSink, runs_lint: impl Fn(&&Fact) -> bool) {
     for fact in p.own(super::SCRIPT_LIFECYCLE).iter().filter(&runs_lint) {
-        if is_java_8(p, p.module(fact.file), fact.n) {
+        let module = p.module(fact.file);
+        // A model lists an included build's projects too: `gradle lint` does not run theirs.
+        let elsewhere = || p.modules.get(module as usize).zip(p.root.to_str()).is_none_or(|(dir, root)| super::in_another_build(root, dir));
+        if is_java_8(p, module, fact.n) && !elsewhere() {
             out.report(&LIFECYCLE_ANNOTATION_PROCESSOR_WITH_JAVA8, fact, MESSAGE);
         }
     }
@@ -126,31 +131,115 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
             return (8..=NEWEST).contains(&level);
         }
     }
-    let version = |alias: &str| p.version_catalog().and_then(|c| super::plain_version(c, alias));
-    let levels = |dir: &str| {
-        super::scripts(p, dir).fold(JavaLevels::default(), |all, text| all.and(java_levels(&String::from_utf8_lossy(&text), version)))
-    };
-    let (own, root, unread) = (levels(dir), levels(""), &p.unread_build().java_levels);
-    if own.old || own.unread || root.old || unread.old {
+    // A module whose plugins greenlight does not follow may be one lint does not run in.
+    let Some(kind) = super::module_kind(p, module) else { return false };
+    let Some(settings) = ["settings.gradle.kts", "settings.gradle"].iter().find_map(|name| std::fs::read(p.root.join(name)).ok()) else { return false };
+    // The settings can give the catalog other versions.
+    let catalog = p.version_catalog().filter(|_| !contains(&settings, b"ersionCatalogs") && !super::target_sdk::may_apply_another(&settings));
+    let version = |alias: &str| catalog.and_then(|c| super::plain_version(c, alias));
+    // Its own script, the root project's, and any that reaches into other projects.
+    let mut all = p.unread_build().java_levels;
+    let mut applies = false;
+    for other in p.modules.iter().map(String::as_str).chain([""]) {
+        let its = other == dir || other.is_empty();
+        for text in super::scripts(p, other).filter(|text| its || configures_others(text)) {
+            all = all.and(java_levels(&String::from_utf8_lossy(&text), version));
+            if applies_unseen(&text, &p.root, other) {
+                return false;
+            }
+            applies |= super::target_sdk::may_apply_another(&text);
+        }
+    }
+    if all.old || all.unread || includes_unseen(&settings, &p.root) {
         return false;
     }
-    let kind = super::module_kind(p, module);
-    if flags & if kind == Some("jvm") { SETS_JAVA } else { SETS_ANDROID } != 0 {
+    if flags & if kind == "jvm" { SETS_JAVA } else { SETS_ANDROID } != 0 {
         return true;
     }
     // The default, or a toolchain's, unless something greenlight does not follow sets another.
     let is_known = |id: &String| super::target_sdk::is_known_plugin(id) || JAVA_PLUGINS.contains(&id.as_str());
-    let plugins_known = |m: usize| p.module_info.get(m).is_some_and(|info| info.plugins.iter().all(is_known));
-    let applies = |dir: &str| super::scripts(p, dir).any(|text| super::target_sdk::may_apply_another(&text));
-    let settings = ["settings.gradle.kts", "settings.gradle"].iter().find_map(|name| std::fs::read(p.root.join(name)).ok());
-    kind.is_some()
-        && flags & OTHER_PLUGINS == 0
-        && ![&own, &root, unread].iter().any(|l| l.unread || l.toolchain)
-        && plugins_known(module as usize)
-        && p.modules.iter().position(|d| d.is_empty()).is_none_or(plugins_known)
-        && !applies(dir)
-        && !applies("")
-        && settings.is_some_and(|text| !super::target_sdk::reaches_outside(&text))
+    let plugins = |m: usize| p.module_info.get(m).map_or(&[][..], |info| &info.plugins);
+    // `com.android.lint` has a task only beside a Java plugin.
+    let has_java = || plugins(module as usize).iter().any(|id| id != "com.android.lint" && JAVA_PLUGINS.contains(&id.as_str()) || matches!(id.as_str(), "org.jetbrains.kotlin.jvm" | "org.jetbrains.kotlin.multiplatform"));
+    flags & OTHER_PLUGINS == 0
+        && !all.toolchain
+        && !applies
+        && (kind != "jvm" || has_java())
+        && plugins(module as usize).iter().all(is_known)
+        && p.modules.iter().position(|d| d.is_empty()).is_none_or(|root| plugins(root).iter().all(is_known))
+        && !super::target_sdk::reaches_outside(&settings)
+}
+
+/// Whether a build script may set up projects other than its own.
+fn configures_others(script: &[u8]) -> bool {
+    const NAMES: &[&[u8]] = &[b"subprojects", b"allprojects", b"childProjects", b"beforeProject", b"afterProject", b"projectsEvaluated", b"evaluationDependsOn", b"findProject("];
+    // `project(":x") { … }`, `project(":x").…`, `configure(…)`; not `implementation(project(":x"))`.
+    let named = |at: usize| {
+        let rest = &script[at..];
+        let after = rest.iter().position(|&c| c == b')').map_or(&[][..], |end| rest[end + 1..].trim_ascii_start());
+        after.starts_with(b"{") || after.starts_with(b".")
+    };
+    NAMES.iter().any(|name| contains(script, name)) || contains(script, b"configure(") || super::target_sdk::words(script, b"project(").any(named)
+}
+
+/// Whether a script (of the module in `dir`) applies one that greenlight does not read for the build
+/// (`UnreadBuild`): `apply(from = …)` of anything but a literal path to a Gradle script there.
+fn applies_unseen(script: &[u8], root: &Path, dir: &str) -> bool {
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    super::target_sdk::words(script, b"apply").any(|at| {
+        let before = at.checked_sub(6).map(|b| script[b]);
+        let rest = script[at..].trim_ascii_start();
+        // Another word, or Kotlin's `x.apply { … }`.
+        if script.get(at).is_some_and(|&c| word(c)) || before.is_some_and(word) || before == Some(b'.') && rest.starts_with(b"{") {
+            return false;
+        }
+        let call = first_line(rest);
+        match super::target_sdk::words(call, b"from").count() {
+            // A block, or arguments on the lines that follow, may say it.
+            0 => return rest.starts_with(b"{") || call.trim_ascii_end().ends_with(b"("),
+            1 => {}
+            _ => return true,
+        }
+        let Some((before, path)) = first_string(call) else { return true };
+        let of_root = ["$rootDir/", "${rootDir}/", "${rootProject.projectDir}/"].iter().find_map(|prefix| path.strip_prefix(prefix));
+        let dir = if of_root.is_some() || contains(before, b"root") { "" } else { dir };
+        read_path(dir, of_root.unwrap_or(path)).is_none_or(|path| !(path.ends_with(".gradle") || path.ends_with(".gradle.kts")) || !root.join(path).is_file())
+    })
+}
+
+/// Whether the settings include a build whose sources greenlight does not read for the build's: one
+/// outside the root, or that has no settings script by which to know it.
+fn includes_unseen(settings: &[u8], root: &Path) -> bool {
+    super::target_sdk::words(settings, b"includeBuild").any(|at| {
+        let dir = first_string(first_line(&settings[at..])).and_then(|(_, path)| read_path("", path));
+        !dir.is_some_and(|dir| ["settings.gradle.kts", "settings.gradle"].iter().any(|name| root.join(&dir).join(name).is_file()))
+    })
+}
+
+fn first_line(text: &[u8]) -> &[u8] {
+    &text[..text.iter().position(|&c| c == b'\n').unwrap_or(text.len())]
+}
+
+/// The first string of a line, and what is before it.
+fn first_string(line: &[u8]) -> Option<(&[u8], &str)> {
+    let mut parts = line.split(|c| matches!(c, b'"' | b'\''));
+    let before = parts.next()?;
+    Some((before, std::str::from_utf8(parts.next()?).ok()?))
+}
+
+/// A path from `dir`, as one from the root, when `UnreadBuild` reads what is there: below the root
+/// and in none of the directories it leaves out.
+fn read_path(dir: &str, path: &str) -> Option<String> {
+    let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
+    for part in path.split('/').filter(|part| !matches!(*part, "" | ".")) {
+        if part == ".." {
+            parts.pop()?;
+        } else {
+            parts.push(part);
+        }
+    }
+    let skipped = |part: &&str| part.starts_with('.') || *part == "src" || crate::engine::SKIP_DIRS.contains(part);
+    (!path.starts_with('/') && !parts.iter().any(skipped)).then(|| parts.join("/"))
 }
 
 /// What a file of the build may set Java's source level to.
@@ -192,6 +281,13 @@ pub fn java_levels(text: &str, version: impl Fn(&str) -> Option<String>) -> Java
             None => found.unread = true,
         }
     }
+    // Another `JavaVersion` than Gradle's.
+    for (at, _) in text.match_indices("JavaVersion") {
+        let before = text[..at].trim_end_matches('`');
+        let before = before.rsplit_once(['\n', ';']).map_or(before, |(_, line)| line).trim_start();
+        found.unread |= ["object ", "class ", "interface ", "val ", "var ", "typealias ", " as "].iter().any(|w| before.ends_with(w))
+            || before.starts_with("import ") && before.ends_with('.') && before != "import org.gradle.api.";
+    }
     for (at, word) in text.match_indices("JavaLanguageVersion") {
         let rest = &text[at + word.len()..];
         let imported = rest.is_empty() || rest.starts_with(['\n', '\r', ';']);
@@ -231,7 +327,12 @@ fn level(text: &str, version: &impl Fn(&str) -> Option<String>) -> Option<u32> {
     };
     let rest = rest.trim_start_matches([' ', '\t', ')']);
     let ends = rest.is_empty() || rest.starts_with(['\n', '\r', ';', '}']) || rest.starts_with("//");
-    (ends && !rest.trim_start().starts_with(['.', '?', ':', '+'])).then_some(level)
+    // The next line, or one after comments, may go on with it.
+    let mut next = rest.trim_start();
+    while let Some(end) = next.starts_with("//").then_some("\n").or_else(|| next.starts_with("/*").then_some("*/")) {
+        next = next.split_once(end).map_or("", |(_, next)| next).trim_start();
+    }
+    (ends && !next.starts_with(['.', '?', ':', '+'])).then_some(level)
 }
 
 /// A number, a string of one, or a version of the catalog, and what follows it.
@@ -284,6 +385,8 @@ mod tests {
             "sourceCompatibility '11'",
             "java.sourceCompatibility.set(JavaVersion.VERSION_26)",
             "targetCompatibility = sourceCompatibility\ntargetCompatibility = JavaVersion.VERSION_1_7",
+            "sourceCompatibility = 17 // .of it\n/* and\nso */ targetCompatibility = 17",
+            "import org.gradle.api.JavaVersion\nval level = JavaVersion.VERSION_17",
             "import org.gradle.jvm.toolchain.JavaLanguageVersion\nlanguageVersion = JavaLanguageVersion.of(17)",
             "jvmToolchain(21)\njvmToolchain { languageVersion.set(JavaLanguageVersion.of(libs.versions.java.source.get())) }",
         ] {
@@ -299,7 +402,11 @@ mod tests {
             "sourceCompatibility = if (old) JavaVersion.VERSION_1_7 else JavaVersion.VERSION_17",
             "sourceCompatibility = JavaVersion.VERSION_17.takeIf { new }",
             "sourceCompatibility = JavaVersion.VERSION_17\n    .takeIf { new }",
+            "sourceCompatibility = JavaVersion.VERSION_17 // or\n    /* later */ .takeIf { new }",
             "setProperty(\"sourceCompatibility\", 7)",
+            "object JavaVersion { val VERSION_17 = old }",
+            "import com.example.JavaVersion",
+            "import com.example.Levels as JavaVersion",
         ] {
             assert_eq!(levels(s), JavaLevels { unread: true, ..GOOD }, "{s}");
         }

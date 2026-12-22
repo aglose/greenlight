@@ -668,7 +668,12 @@ impl Visit<'_, '_> {
         // What lint would have to evaluate is not looked into (a miss).
         let mut rendered = Vec::new();
         if f.text(at).starts_with(b"\"") {
-            render(f, at, &mut rendered);
+            if f.tree.k(at) == K::DotQualified {
+                // `"g:n:VERSION".replace("VERSION", v)` counts as written.
+                rendered.extend_from_slice(f.text(at));
+            } else {
+                render(f, at, &mut rendered);
+            }
         }
         if super::java_level::is_processor(&rendered) {
             self.found.push((value, Out::Lifecycle(value)));

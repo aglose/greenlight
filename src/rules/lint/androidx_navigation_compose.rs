@@ -118,7 +118,7 @@ fn is_visited(f: &KtFile, call: u32) -> bool {
 }
 
 /// Whether `callee` takes the arguments of the call, going by their classes. `None`: not known.
-fn takes(cx: &mut Typed, call: u32, callee: &Callee) -> Option<bool> {
+pub(super) fn takes(cx: &mut Typed, call: u32, callee: &Callee) -> Option<bool> {
     let Some(args) = cx.arguments(call, callee) else { return Some(false) };
     let mut known = true;
     for (e, i) in args {
@@ -134,6 +134,11 @@ fn takes(cx: &mut Typed, call: u32, callee: &Callee) -> Option<bool> {
                 continue;
             }
         };
+        // `*values` is an array of what the parameter takes.
+        if cx.f.tree.parent_of(e).is_some_and(|a| cx.f.tree.k(a) == K::ValueArgument && cx.f.own_token(a, T::Mul).is_some()) {
+            known = false;
+            continue;
+        }
         let value = match (cx.sem.value_of(e), &parameter) {
             (Value::Ty(t), _) => ty::fq_of(&t).map(str::to_string),
             (Value::Ilt, _) => Some("kotlin.Int".to_string()),

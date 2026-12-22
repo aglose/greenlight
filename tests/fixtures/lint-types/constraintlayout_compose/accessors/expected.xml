@@ -1,0 +1,2304 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;accessors&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="accessors"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="131"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(c, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="132"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(e, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="133"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(this@Chains.a, b)"
+        errorLine2="                                             ~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="139"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="102"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val (a, b) = scope.createRefsFor(&quot;a&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="12"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val (a, b) = scope.createRefsFor(&quot;a&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="15"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val (a, b) = scope.createRefsFor(&quot;a&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="21"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val x = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="23"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val (a, b) = scope.createRefsFor(&quot;a&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="25"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val (a, b) = scope.createRefsFor(&quot;a&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="28"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val (a, b) = scope.createRefsFor(&quot;a&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="34"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    fun f() { val (a, b) = scope.createRefsFor(s) }"
+        errorLine2="                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="44"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    companion object { fun g() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="46"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="fun takesValue(w: Wrapped) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="49"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @JvmSynthetic fun synthetic() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="52"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @JvmName(&quot;other&quot;) fun named() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="53"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @Deprecated(&quot;&quot;, level = DeprecationLevel.HIDDEN) fun hidden() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="54"
+            column="88"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @Deprecated(&quot;&quot;, level = DeprecationLevel.HIDDEN) val hiddenProperty: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="55"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    private fun private() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="56"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    internal fun internal() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="57"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    protected fun protected() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="58"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    private val privateProperty get() = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="59"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @JvmField val field = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="60"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @JvmStatic fun wrong() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="61"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    inline fun &lt;reified T> reified(t: T) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="62"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    suspend fun suspending() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="64"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    tailrec fun tail() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="65"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    operator fun invoke() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="66"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        private set(value) { val (a, b) = scope.createRefsFor(&quot;a&quot;); field = value }"
+        errorLine2="                                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="68"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return field }"
+        errorLine2="                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="70"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val inCompanion = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="72"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        @JvmStatic fun static() { val (a, b) = scope.createRefsFor(C) }"
+        errorLine2="                                                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="74"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        @JvmStatic fun static() { val (a, b) = scope.createRefsFor(C) }"
+        errorLine2="                                                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="74"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        init { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="75"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    init { val (a, b) = scope.createRefsFor(C) }"
+        errorLine2="                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="77"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="81"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    private fun g() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="82"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    companion object { val x = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 } }"
+        errorLine2="                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="83"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="fun interface Sam { fun f(); fun g() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="86"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val sam = Sam { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="88"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="data object Data { fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="90"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="sealed class Sealed { class One : Sealed() { fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } } }"
+        errorLine2="                                                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="92"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    A(1) { override fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } },"
+        errorLine2="                                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="95"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    open fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                      ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="97"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    init { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="98"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="annotation class Anno { companion object { fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } } }"
+        errorLine2="                                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="101"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="@JvmName(&quot;renamed&quot;) fun renamed() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="103"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="@JvmSynthetic fun syntheticTop() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                      ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="104"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="@Deprecated(&quot;&quot;, level = DeprecationLevel.HIDDEN) fun hiddenTop() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                                      ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="105"
+            column="87"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="private fun privateTop() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="106"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="@JvmOverloads fun overloads(x: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }, y: Int = 1) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="107"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="@JvmOverloads fun overloads(x: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }, y: Int = 1) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="107"
+            column="121"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val String.extensionProperty: Int get() { val (a, b) = scope.createRefsFor(this); return 1 }"
+        errorLine2="                                                             ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="108"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="var both: Int = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="109"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return field }"
+        errorLine2="                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="110"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    set(v) { val (a, b) = scope.createRefsFor(&quot;a&quot;); field = v }"
+        errorLine2="                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="111"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val (a, b) = scope.createRefsFor(&quot;a&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="115"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        class Deep { init { val (c, d) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="116"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val x: Any by lazy { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="118"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        override fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="120"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val (a, b) = scope.createRefsFor(&quot;a&quot;)"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="123"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    A(run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) {"
+        errorLine2="                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="9"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val p = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="11"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val g: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="12"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        override fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="13"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        fun h() { class L { fun g() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }; object { fun g() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } } }"
+        errorLine2="                                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="15"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        fun h() { class L { fun g() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }; object { fun g() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } } }"
+        errorLine2="                                                                                                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="15"
+            column="120"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="class HiddenConstructor @JvmSynthetic constructor(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) : Open(run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) {"
+        errorLine2="                                                                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="20"
+            column="90"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="class HiddenConstructor @JvmSynthetic constructor(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) : Open(run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) {"
+        errorLine2="                                                                                                                                                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="20"
+            column="147"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    init { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="21"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val p = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="22"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @JvmSynthetic constructor(i: Int, j: Int) : this(i) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                             ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="23"
+            column="78"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    constructor(i: Int, j: Int, k: Int) : this(i) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="24"
+            column="72"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @JvmSynthetic fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="25"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="class PrivateConstructor private constructor(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) {"
+        errorLine2="                                                                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="28"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="class PrivateConstructor private constructor(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) {"
+        errorLine2="                                                                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="28"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    init { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="29"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @SinceKotlin(&quot;99.0&quot;) constructor(i: Int, j: Int) : this(i) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="30"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="class SinceConstructor @SinceKotlin(&quot;99.0&quot;) constructor(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) {"
+        errorLine2="                                                                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="33"
+            column="96"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    init { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="34"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @SinceKotlin(&quot;99.0&quot;) val p = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="35"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @SinceKotlin(&quot;99.0&quot;) val q by lazy { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="36"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="@SinceKotlin(&quot;99.0&quot;) class SinceClass { init { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="39"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="40"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="annotation class Ann(val x: String = &quot;a&quot;) { class In { fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } } }"
+        errorLine2="                                                                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="42"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="object O : Open(run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { init { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="44"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="object O : Open(run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { init { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                                                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="44"
+            column="95"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="interface I { val x: Any get() = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="46"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    object In { init { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="47"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    companion object { init { val (a, b) = scope.createRefsFor(&quot;a&quot;) } } }"
+        errorLine2="                                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="48"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="class ByDelegate(d: Any? = null) : Comparable&lt;Any> by (run { val (a, b) = scope.createRefsFor(&quot;a&quot;); TODO() }) {"
+        errorLine2="                                                                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="50"
+            column="81"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    companion object { @JvmStatic val s: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="51"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    companion object { @JvmStatic val s: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="51"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        @JvmField val f = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="52"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        @JvmStatic var v: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="53"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        @JvmStatic var v: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="53"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            set(value) { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="54"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            set(value) { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="54"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="data class D(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }, var y: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { lateinit var z: Any }"
+        errorLine2="                                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="57"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="data class D(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }, var y: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { lateinit var z: Any }"
+        errorLine2="                                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="57"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="data class D(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }, var y: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { lateinit var z: Any }"
+        errorLine2="                                                                                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="57"
+            column="116"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="data class D(val x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }, var y: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { lateinit var z: Any }"
+        errorLine2="                                                                                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="57"
+            column="116"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="class NoVal(x: Any? = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { val y = x }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="58"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="fun main(args: Array&lt;String>) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="60"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="external fun ext(x: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 })"
+        errorLine2="                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="61"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="abstract class Q { abstract fun f(x: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }); @Throws(Exception::class) protected abstract val i: Int }"
+        errorLine2="                                                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="62"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="fun &lt;T> generic(t: T, f: (T) -> Unit = { val (a, b) = scope.createRefsFor(&quot;a&quot;) }) where T : Any { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="63"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="fun &lt;T> generic(t: T, f: (T) -> Unit = { val (a, b) = scope.createRefsFor(&quot;a&quot;) }) where T : Any { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                                                                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Entries.kt"
+            line="63"
+            column="118"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val topGetter: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="13"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val topInitializer = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="16"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val topDelegate by lazy { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                             ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="19"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return field }"
+        errorLine2="                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="23"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    set(value) { val (a, b) = scope.createRefsFor(&quot;a&quot;); field = value }"
+        errorLine2="                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="24"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val String.positional: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                      ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="27"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val error: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="30"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val warning: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="33"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val siteGetter: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="36"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="43"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val x: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="52"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="53"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    init { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="54"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val getter: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="59"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val o = object { fun f() { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                                      ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="63"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        fun g() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="64"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val initializer = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="69"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val delegate by lazy { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }"
+        errorLine2="                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="72"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    private val private: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="75"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    fun function(d: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="78"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    fun function(d: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 }) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                                                                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="78"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    constructor() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="81"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        val inCompanion: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="85"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val getter: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="91"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    @Deprecated(&quot;&quot;, level = DeprecationLevel.HIDDEN) val p: Any = run { val (a, b) = scope.createRefsFor(&quot;a&quot;); 1 },"
+        errorLine2="                                                                                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="95"
+            column="92"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="@PublishedApi internal val published: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="108"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    override val getter: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="112"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    fun function() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="115"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Hidden.kt"
+            line="121"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="val getter: Any get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Multi.kt"
+            line="11"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    get() { val (a, b) = scope.createRefsFor(&quot;a&quot;); return 1 }"
+        errorLine2="                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Multi.kt"
+            line="13"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    set(value) { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Multi.kt"
+            line="14"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="fun function() { val (a, b) = scope.createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Multi.kt"
+            line="15"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="class C { init { val (a, b) = scope.createRefsFor(&quot;a&quot;) } }"
+        errorLine2="                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Multi.kt"
+            line="16"
+            column="37"/>
+    </issue>
+
+</issues>

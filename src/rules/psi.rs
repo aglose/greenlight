@@ -101,6 +101,12 @@ pub fn body_expression(f: &KtFile, fun: u32) -> Option<u32> {
     None
 }
 
+/// The value a variable of `val (a, b) = value` takes its part of; none for those of a lambda's
+/// parameter or a loop.
+pub fn destructured(f: &KtFile, entry: u32) -> Option<u32> {
+    f.tree.parent_of(entry).filter(|&d| f.tree.k(d) == K::DestructuringDeclaration).and_then(|d| f.tree.last_child(d)).filter(|&v| is_expression(f.tree.k(v)))
+}
+
 /// A property's initializer: the expression after its `=`.
 pub fn initializer(f: &KtFile, prop: u32) -> Option<u32> {
     let eq = f.own_token(prop, T::Eq)?;

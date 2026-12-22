@@ -608,7 +608,9 @@ impl<'a> Sem<'a> {
             return Vec::new();
         }
         let Some(c) = self.class(fq) else { return Vec::new() };
-        self.class_tparams(&c).into_iter().map(Arc::from).zip(args.iter().map(|a| a.ty.clone())).collect()
+        // What a `C<in X>` gives is no `X`.
+        let given = |a: &TyArg| if a.variance == Variance::In { Ty::Unknown } else { a.ty.clone() };
+        self.class_tparams(&c).into_iter().map(Arc::from).zip(args.iter().map(given)).collect()
     }
 
     // --- contexts and type text -----------------------------------------------------------

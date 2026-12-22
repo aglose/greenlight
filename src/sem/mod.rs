@@ -279,6 +279,9 @@ pub struct Recv {
     pub ty: Ty,
     /// The class, object, object literal or enum entry in this file whose `this` it is.
     pub node: Option<u32>,
+    /// Seen from a class in it that is not `inner`: there is no `this`, only what is static (nested
+    /// classes, enum entries, Java's static members).
+    pub outer: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -312,10 +315,10 @@ pub struct Cursor {
     /// 0 while the local declarations are looked through, all the way out; 1 for the receivers
     /// and the file after them.
     phase: u8,
-    /// The classes from here out are around a nested class that is not `inner`, or an object: their
-    /// instances are no receivers (an object still is), only what is nested in them and their
-    /// companions are in scope.
-    statics: bool,
+    /// Whether the walk came out of a nested class that is not `inner`.
+    outer: bool,
+    /// How many companions of superclasses it has given (stage 3).
+    supers: usize,
     /// Whether the place is in the parameters of a secondary constructor, or in what it passes to
     /// another one: the class it is of has no instance yet.
     unbuilt: bool,
@@ -374,6 +377,8 @@ pub struct Sem<'a> {
     /// The receiver `resolve_value` last found a member on: the node that gives it, and whether
     /// it is that class's companion.
     pub(crate) last_owner: Option<(u32, bool)>,
+    /// `super_companions` by class node.
+    super_comps: FxMap<u32, Rc<Vec<Ty>>>,
     /// `flow::NameIdx` of each body asked about, by its root.
     pub(crate) name_idx: FxMap<u32, Rc<flow::NameIdx>>,
     /// Whether the file parsed without errors, once asked (`flow::Sem::flow_ok`).
@@ -435,6 +440,17 @@ impl Sem<'_> {
     }
 }
 
+/// Whether a class-like node is a member of its class that has no `this` of it: a nested class that is
+/// not `inner`, an object, an enum entry.
+pub(crate) fn is_nested(f: &KtFile, class: u32) -> bool {
+    f.tree.parent_of(class).is_some_and(|b| f.tree.k(b) == K::ClassBody)
+        && match f.tree.k(class) {
+            K::Class => !f.has_modifier(class, crate::kotlin::Soft::Inner),
+            K::ObjectDeclaration | K::EnumEntry => true,
+            _ => false,
+        }
+}
+
 /// `GREENLIGHT_TRACE=<end of a file's path>:<line>` or `…:<from>-<to>`: what the resolver finds
 /// for the calls, lambdas and expressions that start on those lines (line 0: every line) is
 /// printed to standard error.
@@ -487,7 +503,7 @@ pub(crate) fn name_str(mut b: &[u8]) -> &str {
 impl<'a> Sem<'a> {
     pub fn new(f: &'a KtFile<'a>, w: &'a World, fs: &'a FileStub, c: &'a mut Cache) -> Sem<'a> {
         let Spare { types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, recvs, envs, lres, cands, fitting, flows, flow_idx, name_idx } = std::mem::take(&mut c.spare);
-        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, prefit: FxMap::default(), fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, parsed_clean: None, builtins: false, ignore_unresolved_supers: false, mec: None }
+        Sem { f, w, fs, c, types, type_refs, vals, quals, getters, call_kinds, flow_types, lams, busy: Vec::new(), bodies: Vec::new(), cut: usize::MAX, scopes: FxMap::default(), recvs, node_decl: None, inner_exts: None, trace: trace_line(f.path), envs, lres, casts: None, locals: None, cands, prefit: FxMap::default(), fitting, flows, flow_idx, flow_depth: 0, vague: 0, last_owner: None, name_idx, super_comps: FxMap::default(), parsed_clean: None, builtins: false, ignore_unresolved_supers: false, mec: None }
     }
 
     pub fn why(&mut self, w: Why) -> Why {
@@ -786,6 +802,7 @@ impl<'a> Sem<'a> {
             flow_depth: 0,
             vague: 0,
             last_owner: None,
+            super_comps: FxMap::default(),
             name_idx: FxMap::default(),
             parsed_clean: self.parsed_clean,
             builtins: false,
@@ -1474,6 +1491,11 @@ impl<'a> Sem<'a> {
                     Some(o) => *o == t,
                 }
             };
+            // An `expect` function and its `actual`, all in one module here: the call is ambiguous.
+            let twice = |a: &Sig, b: &Sig| a.decl.is_some() && b.decl.is_some() && a.owner == b.owner && a.params.len() == b.params.len() && a.params.iter().zip(&b.params).all(|(x, y)| x.ty == y.ty && x.vararg == y.vararg);
+            if funs.iter().enumerate().any(|(i, a)| funs[i + 1..].iter().any(|b| twice(a, b))) {
+                return Ty::Unknown;
+            }
             for f in funs {
                 if !put(f.ret.clone()) {
                     return Ty::Unknown;
@@ -1798,7 +1820,9 @@ impl<'a> Sem<'a> {
             let ienv = self.env_of(&item);
             for s in own.iter() {
                 if s.kind != SigKind::Ctor && (!visible_only || self.visible(s)) {
-                    out.push(Mem { sig: s.clone(), env: ienv.clone() });
+                    // (A function's own `T` is not the class's.)
+                    let env = if s.tparams.is_empty() { ienv.clone() } else { ienv.iter().filter(|(k, _)| !s.tparams.iter().any(|t| **t == **k)).cloned().collect() };
+                    out.push(Mem { sig: s.clone(), env });
                 }
             }
         }
@@ -1964,13 +1988,13 @@ impl<'a> Sem<'a> {
     // --- the scopes around a place in the file --------------------------------------------
 
     pub fn cursor(&self, at: u32) -> Cursor {
-        Cursor { origin: at, n: at, below: at, stage: 0, phase: 0, statics: false, unbuilt: false, done: false }
+        Cursor { origin: at, n: at, below: at, stage: 0, phase: 0, outer: false, supers: 0, unbuilt: false, done: false }
     }
 
     /// A cursor that starts directly at phase 1 (implicit receivers and file), skipping local
     /// declarations when the caller only inspects receivers.
     pub(crate) fn recv_cursor(&self, at: u32) -> Cursor {
-        Cursor { origin: at, n: at, below: at, stage: 0, phase: 1, statics: false, unbuilt: false, done: false }
+        Cursor { origin: at, n: at, below: at, stage: 0, phase: 1, outer: false, supers: 0, unbuilt: false, done: false }
     }
 
     fn decl_index(&mut self) -> &FxMap<u32, u32> {
@@ -2018,6 +2042,13 @@ impl<'a> Sem<'a> {
         }
     }
 
+    /// `name` of `context(name: Type)` before a function or property.
+    fn context_param_named(&self, owner: u32, name: &[u8]) -> Option<u32> {
+        let f = self.f;
+        let list = f.tree.child(f.tree.child(owner, K::ModifierList)?, K::ContextReceiverList)?;
+        f.tree.children(list).find(|&p| f.tree.k(p) == K::ValueParameter && f.name(p).map(name_b) == Some(name_b(name)))
+    }
+
     fn param_named(&self, owner: u32, name: &[u8]) -> Option<u32> {
         let f = self.f;
         let list = f.tree.child(owner, K::ValueParameterList)?;
@@ -2046,8 +2077,8 @@ impl<'a> Sem<'a> {
             return r.clone();
         }
         let r = match self.class_fq_of_node(class) {
-            Some(fq) if self.classifier(&fq).is_some() => Recv { ty: self.self_type(&fq), node: Some(class) },
-            _ => Recv { ty: Ty::Unknown, node: Some(class) },
+            Some(fq) if self.classifier(&fq).is_some() => Recv { ty: self.self_type(&fq), node: Some(class), outer: false },
+            _ => Recv { ty: Ty::Unknown, node: Some(class), outer: false },
         };
         self.recvs.insert(class, r.clone());
         r
@@ -2062,50 +2093,11 @@ impl<'a> Sem<'a> {
         }
     }
 
-    /// The companion object of the nearest superclass of a class-like node of this file whose
-    /// companion has a member `name`: those are in scope in the class too.
-    fn inherited_companion(&mut self, class: u32, name: &[u8]) -> Option<Recv> {
-        if self.f.tree.child(class, K::SuperTypeList).is_none() {
-            return None;
-        }
-        for s in self.node_supers(class).0 {
-            let Some(fq) = ty::fq_of(&s) else { continue };
-            let lin = self.lin(fq);
-            for item in &lin.items {
-                let Some(fq) = ty::fq_of(item) else { continue };
-                let interface = match self.class(fq) {
-                    Some(Cls::Proj(id)) => self.w.decl(id).kind == DeclKind::Interface,
-                    Some(Cls::Lib(l)) => l.kind == cp::ClassKind::Interface,
-                    None => continue,
-                };
-                if interface {
-                    continue;
-                }
-                let companion = self.object_type(fq);
-                let hidden = ty::fq_of(&companion).is_none_or(|c| self.class(c).is_none() || self.is_hidden_class(c));
-                if !hidden && !self.members(&companion, name_str(name)).0.is_empty() {
-                    return Some(Recv { ty: companion, node: None });
-                }
-            }
-        }
-        None
-    }
-
     /// The next scope that may declare `name`, in the order the compiler looks: every local
     /// scope from the innermost out (a local declaration wins over a member even of a class
-    /// declared inside its function), then the implicit receivers from the innermost out, then
-    /// the file. `None` after the file.
+    /// declared inside its function), then the implicit receivers from the innermost out (with a
+    /// class's, the constructor's `val`s its initializers see), then the file. `None` after the file.
     pub fn next_level(&mut self, cur: &mut Cursor, name: &[u8]) -> Option<Level> {
-        loop {
-            let l = self.walk(cur, name)?;
-            match (&l, cur.phase) {
-                (Level::Locals(_), 1) => {}
-                _ => return Some(l),
-            }
-        }
-    }
-
-    fn walk(&mut self, cur: &mut Cursor, name: &[u8]) -> Option<Level> {
         let f = self.f;
         if cur.done {
             return None;
@@ -2127,7 +2119,7 @@ impl<'a> Sem<'a> {
                             return Some(Level::Unknown(self.why(Why::Lambda)));
                         }
                         if let Some(r) = &sig.recv {
-                            return Some(Level::Recv(Recv { ty: r.clone(), node: None }));
+                            return Some(Level::Recv(Recv { ty: r.clone(), node: None, outer: false }));
                         }
                     }
                     (K::Fun | K::Property, 1) => {
@@ -2135,48 +2127,40 @@ impl<'a> Sem<'a> {
                         if let Some(r) = recv {
                             // A parameter's default or the receiver type itself is outside `this`.
                             let t = self.type_of_ref(r);
-                            return Some(Level::Recv(Recv { ty: t, node: None }));
+                            return Some(Level::Recv(Recv { ty: t, node: None, outer: false }));
                         }
                     }
                     (K::Class | K::ObjectDeclaration | K::EnumEntry, 1) => {
                         cur.stage = 2;
-                        let r = self.class_recv(n);
-                        let no_instance = std::mem::take(&mut cur.unbuilt) || cur.statics;
-                        if no_instance && f.tree.k(n) == K::Class {
-                            let (members, _, complete) = self.recv_members(&r, name);
-                            let nested = ty::fq_of(&r.ty).is_some_and(|fq| self.static_value(fq, name_str(name)).is_some());
-                            // What a Java superclass declares static is inherited.
-                            if !nested && !members.iter().any(|m| m.sig.flags & flag::STATIC != 0) {
-                                if complete || self.ignore_unresolved_supers {
-                                    continue;
-                                }
-                                return Some(Level::Unknown(self.why(Why::Supertype)));
-                            }
-                            // The receiver would give an instance member of the name instead.
-                            if members.iter().any(|m| m.sig.flags & flag::STATIC == 0) {
-                                return Some(Level::Unknown(self.why(Why::Unsupported)));
-                            }
+                        // (An object is there for its nested classes too.)
+                        let outer = (cur.outer || std::mem::take(&mut cur.unbuilt)) && f.tree.k(n) != K::ObjectDeclaration;
+                        // Whoever looks for `this` itself wants none that is not there.
+                        if outer && name == b"\0this" {
+                            continue;
                         }
-                        return Some(Level::Recv(r));
+                        let r = self.class_recv(n);
+                        return Some(Level::Recv(Recv { outer, ..r }));
                     }
                     (K::Class | K::ObjectDeclaration | K::EnumEntry, 2) => {
+                        cur.stage = 3;
                         // The companion object's members are in scope in the class.
                         if let Some(body) = f.tree.child(n, K::ClassBody) {
                             let comp = f.tree.children(body).find(|&c| f.tree.k(c) == K::ObjectDeclaration && crate::rules::psi::is_companion(f, c));
                             if let Some(comp) = comp {
-                                cur.stage = 3;
                                 let r = self.class_recv(comp);
                                 return Some(Level::Recv(r));
                             }
                         }
-                        if let Some(r) = self.inherited_companion(n, name) {
-                            return Some(Level::Recv(r));
-                        }
                     }
                     (K::Class | K::ObjectDeclaration | K::EnumEntry, 3) => {
-                        if let Some(r) = self.inherited_companion(n, name) {
-                            return Some(Level::Recv(r));
+                        // And those of its superclasses' companions.
+                        let supers = self.super_companions(n);
+                        if let Some(ty) = supers.get(cur.supers) {
+                            cur.stage = 3;
+                            cur.supers += 1;
+                            return Some(Level::Recv(Recv { ty: ty.clone(), node: None, outer: false }));
                         }
+                        cur.supers = 0;
                     }
                     _ => {}
                 }
@@ -2197,6 +2181,7 @@ impl<'a> Sem<'a> {
             cur.below = from;
             cur.n = p;
             if cur.phase == 1 {
+                cur.outer |= is_nested(f, from);
                 match f.tree.k(p) {
                     K::FunctionLiteral => cur.stage = 1,
                     K::Fun => {
@@ -2213,19 +2198,20 @@ impl<'a> Sem<'a> {
                     K::Class | K::ObjectDeclaration | K::EnumEntry => match f.tree.k(from) {
                         K::ClassBody => {
                             cur.stage = 1;
-                            cur.statics |= match f.tree.k(below) {
-                                K::Class => !f.has_modifier(below, crate::kotlin::Soft::Inner),
-                                k => k == K::ObjectDeclaration,
-                            };
+                            if let Some(prm) = self.initializer_param(p, below, cur.origin, name).filter(|&prm| self.is_property_param(prm)) {
+                                return Some(Level::Locals(vec![Local::CtorParam(prm)]));
+                            }
                         }
                         K::SuperTypeList | K::PrimaryConstructor => cur.stage = 2,
-                        // An enum entry's arguments: there is no enum yet.
-                        K::ValueArgumentList => cur.statics = true,
                         _ => {}
                     },
                     K::SecondaryConstructor => cur.unbuilt = matches!(f.tree.k(from), K::ValueParameterList | K::ConstructorDelegationCall),
                     _ => {}
                 }
+                continue;
+            }
+            // Nothing is called `_`.
+            if name_b(name) == b"_" {
                 continue;
             }
             match f.tree.k(p) {
@@ -2258,19 +2244,15 @@ impl<'a> Sem<'a> {
                     let in_signature = f.tree.k(from) == K::TypeReference || f.tree.k(from) == K::TypeParameterList || f.tree.k(from) == K::ModifierList;
                     if !in_signature {
                         cur.stage = 1;
-                        if let Some(prm) = self.param_named(p, name) {
-                            // A default value sees the parameters before it.
-                            if f.tree.k(from) != K::ValueParameterList || prm < below {
-                                return Some(Level::Locals(vec![Local::Var(prm)]));
-                            }
+                        // (In a default value too the name is a later parameter's: an error.)
+                        if let Some(prm) = self.param_named(p, name).or_else(|| self.context_param_named(p, name)) {
+                            return Some(Level::Locals(vec![Local::Var(prm)]));
                         }
                     }
                 }
                 K::SecondaryConstructor | K::PrimaryConstructor => {
                     if let Some(prm) = self.param_named(p, name) {
-                        if f.tree.k(from) != K::ValueParameterList || prm < below {
-                            return Some(Level::Locals(vec![Local::Var(prm)]));
-                        }
+                        return Some(Level::Locals(vec![Local::Var(prm)]));
                     }
                 }
                 K::PropertyAccessor => {
@@ -2284,6 +2266,9 @@ impl<'a> Sem<'a> {
                 K::Property => {
                     if f.tree.k(from) != K::TypeReference && f.tree.k(from) != K::ModifierList {
                         cur.stage = 1;
+                        if let Some(prm) = self.context_param_named(p, name) {
+                            return Some(Level::Locals(vec![Local::Var(prm)]));
+                        }
                     }
                 }
                 K::For => {
@@ -2303,14 +2288,15 @@ impl<'a> Sem<'a> {
                         }
                     }
                 }
-                // The condition sees what the body declares.
+                // `do { val x = … } while (x)`: the condition sees what the body declares.
                 K::DoWhile if f.tree.k(from) != K::Body => {
-                    if let Some(block) = f.tree.child(p, K::Body).and_then(|b| f.tree.child(b, K::Block)) {
-                        let mut ls = Vec::new();
-                        self.local_names(block, from, name, &mut ls);
-                        if !ls.is_empty() {
-                            return Some(Level::Locals(ls));
-                        }
+                    let block = f.tree.child(p, K::Body).and_then(|b| f.tree.child(b, K::Block));
+                    let mut ls = Vec::new();
+                    if let Some(b) = block {
+                        self.local_names(b, u32::MAX, name, &mut ls);
+                    }
+                    if !ls.is_empty() {
+                        return Some(Level::Locals(ls));
                     }
                 }
                 K::When => {
@@ -2330,17 +2316,9 @@ impl<'a> Sem<'a> {
                     match f.tree.k(from) {
                         K::ClassBody => {
                             cur.stage = 1;
-                            // An initializer (a property's value or delegate, an `init` block)
-                            // sees the primary constructor's parameters, before the members.
-                            let init = match f.tree.k(below) {
-                                K::ClassInitializer => true,
-                                K::Property => self.in_initializer_of(cur.origin, below),
-                                _ => false,
-                            };
-                            if init {
-                                if let Some(prm) = primary.and_then(|pc| self.param_named(pc, name)) {
-                                    return Some(Level::Locals(vec![Local::CtorParam(prm)]));
-                                }
+                            // (One that is a property too comes with the class's members.)
+                            if let Some(prm) = self.initializer_param(p, below, cur.origin, name).filter(|&prm| !self.is_property_param(prm)) {
+                                return Some(Level::Locals(vec![Local::CtorParam(prm)]));
                             }
                         }
                         K::SuperTypeList => {
@@ -2358,6 +2336,66 @@ impl<'a> Sem<'a> {
                 _ => {}
             }
         }
+    }
+
+    /// The primary constructor's parameter `name` of the class `class`, where `at` is in what sees it:
+    /// an initializer (a property's value or delegate, an `init` block), `member` of the class's body.
+    fn initializer_param(&self, class: u32, member: u32, at: u32, name: &[u8]) -> Option<u32> {
+        let f = self.f;
+        let init = match f.tree.k(member) {
+            K::ClassInitializer => true,
+            K::Property => self.in_initializer_of(at, member),
+            _ => false,
+        };
+        self.param_named(f.tree.child(class, K::PrimaryConstructor).filter(|_| init)?, name)
+    }
+
+    /// The `val` or `var` of a primary constructor that `name` at `at` is, in an initializer of its
+    /// class, where no receiver is nearer.
+    fn initializer_property(&self, at: u32, name: &[u8]) -> Option<u32> {
+        let f = self.f;
+        let mut member = at;
+        while let Some(body) = f.tree.parent_of(member) {
+            if f.tree.k(body) == K::ClassBody {
+                let class = f.tree.parent_of(body)?;
+                if let Some(prm) = self.initializer_param(class, member, at, name) {
+                    return self.is_property_param(prm).then_some(prm);
+                }
+            }
+            member = body;
+        }
+        None
+    }
+
+    fn is_property_param(&self, prm: u32) -> bool {
+        self.f.own_token(prm, T::Val).is_some() || self.f.own_token(prm, T::Var).is_some()
+    }
+
+    /// Whether an object is known, and not private to its class.
+    fn is_open_object(&mut self, object: &Ty) -> bool {
+        ty::fq_of(object).is_some_and(|fq| self.class(fq).is_some() && !self.is_hidden_class(fq))
+    }
+
+    /// The companion objects of the superclasses of a class-like node of this file, the nearest first.
+    /// (An interface's is not in the scope of what implements it.)
+    fn super_companions(&mut self, class: u32) -> Rc<Vec<Ty>> {
+        if let Some(c) = self.super_comps.get(&class) {
+            return c.clone();
+        }
+        let mut out = Vec::new();
+        for t in self.node_supers(class).0 {
+            let Some(fq) = ty::fq_of(&t) else { continue };
+            let lin = self.lin(fq);
+            for item in lin.items.iter().filter_map(ty::fq_of) {
+                let companion = self.object_type(item);
+                if companion != Ty::Unknown && !ty::is_class(&companion, item) && !self.is_interface(item) && self.is_open_object(&companion) && !out.contains(&companion) {
+                    out.push(companion);
+                }
+            }
+        }
+        let out = Rc::new(out);
+        self.super_comps.insert(class, out.clone());
+        out
     }
 
     /// Whether `n` is inside the value or delegate of the member property `prop` (not in one of

@@ -153,6 +153,9 @@ fetch "$gmaven" androidx.compose.ui ui-util-android 1.13.0 aar
 # InstantAppCall: 18.2.0 deprecates the method, so lint reports only the versions before it.
 fetch "$gmaven" com.google.android.gms play-services-instantapps 18.1.0 aar
 fetch "$gmaven" com.google.android.gms play-services-instantapps 18.2.0 aar
+# Coil: its check ships in coil-core's lint.jar, and coil has ImageView.load.
+fetch "$mcentral" io.coil-kt.coil3 coil-core-android 3.7.0 aar
+fetch "$mcentral" io.coil-kt.coil3 coil-android 3.7.0 aar
 # UAST and the IntelliJ core lint-api 32.6.0-alpha02 compiles against: what UElementAsPsi checks.
 fetch "$gmaven" com.android.tools.external.org-jetbrains uast 32.6.0-alpha02
 fetch "$gmaven" com.android.tools.external.com-intellij intellij-core 32.6.0-alpha02
@@ -247,6 +250,8 @@ mkdir -p "$(dirname "$list")"
   echo "$dir/ui-util-android-1.13.0.aar"
   echo "$dir/play-services-instantapps-18.1.0.aar"
   echo "$dir/play-services-instantapps-18.2.0.aar"
+  echo "$dir/coil-core-android-3.7.0.aar"
+  echo "$dir/coil-android-3.7.0.aar"
   echo "$dir/uast-32.6.0-alpha02.jar"
   echo "$dir/intellij-core-32.6.0-alpha02.jar"
 } > "$list"

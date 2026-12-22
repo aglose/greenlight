@@ -577,6 +577,50 @@ Left to lint (`parameter_types`: 38 missed, `imports`: 35, `scopes`: 25, `receiv
   so in a file of the library's own package, and the construction of a class called so; greenlight
   does not (5 missed).
 
+## `CoilErrorFunction` (`coil.rs`)
+
+Against lint 9.6 with the lint.jar of coil-core-android 3.7.0 (3.6.3 in the Gradle case): 1279 of the
+1881 findings of `tests/fixtures/lint-types/coil/*`, none extra. Left to lint:
+
+- **`error(…)` that may be another function than `kotlin.error`.** The compiler takes the nearest
+  `error` that accepts the argument, so every one before `kotlin.error` must certainly refuse it: the
+  builder's members `error(Image?)` and `error((ImageRequest) -> Image?)`, and those of the classes,
+  receivers, imports and files around. That is not certain with a superclass, receiver, import or argument
+  greenlight cannot resolve (Java sources of the project, a file that imports a class's members with
+  `*`), a parameter of a type that Kotlin maps to Java's (`java.lang.Number`), a callable reference or a
+  suspend function as the argument, or a receiver typed by a type parameter.
+- **An argument whose type is not worked out**: `error(1 to 2)`, `error(1..2)`, `error(1u)`, a
+  conditional over `R.drawable.x`, `R.styleable.x`, and a value initialized with `R.drawable.x`. (An
+  `R.drawable.x` written in the call is known to be an `Int` in a Gradle build, where the class is
+  generated; lint's command line has no `R`.) Nor is a constant (`1.toInt()`) where a nearer `error`
+  takes a number.
+- **The call around the lambda**: a value of a function type (`named { error("x") }`), a function with
+  several overloads that greenlight does not choose between (`sumOf { x ?: error("x") }`: lint finds none
+  where they are ambiguous), one that is `@Deprecated` at level `HIDDEN` or has context parameters, one
+  beside a value or an extension property of its name that can be called there, a member of a local
+  class, a superclass's constructor call.
+- **A type with an argument greenlight does not know**, around the lambda (`(builder to 1).let { … }`): it
+  may be `Nothing`, and Java then has no type arguments at all.
+- **A lambda whose expected type is not worked out**, around the builder's: the operand of an operator or
+  of `?:`, a value put in a map, one of several arguments for the same type parameter, an argument whose
+  type parameter another call infers.
+- **The second of two findings at one place**: lint visits some code twice (the default value of a
+  constructor's property, `init` blocks of a class whose parameters all have defaults) and reports it
+  as often.
+- **Views and builders of an unknown type**: `by lazy { ImageView(context) }`, the values of a map, a
+  destructured `Pair`, a generated view binding class.
+- **A value that may be known to be `null`** at the call, because the code before it in the function compares
+  it with `null` or makes it that: `x!!` and `x ?: y` are of other types then, and lint finds nothing in
+  code that is never reached. An `if` without `else` as a value is left to lint too.
+- **A declaration the compiler may go past**: a private or protected one of another class, an internal one
+  of a library, and a member whose name a class around also gives to an extension of a nearer receiver
+  (`val a: ImageView` beside `val ImageView.a: String`).
+- **A local function with a receiver** (`fun ImageView.load(…) {}` in a function), and calls whose lambda two
+  overloads of a class take, one its own and one inherited.
+- **Smart casts**: where the code before the call, in the same function, checks or casts a value that could
+  be the argument, a receiver, or a value called `error`, to a type that would accept the call, the call
+  is left to lint (`smart_casts.rs`), unless the flow knows the type.
+
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 
 Each was ported fixtures-first against lint 9.6 and adversarially reviewed; none reports a finding

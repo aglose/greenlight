@@ -612,7 +612,7 @@ a later one in the `lint.jar` of `androidx.annotation.keep:keep-android` (measur
 annotations of that library, and report nothing where the class path does not have them. The name
 of the class in the message is worked out from constants, casts, assignments and types, so
 greenlight reports only where it comes to the same name. On the fixtures, most of them written to
-break it, it finds 2709 of the 3447 findings of lint's own and 1326 of the library's 1640
+break it, it finds 2714 of the 3449 findings of lint's own and 1329 of the library's 1642
 (`missed.txt`), with no extra. In a Gradle build the model says which modules have the library. What
 it leaves to lint:
 
@@ -634,7 +634,8 @@ it leaves to lint:
   (`MutableList<in Foo>`) and for another name of a value that is checked (`val v = o; if (v is Foo) o`;
   `contracts`, `receivers_and_casts`).
 - **An implicit receiver that may be null** (`k.apply { getMethod("m") }` of a `Class<X>?`): Kotlin
-  passes it over for the receiver around it, which greenlight does not look for. Neither does it name
+  passes it over for the receiver around it, which greenlight does not look for (`k?.apply { … }` is
+  followed). Neither does it name
   the class of a value of type `Unit` in the library's version (`receivers_and_casts`, `contracts`).
 - **`val c: Class<*> = x!!`**, a `Class<in X>` no declaration writes, and `with(m!!) { invoke(null) }`:
   the first two have another type to lint, and it does not follow a member into the third.
@@ -672,13 +673,13 @@ it leaves to lint:
 - **`kotlin.reflect.full`:** its properties are reported with the library on the class path, not for
   a stub of them in the project (as lint), and `members` not on an implicit receiver.
 - **Annotations with arguments by position** (`@UsesReflectionToConstruct(Foo::class)`): taken to
-  cover what they are on.
+  cover what they are on. So is `Int::class` as the type of what is cast to `Integer`.
 - **An `ObjectAnimator`'s property:** with these annotations on the class path lint asks for
   `@UsesReflectionToAccessMethod` there too, as `ReflectionAnnotation`, in place of `AnimatorKeep`.
   greenlight reports neither there.
 - **Files lint itself fails on:** a `Class.forName` of a name that is no type with a member looked up
-  on it (`"[La.b.X;"`, `"a.int"`, `""`), and for the library's version a parameter assigned to the property of
-  its name (`this.clazz = clazz`), end lint's work on the file with a `LintError`. greenlight
+  on it (`"[La.b.X;"`, `"a.int"`, `""`), and for the library's version a parameter assigned to the
+  property of its name (`this.clazz = clazz`), end lint's work on the file with a `LintError`. greenlight
   reports nothing of the issue in such a file; lint keeps what it had found until then, and loses
   what its other checks had yet to find there.
 ## Wear widget providers (`glance_wear_xml.rs`)

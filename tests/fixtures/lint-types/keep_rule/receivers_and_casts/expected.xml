@@ -176,6 +176,38 @@
     <issue
         id="ReflectionAnnotation"
         severity="Warning"
+        message="This method calls `b07`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun b07(o: Base, z: Boolean) { ((o as? Foo ?: return).takeIf { z } ?: pick(Foo(), o)).javaClass.getMethod(&quot;b07&quot;) }"
+        errorLine2="                                                                                                    ~~~~~~~~~">
+        <location
+            file="src/alias/Alias.kt"
+            line="14"
+            column="101"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `common.Foo.b08`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun b08(o: Any?) { (o as? Foo)?.run { javaClass.getMethod(&quot;b08&quot;) } }"
+        errorLine2="                                                    ~~~~~~~~~">
+        <location
+            file="src/alias/Alias.kt"
+            line="15"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
         message="This method calls `&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
         category="Correctness"
         priority="2"

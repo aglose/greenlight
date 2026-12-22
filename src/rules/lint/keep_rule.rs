@@ -789,7 +789,7 @@ impl Checker<'_, '_, '_> {
                     return None;
                 }
                 let t = self.cx.sem.this_type(e);
-                if is_nullable(&t) || self.is_expected_otherwise(e, &t) {
+                if (is_nullable(&t) && !self.is_safe_receiver(e)) || self.is_expected_otherwise(e, &t) {
                     return None;
                 }
                 is_whole(&t).then(|| self.class_of_value(e, &t, Variance::Inv))?
@@ -1046,7 +1046,7 @@ impl Checker<'_, '_, '_> {
 
     /// The receiver of a call without one: only its type says anything.
     fn implicit_class(&mut self, call: u32) -> Option<Name> {
-        if self.is_narrowed(self.cx.f.tree.first_child(call)?, true) || is_nullable(&self.cx.sem.this_type(call)) {
+        if self.is_narrowed(self.cx.f.tree.first_child(call)?, true) || (is_nullable(&self.cx.sem.this_type(call)) && !self.is_safe_receiver(call)) {
             return None;
         }
         let cands = self.cx.sem.call_cands(call).ok()?;
@@ -1139,6 +1139,31 @@ impl Checker<'_, '_, '_> {
         let narrowed = narrowing.reaches(f, e, assigned);
         *self.narrowing = Some(narrowing);
         narrowed
+    }
+
+    /// Whether the nearest receiver is the one of `x?.apply { … }` or `x?.run { … }`, which is not
+    /// null whatever the type of `x`.
+    fn is_safe_receiver(&mut self, at: u32) -> bool {
+        let f = self.cx.f;
+        let tree = f.tree;
+        let mut n = at;
+        while let Some(p) = tree.ancestor(n, &[K::Lambda, K::Fun, K::Class, K::ObjectDeclaration, K::Property]) {
+            if tree.k(p) == K::Lambda {
+                let sig = self.cx.sem.lambda_sig(p);
+                if !sig.known {
+                    return false;
+                }
+                if sig.recv.is_some() {
+                    let Some(call) = tree.ancestor(p, &[K::Call]) else { return false };
+                    return matches!(tree.first_child(call).map(|c| f.text(c)), Some(b"apply" | b"run"))
+                        && tree.parent_of(call).is_some_and(|q| tree.k(q) == K::SafeQualified && tree.last_child(q) == Some(call));
+                }
+            } else if tree.k(p) != K::Property || receiver_type(f, p).is_some() {
+                return false;
+            }
+            n = p;
+        }
+        false
     }
 
     /// The declared type of a property of the class around, read there: the resolver's has no type
@@ -2140,6 +2165,8 @@ impl Narrowing {
         let mut i = 0;
         while i < names.len() {
             let name = names[i];
+            // A cast in the expression itself holds for what comes after it.
+            let at = if i < own { last_use(f, e, name).unwrap_or(at) } else { at };
             if is_null_there(f, e, name) || self.names.iter().any(|n| {
                 n.member == member && n.from <= at && &*n.name == name && (assigned || !n.assigned) && (i < own || !gives_type(f, n.by, e, &names[..own]))
             }) {
@@ -2259,6 +2286,12 @@ fn same_value<'a>(f: &KtFile<'a>, value: u32) -> Option<&'a str> {
 fn names_in<'a>(f: &KtFile<'a>, e: u32) -> Vec<&'a str> {
     let tree = f.tree;
     std::iter::once(e).chain(tree.descendants(e)).filter(|&n| tree.k(n) == K::NameRef).map(|n| unquote(f.text_str(n))).collect()
+}
+
+/// Where an expression has a name for the last time.
+fn last_use(f: &KtFile, e: u32, name: &str) -> Option<u32> {
+    let tree = f.tree;
+    std::iter::once(e).chain(tree.descendants(e)).filter(|&n| tree.k(n) == K::NameRef && unquote(f.text_str(n)) == name).map(|n| f.span(n).0).max()
 }
 
 /// The outermost declaration around a node that is no class: a member of one, or of the file.

@@ -10,4 +10,8 @@ class Alias {
     fun b04(t: Tok) { t.any.javaClass.getMethod("b04") }
     fun b05(o: Base) { val v = o; v.javaClass.getMethod("b05"); o.javaClass.getMethod("b05b") }
     fun b06(o: Base) { when (o) { is Foo -> o.javaClass.getMethod("b06"); else -> o.javaClass.getMethod("b06b") } }
+    // A cast in the expression itself.
+    fun b07(o: Base, z: Boolean) { ((o as? Foo ?: return).takeIf { z } ?: pick(Foo(), o)).javaClass.getMethod("b07") }
+    fun b08(o: Any?) { (o as? Foo)?.run { javaClass.getMethod("b08") } }
+    fun <T> pick(a: T, b: T): T = a
 }

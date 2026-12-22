@@ -54,6 +54,14 @@ pub fn callee_is_composable(cx: &mut Typed, callee: &Callee) -> Option<bool> {
     Some(infos.iter().any(|i| i.origin == Origin::Method && !i.inherited && i.fq() == COMPOSABLE))
 }
 
+/// The function or lambda lint's walk up from an expression ends at (`ComposableBodyVisitor`).
+#[derive(Clone, Copy)]
+pub struct Boundary {
+    pub composable: bool,
+    /// The lambda (or anonymous function) it ends at; `None` for any other declaration.
+    pub lambda: Option<u32>,
+}
+
 enum Step {
     /// Not a boundary: go on above it.
     Through,
@@ -96,8 +104,15 @@ pub fn may_be_in_composition(f: &KtFile, node: u32) -> bool {
 }
 
 /// Whether `node` runs in composition, as lint's `isInvokedWithinComposable` answers. `None`:
-/// not known. Results for enclosing lambdas / anonymous functions are cached per file on `cx`.
+/// not known.
 pub fn in_composition(cx: &mut Typed, node: u32) -> Option<bool> {
+    boundary(cx, node).map(|b| b.composable)
+}
+
+/// Where the walk up from `node` ends. `None`: not known. Results for enclosing lambdas /
+/// anonymous functions are cached per file on `cx`.
+pub fn boundary(cx: &mut Typed, node: u32) -> Option<Boundary> {
+    let declaration = |composable| Some(Boundary { composable, lambda: None });
     let f = cx.f;
     let tree = f.tree;
     let mut cur = node;
@@ -110,8 +125,8 @@ pub fn in_composition(cx: &mut Typed, node: u32) -> Option<bool> {
                 }
                 let res = match lambda_step(cx, p, false) {
                     None => None,
-                    Some(Step::Stop(b)) => Some(b),
-                    Some(Step::Through) => in_composition(cx, p),
+                    Some(Step::Stop(composable)) => Some(Boundary { composable, lambda: Some(p) }),
+                    Some(Step::Through) => boundary(cx, p),
                 };
                 cx.in_comp.insert(p, res);
                 return res;
@@ -123,33 +138,33 @@ pub fn in_composition(cx: &mut Typed, node: u32) -> Option<bool> {
                 }
                 let res = match lambda_step(cx, p, has_composable_annotation(f, p)) {
                     None => None,
-                    Some(Step::Stop(b)) => Some(b),
-                    Some(Step::Through) => in_composition(cx, p),
+                    Some(Step::Stop(composable)) => Some(Boundary { composable, lambda: Some(p) }),
+                    Some(Step::Through) => boundary(cx, p),
                 };
                 cx.in_comp.insert(p, res);
                 return res;
             }
-            K::Fun => return Some(has_composable_annotation(f, p)),
-            K::PropertyAccessor => return Some(has_composable_annotation(f, p)),
+            K::Fun => return declaration(has_composable_annotation(f, p)),
+            K::PropertyAccessor => return declaration(has_composable_annotation(f, p)),
             K::Property => {
                 let parent = tree.parent_of(p)?;
                 let local = !matches!(tree.k(parent), K::File | K::ClassBody);
                 let in_anonymous = tree.k(parent) == K::ClassBody
                     && tree.parent_of(parent).and_then(|d| tree.parent_of(d)).is_some_and(|l| tree.k(l) == K::ObjectLiteral);
                 if !local && !in_anonymous {
-                    return Some(false);
+                    return declaration(false);
                 }
             }
             // The left side of `a ?: b` initializes a variable UAST makes up (`KotlinUElvisExpression`),
             // which is the declaration the walk ends at.
-            K::Binary if tree.first_child(p) == Some(cur) && f.op_kind(p) == T::Elvis => return Some(false),
+            K::Binary if tree.first_child(p) == Some(cur) && f.op_kind(p) == T::Elvis => return declaration(false),
             // So does the initializer of `val (a, b) = …` (`KotlinUDestructuringDeclarationExpression`'s
             // variable is not a `KtProperty`, so not a local property to walk through).
-            K::DestructuringDeclaration => return Some(false),
+            K::DestructuringDeclaration => return declaration(false),
             K::ObjectLiteral => {}
             K::ObjectDeclaration if tree.parent_of(p).is_some_and(|l| tree.k(l) == K::ObjectLiteral) => {}
             K::ValueParameter | K::SecondaryConstructor | K::ClassInitializer | K::Class | K::ObjectDeclaration | K::EnumEntry | K::File => {
-                return Some(false);
+                return declaration(false);
             }
             _ => {}
         }

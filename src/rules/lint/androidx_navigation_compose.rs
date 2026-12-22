@@ -1,0 +1,249 @@
+//! Androidx navigation-compose lint: the checks that ship inside navigation-compose's AAR
+//! (2.10.2, `NavigationComposeIssueRegistry`).
+//!
+//! Source: androidx `navigation/navigation-compose-lint`
+//! (`ComposableDestinationInComposeScopeDetector`, `UnrememberedGetBackStackEntryDetector`).
+//! Issues:
+//! - ComposableDestinationInComposeScope, ComposableNavGraphInComposeScope: a call named
+//!   `composable` or `navigation` that resolves to a function of package
+//!   `androidx.navigation.compose`, in composition (`composable::in_composition`);
+//! - UnrememberedGetBackStackEntry: a call named `getBackStackEntry` that resolves to a function
+//!   of package `androidx.navigation`, in composition, or in a lambda passed to Compose's
+//!   `remember` when none of that call's arguments is a `NavBackStackEntry` (in a composable or
+//!   not).
+//!
+//! The registry's WrongStartDestinationType, MissingSerializableAnnotation and
+//! MissingKeepAnnotation are `androidx_navigation`'s.
+//!
+//! The package is the one of the file that declares the function (`isInPackageName`), so a member
+//! of a class counts, and so do the project's own functions in one of the two packages. Each
+//! finding is at the callee's name.
+//!
+//! An argument of `remember` is a `NavBackStackEntry` by its type where it stands, smart casts
+//! applied, nullable or not; not by a supertype (`LifecycleOwner`) or a type parameter's bound. A
+//! spread array is none. Where an argument's type is not known, nothing is reported.
+
+use super::androidx_navigation::package_of_owner;
+use super::composable::{boundary, in_composition, Boundary};
+use super::composable_state_flow_value::inherits;
+use super::compose_coroutine_creation::may_name;
+use super::types::{Callee, Typed};
+use crate::rules::prelude::*;
+use crate::sem::solve::Value;
+use crate::sem::ty::{self, Null, Ty};
+use crate::sem::SigKind;
+
+pub const IMPLEMENTED: bool = true;
+
+pub static COMPOSABLE_DESTINATION_IN_COMPOSE_SCOPE: RuleMeta = RuleMeta {
+    id: "ComposableDestinationInComposeScope",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Error,
+    default_excludes: &[],
+    aliases: &[],
+};
+
+pub static COMPOSABLE_NAV_GRAPH_IN_COMPOSE_SCOPE: RuleMeta = RuleMeta {
+    id: "ComposableNavGraphInComposeScope",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Error,
+    default_excludes: &[],
+    aliases: &[],
+};
+
+pub static UNREMEMBERED_GET_BACK_STACK_ENTRY: RuleMeta = RuleMeta {
+    id: "UnrememberedGetBackStackEntry",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Error,
+    default_excludes: &[],
+    aliases: &[],
+};
+
+pub static ISSUES: &[&RuleMeta] = &[&COMPOSABLE_DESTINATION_IN_COMPOSE_SCOPE, &COMPOSABLE_NAV_GRAPH_IN_COMPOSE_SCOPE, &UNREMEMBERED_GET_BACK_STACK_ENTRY];
+
+pub static UNPORTED: &[(&str, &str)] = &[];
+
+const COMPOSE_PACKAGE: &str = "androidx.navigation.compose";
+const NAVIGATION_PACKAGE: &str = "androidx.navigation";
+const RUNTIME_PACKAGE: &str = "androidx.compose.runtime";
+const NAV_BACK_STACK_ENTRY: &str = "androidx.navigation.NavBackStackEntry";
+
+/// The two detectors' `getApplicableMethodNames()`.
+const NAMES: &[&[u8]] = &[b"composable", b"navigation", b"getBackStackEntry"];
+
+#[derive(Default)]
+pub struct Check;
+
+/// The name a call's callee is written with.
+fn callee_name_node(f: &KtFile, call: u32) -> Option<u32> {
+    f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef)
+}
+
+/// Whether `callee` takes the arguments of the call, going by their classes. `None`: not known.
+fn takes(cx: &mut Typed, call: u32, callee: &Callee) -> Option<bool> {
+    let Some(args) = cx.arguments(call, callee) else { return Some(false) };
+    let mut known = true;
+    for (e, i) in args {
+        let parameter = ty::subst(&callee.sig.params[i].ty, &callee.env);
+        let lambda = matches!(cx.f.tree.k(deparenthesize(cx.f, e)), K::Lambda | K::Fun | K::CallableRef);
+        let class = match &parameter {
+            Ty::Class { fq, null: Null::Nullable, .. } if &**fq == "kotlin.Any" => continue,
+            _ if lambda && ty::fn_parts(&parameter).is_some() => continue,
+            Ty::Class { fq, .. } => Some(fq.to_string()),
+            Ty::Param { .. } => None,
+            Ty::Unknown => {
+                known = false;
+                continue;
+            }
+        };
+        let value = match (cx.sem.value_of(e), &parameter) {
+            (Value::Ty(t), _) => ty::fq_of(&t).map(str::to_string),
+            (Value::Ilt, _) => Some("kotlin.Int".to_string()),
+            (Value::Null, Ty::Class { null: Null::Nullable, .. }) => continue,
+            (Value::Null, Ty::Class { null: Null::NotNull, .. }) => return Some(false),
+            _ => None,
+        };
+        match (value, class) {
+            (None, _) => known = false,
+            (Some(_), None) => {}
+            (Some(value), Some(class)) => match inherits(cx, &value, &class) {
+                Some(true) => {}
+                Some(false) => return Some(false),
+                None => known = false,
+            },
+        }
+    }
+    known.then_some(true)
+}
+
+/// The function a call means: its name and the package it is declared in. `None`: not known, or
+/// no function. Where the arguments fit no overload, or may fit none of several, lint may resolve
+/// the call to nothing, or to a function of the same name from another scope (the oracle).
+fn function(cx: &mut Typed, call: u32) -> Option<(Box<str>, String)> {
+    let callees = cx.callees_rc(call).ok()?;
+    let mut taken = false;
+    for c in callees.iter() {
+        match takes(cx, call, c) {
+            Some(takes) => taken |= takes,
+            None => taken |= callees.len() == 1,
+        }
+    }
+    if !taken {
+        return None;
+    }
+    cx.for_all_callees(call, |cx, c| {
+        if c.sig.kind != SigKind::Fun {
+            return None;
+        }
+        let package = if c.sig.member { package_of_owner(cx, &c.sig.owner) } else { c.sig.owner.to_string() };
+        Some((c.sig.name.clone(), package))
+    })
+}
+
+/// The call a lambda is an argument of, as its UAST parent is: not through a label or
+/// parentheses, but an annotation (`@Suppress("x") { … }`) leaves no element of its own.
+fn call_of_argument(f: &KtFile, lambda: u32) -> Option<u32> {
+    let tree = f.tree;
+    let mut top = lambda;
+    let mut parent = tree.parent_of(top)?;
+    while tree.k(parent) == K::Annotated {
+        top = parent;
+        parent = tree.parent_of(top)?;
+    }
+    let call = match tree.k(parent) {
+        K::LambdaArgument => tree.parent_of(parent)?,
+        K::ValueArgument => tree.parent_of(tree.parent_of(parent)?)?,
+        _ => return None,
+    };
+    (tree.k(call) == K::Call).then_some(call)
+}
+
+/// Whether a call is of a `remember` declared in Compose's runtime package. `None`: not known.
+fn is_remember(cx: &mut Typed, call: u32) -> Option<bool> {
+    let Some(callee) = callee_name_node(cx.f, call) else { return Some(false) };
+    let text = cx.f.text(callee);
+    if !may_name(cx.imports(), text, &[b"remember"]) {
+        return Some(false);
+    }
+    let (name, package) = function(cx, call)?;
+    Some(&*name == "remember" && package == RUNTIME_PACKAGE)
+}
+
+/// Whether an argument of `remember` is a `NavBackStackEntry` by its type. `None`: not known.
+fn is_entry(cx: &mut Typed, arg: u32) -> Option<bool> {
+    let f = cx.f;
+    // `*keys` is the array.
+    if f.own_token(arg, T::Mul).is_some() {
+        return Some(false);
+    }
+    let e = arg_expression(f, arg)?;
+    if matches!(f.tree.k(deparenthesize(f, e)), K::Lambda | K::Fun | K::CallableRef | K::ClassLiteral) {
+        return Some(false);
+    }
+    // The type where it stands, or the declared one where no smart cast can make an entry of it.
+    let (t, smart) = match cx.sem.flow_type(e).ty {
+        Ty::Unknown => (cx.sem.type_of(e), false),
+        t => (t, true),
+    };
+    let fq = ty::fq_of(&t)?.to_string();
+    if fq == NAV_BACK_STACK_ENTRY {
+        return Some(true);
+    }
+    (smart || inherits(cx, NAV_BACK_STACK_ENTRY, &fq) == Some(false)).then_some(false)
+}
+
+/// `isNotRememberedWithKeys(NavBackStackEntry)`. `None`: not known.
+fn is_not_remembered_with_entry(cx: &mut Typed, call: u32) -> Option<bool> {
+    let Boundary { composable, lambda } = boundary(cx, call)?;
+    let f = cx.f;
+    let Some(remember) = lambda.and_then(|l| call_of_argument(f, l)) else { return Some(composable) };
+    if !is_remember(cx, remember)? {
+        return Some(composable);
+    }
+    let mut known = true;
+    for arg in value_args(f, remember) {
+        match is_entry(cx, arg) {
+            Some(true) => return Some(false),
+            Some(false) => {}
+            None => known = false,
+        }
+    }
+    known.then_some(true)
+}
+
+impl LintCheck for Check {
+    fn issues(&self) -> &'static [&'static RuleMeta] {
+        ISSUES
+    }
+
+    fn sem_kinds(&self) -> &'static [K] {
+        &[K::Call]
+    }
+
+    fn sem_node(&self, cx: &mut Typed, call: u32, out: &mut Sink) {
+        let f = cx.f;
+        let Some(callee) = callee_name_node(f, call) else { return };
+        if !may_name(cx.imports(), f.text(callee), NAMES) {
+            return;
+        }
+        let Some((name, package)) = function(cx, call) else { return };
+        let (issue, message) = match (&*name, &*package) {
+            ("composable", COMPOSE_PACKAGE) => (&COMPOSABLE_DESTINATION_IN_COMPOSE_SCOPE, "Using composable inside of a compose scope"),
+            ("navigation", COMPOSE_PACKAGE) => (&COMPOSABLE_NAV_GRAPH_IN_COMPOSE_SCOPE, "Using navigation inside of a compose scope"),
+            ("getBackStackEntry", NAVIGATION_PACKAGE) => {
+                (&UNREMEMBERED_GET_BACK_STACK_ENTRY, "Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key")
+            }
+            _ => return,
+        };
+        let reported = if package == COMPOSE_PACKAGE { in_composition(cx, call) } else { is_not_remembered_with_entry(cx, call) };
+        if reported == Some(true) {
+            out.report(issue, call, f.span(callee).0, message);
+        }
+    }
+}

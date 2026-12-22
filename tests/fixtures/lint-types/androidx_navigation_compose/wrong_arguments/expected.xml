@@ -1,0 +1,624 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;wrong_arguments&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="wrong_arguments"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="16"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(-1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="17"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(count) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="18"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(route) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="19"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(null) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="20"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(name) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="21"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(1.5) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="22"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&apos;a&apos;) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="23"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(true) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="24"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(route = 1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="25"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(route = count) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="26"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(listOf(&quot;a&quot;)) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="27"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(unknown) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="28"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(unknown()) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="29"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;a&quot;, 1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="30"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;a&quot;, &quot;b&quot;) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="31"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;a&quot;, arguments = 1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="32"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;a&quot;, unknown = 1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="33"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;a&quot;, content = 1)"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="34"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;a&quot;)"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="35"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;a&quot;) { a, b -> }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="36"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(Route::class) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="37"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable&lt;Route>(1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="38"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable({ }) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="39"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation(1, &quot;b&quot;) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="40"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation(&quot;a&quot;, 1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="41"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation(count, &quot;b&quot;) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="42"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation(1, 2) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="43"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation(&quot;a&quot;) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="44"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation(startDestination = &quot;a&quot;, route = 1) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="45"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation(unknown, &quot;b&quot;) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="46"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    host.getBackStackEntry(name)"
+        errorLine2="         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="52"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    host.getBackStackEntry(count)"
+        errorLine2="         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="53"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    host.getBackStackEntry(1)"
+        errorLine2="         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="54"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    host.getBackStackEntry(1.5)"
+        errorLine2="         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="55"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    host.getBackStackEntry(route = 1)"
+        errorLine2="         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="56"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    host.getBackStackEntry { }"
+        errorLine2="         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="58"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    host.getBackStackEntry&lt;String>()"
+        errorLine2="         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Wrong.kt"
+            line="59"
+            column="10"/>
+    </issue>
+
+</issues>

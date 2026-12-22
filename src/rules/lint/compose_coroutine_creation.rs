@@ -50,11 +50,11 @@ fn unquote(t: &[u8]) -> &[u8] {
     }
 }
 
-/// Whether a callee's name (backticks aside) may stand for one of `NAMES`: written so, or an
+/// Whether a callee's name (backticks aside) may stand for one of `names`: written so, or an
 /// import alias of a declaration so named. Not when the name is an import alias written only in
 /// backticks (``import kotlinx.coroutines.launch as `go` ``): lint reports no call through such
 /// an alias, even one named like the declaration (the oracle).
-fn may_name(imports: &[crate::rules::android::Import], name: &[u8]) -> bool {
+pub(super) fn may_name(imports: &[crate::rules::android::Import], name: &[u8], names: &[&[u8]]) -> bool {
     let name = unquote(name);
     let (mut ticked, mut plain) = (false, false);
     for i in imports {
@@ -66,12 +66,12 @@ fn may_name(imports: &[crate::rules::android::Import], name: &[u8]) -> bool {
             ticked = true;
         } else {
             plain = true;
-            if NAMES.contains(&unquote(i.last())) {
+            if names.contains(&unquote(i.last())) {
                 return true;
             }
         }
     }
-    !(ticked && !plain) && NAMES.contains(&name)
+    !(ticked && !plain) && names.contains(&name)
 }
 
 impl LintCheck for Check {
@@ -87,7 +87,7 @@ impl LintCheck for Check {
         let f = cx.f;
         let tree = f.tree;
         let Some(callee) = tree.first_child(call).filter(|&c| tree.k(c) == K::NameRef) else { return };
-        if !may_name(cx.imports(), f.text(callee)) {
+        if !may_name(cx.imports(), f.text(callee), NAMES) {
             return;
         }
         let name = cx.for_all_callees(call, |_, c| {

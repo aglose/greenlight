@@ -299,6 +299,30 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
   integers and characters: `AutoboxingStateCreation` misses a value built with any other infix
   call.
 
+## navigation-compose's checks (`androidx_navigation_compose.rs`)
+
+`ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope` and
+`UnrememberedGetBackStackEntry`, against lint 9.6 with navigation-compose 2.10.2's lint.jar:
+191 of 232 findings of `tests/fixtures/lint-types/androidx_navigation_compose/*`, none extra (31 of
+the 41 are in code that does not compile). Left to lint:
+
+- **A `remember` key whose type is not known**, where no other key is a `NavBackStackEntry`: a
+  value of a delegated property (`val current by nav.currentBackStackEntryAsState()`, then
+  `remember(current?.destination) { … }`), the first component of a map entry in a `for`, an infix
+  call (`entry to 1`), a star projection, a value typed by a type parameter (lint reports it, its
+  bound notwithstanding), a `LifecycleOwner` or `Any` the flow cannot say is not smart-cast.
+- **`this@function` as the receiver** (`this@graph.composable("a") { }`): the resolver does not type
+  it.
+- **Code that does not compile.** Mostly lint takes a candidate all the same (`remember(unknown)`,
+  `unknown.composable("a") { }`, `composable(1) { }`), but not always: it reports no
+  `getBackStackEntry(null)`, nor `composable(1) { }` in a package with a `composable` of its own. So
+  a call counts only where an overload takes its arguments, or where it has one overload and none of
+  its arguments is known not to fit (`wrong_arguments`: 28 of its 38).
+- **Arguments of a type the resolver does not know**, in a call with several overloads that take a
+  value there: the same rule leaves these out in code that does compile.
+- **A project's own overloads of `remember` in package `androidx.compose.runtime`** that the resolver
+  does not choose between.
+
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 
 Each was ported fixtures-first against lint 9.6 and adversarially reviewed; none reports a finding

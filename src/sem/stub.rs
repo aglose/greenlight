@@ -59,9 +59,10 @@ pub mod flag {
     pub const CONTEXT: u32 = 1 << 27;
     /// A `value` (or `inline`) class.
     pub const VALUE: u32 = 1 << 28;
-    /// A function annotated `@Deprecated` whose arguments name `HIDDEN` (project declarations
-    /// only): no call sees it. Read from the text, so an annotation of that simple name from
-    /// elsewhere sets it too; it only ever makes a candidate less sure.
+    /// A function annotated `@Deprecated` whose arguments name `HIDDEN`: no call sees it. For a
+    /// project declaration read from the text, so an annotation of that simple name from elsewhere
+    /// sets it too; it only ever makes such a candidate less sure. For a library one certain (the
+    /// classpath's `callable_flags::HIDDEN`).
     pub const HIDDEN: u32 = 1 << 29;
     /// `@Deprecated`: for a project declaration, an annotation of that simple name at any level
     /// (`FileStub::dep` says what it is); for a library one, Java's or Kotlin's (the classpath's

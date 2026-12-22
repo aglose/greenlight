@@ -266,6 +266,9 @@ pub mod callable_flags {
     /// A Java member whose type or result is annotated nullable or not null by an annotation
     /// the compiler takes as it stands (not one it only warns about, nor one it does not know).
     pub const NULL_EXACT: u32 = 1 << 20;
+    /// Kotlin's `@Deprecated(level = DeprecationLevel.HIDDEN)`, read off the JVM method as
+    /// `DEPRECATED` is: no call sees the declaration.
+    pub const HIDDEN: u32 = 1 << 21;
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -940,9 +943,9 @@ impl Jars {
         let file = ClassFile::parse(bytes)?;
         let attrs = file.class_attrs()?;
         // What Kotlin deprecates is marked on the methods, not in the metadata.
-        let deprecated = |file: &ClassFile| -> Res<Vec<(String, String)>> {
+        let deprecated = |file: &ClassFile| -> Res<Vec<((String, String), bool)>> {
             let methods = file.deprecated_methods()?;
-            Ok(methods.iter().map(|(n, d)| (classfile::mutf8(n).into_owned(), kotlin_jvm::normalized(&classfile::mutf8(d)))).collect())
+            Ok(methods.iter().map(|(n, d, hidden)| ((classfile::mutf8(n).into_owned(), kotlin_jvm::normalized(&classfile::mutf8(d))), *hidden)).collect())
         };
         match &attrs.meta {
             Some(meta) => match meta.kind {

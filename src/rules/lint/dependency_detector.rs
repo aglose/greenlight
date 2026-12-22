@@ -151,7 +151,7 @@ pub fn report(
                 }
             }
         };
-        // Libraries whose finding the catalog has, or may have.
+        // Libraries whose finding is in the catalog, or may be.
         let mut taken: Vec<String> = Vec::new();
         match reads_catalogs {
             Some(false) => {}

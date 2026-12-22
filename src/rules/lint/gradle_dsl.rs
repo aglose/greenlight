@@ -184,6 +184,9 @@ struct State {
     sdk_assignment: Option<(u32, u32)>,
     /// The script applies an Android plugin or configures `android { }`.
     linted: bool,
+    /// The Android plugins it applies with `apply(plugin = "…")`, which the project's list of a
+    /// module's plugins does not have.
+    applied_plugins: Vec<String>,
     /// The `compileSdk` the script sets in `android { }`: the last one read, whatever its form
     /// (`None` when it sets none).
     compile_sdk: Option<CompileSdk>,
@@ -265,8 +268,11 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
     if !v.state.linted {
         return false;
     }
+    // `targetProjectPath` is a `com.android.test` module's, whatever plugin of the build made it one.
+    let no_lint_task = !has_lint_task(v.state.applied_plugins.iter().map(String::as_str)) || contains(f.src, b"targetProjectPath");
     for (node, found) in v.found {
         match found {
+            Out::Bom(..) | Out::DeprecatedConfiguration(..) | Out::Ktx(_) if no_lint_task => {}
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
             Out::Target(at) => out.fact(super::SCRIPT_TARGET, node, f.span(at).0, b"", b"", b"", 0),
             Out::Desugar(at, version) => {
@@ -280,11 +286,8 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
             }
             Out::Bom(at, alias) => out.fact(super::SCRIPT_BOM, node, f.span(at).0, &alias, b"", b"", 0),
             Out::DeprecatedConfiguration(at, name) => {
-                let features = match contains(f.src, b"dynamicFeatures") {
-                    false => 0,
-                    true => 1 + u64::from((0..tree.len()).any(|n| tree.k(n) == K::NameRef && f.text(n) == b"dynamicFeatures")),
-                };
-                out.fact(super::SCRIPT_CONFIGURATION, node, f.span(at).0, &name, b"", b"", features);
+                let features = contains(f.src, b"dynamicFeatures") && (0..tree.len()).any(|n| sets_dynamic_features(f, n));
+                out.fact(super::SCRIPT_CONFIGURATION, node, f.span(at).0, &name, b"", b"", u64::from(features));
             }
             Out::Ktx(at) => {
                 let excluded = may_exclude_kotlin_stdlib(f.src);
@@ -415,11 +418,18 @@ impl Visit<'_, '_> {
         if name == b"android" {
             return tree.parent_of(call).is_some_and(|p| tree.k(p) == K::ScriptInitializer) && tree.child(call, K::LambdaArgument).is_some();
         }
-        if name == b"id" && parent == Some(b"plugins") || name == b"apply" && parent.is_none() {
-            let first = value_args(f, call).next().and_then(|a| arg_expression(f, a));
-            return first.and_then(|a| literal(f, a)).is_some_and(|id| id.starts_with(b"com.android.")) && !self.is_not_applied(call);
+        self.android_plugin(call, name, parent).is_some()
+    }
+
+    /// The Android plugin a call applies by its id.
+    fn android_plugin(&self, call: u32, name: &[u8], parent: Option<&[u8]>) -> Option<String> {
+        let f = self.f;
+        if !(name == b"id" && parent == Some(b"plugins") || name == b"apply" && parent.is_none()) {
+            return None;
         }
-        false
+        let first = value_args(f, call).next().and_then(|a| arg_expression(f, a))?;
+        let id = literal(f, first).filter(|id| id.starts_with(b"com.android.") && !self.is_not_applied(call))?;
+        String::from_utf8(id).ok()
     }
 
     /// The first of a call's parents (`call`'s `parents[0]`).
@@ -447,6 +457,9 @@ impl Visit<'_, '_> {
         // What makes this a module lint analyses.
         if self.says_android(call, name, parent.as_deref()) {
             self.state.linted = true;
+            if name == b"apply" {
+                self.state.applied_plugins.extend(self.android_plugin(call, name, parent.as_deref()));
+            }
         }
 
         let args: Vec<u32> = value_args(f, call).collect();
@@ -943,10 +956,71 @@ fn before_last_colon_in(dependency: &[u8], list: &[&str]) -> bool {
     list.iter().any(|p| p.as_bytes() == &dependency[..i])
 }
 
+/// Whether lint has a task in a module that applies these plugins: not where its Android plugin is
+/// one of another kind (`com.android.test`, a fused library, an asset pack), nor the multiplatform
+/// library's without `com.android.lint`.
+pub fn has_lint_task<'s>(plugins: impl Iterator<Item = &'s str>) -> bool {
+    let mut without = false;
+    for id in plugins {
+        match id {
+            "com.android.application" | "com.android.library" | "com.android.dynamic-feature" | "com.android.lint" => return true,
+            "com.android.test" | "com.android.fused-library" | "com.android.kotlin.multiplatform.library" => without = true,
+            "com.android.asset-pack" | "com.android.asset-pack-bundle" | "com.android.ai-pack" => without = true,
+            _ => {}
+        }
+    }
+    !without
+}
+
 /// Whether a script may take the Kotlin standard library off a classpath:
-/// `exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")`, or the whole group.
+/// `exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")`, or the whole group. A
+/// Groovy script may write it with the other quotes.
 pub fn may_exclude_kotlin_stdlib(script: &[u8]) -> bool {
-    contains(script, b"exclude") && (contains(script, b"kotlin-stdlib") || contains(script, b"\"org.jetbrains.kotlin\""))
+    contains(script, b"exclude") && [&b"kotlin-stdlib"[..], b"\"org.jetbrains.kotlin\"", b"'org.jetbrains.kotlin'"].iter().any(|name| contains(script, name))
+}
+
+/// Whether a node is the `dynamicFeatures` of a statement that gives them a literal module and
+/// always runs: `dynamicFeatures += setOf(":x")`, `android.dynamicFeatures.add(":x")`.
+fn sets_dynamic_features(f: &KtFile, n: u32) -> bool {
+    let tree = f.tree;
+    if tree.k(n) != K::NameRef || f.text(n) != b"dynamicFeatures" {
+        return false;
+    }
+    let mut property = n;
+    while let Some(q) = tree.parent_of(property).filter(|&q| tree.k(q) == K::DotQualified && tree.last_child(q) == Some(property)) {
+        property = q;
+    }
+    let Some(statement) = tree.parent_of(property).filter(|&p| tree.first_child(p) == Some(property)) else { return false };
+    let Some(value) = tree.last_child(statement) else { return false };
+    let sets = match tree.k(statement) {
+        K::Binary => matches!(f.op_kind(statement), T::Eq | T::PlusEq),
+        K::DotQualified => tree.k(value) == K::Call && matches!(callee_name(f, value), Some(b"add" | b"addAll")),
+        _ => false,
+    };
+    if !sets || !f.text(value).contains(&b'"') {
+        return false;
+    }
+    let mut at = statement;
+    while let Some(p) = tree.parent_of(at) {
+        let runs = match tree.k(p) {
+            K::Call => callee_name(f, p) == Some(b"android"),
+            K::LambdaArgument | K::Lambda | K::FunctionLiteral | K::Block | K::ScriptInitializer | K::Script | K::File => true,
+            _ => false,
+        };
+        if !runs {
+            return false;
+        }
+        at = p;
+    }
+    true
+}
+
+/// Whether an application's script may set its `dynamicFeatures`: it names them, or applies a
+/// script or plugin that may. The root project's may too when it configures other projects.
+pub fn may_set_dynamic_features(script: &[u8], root: bool) -> bool {
+    const OWN: [&[u8]; 5] = [b"dynamicFeatures", b"apply(", b"apply<", b"apply {", b"apply from"];
+    const OTHERS: [&[u8]; 4] = [b"subprojects", b"allprojects", b"childProjects", b"project("];
+    OWN.iter().any(|name| contains(script, name)) || root && OTHERS.iter().any(|name| contains(script, name))
 }
 
 /// Whether an alias as a script writes it is one lint looks up: it reads the catalog's `-` and `_`

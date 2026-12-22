@@ -430,8 +430,9 @@ the message differs until that constant is updated from
 ## `BomWithoutPlatform`, `GradleDeprecatedConfiguration`, `KtxExtensionAvailable` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom`,
-`deprecated-config`, `ktx` and `names-forms`, exact), for a module's `build.gradle.kts`.
-`tests/fixtures/lint/gradle/gap-names` shows what is left to lint:
+`deprecated-config`, `ktx`, `names-forms`, `names-plugins` and `names-conventions`, exact), for a
+module's `build.gradle.kts`. `gap-names` and `gap-dynamic-features` beside them show what is left to
+lint:
 
 - **A coordinate that needs evaluating.** A template or an escape before the last colon
   (`"$group:core:1.0"`), or for a BOM a version that may bring a colon of its own (`":"` in the
@@ -442,13 +443,24 @@ Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom
 - **`GradleDeprecatedConfiguration` of a `compile` configuration outside tests**, where greenlight
   does not know the module's type: lint's message offers `api` as well when another module can
   consume the module (a library, a dynamic feature, an application whose `dynamicFeatures` are not
-  empty). They are not when neither the application's script nor a plugin that is not Android's,
-  Google's or Kotlin's can set them, or when no `com.android.dynamic-feature` module depends on the
-  application in the build model (`.greenlight/model`); they are when one does and the script uses
-  the name `dynamicFeatures`. A library's or a feature's type is its plugin's, or the model's.
+  empty). Without a build model (`.greenlight/model`) they are empty when nothing can set them out of
+  greenlight's sight: not the application's script, a script or plugin it applies with `apply(…)`, a
+  plugin that is not Android's, Google's or Kotlin's, nor the root project's script (one that
+  configures other projects or applies a script may). They are also empty when no
+  `com.android.dynamic-feature` module depends on the application in the model. They are not when one
+  depends on it and the script gives them a literal in a statement that always runs. A library's or
+  a feature's type is its plugin's, or the model's.
+- **A dynamic feature whose application lists it out of greenlight's sight.** lint reports a
+  feature's script with the application that lists it in `dynamicFeatures`, and nowhere when none
+  does. greenlight reports it when the script of a module it depends on, or the root project's, has
+  that name.
 - **A multiplatform module whose convention plugin applies `com.android.lint`.** Without that
   plugin a `com.android.kotlin.multiplatform.library` module has no lint task, so greenlight is
-  silent unless the script applies both.
+  silent unless the script applies both. (A `com.android.test`, fused library, asset pack or AI pack
+  module has no lint task either. Where a convention plugin makes a module a test module, the
+  script's `targetProjectPath` says so, else the build model.)
+- **A BOM in a string of several dollars** (`$$"androidx.compose:compose-bom:1.0"`), and a finding
+  under `@SuppressLint`: lint ignores the annotation in a build script, greenlight honours it.
 - **`KtxExtensionAvailable` of a version published after greenlight's table.** lint looks for the
   `-ktx` artifact of the very version in Google's Maven repository. greenlight has the versions in
   `src/rules/lint/gradle_ktx.rs` (read on 2026-12-22, how to read them again is written there); a
@@ -458,7 +470,8 @@ Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom
 - **`KtxExtensionAvailable` where the Kotlin plugin is declared `apply false` in the module's own
   script**, or, without a model, where `gradle.properties` names
   `kotlin.stdlib.default.dependency`, or the script or the root project's may exclude the standard
-  library: lint asks the resolved dependencies.
+  library: lint asks the resolved dependencies. A convention plugin or an applied script that
+  excludes it is seen in the build model only: without one greenlight reports what lint does not.
 
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 

@@ -29,7 +29,7 @@ use super::compose_stability::{accessor_is, jvm_static_in_companion, names, own_
 use super::types::{Callee, Typed};
 use crate::rules::prelude::*;
 use crate::sem::infer::Cand;
-use crate::sem::ty::{self, Ty};
+use crate::sem::ty::{self, Null, Ty};
 use crate::sem::{name_str, Level, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
@@ -217,10 +217,13 @@ fn nearest(cx: &mut Typed, call: u32, name: &[u8], callee: &Callee, others: &mut
     }
     let is_callee = |s: &Sig| s.kind == callee.sig.kind && s.owner == callee.sig.owner && s.name == callee.sig.name;
     let mut cur = cx.sem.cursor(call);
+    // A member of a nullable receiver is called where it is smart cast, else one further out is.
+    let mut nullable = false;
     while let Some(level) = cx.sem.next_level(&mut cur, name) {
         *others |= match level {
             Level::Locals(_) | Level::Unknown(_) => return false,
             Level::Recv(r) => {
+                nullable |= matches!(r.ty, Ty::Class { null: Null::Nullable, .. });
                 let (members, nodes, complete) = cx.sem.recv_members(&r, name);
                 !complete || !nodes.is_empty() || members.iter().any(|m| !is_callee(&m.sig)) || n == "copy" && cx.sem.is_data(&r)
             }
@@ -231,7 +234,7 @@ fn nearest(cx: &mut Typed, call: u32, name: &[u8], callee: &Callee, others: &mut
             }
         };
     }
-    true
+    !(nullable && *others)
 }
 
 /// What lint reports a value at: its argument, except that an annotated expression is to UAST the
@@ -275,10 +278,11 @@ fn visits(cx: &mut Typed, n: u32) -> u32 {
             K::Binary if f.op_kind(p) == T::Eq && tree.last_child(p) == Some(child) && sets_java_property(cx, p) => times *= 2,
             // A block outside a class (`init { … }`): the parser's function without a `fun`.
             K::Fun if tree.first_child(p).is_some_and(|c| tree.k(c) == K::Error) => return 0,
+            K::Fun if in_enum_entry_body(f, p) && !java_calls(cx, p, p) => return 0,
             K::Fun if jvm_static_in_companion(f, p) && java_calls(cx, p, p) => times *= 2,
             K::PropertyAccessor => {
                 let Some(property) = tree.parent_of(p) else { return 0 };
-                if in_value_class(f, property) && !f.has_modifier(property, Soft::Override) || accessor_hidden(cx, property, p) {
+                if in_value_class(f, property) && !f.has_modifier(property, Soft::Override) || accessor_hidden(cx, property, p) || in_enum_entry_body(f, property) && !java_calls(cx, property, p) {
                     return 0;
                 }
                 if jvm_static_in_companion(f, property) && java_calls(cx, property, p) {

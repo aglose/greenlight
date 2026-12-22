@@ -123,6 +123,25 @@ impl<'a> Sem<'a> {
         (mems, nodes, complete)
     }
 
+    /// Drops the members the code at `at` cannot see: the private ones of a class of this file that
+    /// is not around it. The compiler goes on to an extension or a declaration further out.
+    fn retain_reachable(&self, at: u32, mems: &mut Vec<Mem>) {
+        mems.retain(|m| {
+            let Some(id) = m.sig.decl.filter(|_| m.sig.member && m.sig.flags & flag::PRIVATE != 0) else { return true };
+            let fsd = &self.w.files[id.0 as usize];
+            // A companion's private members are seen in the class it belongs to.
+            let owner = fsd.decls.iter().find(|d| d.kind == DeclKind::Companion && d.fq == m.sig.owner).and_then(|d| d.fq.rsplit_once('.')).map_or(&*m.sig.owner, |(class, _)| class);
+            let mut p = Some(at);
+            while let Some(n) = p {
+                if self.class_fq_of_node_str(n) == Some(owner) {
+                    return true;
+                }
+                p = self.f.tree.parent_of(n);
+            }
+            false
+        });
+    }
+
     fn inner_ext_names(&mut self) -> &Vec<Box<[u8]>> {
         if self.inner_exts.is_none() {
             let f = self.f;
@@ -310,10 +329,11 @@ impl<'a> Sem<'a> {
                 }
                 Level::Unknown(w) => return Val::Unknown(w),
                 Level::Recv(r) => {
-                    let (mems, nodes, complete) = self.recv_members(&r, name);
+                    let (mut mems, nodes, complete) = self.recv_members(&r, name);
+                    self.retain_reachable(at, &mut mems);
                     // Which receiver it is, for `flow`: the class itself (its stage is not over)
                     // or its companion.
-                    let companion = cur.stage == 0 && matches!(self.f.tree.k(cur.n), K::Class | K::ObjectDeclaration | K::EnumEntry);
+                    let companion = matches!(cur.stage, 0 | 3) && matches!(self.f.tree.k(cur.n), K::Class | K::ObjectDeclaration | K::EnumEntry);
                     if let Some(&nd) = nodes.iter().find(|&&c| self.f.tree.k(c) != K::Fun) {
                         self.last_owner = Some((cur.n, companion));
                         return Val::NodeMember(nd);
@@ -1200,7 +1220,8 @@ impl<'a> Sem<'a> {
             self.why(Why::Receiver);
             return Ty::Unknown;
         }
-        let (mems, complete) = self.members(&t, n);
+        let (mut mems, complete) = self.members(&t, n);
+        self.retain_reachable(recv, &mut mems);
         let props: Vec<Mem> = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).cloned().collect();
         if let Some(first) = props.first() {
             // The most derived declaration comes first; overrides may only narrow the type.
@@ -1276,7 +1297,8 @@ impl<'a> Sem<'a> {
         if matches!(t, Ty::Unknown) {
             return Err(self.why(Why::Receiver));
         }
-        let (mems, complete) = self.members(&t, n);
+        let (mut mems, complete) = self.members(&t, n);
+        self.retain_reachable(recv, &mut mems);
         let props: Vec<Arc<Sig>> = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).map(|m| m.sig.clone()).collect();
         if !props.is_empty() {
             if !complete {
@@ -1720,7 +1742,8 @@ impl<'a> Sem<'a> {
                     },
                 };
                 if let Some(t) = t {
-                    let (mems, complete) = self.members(&t, n);
+                    let (mut mems, complete) = self.members(&t, n);
+                    self.retain_reachable(call, &mut mems);
                     if !complete {
                         return Err(self.why(Why::Supertype));
                     }
@@ -2117,7 +2140,8 @@ impl<'a> Sem<'a> {
                 }
                 Level::Unknown(w) => return Err(w),
                 Level::Recv(r) => {
-                    let (mems, nodes, complete) = self.recv_members(&r, name);
+                    let (mut mems, nodes, complete) = self.recv_members(&r, name);
+                    self.retain_reachable(call, &mut mems);
                     if !nodes.is_empty() {
                         // A function of a local or anonymous class.
                         let mut any = false;

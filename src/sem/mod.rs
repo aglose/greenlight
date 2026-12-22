@@ -2039,6 +2039,34 @@ impl<'a> Sem<'a> {
         r
     }
 
+    /// The companion object of the nearest superclass of a class-like node of this file whose
+    /// companion has a member `name`: those are in scope in the class too.
+    fn inherited_companion(&mut self, class: u32, name: &[u8]) -> Option<Recv> {
+        if self.f.tree.child(class, K::SuperTypeList).is_none() {
+            return None;
+        }
+        for s in self.node_supers(class).0 {
+            let Some(fq) = ty::fq_of(&s) else { continue };
+            let lin = self.lin(fq);
+            for item in &lin.items {
+                let Some(fq) = ty::fq_of(item) else { continue };
+                let interface = match self.class(fq) {
+                    Some(Cls::Proj(id)) => self.w.decl(id).kind == DeclKind::Interface,
+                    Some(Cls::Lib(l)) => l.kind == cp::ClassKind::Interface,
+                    None => continue,
+                };
+                if interface {
+                    continue;
+                }
+                let companion = self.object_type(fq);
+                if matches!(companion, Ty::Class { .. }) && !self.members(&companion, name_str(name)).0.is_empty() {
+                    return Some(Recv { ty: companion, node: None });
+                }
+            }
+        }
+        None
+    }
+
     /// The next scope that may declare `name`, in the order the compiler looks: every local
     /// scope from the innermost out (a local declaration wins over a member even of a class
     /// declared inside its function), then the implicit receivers from the innermost out, then
@@ -2047,7 +2075,7 @@ impl<'a> Sem<'a> {
         loop {
             let l = self.walk(cur, name)?;
             match (&l, cur.phase) {
-                (Level::Locals(_), 1) => {}
+                (Level::Locals(ls), 1) if !matches!(ls[..], [Local::CtorParam(_)]) => {}
                 _ => return Some(l),
             }
         }
@@ -2096,9 +2124,18 @@ impl<'a> Sem<'a> {
                         if let Some(body) = f.tree.child(n, K::ClassBody) {
                             let comp = f.tree.children(body).find(|&c| f.tree.k(c) == K::ObjectDeclaration && crate::rules::psi::is_companion(f, c));
                             if let Some(comp) = comp {
+                                cur.stage = 3;
                                 let r = self.class_recv(comp);
                                 return Some(Level::Recv(r));
                             }
+                        }
+                        if let Some(r) = self.inherited_companion(n, name) {
+                            return Some(Level::Recv(r));
+                        }
+                    }
+                    (K::Class | K::ObjectDeclaration | K::EnumEntry, 3) => {
+                        if let Some(r) = self.inherited_companion(n, name) {
+                            return Some(Level::Recv(r));
                         }
                     }
                     _ => {}
@@ -2134,7 +2171,16 @@ impl<'a> Sem<'a> {
                         }
                     }
                     K::Class | K::ObjectDeclaration | K::EnumEntry => match f.tree.k(from) {
-                        K::ClassBody => cur.stage = 1,
+                        K::ClassBody => {
+                            cur.stage = 1;
+                            // One that is a property has the place of a member: the receivers
+                            // inside the initializer come before it.
+                            if self.in_initializer(cur.origin, below) {
+                                if let Some(prm) = f.tree.child(p, K::PrimaryConstructor).and_then(|pc| self.param_named(pc, name)).filter(|&prm| self.is_property(prm)) {
+                                    return Some(Level::Locals(vec![Local::CtorParam(prm)]));
+                                }
+                            }
+                        }
                         K::SuperTypeList | K::PrimaryConstructor => cur.stage = 2,
                         _ => {}
                     },
@@ -2236,13 +2282,8 @@ impl<'a> Sem<'a> {
                             cur.stage = 1;
                             // An initializer (a property's value or delegate, an `init` block)
                             // sees the primary constructor's parameters, before the members.
-                            let init = match f.tree.k(below) {
-                                K::ClassInitializer => true,
-                                K::Property => self.in_initializer_of(cur.origin, below),
-                                _ => false,
-                            };
-                            if init {
-                                if let Some(prm) = primary.and_then(|pc| self.param_named(pc, name)) {
+                            if self.in_initializer(cur.origin, below) {
+                                if let Some(prm) = primary.and_then(|pc| self.param_named(pc, name)).filter(|&prm| !self.is_property(prm)) {
                                     return Some(Level::Locals(vec![Local::CtorParam(prm)]));
                                 }
                             }
@@ -2262,6 +2303,20 @@ impl<'a> Sem<'a> {
                 _ => {}
             }
         }
+    }
+
+    /// Whether `n`, in the member `member` of a class, runs with its primary constructor.
+    fn in_initializer(&self, n: u32, member: u32) -> bool {
+        match self.f.tree.k(member) {
+            K::ClassInitializer => true,
+            K::Property => self.in_initializer_of(n, member),
+            _ => false,
+        }
+    }
+
+    /// Whether a parameter of a primary constructor is a property too.
+    fn is_property(&self, param: u32) -> bool {
+        self.f.own_token(param, T::Val).is_some() || self.f.own_token(param, T::Var).is_some()
     }
 
     /// Whether `n` is inside the value or delegate of the member property `prop` (not in one of

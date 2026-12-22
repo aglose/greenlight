@@ -315,8 +315,9 @@ jobs:
 
   # Publishing the draft: Casks/greenlight.rb in the aglose/homebrew-tap tap, so
   # `brew install --cask aglose/tap/greenlight` gets this version (macOS; Linux uses install.sh).
+  # Not for a prerelease: `brew upgrade` would hand every user the release candidate.
   tap:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -1,5 +1,7 @@
 # v0.2.2 Plan: Cold Typed-Check Performance, Model Build Scripts & Monorepo Parity
 
+> **Historical record:** v0.2.2 shipped.
+
 Actionable plan closing the remaining gaps observed after `v0.2.1` (`faa6d20d`).
 
 ---

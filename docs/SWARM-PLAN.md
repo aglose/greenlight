@@ -1,5 +1,7 @@
 # Swarm Execution Plan — Remaining Priorities
 
+> **Historical record:** its waves are complete, and its worker rules, paths and counts were for one VM. Do not follow them.
+
 > **Baseline:** `main` @ `d29e437f` (after PRs #93–#97)
 >
 > **Current unported count (`greenlight rules --unported`):** **200** rules (`53` detekt [`44` type + `9` compose-rules placeholders], `147` Android lint, `0` ktlint check mode)

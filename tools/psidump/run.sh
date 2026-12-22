@@ -4,12 +4,12 @@
 #   tools/psidump/run.sh FILE...                 print the trees
 #   tools/psidump/run.sh --corpus                (re)write tests/parser/*.tree
 #   tools/psidump/run.sh -out DIR -list LIST     write DIR/<path>.psi for each file in LIST
-# The compiler is the one inside detekt's command-line jar (DETEKT_JAR), run by JAVA.
+# The compiler is the one inside detekt's command-line jar, run by a JDK 21. DETEKT_JAR and JAVA
+# override the jar (tools/rulesrc/fetch.sh) and the java command ($JAVA_HOME/bin/java).
 set -eu
 cd "$(dirname "$0")/../.."
-S=/private/tmp/claude-501/s/745839119948/scratchpad
-JAVA=${JAVA:-/Users/aglose/.gradle/jdks/eclipse_adoptium-21-aarch64-os_x.2/jdk-21.0.6+7/Contents/Home/bin/java}
-JAR=${DETEKT_JAR:-$S/tools/detekt-cli-2.0.0-alpha.7-all.jar}
+JAVA=${JAVA:-${JAVA_HOME:?set JAVA_HOME to a JDK 21, or JAVA to its java command}/bin/java}
+JAR=${DETEKT_JAR:-$(tools/rulesrc/fetch.sh 2.0.0-alpha.7)}
 CLASSES=target/psidump
 mkdir -p "$CLASSES"
 if [ tools/psidump/PsiDump.java -nt "$CLASSES/PsiDump.class" ]; then

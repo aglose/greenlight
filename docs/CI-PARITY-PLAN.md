@@ -180,7 +180,7 @@ Remaining work to reach real parity on `callisto`/`home`:
 
    | Check (module) | lint findings | greenlight | Notes |
    |---|---|---|---|
-   | `GuardedBy` (`guarded_by`) | 2,824 | 2,554 | Off by default. |
+   | `GuardedBy` (`guarded_by`) | 2,835 | 2,565 | Off by default. |
    | `ReflectionAnnotation` (`keep_rule`) | 3,449 | 2,706 | Off by default, the certain subset. |
    | `ReflectionWithoutKeepAnnotations` (`androidx_annotation_keep`) | 1,642 | 1,329 | From `androidx.annotation:annotation-keep`'s lint.jar, the certain subset. |
    | `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope`, `UnrememberedGetBackStackEntry` (`androidx_navigation_compose`) | 960 | 693 | Silent where a smart cast before the call may change what it resolves to. |
@@ -194,7 +194,7 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `ProtoLayoutMinSchema`, `ProtoLayoutPrimaryLayoutResponsive`, `ProtoLayoutEdgeContentLayoutResponsive` (`androidx_protolayout`) | 2,336 | 1,951 | From ProtoLayout's lint.jar. Silent in a module with any `expect` declaration. |
    | `CoilErrorFunction` (`coil`) | 1,881 | 1,279 | From coil-core 3.7.0's lint.jar. Only where every nearer `error` certainly refuses the argument. |
 
-   The remaining **39** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
+   The remaining **40** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 
    | Blocker | Count | Checks |
    |---|---|---|
@@ -205,7 +205,7 @@ Remaining work to reach real parity on `callisto`/`home`:
    | IDE-only or lint's own history | 3 | `DevModeObsolete`, `EditedTargetSdkVersion`, `GradleIdeError` |
    | Groovy build scripts only | 3 | `AccidentalOctal`, `GradleGetter`, `NotInterpolated` |
    | SDK platform data greenlight does not read (`permission-versions.xml`) | 2 | `InvalidPurposeString`, `MissingPurpose` |
-   | Measured silent in lint 9.6 | 1 | `ContextCastToActivity` |
+   | Silent in lint itself | 2 | `ContextCastToActivity`, `WearWidgetEmptyBackground` (its detector visits nothing) |
 
    `CoreLibDesugaringV1` is ported (`gradle_dsl.rs`, fixtures `tests/fixtures/lint/gradle/desugar` and `desugar-sdk`, exact against lint 9.6 run by `./gradlew lint`): the literal `com.android.tools:desugar_jdk_libs:1.x` declarations of a module whose compile SDK is 35 or later. Its misses are in `docs/KNOWN-GAPS.md`.
 

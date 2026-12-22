@@ -14,7 +14,7 @@ Measured on this branch, release build, 12 cores:
 | Element X | 4,462 Kotlin, 2,538 XML, 281 Gradle | 501k | 0.38 to 0.51 s | 1.2 s | 262 MB |
 | Large app (from #27) | about 12k Kotlin | | about 2 s | | |
 
-What is missing (`greenlight rules --unported`, 39 entries after #80–#125, #64, #144, Batch 3,
+What is missing (`greenlight rules --unported`, 40 entries after #80–#125, #64, #144, Batch 3,
 `Deprecation` and the lint 9.6 batch below, all of them lint; it was 377 when this plan was written;
 1,006 rules are ported: 625 lint, 279 detekt, 102 ktlint):
 
@@ -31,16 +31,16 @@ What is missing (`greenlight rules --unported`, 39 entries after #80–#125, #64
   `Deprecation` last, as the certain subset of the compiler's `DEPRECATION`: calls and type
   references of project declarations and Java libraries; what it leaves to detekt is in
   `docs/KNOWN-GAPS.md`).
-- **lint**: 39 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
+- **lint**: 40 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
   `WrongSdkInt`, `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint`
   and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle,
   `MemberExtensionConflict` its certain subset after, and `CoreLibDesugaringV1`,
   `SimilarGradleDependency` and `UElementAsPsi` (#50) were ported; then the lint 9.6 batch: `GuardedBy`, `ReflectionAnnotation`, `MipmapIcons`,
   `BomWithoutPlatform`, `GradleDeprecatedConfiguration`, `InstantAppCall` and `CoilErrorFunction` from this list, and 23
-  issues of library `lint.jar`s that were not on it; 625 ported). The 39 are triaged by blocker in
+  issues of library `lint.jar`s that were not on it; 625 ported). The 40 are triaged by blocker in
   `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 6 AGP build state or
   build-script-only, 6 Java-only, 4 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 SDK-data,
-  1 other. All feasible lint-8.9-verifiable
+  2 other. All feasible lint-8.9-verifiable
   type checks from
   `CheckResult`, `UseCheckPermission`, `Range`, `WrongConstant`, `RestrictedApi`, `VisibleForTests`,
   `SetTextI18n`, `UnspecifiedRegisterReceiverFlag`, `UnusedAttribute`, `InlinedApi`, `NewApi`, `ResourceType`,

@@ -819,9 +819,9 @@ Ported against lint 9.6 (`tests/fixtures/lint/gradle/target-sdk*`, exact), for a
 Play's requirement of 2023 (API 33, 30 for a Wear app, from 2023-08-31), so a level below it is
 expired on any later day, and `ExpiringTargetSdkVersion` is never reported by a machine whose clock
 is right. greenlight reports it where `[lint] today` in `greenlight.toml` names an earlier day (the
-cases `before-deadline*` and `deadline-day`, recorded with lint's own calendar set). A newer lint
-that knows a later requirement needs the constants of `gradle_target_sdk.rs` updated. What it leaves
-to lint (`gap-target-sdk`):
+cases `target-sdk-before-deadline`, `before-deadline*` and `deadline-day`, recorded with lint's own
+calendar set). A newer lint that knows a later requirement needs the constants of
+`gradle_target_sdk.rs` updated. What it leaves to lint (`gap-target-sdk*`):
 
 - **Whether a module is a Wear app, where greenlight cannot tell.** The required level is another
   then, so it reports none of the three. lint asks the merged manifest of the variant it analyses.
@@ -834,9 +834,15 @@ to lint (`gap-target-sdk`):
   names the feature and this one may depend on it out of sight: a Groovy script, a plugin that is not
   Android's, Google's or Kotlin's, a script applied with `apply(from = …)`, or a root project's script
   that names a project.
-- **An external library that names the watch feature, without a build model.** greenlight does not
-  see its manifest and takes the application for a phone's. None of the 72 Wear libraries in
-  Google's Maven repository does (read on 2026-12-22).
+- **An external library that names the watch feature, without a build model** (`gap-target-sdk-libraries`).
+  greenlight does not see its manifest. Most of Horologist's libraries name the feature (0.8.4-alpha),
+  so greenlight is silent on an application whose build script, the root project's, or that of a module
+  it may be merged with names `com.google.android.horologist` or a catalog alias or bundle of it, also
+  where lint does report (`compileOnly`, `horologist-datalayer-phone`), and, when a catalog has such a
+  library, on one whose dependencies it cannot read (as above). No library of Google's `androidx.wear`
+  and `com.google.android.wearable` groups names it (read on 2026-12-22). With another library that
+  does, or Horologist's declared only in a convention plugin or an applied script and in no catalog,
+  greenlight takes the application for a phone's.
 - **A manifest of a product flavor** (`src/free/AndroidManifest.xml`), or at a place the build script
   gives (`manifest.srcFile(…)`), without a build model: lint reads the default variant's.
 - **A codename in a string template** (`targetSdkVersion("$name")`), and an entry of a catalog

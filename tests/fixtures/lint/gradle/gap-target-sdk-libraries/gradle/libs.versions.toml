@@ -1,0 +1,11 @@
+[versions]
+horologist = "0.8.4-alpha"
+
+[libraries]
+horologist-layout = { module = "com.google.android.horologist:horologist-compose-layout", version.ref = "horologist" }
+round-images = { module = "com.google.android.horologist:horologist-images-base", version.ref = "horologist" }
+phone-data = { module = "com.google.android.horologist:horologist-datalayer-phone", version.ref = "horologist" }
+wear-input = { module = "androidx.wear:wear-input", version = "1.1.0" }
+
+[bundles]
+round = ["round-images"]

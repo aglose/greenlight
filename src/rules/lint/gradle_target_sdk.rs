@@ -181,6 +181,9 @@ fn runs_in_debug_variant(configuration: &str) -> Option<bool> {
 }
 
 const WATCH_FEATURE: &[u8] = b"android.hardware.type.watch";
+/// The group of the external libraries known to name the feature in their manifests: most of
+/// Horologist's do (0.8.4-alpha), none of `androidx.wear`'s.
+const WATCH_LIBRARIES: &str = "com.google.android.horologist";
 
 /// How a manifest names the watch feature (`WATCH`'s `n`).
 const DECLARES: u64 = 0;
@@ -219,6 +222,8 @@ struct Wear<'a, 'p> {
     /// The manifests that name the feature: the module, whether the debug variant has the manifest
     /// for certain, and how it names it.
     named: Vec<(u32, bool, u64)>,
+    /// The version catalogs' accessors of [`WATCH_LIBRARIES`] and of the bundles with one.
+    watch_accessors: Vec<String>,
 }
 
 impl<'a, 'p> Wear<'a, 'p> {
@@ -227,7 +232,14 @@ impl<'a, 'p> Wear<'a, 'p> {
             Some(false) => None,
             sure => Some((p.module(f.file), sure.is_some(), f.n)),
         });
-        Wear { p, named: named.collect() }
+        let accessor = |alias: &str| alias.replace(['-', '_'], ".");
+        let accessors = p.version_catalogs().iter().flat_map(|c| {
+            let is_watch = |alias: &str| c.library(alias).is_some_and(|l| l.group == WATCH_LIBRARIES);
+            let libraries = c.libraries.iter().filter(|l| l.group == WATCH_LIBRARIES).map(move |l| format!("{}.{}", c.name, accessor(&l.alias)));
+            let bundles = c.bundles.iter().filter(move |b| b.libraries.iter().any(|l| is_watch(l)));
+            libraries.chain(bundles.map(move |b| format!("{}.bundles.{}", c.name, accessor(&b.alias))))
+        });
+        Wear { p, named: named.collect(), watch_accessors: accessors.collect() }
     }
 
     /// `None` when greenlight cannot tell.
@@ -261,14 +273,15 @@ impl<'a, 'p> Wear<'a, 'p> {
         if self.library_names_it(module) {
             return None;
         }
-        if self.named.is_empty() {
-            return Some(false);
-        }
         let merged = self.dependencies(module, false);
         let names = |m: &u32| self.named.iter().any(|n| n.0 == *m);
         if !merged.iter().any(names) {
+            if !self.is_modeled(module) && merged.iter().any(|&m| self.declares_watch_library(m)) {
+                return None;
+            }
             // Unless one on the way may depend on another greenlight does not see.
-            return merged.iter().all(|&m| self.is_read(m)).then_some(false);
+            let elsewhere = !self.named.is_empty() || !self.watch_accessors.is_empty();
+            return (!elsewhere || merged.iter().all(|&m| self.is_read(m))).then_some(false);
         }
         let plain = self.named.iter().filter(|n| merged.contains(&n.0)).all(|&(_, sure, how)| sure && how == DECLARES);
         (matches!(kind, Some("app" | "feature")) && plain && self.dependencies(module, true).iter().any(names)).then_some(true)
@@ -304,14 +317,31 @@ impl<'a, 'p> Wear<'a, 'p> {
     /// root project's script may add another.
     fn is_read(&self, module: u32) -> bool {
         let p = self.p;
-        let Some(dir) = p.modules.get(module as usize) else { return false };
-        if p.model.as_deref().is_some_and(|m| m.find_module(dir).is_some()) {
+        if self.is_modeled(module) {
             return true;
         }
+        let Some(dir) = p.modules.get(module as usize) else { return false };
         let script = std::fs::read(p.root.join(dir).join("build.gradle.kts"));
+        // `apply(from = "x")`, `apply { from("x") }`.
+        let applies = |text: &[u8]| super::contains(text, b"apply") && super::contains(text, b"from");
         super::has_vendor_plugins_only(p, module)
-            && script.is_ok_and(|text| !super::contains(&text, b"apply(from"))
-            && !super::scripts(p, "").any(|text| super::contains(&text, b"project(") || super::contains(&text, b"apply(from"))
+            && script.is_ok_and(|text| !applies(&text))
+            && !super::scripts(p, "").any(|text| super::contains(&text, b"project(") || applies(&text))
+    }
+
+    /// Whether the build model tells of the module.
+    fn is_modeled(&self, module: u32) -> bool {
+        let dir = self.p.modules.get(module as usize);
+        dir.is_some_and(|dir| self.p.model.as_deref().is_some_and(|m| m.find_module(dir).is_some()))
+    }
+
+    /// Whether the module's build script, or the root project's, names one of [`WATCH_LIBRARIES`]
+    /// or its accessor, in whatever configuration.
+    fn declares_watch_library(&self, module: u32) -> bool {
+        let p = self.p;
+        let dir = p.modules.get(module as usize).map_or("", |dir| dir.as_ref());
+        let names = |text: Vec<u8>| super::contains(&text, WATCH_LIBRARIES.as_bytes()) || self.watch_accessors.iter().any(|a| super::contains(&text, a.as_bytes()));
+        super::scripts(p, dir).chain(super::scripts(p, "")).any(names)
     }
 
     /// Whether the manifest of an external library the model lists for the module holds the

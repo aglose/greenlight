@@ -1054,7 +1054,7 @@ fn is_digits(token: &[u8]) -> bool {
     !token.is_empty() && token.iter().all(u8::is_ascii_digit)
 }
 
-/// `java.lang.Long.decode`, without the signs.
+/// `java.lang.Long.decode`.
 fn decode(token: &[u8]) -> Option<i64> {
     let t = std::str::from_utf8(token).ok()?;
     if let Some(t) = t.strip_prefix('-') {

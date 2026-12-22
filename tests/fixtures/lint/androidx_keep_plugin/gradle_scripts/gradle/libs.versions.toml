@@ -1,0 +1,18 @@
+[versions]
+keep = "1.0.0-alpha01"
+
+[libraries]
+annotation-keep = { module = "androidx.annotation.keep:keep", version.ref = "keep" }
+keep-string = "androidx.annotation.keep:keep:1.0.0-alpha01"
+keep-x_keep-string = "androidx.annotation:annotation:1.9.0"
+keep_group = { group = "androidx.annotation.keep", name = "keep", version.ref = "keep" }
+keep-grouped-jvm = { group = "androidx.annotation.keep", name = "keep-jvm", version.ref = "keep" }
+keep-module-jvm = { module = "androidx.annotation.keep:keep-jvm", version.ref = "keep" }
+keep-other = "androidx.annotation:annotation:1.9.0"
+
+[bundles]
+all = ["annotation-keep"]
+
+[plugins]
+annotation-keep = { id = "androidx.annotation.keep", version.ref = "keep" }
+ksp = { id = "com.google.devtools.ksp", version = "2.2.20-2.0.3" }

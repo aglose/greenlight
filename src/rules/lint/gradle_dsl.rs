@@ -170,6 +170,40 @@ struct Visit<'a, 'f> {
     found: Vec<(u32, Out)>,
 }
 
+/// What the visitor says of a call: its name, and the names of what is around it.
+pub struct CallNames {
+    pub name: Vec<u8>,
+    pub parent: Option<Vec<u8>>,
+    pub parent_parent: Option<Vec<u8>>,
+}
+
+/// The names lint hands `checkMethodCall` with a call (`K::Call`); `None` for one with no name.
+pub fn call_names(f: &KtFile, call: u32) -> Option<CallNames> {
+    Visit { f, state: State::default(), found: Vec::new() }.call_names(call)
+}
+
+/// What the visitor hands `checkDslPropertyAssignment`: the property and the names around it, and
+/// the nodes of its value and of the property (`property_at`).
+pub struct Property {
+    pub names: CallNames,
+    pub value: u32,
+    pub property_at: u32,
+}
+
+/// The property a node sets for lint, if it does: an assignment (`K::Binary`), wherever it is, or
+/// a call (`K::Call`) of one unnamed argument that is a statement of a lambda.
+pub fn property(f: &KtFile, n: u32) -> Option<Property> {
+    let v = Visit { f, state: State::default(), found: Vec::new() };
+    match f.tree.k(n) {
+        K::Binary => v.assignment(n),
+        K::Call => {
+            let value = v.property_value(n)?;
+            Some(Property { names: v.call_names(n)?, value, property_at: f.tree.first_child(n).unwrap_or(n) })
+        }
+        _ => None,
+    }
+}
+
 /// Whether a build script says by itself that lint analyses its module: what [`script`] returns,
 /// without its checks (`ANDROID_SCRIPT`). It reads the calls named `android`, `id` and `apply`
 /// only, and stops at the first that says so.
@@ -365,18 +399,36 @@ impl Visit<'_, '_> {
         parents.first().copied().flatten()
     }
 
-    fn call(&mut self, call: u32) {
-        let f = self.f;
-        let tree = f.tree;
-        let Some(name) = self.method_name(call).map(<[u8]>::to_vec) else { return };
-        let name = &name[..];
+    /// A call's name and those of its parents.
+    fn call_names(&self, call: u32) -> Option<CallNames> {
+        let name = self.method_name(call)?.to_vec();
         let mut parents = Vec::new();
         self.call_hierarchy(call, &mut parents);
         parents.remove(0);
         self.parents_n(call, 1, &mut parents);
         self.parents_n(call, 2, &mut parents);
-        let parent: Option<Vec<u8>> = parents.first().copied().flatten().map(<[u8]>::to_vec);
-        let parent_parent: Option<Vec<u8>> = parents.get(1).copied().flatten().map(<[u8]>::to_vec);
+        let at = |i: usize| parents.get(i).copied().flatten().map(<[u8]>::to_vec);
+        Some(CallNames { name, parent: at(0), parent_parent: at(1) })
+    }
+
+    /// "Some sort of DSL property": the value of a call with one unnamed argument that is no
+    /// lambda, the call a statement of a lambda.
+    fn property_value(&self, call: u32) -> Option<u32> {
+        let f = self.f;
+        let mut args = value_args(f, call);
+        let arg = args.next()?;
+        if args.next().is_some() || f.tree.child(call, K::LambdaArgument).is_some() || is_named_arg(f, arg) {
+            return None;
+        }
+        let value = arg_expression(f, arg)?;
+        (f.tree.k(value) != K::Lambda && self.is_statement_of_lambda(call)).then_some(value)
+    }
+
+    fn call(&mut self, call: u32) {
+        let f = self.f;
+        let tree = f.tree;
+        let Some(CallNames { name, parent, parent_parent }) = self.call_names(call) else { return };
+        let name = &name[..];
 
         // What makes this a module lint analyses.
         if self.says_android(call, name, parent.as_deref()) {
@@ -387,25 +439,18 @@ impl Visit<'_, '_> {
         let lambda = tree.child(call, K::LambdaArgument);
         self.method_call(call, name, parent.as_deref(), &args, lambda);
 
-        // "Some sort of DSL property": one unnamed argument that is no lambda.
-        let (&[arg], None) = (&args[..], lambda) else { return };
-        if is_named_arg(f, arg) {
-            return;
-        }
-        let Some(value) = arg_expression(f, arg) else { return };
-        if tree.k(value) == K::Lambda || !self.is_statement_of_lambda(call) {
-            return;
-        }
+        let Some(value) = self.property_value(call) else { return };
         let property_at = tree.first_child(call).unwrap_or(call);
         self.property(name, value, parent.as_deref().unwrap_or(b""), parent_parent.as_deref(), property_at, call);
     }
 
-    fn binary(&mut self, n: u32) {
+    /// The property an assignment sets.
+    fn assignment(&self, n: u32) -> Option<Property> {
         let f = self.f;
         if !matches!(f.op_kind(n), T::Eq | T::PlusEq | T::MinusEq | T::MulEq | T::DivEq | T::PercEq) {
-            return;
+            return None;
         }
-        let (Some(left), Some(right)) = (f.tree.first_child(n), f.tree.last_child(n)) else { return };
+        let (left, value) = (f.tree.first_child(n)?, f.tree.last_child(n)?);
         // `@Suppress("X") versionCode = 1`: the annotation is on the assignment's left side. The
         // property is the name under it; its location (lint's) starts at the annotation.
         let named = if f.tree.k(left) == K::Annotated { f.tree.last_child(left).unwrap_or(left) } else { left };
@@ -414,10 +459,13 @@ impl Visit<'_, '_> {
         let mut hierarchy: Vec<Option<&[u8]>> = hierarchy.into_iter().map(Some).collect();
         self.parents_n(n, 1, &mut hierarchy);
         self.parents_n(n, 2, &mut hierarchy);
-        let Some(property) = hierarchy.first().copied().flatten().map(<[u8]>::to_vec) else { return };
-        let parent = hierarchy.get(1).copied().flatten().unwrap_or(b"").to_vec();
-        let parent_parent = hierarchy.get(2).copied().flatten().map(<[u8]>::to_vec);
-        self.property(&property, right, &parent, parent_parent.as_deref(), left, n);
+        let at = |i: usize| hierarchy.get(i).copied().flatten().map(<[u8]>::to_vec);
+        Some(Property { names: CallNames { name: at(0)?, parent: at(1), parent_parent: at(2) }, value, property_at: left })
+    }
+
+    fn binary(&mut self, n: u32) {
+        let Some(Property { names, value, property_at }) = self.assignment(n) else { return };
+        self.property(&names.name, value, names.parent.as_deref().unwrap_or(b""), names.parent_parent.as_deref(), property_at, n);
     }
 
     // --- `checkMethodCall` ------------------------------------------------------------------

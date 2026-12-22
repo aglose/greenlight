@@ -74,6 +74,7 @@ use std::borrow::Cow;
 
 #[path = "gradle_dsl.rs"]
 mod dsl;
+pub(crate) use dsl::{call_names, property as dsl_property, Property};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -591,7 +592,7 @@ pub fn lint_analyses(f: &KtFile, model: Option<&crate::model::Model>) -> bool {
 
 /// Whether `dir` (relative to the root, `/`-separated) is `buildSrc` or lies in it, or it or a
 /// directory above it below the root has a settings script: a build other than the root's.
-fn in_another_build(root: &str, dir: &str) -> bool {
+pub(crate) fn in_another_build(root: &str, dir: &str) -> bool {
     if dir == "buildSrc" || dir.starts_with("buildSrc/") {
         return true;
     }

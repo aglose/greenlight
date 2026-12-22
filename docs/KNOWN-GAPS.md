@@ -471,6 +471,65 @@ classpath as lint), with no extra. What it leaves to lint:
 - **Unknowns:** no classpath, an unknown import or supertype, a Java member visible in its
   package only, named arguments to a Java method.
 
+## `ReflectionAnnotation` and `ReflectionWithoutKeepAnnotations` (`keep_rule.rs`)
+
+lint's `KeepRuleDetector` is there twice: lint's own (`ReflectionAnnotation`, off by default) and
+a later one in the `lint.jar` of `androidx.annotation.keep:keep-android` (measured with
+1.0.0-alpha01; `ReflectionWithoutKeepAnnotations`, an error). Both look for reflection without the
+annotations of that library, and report nothing where the class path does not have them. The name
+of the class in the message is worked out from constants, casts, assignments and types, so
+greenlight reports only where it comes to the same name. On the fixtures, most of them written to
+break it, it finds 2610 of the 3257 findings of lint's own and 1239 of the library's 1447
+(`missed.txt`), with no extra. In a Gradle build the model says which modules have the library. What
+it leaves to lint:
+
+- **`x::class.java`, `this::class.java`, `T::class.java`**, and `X::class.java` of a generic class
+  or a type alias: the resolver has no type for these literals (`X::class.java` of any other
+  class, `javaClass`, `Class<X>` and `Class.forName("…")` are followed). Neither has it one for the
+  `Class` of an inferred property of another file.
+- **A `Class` property of another file, in the library's version:** that one names what a field or a
+  constructor's default was made with before it goes by the type, and greenlight does not see
+  whether there is such a value. It reports where the property has a getter of its own, a delegate
+  or is abstract. A type with a class in it that is not on the class path is an error type to both,
+  so `Class<out Handler<Missing>>` is not reported either.
+- **Constructors' code outside `init`:** defaults of the primary constructor's parameters,
+  arguments of the super type's constructor and of enum entries, class delegation. lint sees that
+  code more than once, and reports it so.
+- **Constants:** a local variable that is assigned again, one joined from constants of other files,
+  properties of other files that are not `const val` at the top level, `trimIndent()`,
+  `toString()`, `plus()` and casts of a constant, constants of libraries, an `if` whose branch is in
+  braces, and what an array was made with (`arrayOf("a.b.X")[0]`, which lint reads). Neither is a
+  function of a constant the compiler works out (`4L.toInt()`, `5.rem(2)`), nor a string joined to a
+  number that is no literal or `const val` (`"a.b.V" + n`): lint names the class for some of them and
+  only says "code" for others.
+- **A local variable in the initializer or delegate of a property**
+  (`by lazy { val c = Class.forName("a.b.X"); c.getMethod("m") }`): lint does not follow it there, and
+  mostly reports nothing. greenlight is silent too where the value is part of a longer constant.
+- **Names Java cannot write:** a class in backticks with a space, a `$` or a leading digit has no name
+  in lint's message, and greenlight does not report it.
+- **An `init` block of a class with `@Suppress` or `@SuppressLint` on a constructor:** the block is
+  part of the constructor to lint. greenlight reports nothing there, whatever the annotation names.
+- **Where a looked-up member goes:** the finding is at the `invoke`, `get` or `newInstance` of the
+  member if there is one, so where one may be and greenlight cannot follow the value to it
+  (`runCatching { … }.getOrNull()`, `synchronized { … }`, a call it does not resolve), it reports
+  nothing.
+- **Classes lint's own version writes with type arguments** (`recv.Gen<java.lang.String>`), and a
+  `Class` of a type parameter on an implicit receiver or in a list (`Class<T>.f() { getMethod(…) }`).
+  A `Class<T>` property of `class C<T>` is followed only by its bare name, in `C` itself and not in
+  a lambda with a receiver.
+- **`kotlin.reflect.full`:** its properties are reported with the library on the class path, not for
+  a stub of them in the project (as lint), and `members` not on an implicit receiver.
+- **Annotations with arguments by position** (`@UsesReflectionToConstruct(Foo::class)`): taken to
+  cover what they are on.
+- **An `ObjectAnimator`'s property:** with these annotations on the class path lint asks for
+  `@UsesReflectionToAccessMethod` there too, as `ReflectionAnnotation`, in place of `AnimatorKeep`.
+  greenlight reports neither there.
+- **Files lint itself fails on:** a `Class.forName` of a name that is no type with a member looked up
+  on it (`"[La.b.X;"`, `""`), and for the library's version a parameter assigned to the property of
+  its name (`this.clazz = clazz`), end lint's work on the file with a `LintError`. greenlight
+  reports nothing of the issue in such a file; lint keeps what it had found until then, and loses
+  what its other checks had yet to find there.
+
 ## `CoreLibDesugaringV1` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/desugar` and

@@ -14,6 +14,7 @@
 //! Also cross-references `<MotionLayout>` custom views with `<CustomAttribute>` in `<MotionScene>`
 //! XML files (`AnimatorKeep`).
 
+use super::keep_rule::{has_annotation, ACCESS_METHOD};
 use super::types::Typed;
 use super::unsafe_filename::eval_string_const;
 use crate::kotlin::{KtFile, KtWorkspace, K, T};
@@ -570,6 +571,11 @@ fn check_property(cx: &mut Typed, prop_expr: u32, target_fq: &str, expected_type
     };
 
     if is_kept_decl(cx, decl_id, best.is_prop) {
+        return;
+    }
+
+    // lint asks for `@UsesReflectionToAccessMethod` instead where it is there (`ReflectionAnnotation`).
+    if has_annotation(cx, ACCESS_METHOD) {
         return;
     }
 

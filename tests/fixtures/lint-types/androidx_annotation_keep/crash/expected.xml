@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="Unexpected failure during lint analysis of Crash.kt (this is a bug in lint or one of the libraries it depends on)&#xA;&#xA;&#xA;The crash seems to involve the detector `androidx.annotation.keep.lint.KeepRuleDetector`.&#xA;You can try disabling it with something like this:&#xA;    android {&#xA;        lint {&#xA;            disable &quot;ReflectionWithoutKeepAnnotations&quot;&#xA;        }&#xA;    }&#xA;&#xA;Stack: `StackOverflowError:KtPsiUtilKt.getContainingClassOrObject(ktPsiUtil.kt:528)←KtPsiUtilKt.getContainingClassOrScript(ktPsiUtil.kt:583)←KtProperty.isMember(KtProperty.java:79)←KtProperty.isLocal(KtProperty.java:75)←KaFirKotlinPropertyKtPropertyBasedSymbol.&lt;init>(KaFirKotlinPropertySymbol.kt:236)←KaFirKotlinPropertySymbol$Companion.create(KaFirKotlinPropertySymbol.kt:189)←KaFirKotlinPropertySymbol$Companion.create(KaFirKotlinPropertySymbol.kt:207)←KaSymbolByFirBuilder$VariableSymbolBuilder.buildPropertySymbol(KaSymbolByFirBuilder.kt:292)←KaSymbolByFirBuilder$VariableSymbolBuilder.buildVariableSymbol(KaSymbolByFirBuilder.kt:265)←KaSymbolByFirBuilder$CallableSymbolBuilder.buildCallableSymbol(KaSymbolByFirBuilder.kt:430)←KaSymbolByFirBuilder.buildSymbol(KaSymbolByFirBuilder.kt:91)←KaSymbolByFirBuilderKt.buildSymbol(KaSymbolByFirBuilder.kt:652)←KaFirVariableSubstitutorBasedSignature.getSymbol(KaFirVariableSignature.kt:66)←KaFirVariableSubstitutorBasedSignature.getSymbol(KaFirVariableSignature.kt:59)←KaPartiallyAppliedSymbolKt.getSymbol(KaPartiallyAppliedSymbol.kt:53)←KaCallKt.getSymbol(KaCall.kt:47)←FirKotlinUastResolveProviderService.resolveSyntheticJavaPropertyAccessorCall(FirKotlinUastResolveProviderService.kt:427)←KotlinUSimpleReferenceExpression.visitAccessorCalls(KotlinUSimpleReferenceExpression.kt:82)←KotlinUSimpleReferenceExpression.accept(KotlinUSimpleReferenceExpression.kt:73)←UQualifiedReferenceExpression.accept(UQualifiedReferenceExpression.kt:34)←UBinaryExpression.accept(UBinaryExpression.kt:42)←ImplementationUtilsKt.acceptList(implementationUtils.kt:15)←UBlockExpression.accept(UBlockExpression.kt:21)←UMethod.accept(UMethod.kt:49)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1369)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)←KeepRuleDetector.getJavaClassType(KeepRuleDetector.kt:1391)`&#xA;&#xA;You can run with --stacktrace or set environment variable `LINT_PRINT_STACKTRACE=true` to dump a full stacktrace to stdout."
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="src/crash/Crash.kt"/>
+    </issue>
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;crash&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="crash"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `a.b.After` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="fun after() { Class.forName(&quot;a.b.After&quot;) }"
+        errorLine2="                    ~~~~~~~">
+        <location
+            file="src/crash/Crash.kt"
+            line="6"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `a.b.Good` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="fun good() { Class.forName(&quot;a.b.Good&quot;) }"
+        errorLine2="                   ~~~~~~~">
+        <location
+            file="src/good/Good.kt"
+            line="3"
+            column="20"/>
+    </issue>
+
+</issues>

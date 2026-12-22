@@ -820,6 +820,13 @@ impl<'s, 'a> Typed<'s, 'a> {
         })
     }
 
+    /// Whether the file's module has the library `group:artifact` on a class path of its own, where
+    /// a model says so (the run's class path is every module's).
+    pub fn module_has_library(&self, group_artifact: &str) -> Option<bool> {
+        let model = self.cfg.model.as_deref()?;
+        model.depends_on(&model.module_for_file(self.f.path)?.dir, group_artifact)
+    }
+
     /// Whether the root is a Gradle build (else lint's command-line layout).
     pub fn gradle(&self) -> bool {
         self.shared.gradle

@@ -833,7 +833,7 @@ fn uast_visits(f: &KtFile, n: u32) -> u64 {
     times
 }
 
-fn is_value_class(f: &KtFile, class: u32) -> bool {
+pub(super) fn is_value_class(f: &KtFile, class: u32) -> bool {
     f.tree.k(class) == K::Class && (f.has_modifier(class, Soft::Value) || f.has_modifier(class, Soft::Inline))
 }
 

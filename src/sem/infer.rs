@@ -2385,6 +2385,10 @@ impl<'a> Sem<'a> {
     /// do not take the arguments), and the ones of farther scopes it may mean instead.
     fn callees_or(&mut self, call: u32) -> Option<(Vec<Cand>, Vec<Arc<Sig>>)> {
         let mut cands = self.call_cands_rc(call).ok()?.to_vec();
+        // The compiler goes past a hidden one, and past one whose context parameters nothing gives.
+        if cands.iter().any(|c| c.sig.flags & (flag::HIDDEN | flag::CONTEXT) != 0) {
+            return None;
+        }
         let shape = self.arg_shape(call);
         if shape.positional + shape.named.len() + shape.trailing as usize == 0 {
             return (!cands.is_empty()).then_some((cands, Vec::new()));
@@ -2673,8 +2677,13 @@ impl<'a> Sem<'a> {
                 if !a.exact && ty::is_class(of, "kotlin.Int") && OF_INT.contains(&fq) {
                     return false;
                 }
-                let target = if ty::is_fn_class(fq) { "kotlin.Function" } else { fq };
-                self.as_super(&ty::with_null(of.clone(), Null::NotNull), target) == Err(())
+                let of = ty::with_null(of.clone(), Null::NotNull);
+                // An object of a class that is a function type is converted as a function is.
+                let mut is_no = |target: &str| self.as_super(&of, target) == Err(());
+                if ty::is_fn_class(fq) {
+                    return is_no("kotlin.Function");
+                }
+                is_no(fq) && (is_no("kotlin.Function") || self.takes_no_function(t))
             }
             Value::Nothing | Value::Unit | Value::Unknown => false,
         }

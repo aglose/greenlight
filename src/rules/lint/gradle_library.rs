@@ -31,7 +31,7 @@ pub struct LintJar {
     pub artifacts: &'static [&'static str],
     /// The first release known to have it.
     pub since: Version,
-    /// Whether a release with it may be named by a platform (BOM): all of its platforms' are.
+    /// Whether the Compose BOM, whose every release names one with it, may give its version.
     pub by_platform: bool,
     /// An artifact that depends on this library, and the first release that does.
     pub through: Option<(&'static str, Version)>,
@@ -56,8 +56,10 @@ const VARIANT: u64 = 1;
 const VERSION: u64 = 2;
 /// a library that is declared is not there, or another is in its place;
 const REMOVED: u64 = 4;
-/// what a library depends on does not come with it.
+/// what a library depends on does not come with it;
 const ALONE: u64 = 8;
+/// where a library's version is not said, something else than the Compose BOM may say it.
+const NO_BOM: u64 = 16;
 
 /// The names that do so, as a build script or a plugin's Kotlin, Java or Groovy has them.
 const CHANGES: &[(&str, u64)] = &[
@@ -112,7 +114,9 @@ pub fn changes_in(text: &str) -> u64 {
 /// What a module's own script does. An `exclude` of a dependency leaves the others there.
 fn own_changes(f: &KtFile) -> u64 {
     let tree = f.tree;
-    let mut found = 0;
+    // `platform("androidx.compose:compose-bom:…")`, `platform(libs.androidx.compose.bom)`.
+    let names_bom = [&b"compose-bom"[..], b"compose.bom", b"composeBom"].iter().any(|bom| crate::classpath::contains(f.src, bom));
+    let mut found = if names_bom { 0 } else { NO_BOM };
     for n in (0..tree.len()).filter(|&n| tree.k(n) == K::NameRef) {
         let name = f.text(n);
         if name != b"exclude" {
@@ -153,7 +157,7 @@ pub fn configures_others(script: &str) -> bool {
 /// declarations in such a configuration that are statements of a top-level `dependencies { }`
 /// (`a` the coordinate, or `b` the catalog accessor; `n` `ALONE` when what the library depends on
 /// may not come with it, `VARIANT` when the debug variant alone has it). A fact with neither has
-/// what the script does to them otherwise (`own_changes`).
+/// what the script does to them all (`own_changes`).
 pub fn record_declarations(f: &KtFile, tag: u16, out: &mut Sink) {
     let tree = f.tree;
     let changes = own_changes(f);
@@ -208,13 +212,15 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
     if changes & REMOVED != 0 || changes & VERSION != 0 && jar.since != (0, 0, 0) {
         return false;
     }
+    let bom = changes & NO_BOM == 0;
     of_script().filter(is_declaration).filter(|d| d.n & changes & VARIANT == 0).any(|d| {
         let alone = (d.n | changes) & ALONE != 0;
         let coordinate = p.str(d.a);
         if !coordinate.is_empty() {
             let mut parts = coordinate.splitn(3, ':');
             let (Some(group), Some(name)) = (parts.next(), parts.next()) else { return false };
-            return brings(&format!("{group}:{name}"), parts.next(), alone, jar);
+            let version = parts.next();
+            return (bom || version.is_some()) && brings(&format!("{group}:{name}"), version, alone, jar);
         }
         // The default catalog, `gradle/libs.versions.toml`: what another accessor stands for, the
         // settings say.
@@ -228,7 +234,7 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
                 None => return false,
             },
         };
-        brings(&format!("{}:{}", library.group, library.name), version, alone, jar)
+        (bom || version.is_some()) && brings(&format!("{}:{}", library.group, library.name), version, alone, jar)
     })
 }
 

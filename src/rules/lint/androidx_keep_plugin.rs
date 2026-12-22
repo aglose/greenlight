@@ -118,7 +118,7 @@ const UNKNOWN: u64 = 3;
 /// When lint visits a node of a script: the initializers of the top-level properties come first,
 /// then the statements, then the functions and classes. The part (above) in the high half, and in
 /// the low half, 0 where lint goes by the text within the part, else what it does so in: a
-/// function, or the node alone, as in a class or object (`gradle_scripts/order-object`: the
+/// function, or the node alone, as in a class or object (`gap-gradle_scripts/order-object`: the
 /// properties come before the functions) and in a `do … while` (the condition comes first).
 fn visited(f: &KtFile, n: u32) -> u64 {
     let tree = f.tree;

@@ -785,21 +785,33 @@ libraries define `FragmentGradleConfiguration`: a fragment-testing-manifest coor
 by each of the two jars that is loaded, a fragment-testing one by its own jar only.
 
 Ported against lint 9.6 run by `./gradlew lint`
-(`tests/fixtures/lint/androidx_activity_fragment/gradle_fragment_testing*`,
-`compose_ui/gradle_test_manifest*` and `androidx_keep_plugin/gradle_scripts`, exact). greenlight reports
-only where it knows that the jar is loaded: from the build model (`.greenlight/model`), the debug
-variants' runtime classpaths; without one, a declaration of the module's own script, in a top-level
-`dependencies { }`, in a configuration the debug variant has. What it leaves to lint
-(`gap-gradle_fragment_testing`, `gap-gradle_scripts` and `gap-gradle_second_catalog`: 12 of lint's 18
-findings missed):
+(`tests/fixtures/lint/androidx_activity_fragment/gradle_*`, `compose_ui/gradle_*` and
+`androidx_keep_plugin/gradle_scripts`, exact). greenlight reports only where it knows that the jar is
+loaded: from the build model (`.greenlight/model`), the debug variants' runtime classpaths; without
+one, a declaration of the module's own script, in a top-level `dependencies { }`, in a configuration
+the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside them: 23 of lint's
+29 findings missed):
 
 - **A library greenlight does not see on the classpath.** Without a model: one that another module or
   library brings, or whose version it cannot read (a variable, a range, a catalog version that is no
-  plain string), and what a `compileOnly` library, or any in a script that says `exclude`, brings with
-  it. With a model: one that is on the compile classpath only.
-- **A release whose AAR is not known to have the `lint.jar`**: fragment-testing before 1.2.5,
-  fragment-testing-manifest before 1.6.0, ui-test-manifest before 1.2.0 (measured: fragment-testing
-  1.2.0 and ui-test-manifest 1.1.1 have none), or a prerelease of the first that has it.
+  plain string, one the script does not say unless it names the Compose BOM), and what a `compileOnly` library, or any in a script that says `exclude` or
+  `isTransitive`, brings with it. With a model: one that is on the compile classpath only.
+- **A release whose AAR has no `lint.jar` of the check**: fragment-testing before 1.2.2,
+  fragment-testing-manifest before 1.6.0-alpha04, ui-test-manifest before 1.2.0-rc01 (read from every
+  published AAR); a prerelease of 1.6.0 and of 1.2.0 is left alone too.
+- **A build that may give the module other libraries than it declares**, without a model:
+  `resolutionStrategy` (not for the keep library, whose only release has the jar),
+  `dependencySubstitution`, `eachDependency`, `withDependencies`, `withModule`, a component metadata
+  rule, or an `exclude` of a configuration that may name one of the libraries. They count in the
+  module's script, in one above it that configures other projects (`subprojects { }`), in a
+  script other than a `build.gradle(.kts)`, and in the sources of `buildSrc` and of included builds
+  (`Project::unread_build`): for every module, since greenlight does not know which they reach
+  (`gap-gradle_build_changes`).
+- **A build whose lint may analyse another variant than the debug one**: `testBuildType`, `isDefault`,
+  `beforeVariants` or `variantFilter` in the same places. A library in a `debug…` configuration then
+  counts for nothing; with a model, only one on the classpath of every variant does.
+- **Not seen, so an extra finding is possible**: a published plugin, or a build outside the root, that
+  does one of these. A model has the classpaths right, but not the variant.
 - **A dependency in `return@label …`, or in an anonymous function.**
 - **The module's kind.** A dynamic feature's script; one whose convention plugin makes it an Android
   module, without a model.
@@ -810,7 +822,8 @@ findings missed):
 - **`MissingKeepAnnotationPlugin` where greenlight does not know which dependency lint visits first**: it
   reports one per script, by the order of top-level properties, statements, then functions and classes.
   Left alone are a script with one of several such dependencies in a property's getter or delegate, and
-  one with several, all in different functions or in classes.
+  one with several where the first are in different functions, in a class or object, or in a
+  `do … while`.
 
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 

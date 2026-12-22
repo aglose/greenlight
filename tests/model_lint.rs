@@ -166,19 +166,23 @@ fn a_librarys_build_script_check_runs_where_the_debug_classpath_has_its_lint_jar
     // Per module: the libraries on its debug and release runtime classpaths, `None` when the model
     // does not say, and lint's findings by line.
     type Classpaths = Option<(&'static [usize], &'static [usize])>;
-    let modules: [(&str, Classpaths, &[(u32, &str)]); 7] = [
+    let modules: [(&str, Classpaths, &[(u32, &str)]); 9] = [
         ("all", Some((&[0, 1, 2, 3], &[])), &[(3, FRAGMENT), (4, FRAGMENT), (4, FRAGMENT), (5, COMPOSE), (6, KEEP)]),
         ("testing", Some((&[0], &[0])), &[(3, FRAGMENT), (4, FRAGMENT)]),
         ("manifest", Some((&[1], &[])), &[(4, FRAGMENT)]),
         ("keep", Some((&[3], &[])), &[(6, KEEP)]),
         ("release", Some((&[], &[0, 1, 2, 3])), &[]),
+        // lint may analyse the release variant (`testBuildType`, below).
+        ("other-variant", Some((&[0, 1, 2, 3], &[])), &[]),
+        ("other-variant-too", Some((&[0, 1], &[1])), &[(4, FRAGMENT)]),
         ("nothing", Some((&[], &[])), &[]),
         ("unsaid", None, &[]),
     ];
     let include: String = modules.iter().map(|(m, _, _)| format!("include(\":{m}\")\n")).collect();
     write_file(&dir, "settings.gradle.kts", &include);
     for (m, _, _) in &modules {
-        write_file(&dir, &format!("{m}/build.gradle.kts"), script);
+        let variant = if m.starts_with("other-variant") { "android { testBuildType = \"release\" }\n" } else { "" };
+        write_file(&dir, &format!("{m}/build.gradle.kts"), &format!("{script}{variant}"));
     }
     let module = |m: &str, on: &Classpaths| Module {
         path: format!(":{m}"),

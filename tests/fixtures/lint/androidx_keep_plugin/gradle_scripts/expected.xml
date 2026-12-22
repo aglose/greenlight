@@ -79,6 +79,23 @@
         priority="6"
         summary="Missing Keep Annotation Gradle Plugin"
         explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
+        errorLine1="    fake { dependencies { dep = &quot;androidx.annotation.keep:keep:1.0.0-alpha01&quot; } }"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="assignment/build.gradle.kts"
+            line="31"
+            column="27"/>
+    </issue>
+
+
+    <issue
+        id="MissingKeepAnnotationPlugin"
+        severity="Error"
+        message="The `androidx.annotation.keep:keep` dependency requires the `androidx.annotation.keep` plugin to be applied in this build file"
+        category="Correctness"
+        priority="6"
+        summary="Missing Keep Annotation Gradle Plugin"
+        explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
         errorLine1="    implementation(libs.annotation.keep)"
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
@@ -249,6 +266,23 @@
         priority="6"
         summary="Missing Keep Annotation Gradle Plugin"
         explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
+        errorLine1="    /* é漢 */ dependencies { /* é漢 */ implementation(&quot;androidx.annotation.keep:keep:1.0.0-alpha01&quot;) }"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="crlf/build.gradle.kts"
+            line="20"
+            column="38"/>
+    </issue>
+
+
+    <issue
+        id="MissingKeepAnnotationPlugin"
+        severity="Error"
+        message="The `androidx.annotation.keep:keep` dependency requires the `androidx.annotation.keep` plugin to be applied in this build file"
+        category="Correctness"
+        priority="6"
+        summary="Missing Keep Annotation Gradle Plugin"
+        explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
         errorLine1="        implementation(&quot;androidx.annotation.keep:keep:1.0.0&quot;)"
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
@@ -388,6 +422,23 @@
         priority="6"
         summary="Missing Keep Annotation Gradle Plugin"
         explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
+        errorLine1="    fun a() { fake { dependencies { implementation(&quot;androidx.annotation.keep:keep:1.0.0-alpha01&quot;) } } }"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="order-local-function/build.gradle.kts"
+            line="31"
+            column="37"/>
+    </issue>
+
+
+    <issue
+        id="MissingKeepAnnotationPlugin"
+        severity="Error"
+        message="The `androidx.annotation.keep:keep` dependency requires the `androidx.annotation.keep` plugin to be applied in this build file"
+        category="Correctness"
+        priority="6"
+        summary="Missing Keep Annotation Gradle Plugin"
+        explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
         errorLine1="val never = { dependencies { implementation(&quot;androidx.annotation.keep:keep:1.0.0&quot;) } }"
         errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
@@ -447,6 +498,23 @@
             column="24"/>
     </issue>
 
+
+
+    <issue
+        id="MissingKeepAnnotationPlugin"
+        severity="Error"
+        message="The `androidx.annotation.keep:keep` dependency requires the `androidx.annotation.keep` plugin to be applied in this build file"
+        category="Correctness"
+        priority="6"
+        summary="Missing Keep Annotation Gradle Plugin"
+        explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
+        errorLine1="    implementation(&quot;androidx.annotation.keep:keep:1.0.0-alpha01&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="plugin-chain/build.gradle.kts"
+            line="21"
+            column="5"/>
+    </issue>
 
 
     <issue

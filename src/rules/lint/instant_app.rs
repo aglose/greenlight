@@ -12,6 +12,7 @@ use super::intent_null_action::qualified_ctor_root;
 use super::types::Typed;
 use crate::rules::android::imports;
 use crate::rules::prelude::*;
+use crate::sem::name_b;
 
 pub const IMPLEMENTED: bool = true;
 
@@ -49,8 +50,12 @@ impl LintCheck for Check {
 
     fn sem_node(&self, cx: &mut Typed, call: u32, out: &mut Sink) {
         let f = cx.f;
-        let Some(name) = callee_name(f, call) else { return };
+        let Some(name) = callee_name(f, call).map(name_b) else { return };
         if name != METHOD && !imports(f).any(|i| i.alias == Some(name) && i.last() == METHOD) {
+            return;
+        }
+        if f.tree.parent_of(call).is_some_and(|p| f.tree.k(p) == K::SafeQualified) {
+            // `InstantApps?.showInstallPrompt(…)` does not compile, and lint resolves no call in it.
             return;
         }
         let reported = cx.for_all_callees(call, |cx, callee| {

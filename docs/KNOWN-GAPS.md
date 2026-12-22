@@ -274,11 +274,20 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
 lint 9.6 reports `NotificationTrampoline` only for a receiver or service whose Java source it has,
 and `LaunchActivityFromNotification` for every other one, Kotlin classes included. greenlight does
 not read the Java class, so it says nothing where the `Intent` may name one
-(`notification_trampoline/java_receivers`: 6 missed): a class it cannot resolve at all, an `Intent`
-in a property that is not private (lint follows only the field of a private one) or in another file,
-and a variable set to a Java class's `Intent` in one place and to another in the last. It also
-leaves to lint a `PendingIntent` kept in a private property, and a receiver class declared inside a
-function (`kotlin_receivers`: 2 missed).
+(`notification_trampoline/java_receivers`: 4 missed): a class it cannot resolve at all (a Java one
+of another module too, which lint has only compiled and reports), an `Intent` in a property of
+another file, and a variable set to a Java class's `Intent` in one place and to another in the last.
+A class found only through a star import is one of them, because a Java class of the file's own
+package would hide it (`java_hidden`: 1 missed). It also leaves to lint a receiver class declared
+inside a function (`kotlin_receivers`: 1 missed), a `PendingIntent` kept in a `@JvmField` property
+(`properties`: 1 missed), a variable assigned in the methods of a local class or in the body of a
+`do … while` whose condition reads it, and `super.setContentIntent(…)` in a subclass of
+`NotificationCompat.Builder`.
+
+## InstantAppCall (`instant_app.rs`)
+
+A call through a `typealias` of `InstantApps`, or with the class in parentheses
+(`(InstantApps).showInstallPrompt(…)`), is left to lint: the resolver does not name the method.
 
 ## UnsafeOptInUsage (annotation-experimental's `ExperimentalDetector`)
 

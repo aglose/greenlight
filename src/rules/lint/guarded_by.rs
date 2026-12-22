@@ -1811,7 +1811,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             casts = casts.max(match f.tree.k(x) {
                 K::This if is_cast(f, x) => Casts::Some,
                 // One that is a statement, as in `single { it === x }`, is no condition.
-                K::Binary if f.op_kind(x) == T::EqEqEq && !f.tree.parent_of(x).is_some_and(|p| f.tree.k(p) == K::Block) => Casts::Some,
+                K::Binary if matches!(f.op_kind(x), T::EqEqEq | T::ExclEqEq) && !f.tree.parent_of(x).is_some_and(|p| f.tree.k(p) == K::Block) => Casts::Some,
                 K::Call => self.contract(x),
                 _ => Casts::None,
             });
@@ -3662,7 +3662,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         if let Some(q) = qualifier {
             let t = match self.cx.sem.qualifier(q) {
                 Qual::Class(c) => self.cx.sem.self_type(&c),
-                Qual::Value => self.cx.sem.type_of(q),
+                Qual::Value if self.is_sound(q) => self.cx.sem.type_of(q),
                 _ => return None,
             };
             if matches!(t, Ty::Unknown) {

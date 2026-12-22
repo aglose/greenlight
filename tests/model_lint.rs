@@ -448,7 +448,7 @@ fn target_sdk_counts_a_shared_manifest_for_each_module() {
     let manifest = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
     write_file(&dir, "watch/src/main/AndroidManifest.xml", manifest);
     let source = || SourceDir { set: "main".into(), kind: "manifest".into(), path: "watch/src/main/AndroidManifest.xml".into() };
-    let module = |name: &str, kind: &str| Module { path: format!(":{name}"), dir: name.into(), kind: Some(kind.into()), ..Module::default() };
+    let module = |name: &str, kind: &str| Module { path: format!(":{name}"), dir: name.into(), kind: Some(kind.into()), manifests: vec![("debugRuntimeClasspath".into(), vec![])], ..Module::default() };
     let run = |project_deps: Vec<String>| {
         let mut cfg = Config::new(dir.clone());
         cfg.detekt_enabled = false;

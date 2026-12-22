@@ -8,7 +8,7 @@
 //! its own name or an import's alias, unless the method itself is `@java.lang.Deprecated`, which
 //! `play-services-instantapps` has been from 18.2.0 on: the versions before it are reported.
 
-use super::intent_null_action::qualified_ctor_root;
+use super::intent_null_action::{is_visited, qualified_ctor_root};
 use super::types::Typed;
 use crate::rules::android::imports;
 use crate::rules::prelude::*;
@@ -64,7 +64,7 @@ impl LintCheck for Check {
             }
             Some(!cx.own_method_anns(&callee.sig)?.iter().any(|a| &*a.fq == "java.lang.Deprecated"))
         });
-        if reported == Some(true) {
+        if reported == Some(true) && is_visited(f, call) {
             out.report(&INSTANT_APP_CALL, call, f.span(qualified_ctor_root(f, call)).0, MSG);
         }
     }

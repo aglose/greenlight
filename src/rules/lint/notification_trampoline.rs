@@ -13,12 +13,14 @@
 //! `PsiBinaryFile`), so a Kotlin receiver is reported here whatever it does, as a library's is. For
 //! a class that greenlight cannot resolve, which may be a Java one, it says nothing.
 
-use super::intent_null_action::method_of;
+use super::intent_null_action::{has_hidden_constructor, is_annotated, is_hidden, is_in_multifile_facade, is_value_class, is_visited, method_of};
 use super::types::Typed;
 use crate::rules::android::imports;
 use crate::rules::prelude::*;
 use crate::rules::psi;
 use crate::sem::infer::Val;
+use crate::sem::solve::is_assignment;
+use crate::sem::stub::{DeclKind, Hint};
 use crate::sem::ty::{self, Ty};
 use crate::sem::{Local, SigKind, name_b};
 
@@ -44,6 +46,7 @@ pub static UNPORTED: &[(&str, &str)] = &[(
 
 const BUILDER: &str = "androidx.core.app.NotificationCompat.Builder";
 const PENDING_INTENT: &str = "android.app.PendingIntent";
+const PENDING_INTENT_COMPAT: &str = "androidx.core.app.PendingIntentCompat";
 
 #[derive(Default)]
 pub struct Check;
@@ -75,7 +78,7 @@ impl LintCheck for Check {
         let Some((pi_call, class_name)) = find_pending_intent_call(cx, pi_arg, call) else {
             return;
         };
-        if may_name_java_class(cx, pi_call) {
+        if !is_visited(f, call) || may_name_java_class(cx, pi_call) {
             return;
         }
         // Primary location is `getCallLocation(node, includeReceiver = false, includeArguments = true)`:
@@ -128,13 +131,13 @@ fn variable(cx: &mut Typed, e: u32) -> Option<u32> {
     let f = cx.f;
     let sig = match f.tree.k(e) {
         K::NameRef => match cx.sem.resolve_value(e, f.text(e)) {
-            Val::Local(Local::Var(n) | Local::CtorParam(n)) => return Some(n),
-            Val::NodeMember(n) => return has_field(f, n).then_some(n),
+            Val::Local(Local::Var(n)) => return Some(n),
+            Val::Local(Local::CtorParam(n)) | Val::NodeMember(n) => return has_field(f, n).then_some(n),
             Val::Member(m) => m.sig,
             Val::Top(sigs) if sigs.len() == 1 => sigs[0].clone(),
             _ => return None,
         },
-        K::DotQualified => {
+        K::DotQualified | K::SafeQualified => {
             let (recv, sel) = qualified_parts(f, e)?;
             let sigs = cx.sem.selector_props(recv, sel).ok()?;
             let [sig] = &sigs[..] else { return None };
@@ -147,10 +150,40 @@ fn variable(cx: &mut Typed, e: u32) -> Option<u32> {
     has_field(f, node).then_some(node)
 }
 
-/// Whether lint resolves a read of this property to a variable, and not to its getter.
+/// Whether lint resolves a read of this property to a variable, and not to its getter or to
+/// nothing, as where the light class has no such field or constructor.
 fn has_field(f: &KtFile, prop: u32) -> bool {
-    f.tree.k(prop) == K::ValueParameter
-        || f.tree.k(prop) == K::Property && f.has_modifier(prop, Soft::Private) && f.tree.child(prop, K::PropertyAccessor).is_none()
+    if is_hidden(f, prop) {
+        return false;
+    }
+    if f.tree.k(prop) == K::ValueParameter {
+        return class_of_parameter(f, prop).is_none_or(|c| !has_hidden_constructor(f, c) && (!is_value_class(f, c) || f.has_modifier(prop, Soft::Private)));
+    }
+    f.tree.k(prop) == K::Property
+        && f.has_modifier(prop, Soft::Private)
+        && f.tree.child(prop, K::PropertyAccessor).is_none()
+        && !is_annotated(f, prop, b"JvmSynthetic")
+        && !is_in_multifile_facade(f, prop)
+}
+
+/// The class whose primary constructor has the parameter `decl`.
+fn class_of_parameter(f: &KtFile, decl: u32) -> Option<u32> {
+    let ctor = f.tree.parent_of(decl).filter(|_| f.tree.k(decl) == K::ValueParameter).and_then(|l| f.tree.parent_of(l))?;
+    f.tree.parent_of(ctor).filter(|_| f.tree.k(ctor) == K::PrimaryConstructor)
+}
+
+/// The assignments to a `var` of a class's primary constructor in the class's `init` blocks: the
+/// constructor's body to lint, where the parameter is a variable as any other.
+fn init_assignments(f: &KtFile, param: u32) -> Vec<u32> {
+    let Some(body) = class_of_parameter(f, param).and_then(|c| f.tree.child(c, K::ClassBody)) else { return Vec::new() };
+    let Some(name) = f.name(param).map(name_b) else { return Vec::new() };
+    f.tree
+        .children(body)
+        .filter(|&i| f.tree.k(i) == K::ClassInitializer)
+        .flat_map(|i| f.tree.descendants(i))
+        .filter(|&x| f.tree.k(x) == K::Binary && is_assignment(f.op_kind(x)))
+        .filter(|&x| f.tree.first_child(x).is_some_and(|l| name_b(f.text(unwrap_selector(f, l))) == name))
+        .collect()
 }
 
 fn is_member_property(f: &KtFile, decl: u32) -> bool {
@@ -162,10 +195,14 @@ fn is_member_property(f: &KtFile, decl: u32) -> bool {
 /// `findIntentConstruction`, it follows a variable to the call it is set to, but to any it is ever
 /// set to and not only the last one before `pi_call`. lint reads the third argument of whatever
 /// method has four, an extension's receiver being the first and a `suspend` function's continuation
-/// the last: of a method that is not `PendingIntent`'s own, any argument may be the `Intent`.
+/// the last: of a method that is not `PendingIntent`'s own, any argument may be the `Intent`. Those
+/// of `PendingIntentCompat` have five.
 fn may_name_java_class(cx: &mut Typed, pi_call: u32) -> bool {
     let f = cx.f;
     let args = cx.for_all_callees(pi_call, |cx, callee| {
+        if &*callee.sig.owner == PENDING_INTENT_COMPAT && callee.sig.params.len() == 5 {
+            return Some(Vec::new());
+        }
         let own = &*callee.sig.owner == PENDING_INTENT;
         let args = cx.arguments(pi_call, callee)?;
         Some(args.into_iter().filter(|&(_, i)| !own || i == 2).map(|(e, _)| e).collect::<Vec<_>>())
@@ -179,23 +216,34 @@ fn may_name_java_class(cx: &mut Typed, pi_call: u32) -> bool {
         }
         let Some(values) = values_of(cx, arg) else { return true };
         values.into_iter().any(|v| {
-            let made = unwrap_selector(f, v);
-            f.tree.k(made) == K::Call && psi::value_args(f, made).any(|a| f.tree.last_child(a).is_some_and(|e| is_unresolved_literal(cx, e)))
+            // `object : Intent(ctx, X::class.java) {}` is a call to lint, of the superclass's constructor.
+            let made = match unwrap_selector(f, v) {
+                o if f.tree.k(o) == K::ObjectLiteral => supertype_call(f, o),
+                c if f.tree.k(c) == K::Call => Some(c),
+                _ => None,
+            };
+            made.is_some_and(|c| psi::value_args(f, c).any(|a| f.tree.last_child(a).is_some_and(|e| is_unresolved_literal(cx, e))))
         })
     })
 }
 
+fn supertype_call(f: &KtFile, object: u32) -> Option<u32> {
+    let supertypes = f.tree.child(f.tree.child(object, K::ObjectDeclaration)?, K::SuperTypeList)?;
+    f.tree.child(supertypes, K::SuperTypeCallEntry)
+}
+
 /// What the variable `e` (`x` or `a.x`) is ever set to: a local variable's initializer and every
-/// assignment of it, a parameter's default value, a property's initializer unless lint resolves
-/// the property to its getter. `None`: not known.
+/// assignment of it, a parameter's default value (and what an `init` block sets it to), a
+/// property's initializer unless lint resolves the property to its getter. `None`: not known.
 fn values_of(cx: &mut Typed, e: u32) -> Option<Vec<u32>> {
     let f = cx.f;
     let props = if f.tree.k(e) == K::NameRef {
         match cx.sem.resolve_value(e, f.text(e)) {
-            Val::Local(Local::Var(decl) | Local::CtorParam(decl)) => return Some(local_values(f, decl, f.text(e))),
+            Val::Local(Local::Var(decl)) => return Some(local_values(f, decl, f.text(e))),
+            Val::Local(Local::CtorParam(decl)) => return Some(field_values(f, decl)),
             Val::Local(Local::Field) => return None,
             Val::Local(_) => return Some(Vec::new()),
-            Val::NodeMember(n) => return Some(field_value(f, n).into_iter().collect()),
+            Val::NodeMember(n) => return Some(field_values(f, n)),
             Val::Member(m) => vec![m.sig],
             Val::Top(sigs) => sigs,
             // `intent` in an `Activity`: a method to lint, not a variable.
@@ -214,30 +262,47 @@ fn values_of(cx: &mut Typed, e: u32) -> Option<Vec<u32>> {
         if cx.sem.w.file_index(cx.sem.fs.file) != Some(id.0) {
             return None;
         }
-        values.extend(field_value(f, cx.sem.w.decl(id).node));
+        values.extend(field_values(f, cx.sem.w.decl(id).node));
     }
     Some(values)
 }
 
-/// A property's initializer, if lint may read it: an annotation may be `@JvmField`.
-fn field_value(f: &KtFile, prop: u32) -> Option<u32> {
-    psi::initializer(f, prop).filter(|_| has_field(f, prop) || f.annotations(prop).next().is_some())
+/// What a property is set to, if lint may read it: an annotation may be `@JvmField`.
+fn field_values(f: &KtFile, prop: u32) -> Vec<u32> {
+    if !has_field(f, prop) && f.annotations(prop).next().is_none() {
+        return Vec::new();
+    }
+    let assigned = init_assignments(f, prop).into_iter().filter_map(|x| f.tree.last_child(x));
+    psi::initializer(f, prop).into_iter().chain(assigned).collect()
 }
 
 fn local_values(f: &KtFile, decl: u32, name: &[u8]) -> Vec<u32> {
     let mut values: Vec<u32> = psi::initializer(f, decl).into_iter().collect();
-    let Some(scope) = f.tree.parent_of(decl) else { return values };
+    let around = f.tree.parent_of(decl).filter(|&p| f.tree.k(p) != K::DestructuringDeclaration);
+    let Some(scope) = around.or_else(|| f.tree.parent_of(f.tree.parent_of(decl)?)) else { return values };
     for x in f.tree.end[decl as usize]..f.tree.end[scope as usize] {
-        if f.tree.k(x) == K::Binary && f.op_kind(x) == T::Eq && f.tree.first_child(x).is_some_and(|l| f.tree.k(l) == K::NameRef && name_b(f.text(l)) == name_b(name)) {
+        if assigned_to(f, x, name).is_some() {
             values.extend(f.tree.last_child(x));
         }
     }
     values
 }
 
+/// The variable `name` on the left of the assignment `x` (of any operator). UAST has no node for
+/// an annotation, but for parentheses and for a label: with those lint sees no variable there.
+fn assigned_to(f: &KtFile, x: u32, name: &[u8]) -> Option<u32> {
+    if f.tree.k(x) != K::Binary || !is_assignment(f.op_kind(x)) {
+        return None;
+    }
+    let mut left = f.tree.first_child(x)?;
+    while f.tree.k(left) == K::Annotated {
+        left = f.tree.last_child(left)?;
+    }
+    (f.tree.k(left) == K::NameRef && name_b(f.text(left)) == name_b(name)).then_some(left)
+}
+
 /// Whether `expr` is a class literal (`X::class`, `X::class.java`) whose class is not known to be
-/// a Kotlin class of the project, a library's or a type parameter. One found through a star import
-/// is not known: a Java class of the file's package, which greenlight does not see, hides it.
+/// a Kotlin class of the project, a library's or a type parameter.
 fn is_unresolved_literal(cx: &mut Typed, expr: u32) -> bool {
     let f = cx.f;
     let mut e = skip_parens(f, expr);
@@ -253,18 +318,35 @@ fn is_unresolved_literal(cx: &mut Typed, expr: u32) -> bool {
     let ctx = cx.sem.node_ctx(e);
     match cx.sem.resolve_text(name, &ctx) {
         Ty::Param { .. } => false,
-        t => !ty::fq_of(&t).is_some_and(|fq| cx.sem.class(fq).is_some() && !is_star_imported(f, name, fq)),
+        t => !ty::fq_of(&t).is_some_and(|fq| cx.sem.class(fq).is_some() && is_certain_name(cx, e, name, fq)),
     }
 }
 
-/// Whether `name`, written here for the class `fq`, may mean it only through a star import.
-fn is_star_imported(f: &KtFile, name: &str, fq: &str) -> bool {
-    let first = name_b(name.split('.').next().unwrap_or(name).trim().as_bytes());
-    let is_in = |scope: &[u8]| {
-        let rest = fq.as_bytes().strip_prefix(scope).and_then(|r| r.strip_prefix(b"."));
-        rest.is_some_and(|r| r.split(|&b| b == b'.').next() == Some(first))
-    };
-    imported(f, first).is_none() && !is_in(package_name(f)) && imports(f).any(|i| i.star && is_in(i.path))
+/// Whether `name`, written at `at`, means the class `fq` also if the file's package has Java
+/// classes, which greenlight does not see and which hide what a star import or a default one
+/// gives: an import, the package itself, a class around `at` or the whole name gives it.
+fn is_certain_name(cx: &mut Typed, at: u32, name: &str, fq: &str) -> bool {
+    let f = cx.f;
+    let first = name.split('.').next().unwrap_or(name).trim().trim_matches('`');
+    let explicit = imported(f, first.as_bytes()).map(String::from_utf8_lossy);
+    let path = explicit.as_deref().map_or_else(|| in_package(&String::from_utf8_lossy(package_name(f)), first), str::to_string);
+    if let Some(id) = cx.sem.classifier(&path) {
+        // What a typealias stands for may be such a name again.
+        let decl = cx.sem.w.decl(id);
+        let package = &cx.sem.w.files[id.0 as usize].package;
+        return decl.kind != DeclKind::TypeAlias || matches!(&decl.ret, Hint::Text(t) if **t == *fq || in_package(package, t) == fq);
+    }
+    if name == fq || explicit.is_some() {
+        return true;
+    }
+    let ctx = cx.sem.node_ctx(at);
+    let found = cx.sem.resolve_text(first, &ctx);
+    let outer = ty::fq_of(&found).and_then(|fq| fq.strip_suffix(first)?.strip_suffix('.'));
+    outer.is_some_and(|o| cx.sem.class(o).is_some() && !imports(f).any(|i| i.star && i.path == o.as_bytes()))
+}
+
+fn in_package(package: &str, name: &str) -> String {
+    if package.is_empty() { name.to_string() } else { format!("{package}.{name}") }
 }
 
 /// UAST's `skipParenthesizedExprDown`: parentheses, and annotations, which are no expressions there.
@@ -295,24 +377,28 @@ fn unwrap_selector(f: &KtFile, mut e: u32) -> u32 {
 /// lint's `UastLintUtils.findLastAssignment` of a local variable or parameter: its initializer, or
 /// the last assignment of it in the method around `end_at` that is visited before `end_at`. `None`
 /// outside a method, as in a property's initializer, and where the order lint visits in is not the
-/// source's: around a `do … while` (its condition first) and in the methods of a local class.
+/// source's: around a `do … while` (its condition first) and in the methods of a local class. Nor
+/// is a constructor's parameter followed that an `init` block sets before.
 fn find_last_assignment(cx: &mut Typed, decl: u32, name: &[u8], end_at: u32) -> Option<u32> {
     let f = cx.f;
     let method = method_of(f, end_at)?;
+    if f.tree.k(method) == K::ClassInitializer && init_assignments(f, decl).into_iter().any(|x| x < end_at) {
+        return None;
+    }
     let mut last = psi::initializer(f, decl);
     if decl > method {
         let mut last_end = 0;
         for x in f.tree.end[decl as usize]..f.tree.end[method as usize] {
-            if f.tree.k(x) != K::Binary || f.op_kind(x) != T::Eq || (x < end_at && f.tree.end[x as usize] > end_at) {
+            if x < end_at && f.tree.end[x as usize] > end_at {
                 continue;
             }
-            let Some(lhs) = f.tree.first_child(x).filter(|&l| f.tree.k(l) == K::NameRef && name_b(f.text(l)) == name_b(name)) else {
+            let Some(lhs) = assigned_to(f, x, name) else {
                 continue;
             };
             if !matches!(cx.sem.resolve_value(lhs, f.text(lhs)), Val::Local(Local::Var(d)) if d == decl) {
                 continue;
             }
-            if (x < end_at && method_of(f, x) != Some(method)) || in_do_while_with(f, x, end_at) {
+            if (x < end_at && (method_of(f, x) != Some(method) || !is_visited(f, x))) || in_do_while_with(f, x, end_at) {
                 return None;
             }
             // An assignment is visited after what it holds.

@@ -774,6 +774,44 @@ lint:
 - **A BOM in a string of several dollars** (`$$"androidx.compose:compose-bom:1.0"`), and a finding
   under `@SuppressLint`: lint ignores the annotation in a build script, greenlight honours it.
 
+## Build-script checks of libraries (`gradle_library.rs`)
+
+`FragmentGradleConfiguration` (fragment-testing, fragment-testing-manifest),
+`TestManifestGradleConfiguration` (ui-test-manifest) and `MissingKeepAnnotationPlugin`
+(androidx.annotation.keep) ship in those libraries' `lint.jar`s. lint loads the jars on the compile
+and runtime classpaths of the variant it analyses, tests' not among them, so a library that only
+`androidTestImplementation` or `releaseImplementation` names is judged nowhere. Both fragment
+libraries define `FragmentGradleConfiguration`: a fragment-testing-manifest coordinate is reported once
+by each of the two jars that is loaded, a fragment-testing one by its own jar only.
+
+Ported against lint 9.6 run by `./gradlew lint`
+(`tests/fixtures/lint/androidx_activity_fragment/gradle_fragment_testing*`,
+`compose_ui/gradle_test_manifest*` and `androidx_keep_plugin/gradle_scripts`, exact). greenlight reports
+only where it knows that the jar is loaded: from the build model (`.greenlight/model`), the debug
+variants' runtime classpaths; without one, a declaration of the module's own script, in a top-level
+`dependencies { }`, in a configuration the debug variant has. What it leaves to lint
+(`gap-gradle_fragment_testing`, `gap-gradle_scripts` and `gap-gradle_second_catalog`: 12 of lint's 18
+findings missed):
+
+- **A library greenlight does not see on the classpath.** Without a model: one that another module or
+  library brings, or whose version it cannot read (a variable, a range, a catalog version that is no
+  plain string), and what a `compileOnly` library, or any in a script that says `exclude`, brings with
+  it. With a model: one that is on the compile classpath only.
+- **A release whose AAR is not known to have the `lint.jar`**: fragment-testing before 1.2.5,
+  fragment-testing-manifest before 1.6.0, ui-test-manifest before 1.2.0 (measured: fragment-testing
+  1.2.0 and ui-test-manifest 1.1.1 have none), or a prerelease of the first that has it.
+- **A dependency in `return@label …`, or in an anonymous function.**
+- **The module's kind.** A dynamic feature's script; one whose convention plugin makes it an Android
+  module, without a model.
+- **Other scripts**: Groovy ones, and one a module's script applies with `apply(from = …)`.
+- **`MissingKeepAnnotationPlugin` through a version catalog** that lint's TOML parser reads otherwise
+  than Gradle (`Catalog::irregular`), and in every script of a project with a second catalog that
+  names the library or the plugin: lint has read that one in one module's run only.
+- **`MissingKeepAnnotationPlugin` where greenlight does not know which dependency lint visits first**: it
+  reports one per script, by the order of top-level properties, statements, then functions and classes.
+  Left alone are a script with one of several such dependencies in a property's getter or delegate, and
+  one with several, all in different functions or in classes.
+
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 
 lint's `Project.getApplicableDensities()` is the densities (`ldpi` … `xxxhdpi`) its variant's

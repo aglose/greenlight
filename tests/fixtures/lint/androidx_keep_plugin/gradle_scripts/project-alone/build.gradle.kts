@@ -16,7 +16,7 @@ android {
     }
 }
 
-fun never() {
+if (version == "never") {
     val p = project(":annotation:keep:keep")
 }
 

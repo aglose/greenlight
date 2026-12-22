@@ -16,7 +16,7 @@ android {
     }
 }
 
-fun never() {
+if (version == "never") {
     dependencies {
         val d = implementation("androidx.annotation.keep:keep:1.0.0")
     }

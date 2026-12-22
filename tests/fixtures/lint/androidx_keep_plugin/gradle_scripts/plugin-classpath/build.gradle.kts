@@ -16,7 +16,7 @@ android {
     }
 }
 
-fun never() {
+if (version == "never") {
     buildscript { dependencies { classpath("androidx.annotation.keep:keep-gradle-plugin:1.0.0") } }
 }
 

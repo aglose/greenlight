@@ -22,7 +22,6 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-manifest:1.13.1")
     releaseImplementation("androidx.compose.ui:ui-test-manifest:1.13.1")
     testDebugImplementation("androidx.compose.ui:ui-test-manifest:1.13.1")
-    androidTestApi("androidx.compose.ui:ui-test-manifest:1.13.1")
     compileOnly("androidx.compose.ui:ui-test-manifest:1.13.1")
     annotationProcessor("androidx.compose.ui:ui-test-manifest:1.13.1")
     compileOnlyApi("androidx.compose.ui:ui-test-manifest:1.13.1")

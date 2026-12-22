@@ -7,6 +7,11 @@ dependencyResolutionManagement {
 rootProject.name = "fixture"
 include(":others")
 include(":first")
+include(":order-function")
+include(":order-property")
+include(":order-property-after")
+include(":order-class")
+include(":order-class-after")
 include(":spaces")
 include(":no-version")
 include(":variant")

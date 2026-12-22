@@ -6,7 +6,7 @@
 //! - MissingKeepAnnotationPlugin: Missing Keep Annotation Gradle Plugin (gradle)
 //!
 //! A build script that depends on the library and does not apply the plugin gets one finding, at
-//! its first such dependency. The detector goes by source texts (lint's `UastGradleVisitor`
+//! the first such dependency lint visits (`visited`). The detector goes by source texts (lint's `UastGradleVisitor`
 //! names them, `gradle::dsl_property` and `gradle::call_names`), and so does greenlight:
 //! - the dependency: an argument of a call in a block (or a receiver) with `dependencies` in its
 //!   name, or in the one around it, that starts with `androidx.annotation.keep:keep` once
@@ -53,7 +53,7 @@ const PROJECT: &[u8] = b":annotation:keep:keep";
 const MESSAGE: &str = "The `androidx.annotation.keep:keep` dependency requires the `androidx.annotation.keep` plugin to be applied in this build file";
 
 /// Facts of a script without the plugin's id: a dependency on the library (`a` empty), or one
-/// whose text may be the accessor of its catalog entry (`a`).
+/// whose text may be the accessor of its catalog entry (`a`); `n` is where it is (`visited`).
 const DEPENDENCY: u16 = 1;
 /// The argument of an `alias(…)` in `plugins { }` (`a`).
 const PLUGIN_ALIAS: u16 = 2;
@@ -100,13 +100,57 @@ impl LintCheck for Check {
         }
         let Some(aliases) = Aliases::of(p) else { return };
         for of_script in dependencies.chunk_by(|a, b| a.file == b.file) {
-            let Some(first) = of_script.iter().find(|d| p.s(d.a).is_empty() || aliases.library(p.str(d.a))) else { continue };
+            let Some(first) = first_visited(of_script.iter().filter(|d| p.s(d.a).is_empty() || aliases.library(p.str(d.a)))) else { continue };
             let plugin = p.own(PLUGIN_ALIAS).iter().any(|a| a.file == first.file && aliases.may_be_plugin(p.str(a.a)));
             if !plugin && gradle_library::analysed(p, first.file) && gradle_library::loaded(p, first.file, &KEEP_ANDROID, DECLARATION) {
                 out.report(&MISSING_KEEP_ANNOTATION_PLUGIN, first, MESSAGE);
             }
         }
     }
+}
+
+/// The parts of a script in the order lint visits them (measured: `gradle_scripts/order-*`).
+const PROPERTY: u64 = 0;
+const STATEMENT: u64 = 1;
+const DECLARATIONS: u64 = 2;
+const UNKNOWN: u64 = 3;
+
+/// When lint visits a node of a script: the initializers of the top-level properties come first,
+/// then the statements, then the functions and classes. The part (above) in the high half, and in
+/// the low half, 0 where lint goes by the text within the part, else what it does so in: a
+/// function, or the node alone.
+fn visited(f: &KtFile, n: u32) -> u64 {
+    let tree = f.tree;
+    // `Script > Block > top`.
+    let is_script = |x: u32| tree.parent_of(x).is_some_and(|p| tree.k(p) == K::Script);
+    let (mut top, mut under) = (n, n);
+    while let Some(p) = tree.parent_of(top).filter(|&p| !is_script(p)) {
+        (top, under) = (p, top);
+    }
+    let (part, within) = match tree.k(top) {
+        K::ScriptInitializer => (STATEMENT, 0),
+        K::Property if !matches!(tree.k(under), K::PropertyAccessor | K::PropertyDelegate) => (PROPERTY, 0),
+        K::Fun => (DECLARATIONS, top),
+        K::Class | K::ObjectDeclaration => (DECLARATIONS, n),
+        _ => (UNKNOWN, n),
+    };
+    part << 32 | u64::from(within)
+}
+
+/// The first of a script's dependencies lint visits; `None` when greenlight cannot tell.
+fn first_visited<'a>(dependencies: impl Iterator<Item = &'a Fact>) -> Option<&'a Fact> {
+    let mut firsts: Vec<&Fact> = Vec::new();
+    for d in dependencies {
+        if firsts.iter().all(|x| x.n != d.n) {
+            firsts.push(d);
+        }
+    }
+    if firsts.len() > 1 && firsts.iter().any(|d| d.n >> 32 == UNKNOWN) {
+        return None;
+    }
+    let part = firsts.iter().map(|d| d.n >> 32).min()?;
+    let mut of_part = firsts.into_iter().filter(|d| d.n >> 32 == part);
+    of_part.next().filter(|_| of_part.next().is_none())
 }
 
 /// Records what a build script says of the library and the plugin; nothing when it applies the
@@ -116,8 +160,6 @@ fn script(f: &KtFile, out: &mut Sink) {
     // Node, the text that may be an accessor (empty: the library for certain).
     let mut dependencies: Vec<(u32, &[u8])> = Vec::new();
     let mut plugin_aliases: Vec<(u32, &[u8])> = Vec::new();
-    // The first certain dependency is the one reported, unless an accessor before it is.
-    let mut certain = false;
     for n in 0..tree.len() {
         // A name, the names around it, and the texts of its unnamed arguments.
         let (names, unnamed) = match tree.k(n) {
@@ -144,12 +186,11 @@ fn script(f: &KtFile, out: &mut Sink) {
             (b"alias", Some(b"plugins")) => plugin_aliases.extend(first.map(|text| (n, text))),
             _ => {}
         }
-        if certain || names.parent.as_deref() == Some(b"plugins") && !call {
+        if names.parent.as_deref() == Some(b"plugins") && !call {
             continue;
         }
         if call && names.name == b"project" && named_text(f, n, b"path").or(first) == Some(PROJECT) {
             dependencies.push((n, b""));
-            certain = true;
             continue;
         }
         if !is_dependency_block(names.parent.as_deref()) && !is_dependency_block(names.parent_parent.as_deref()) {
@@ -158,7 +199,6 @@ fn script(f: &KtFile, out: &mut Sink) {
         let by_name = call && named_text(f, n, b"group") == Some(PLUGIN.as_bytes()) && named_text(f, n, b"name") == Some(b"keep");
         if by_name || unnamed.iter().any(|t| is_library(unquoted(t))) {
             dependencies.push((n, b""));
-            certain = true;
             continue;
         }
         // An accessor ends with a name; a coordinate is no accessor.
@@ -169,7 +209,7 @@ fn script(f: &KtFile, out: &mut Sink) {
         return;
     }
     for (n, text) in dependencies {
-        out.fact(DEPENDENCY, n, call_start(f, n), text, b"", b"", 0);
+        out.fact(DEPENDENCY, n, call_start(f, n), text, b"", b"", visited(f, n));
     }
     for (n, text) in plugin_aliases {
         out.fact(PLUGIN_ALIAS, n, f.span(n).0, text, b"", b"", 0);

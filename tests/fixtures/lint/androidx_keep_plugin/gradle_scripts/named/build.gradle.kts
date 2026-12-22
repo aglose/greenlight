@@ -16,7 +16,7 @@ android {
     }
 }
 
-fun never() {
+if (version == "never") {
     dependencies {
         implementation(group = "androidx.annotation.keep", name = "keep", version = "1.0.0")
     }

@@ -18,7 +18,8 @@ android {
 
 val coordinate = "androidx.annotation.keep:keep:1.0.0-alpha01"
 
-fun never() {
+if (version == "elsewhere") {
+    fun implementation(s: String) {}
     implementation("androidx.annotation.keep:keep:1.0.0-alpha01")
     val x = "androidx.annotation.keep:keep:1.0.0"
     listOf("androidx.annotation.keep:keep:1.0.0").forEach { println(it) }
@@ -26,7 +27,7 @@ fun never() {
     project(":annotation:keep")
 }
 
-fun never() {
+if (version == "never") {
     dependencies {
         implementation("androidx.annotation:annotation:1.9.0")
         implementation("androidx.annotation.keep")

@@ -135,11 +135,13 @@ pub static ISSUES: &[&RuleMeta] = &[
     &DUPLICATE_PLATFORM_CLASSES,
     &GRADLE_COMPATIBLE,
     &dsl::ANNOTATION_PROCESSOR_ON_COMPILE_PATH,
+    &dsl::BOM_WITHOUT_PLATFORM,
     &dsl::BUNDLED_GMS,
     &dsl::CHROMEOS_ABI_SUPPORT,
     &dsl::CORE_LIB_DESUGARING_V1,
     &dsl::DATA_BINDING_WITHOUT_KAPT,
     &dsl::DEPRECATED,
+    &dsl::DEPRECATED_CONFIGURATION,
     &dsl::HIGH_APP_VERSION_CODE,
     &dsl::INSTANT_APP_DEPRECATION,
     &dsl::JAVA_PLUGIN_LANGUAGE_LEVEL,
@@ -154,21 +156,25 @@ pub static ISSUES: &[&RuleMeta] = &[
 /// Issues of this detector that greenlight does not report, with the reason for each.
 pub static UNPORTED: &[(&str, &str)] = &[
     ("AccidentalOctal", "not ported: a Kotlin script cannot write an octal literal; Groovy scripts are not parsed"),
-    ("AndroidGradlePluginVersion", "needs the latest Android Gradle Plugin versions (network or lint's bundled data)"),
-    ("BomWithoutPlatform", "needs to know which artifacts are BOMs (the Maven repositories)"),
+    (
+        "AndroidGradlePluginVersion",
+        "its message names the newest Android Gradle Plugin (and Gradle) there is when lint runs: for the same script lint 9.6 says 9.5.3 online and, from the data it ships, 8.13.0 offline",
+    ),
     ("GradleDependency", "needs the latest versions of the dependencies (network, Maven metadata)"),
-    ("GradleDeprecatedConfiguration", "needs the Android Gradle Plugin version of the build"),
     ("OutdatedLibrary", "needs the Google Play SDK Index"),
     ("DevModeObsolete", "lint reports it only outside a Gradle run (in the IDE): `./gradlew lint` never does"),
     ("EditedTargetSdkVersion", "needs lint's record of the previous targetSdkVersion"),
     ("ExpiredTargetSdkVersion", "needs the date and Google Play's current target API requirements"),
     ("ExpiringTargetSdkVersion", "needs the date and Google Play's current target API requirements"),
     ("GradleGetter", "Groovy scripts only (not parsed by greenlight)"),
-    ("GradlePluginVersion", "needs the Android Gradle Plugin version of the build"),
+    (
+        "GradlePluginVersion",
+        "its message (for a version before 7.3.0) names the newest stable Android Gradle Plugin there is when lint runs: for the same script lint 9.6 says 9.5.3 online and its own 9.4.1 offline",
+    ),
     ("GradleIdeError", "needs the IDE's Gradle sync model"),
     (
         "KtxExtensionAvailable",
-        "requires GoogleMavenRepository.findVersion(group, artifact-ktx, exactVersion) (online Google Maven index or AGP offline snapshot); several listed libraries omit -ktx for newer/older versions",
+        "needs Google's Maven index: lint reports the libraries whose `-ktx` artifact it finds there when it runs (36 in the case measured online, 5 of them with `gradle lint --offline`)",
     ),
     ("LifecycleAnnotationProcessorWithJava8", "needs the module's Java language level from the build model"),
     ("NotInterpolated", "Groovy scripts only (single-quoted strings)"),
@@ -200,6 +206,13 @@ const DECLARED_DEP: u16 = 6;
 /// ([`SCRIPT_SDK_UNSET`] when it sets none, [`SCRIPT_SDK_UNREAD`] when greenlight cannot read it),
 /// `b` = the catalog accessor of an unread `libs.versions.x.get().toInt()` (`x`), or empty.
 const SCRIPT_DESUGAR: u16 = 7;
+/// A dependency on a BOM outside `platform(…)`, in a configuration lint asks for
+/// (`BomWithoutPlatform`): `a` = empty, or the alias (as an accessor) of a library of the `libs`
+/// catalog, which says whether it is a BOM.
+const SCRIPT_BOM: u16 = 8;
+/// A deprecated configuration (`GradleDeprecatedConfiguration`): `a` = its name, `n` = 1 when the
+/// script always sets `dynamicFeatures` to a literal.
+const SCRIPT_CONFIGURATION: u16 = 9;
 /// A `SCRIPT_DESUGAR` script sets no compile SDK.
 const SCRIPT_SDK_UNSET: u64 = u64::MAX;
 /// A `SCRIPT_DESUGAR` script sets a compile SDK greenlight does not read.
@@ -395,6 +408,26 @@ impl LintCheck for Check {
                     p.str(fact.a)
                 );
                 out.report(&dsl::CORE_LIB_DESUGARING_V1, fact, message);
+            }
+        }
+        let runs_lint = |fact: &&Fact| {
+            let module = p.module(fact.file);
+            match module_kind(p, module) {
+                Some("test") => false,
+                Some("feature") => is_listed_feature(p, module),
+                _ => p.module_info.get(module as usize).is_none_or(|m| dsl::has_lint_task(m.plugins.iter().map(String::as_str))),
+            }
+        };
+        for fact in p.own(SCRIPT_BOM).iter().filter(runs_lint) {
+            let alias = p.str(fact.a);
+            let coordinate = || p.version_catalog()?.library(alias)?.lint.as_ref()?.coordinate.as_deref();
+            if alias.is_empty() || coordinate().is_some_and(dsl::is_bom) {
+                out.report(&dsl::BOM_WITHOUT_PLATFORM, fact, dsl::BOM_MESSAGE);
+            }
+        }
+        for fact in p.own(SCRIPT_CONFIGURATION).iter().filter(runs_lint) {
+            if let Some(message) = dsl::deprecated_configuration_message(p.str(fact.a), || suggest_api(p, fact)) {
+                out.report(&dsl::DEPRECATED_CONFIGURATION, fact, message);
             }
         }
         check_kapt_usage(p, out, &is_android_script);
@@ -905,6 +938,76 @@ fn script_compile_sdk(p: &Project, fact: &Fact) -> Option<u64> {
         }
         level => Some(level),
     }
+}
+
+/// What a module is to the Android Gradle Plugin, as the build model names it (`app`, `lib`,
+/// `feature`, `test`): from the model, else from the plugins it applies. A JVM module lint runs in
+/// is `jvm`. `None` when greenlight does not know.
+fn module_kind<'a>(p: &'a Project, module: u32) -> Option<&'a str> {
+    let model = p.model.as_deref().and_then(|m| m.find_module(p.modules.get(module as usize)?));
+    if let Some(kind) = model.and_then(|m| m.kind.as_deref()) {
+        return Some(kind);
+    }
+    let plugins = &p.module_info.get(module as usize)?.plugins;
+    let mut android = plugins.iter().filter(|id| id.starts_with("com.android."));
+    let mut kinds = [("com.android.application", "app"), ("com.android.library", "lib"), ("com.android.dynamic-feature", "feature"), ("com.android.test", "test")]
+        .iter()
+        .filter(|(id, _)| plugins.iter().any(|p| p == id));
+    match (kinds.next(), kinds.next()) {
+        (Some((_, kind)), None) => Some(kind),
+        (None, _) => (android.next()? == "com.android.lint" && android.next().is_none()).then_some("jvm"),
+        // Which of them the build applies is not in the script.
+        _ => None,
+    }
+}
+
+/// `suggestApiConfigurationUse` for the module of a `SCRIPT_CONFIGURATION` fact, by its type:
+/// whether another module can consume it. An application can be when its `dynamicFeatures` are
+/// not empty (that a dynamic feature depends on it is not enough). `None` when greenlight cannot
+/// tell.
+fn suggest_api(p: &Project, fact: &Fact) -> Option<bool> {
+    let module = p.module(fact.file);
+    match module_kind(p, module)? {
+        "lib" | "feature" | "jvm" => Some(true),
+        "app" => {
+            let is_feature = |m: usize| p.module_info[m].dependencies.contains(&module) && module_kind(p, m as u32) == Some("feature");
+            let has_feature = (0..p.module_info.len()).any(is_feature);
+            if fact.n == 1 && has_feature {
+                return Some(true);
+            }
+            // Each of its dynamic features depends on it.
+            (has_no_dynamic_features(p, module) || p.model.is_some() && !has_feature).then_some(false)
+        }
+        _ => None,
+    }
+}
+
+/// Whether the `dynamicFeatures` of an application are empty for certain: nothing can set them out
+/// of greenlight's sight, as a plugin that is not Android's, Google's or Kotlin's may, a script or
+/// plugin that its script applies, or the root project's script.
+fn has_no_dynamic_features(p: &Project, application: u32) -> bool {
+    const VENDORS: &[&str] = &["com.android.", "com.google.", "androidx.", "org.jetbrains.kotlin.", "kotlin-"];
+    let Some(dir) = p.modules.get(application as usize) else { return false };
+    p.module_info[application as usize].plugins.iter().all(|id| VENDORS.iter().any(|v| id.starts_with(v)))
+        && std::fs::read(p.root.join(dir).join("build.gradle.kts")).is_ok_and(|script| !dsl::may_set_dynamic_features(&script, false))
+        && !scripts(p, "").any(|script| dsl::may_set_dynamic_features(&script, true))
+}
+
+/// Whether an application lists a dynamic feature: its script, or the root project's, has the name
+/// `dynamicFeatures` outside a `//` comment. lint reports a feature's findings with those of the application that lists
+/// it, and nowhere when none does.
+fn is_listed_feature(p: &Project, feature: u32) -> bool {
+    let depends_on = p.module_info.get(feature as usize).into_iter().flat_map(|m| &m.dependencies);
+    let mut dirs = depends_on.filter_map(|&m| p.modules.get(m as usize)).map(|dir| dir.as_ref()).chain([""]);
+    let code = |line: &[u8]| line.windows(2).position(|w| w == b"//").unwrap_or(line.len());
+    let names_them = |line: &[u8]| contains(&line[..code(line)], b"dynamicFeatures");
+    dirs.any(|dir| scripts(p, dir).any(|script| script.split(|&b| b == b'\n').any(names_them)))
+}
+
+/// The text of a module's build script, in Kotlin or in Groovy (the root project's directory is "").
+fn scripts(p: &Project, dir: &str) -> impl Iterator<Item = Vec<u8>> {
+    let dir = p.root.join(dir);
+    ["build.gradle.kts", "build.gradle"].into_iter().filter_map(move |name| std::fs::read(dir.join(name)).ok())
 }
 
 /// Resolve a `DECLARED_DEP` fact to `group:artifact` (from literal string or version catalog).

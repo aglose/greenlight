@@ -1,0 +1,1152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;smart_keys&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="smart_keys"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (this@H.o is E) { remember(o) { n.getBackStackEntry(&quot;5&quot;) }; run { remember(o) { n.getBackStackEntry(&quot;6&quot;) } } }"
+        errorLine2="                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="19"
+            column="94"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (h?.o is E) { remember(h.o) { n.getBackStackEntry(&quot;7&quot;) }; remember(h?.o) { n.getBackStackEntry(&quot;8&quot;) }; with(h) { remember(o) { n.getBackStackEntry(&quot;9&quot;) } } }"
+        errorLine2="                                                                                                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="20"
+            column="141"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (h?.o is E) h.run { remember(o) { n.getBackStackEntry(&quot;10&quot;) } }"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="21"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (h?.o is E) h.apply { remember(this.o) { n.getBackStackEntry(&quot;11&quot;) } }"
+        errorLine2="                                                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="22"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (h?.o is E) h.let { remember(it.o) { n.getBackStackEntry(&quot;12&quot;) } }"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="23"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (h?.o is E) h.also { x -> remember(x.o) { n.getBackStackEntry(&quot;13&quot;) } }"
+        errorLine2="                                                       ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="24"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        h?.run { if (o is E) remember(h) { n.getBackStackEntry(&quot;14&quot;) } }"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="25"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        h?.apply { if (o is E) remember(this@H.h.o) { n.getBackStackEntry(&quot;15&quot;) } }"
+        errorLine2="                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="26"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        h?.apply { if (this@H.h.o is E) remember(o) { n.getBackStackEntry(&quot;16&quot;) } }"
+        errorLine2="                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="27"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        h?.let { if (it.o is E) remember(h.o) { n.getBackStackEntry(&quot;17&quot;) } }"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="28"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (v is E) remember(v) { n.getBackStackEntry(&quot;18&quot;) }"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="29"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (own is E) remember(own) { n.getBackStackEntry(&quot;19&quot;) }"
+        errorLine2="                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="30"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (m() is E) remember(m()) { n.getBackStackEntry(&quot;20&quot;) }"
+        errorLine2="                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="31"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        if (o is E) remember(a) { n.getBackStackEntry(&quot;23&quot;) }"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="35"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    if (x.self.o is E) remember(x.self.o) { n.getBackStackEntry(&quot;6&quot;) }"
+        errorLine2="                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="52"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    if (l[0] is E) remember(l[0]) { n.getBackStackEntry(&quot;8&quot;) }"
+        errorLine2="                                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="54"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    if (arr[0] is E) remember(arr[0]) { n.getBackStackEntry(&quot;9&quot;) }"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="55"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    if ((z as? H)?.o is E) remember(z.o) { n.getBackStackEntry(&quot;11&quot;) }"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="57"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    with(x) { if (x.o is E) remember(this.o) { n.getBackStackEntry(&quot;16&quot;) } }"
+        errorLine2="                                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="62"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    x.run { if (this.o is E) remember(x.o) { n.getBackStackEntry(&quot;18&quot;) } }"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="64"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    x.let { if (it.o is E) remember(x.o) { n.getBackStackEntry(&quot;19&quot;) } }"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="65"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Loop3(n: NavController, o: Any?, c: Boolean) { for (i in 0..1) { if (o !is E) return }; remember(o) { n.getBackStackEntry(&quot;loop3&quot;) } }"
+        errorLine2="                                                                                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="70"
+            column="121"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Run1(n: NavController, o: Any?, c: Boolean) { run { if (o !is E) return }; remember(o) { n.getBackStackEntry(&quot;run1&quot;) } }"
+        errorLine2="                                                                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="75"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Run2(n: NavController, o: Any?, c: Boolean) { with(n) { require(o is E) }; remember(o) { n.getBackStackEntry(&quot;run2&quot;) } }"
+        errorLine2="                                                                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="76"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Run3(n: NavController, o: Any?, c: Boolean) { val r = run { o as E; 1 }; remember(o) { n.getBackStackEntry(&quot;run3&quot;) } }"
+        errorLine2="                                                                                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="77"
+            column="106"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Run4(n: NavController, o: Any?, c: Boolean) { n.let { o as E }.id; remember(o) { n.getBackStackEntry(&quot;run4&quot;) } }"
+        errorLine2="                                                                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="78"
+            column="100"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Run5(n: NavController, o: Any?, c: Boolean) { n.takeIf { o is E } ?: return; remember(o) { n.getBackStackEntry(&quot;run5&quot;) } }"
+        errorLine2="                                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="79"
+            column="110"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Arg4(n: NavController, o: Any?, c: Boolean) { val x = c &amp;&amp; (o as E).id == &quot;&quot;; remember(o) { n.getBackStackEntry(&quot;arg4&quot;) } }"
+        errorLine2="                                                                                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="83"
+            column="111"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Arg8(n: NavController, o: Any?, c: Boolean) { remember(o, (o as E).id) { n.getBackStackEntry(&quot;arg8&quot;) } }"
+        errorLine2="                                                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="87"
+            column="92"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Arg9(n: NavController, o: Any?, c: Boolean) { remember(&quot;a&quot;.takeIf { o is E }, o) { n.getBackStackEntry(&quot;arg9&quot;) } }"
+        errorLine2="                                                                                                     ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="88"
+            column="102"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Con1(n: NavController, o: Any?) { once { o as E }; remember(o) { n.getBackStackEntry(&quot;con1&quot;) } }"
+        errorLine2="                                                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="108"
+            column="84"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Con2(n: NavController, o: Any?) { maybe { o as E }; remember(o) { n.getBackStackEntry(&quot;con2&quot;) } }"
+        errorLine2="                                                                                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="109"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Con3(n: NavController, o: Any?) { val x: Any; once { x = o as E }; remember(x) { n.getBackStackEntry(&quot;con3&quot;) } }"
+        errorLine2="                                                                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="110"
+            column="100"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Con7(n: NavController, o: Any?) { var x = o; if (x is E) { val f: @Composable () -> Unit = { remember(x) { n.getBackStackEntry(&quot;con7&quot;) } }; x = 1 } }"
+        errorLine2="                                                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="114"
+            column="126"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Con8(n: NavController, o: Any?) { var x: Any? by remember { mutableStateOf(o) }; if (x is E) remember(x) { n.getBackStackEntry(&quot;con8&quot;) }; x = n.getBackStackEntry(&quot;con8b&quot;); remember(x) { n.getBackStackEntry(&quot;con8c&quot;) } }"
+        errorLine2="                                                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="115"
+            column="126"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Con8(n: NavController, o: Any?) { var x: Any? by remember { mutableStateOf(o) }; if (x is E) remember(x) { n.getBackStackEntry(&quot;con8&quot;) }; x = n.getBackStackEntry(&quot;con8b&quot;); remember(x) { n.getBackStackEntry(&quot;con8c&quot;) } }"
+        errorLine2="                                                                                                                                                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="115"
+            column="161"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Con8(n: NavController, o: Any?) { var x: Any? by remember { mutableStateOf(o) }; if (x is E) remember(x) { n.getBackStackEntry(&quot;con8&quot;) }; x = n.getBackStackEntry(&quot;con8b&quot;); remember(x) { n.getBackStackEntry(&quot;con8c&quot;) } }"
+        errorLine2="                                                                                                                                                                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="115"
+            column="205"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Eq1(n: NavController, o: Any?, e: E) { when { o == e -> remember(o) { n.getBackStackEntry(&quot;eq1&quot;) }; o === e -> remember(o) { n.getBackStackEntry(&quot;eq2&quot;) } } }"
+        errorLine2="                                                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="116"
+            column="89"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Eq2(n: NavController, o: LifecycleOwner, e: E?) { if (o === e) remember(o) { n.getBackStackEntry(&quot;eq3&quot;) }; if (e === o) remember(e) { n.getBackStackEntry(&quot;eq4&quot;) }; if (o == e) remember(o) { n.getBackStackEntry(&quot;eq5&quot;) } }"
+        errorLine2="                                                                                                                                                                                                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="117"
+            column="209"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Eq3(n: NavController, o: Any?, e: E) { when (o) { e -> remember(o) { n.getBackStackEntry(&quot;eq6&quot;) }; e, 1 -> remember(o) { n.getBackStackEntry(&quot;eq7&quot;) } } }"
+        errorLine2="                                                                                       ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="118"
+            column="88"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Eq3(n: NavController, o: Any?, e: E) { when (o) { e -> remember(o) { n.getBackStackEntry(&quot;eq6&quot;) }; e, 1 -> remember(o) { n.getBackStackEntry(&quot;eq7&quot;) } } }"
+        errorLine2="                                                                                                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="118"
+            column="140"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Nots(n: NavController, o: Any?) { if (o !is String &amp;&amp; o !is E) return; remember(o) { n.getBackStackEntry(&quot;not1&quot;) } }"
+        errorLine2="                                                                                                       ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="119"
+            column="104"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Nots5(n: NavController, o: Any?) { if ((o is E) and (o != null)) remember(o) { n.getBackStackEntry(&quot;not6&quot;) } }"
+        errorLine2="                                                                                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="123"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Nots7(n: NavController, o: Any?) { when (o is E) { true -> remember(o) { n.getBackStackEntry(&quot;not8&quot;) }; false -> remember(o) { n.getBackStackEntry(&quot;not9&quot;) } } }"
+        errorLine2="                                                                                                                                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="125"
+            column="146"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Guard(n: NavController, o: Any?, c: Boolean) { when (o) { is LifecycleOwner if o is E -> remember(o) { n.getBackStackEntry(&quot;guard1&quot;) }; is String if c -> remember(o) { n.getBackStackEntry(&quot;guard2&quot;) } } }"
+        errorLine2="                                                                                                                                                                                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="129"
+            column="187"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Early2(n: NavController, o: Any?, c: Boolean): Any? = (o as? E)?.let { remember(o) { n.getBackStackEntry(&quot;early2&quot;) } } ?: remember(o) { n.getBackStackEntry(&quot;early3&quot;) }"
+        errorLine2="                                                                                                                                                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="131"
+            column="155"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Early3(n: NavController, o: Any?, c: Boolean): Any? = o.takeIf { it is E }?.let { remember(it) { n.getBackStackEntry(&quot;early4&quot;) } }"
+        errorLine2="                                                                                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="132"
+            column="116"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Early5(n: NavController, o: Any?, c: Boolean) { val x = o ?: return; x as E; remember(o) { n.getBackStackEntry(&quot;early7&quot;) } }"
+        errorLine2="                                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="134"
+            column="110"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Early8(n: NavController, o: Any?, c: Boolean) { val x = if (c) o else return; if (x is E) remember(o) { n.getBackStackEntry(&quot;early10&quot;) } }"
+        errorLine2="                                                                                                                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="137"
+            column="123"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Early9(n: NavController, o: Any?, c: Boolean) { val x = o as LifecycleOwner; if (x is E) remember(o) { n.getBackStackEntry(&quot;early11&quot;) } }"
+        errorLine2="                                                                                                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="138"
+            column="122"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Early10(n: NavController, o: Any?, c: Boolean) { val x = o as? LifecycleOwner; if (x is E) remember(o) { n.getBackStackEntry(&quot;early12&quot;) } }"
+        errorLine2="                                                                                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="139"
+            column="124"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun &lt;T> Gen1(n: NavController, o: T) { if (o is E) remember(o) { n.getBackStackEntry(&quot;gen1&quot;) } }"
+        errorLine2="                                                                               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="140"
+            column="80"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun &lt;T : Any> Gen2(n: NavController, o: T?) { remember(o as T) { n.getBackStackEntry(&quot;gen2&quot;) } }"
+        errorLine2="                                                                               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="141"
+            column="80"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun &lt;T : LifecycleOwner> Gen3(n: NavController, o: T) where T : Comparable&lt;T> { remember(o) { n.getBackStackEntry(&quot;gen3&quot;) } }"
+        errorLine2="                                                                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="142"
+            column="109"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable inline fun &lt;reified T> Gen4(n: NavController, o: Any?) { if (o is T) remember(o) { n.getBackStackEntry(&quot;gen4&quot;) } }"
+        errorLine2="                                                                                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="143"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Try1(n: NavController, o: Any?) { try { o as E } catch (e: Exception) { }; remember(o) { n.getBackStackEntry(&quot;try1&quot;) } }"
+        errorLine2="                                                                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="144"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var1(n: NavController, o: Any?, e: E) { var x: Any? = o; x = e; remember(x) { n.getBackStackEntry(&quot;var1&quot;) }; run { x = 1 }; remember(x) { n.getBackStackEntry(&quot;var2&quot;) } }"
+        errorLine2="                                                                                                                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="147"
+            column="157"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var2(n: NavController, o: Any?, e: E, c: Boolean) { var x: Any? = o; if (c) x = e else x = n.getBackStackEntry(&quot;v&quot;); remember(x) { n.getBackStackEntry(&quot;var3&quot;) } }"
+        errorLine2="                                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="148"
+            column="110"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var3(n: NavController, o: Any?, e: E, c: Boolean) { val x: Any?; if (c) x = e else x = n.getBackStackEntry(&quot;v&quot;); remember(x) { n.getBackStackEntry(&quot;var4&quot;) } }"
+        errorLine2="                                                                                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="149"
+            column="106"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var5(n: NavController, o: Any?, e: E, c: Boolean) { val x: Any? = if (c) e else null; remember(x) { n.getBackStackEntry(&quot;var6&quot;) } }"
+        errorLine2="                                                                                                                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="151"
+            column="119"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var6(n: NavController, o: Any?, e: E, c: Boolean) { val x: Any? = e; val y = x; remember(y) { n.getBackStackEntry(&quot;var7&quot;) } }"
+        errorLine2="                                                                                                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="152"
+            column="113"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var7(n: NavController, o: Any?, e: E?, c: Boolean) { val x: Any? = e; remember(x) { n.getBackStackEntry(&quot;var8&quot;) }; if (x != null) remember(x) { n.getBackStackEntry(&quot;var9&quot;) } }"
+        errorLine2="                                                                                                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="153"
+            column="103"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var7(n: NavController, o: Any?, e: E?, c: Boolean) { val x: Any? = e; remember(x) { n.getBackStackEntry(&quot;var8&quot;) }; if (x != null) remember(x) { n.getBackStackEntry(&quot;var9&quot;) } }"
+        errorLine2="                                                                                                                                                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="153"
+            column="163"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var8(n: NavController, o: Any?, e: E?, c: Boolean) { var x: Any? = e; while (c) { remember(x) { n.getBackStackEntry(&quot;var10&quot;) }; x = o } }"
+        errorLine2="                                                                                                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="154"
+            column="115"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var9(n: NavController, o: Any?, e: E, c: Boolean) { var x: Any? = e; try { x = o } catch (e: Exception) { }; remember(x) { n.getBackStackEntry(&quot;var11&quot;) } }"
+        errorLine2="                                                                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="155"
+            column="142"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var10(n: NavController, o: Any?, e: E, c: Boolean) { var x: Any? = o; (x) = e; remember(x) { n.getBackStackEntry(&quot;var12&quot;) }; val z: LifecycleOwner = e; val w: Any = z; remember(w) { n.getBackStackEntry(&quot;var13&quot;) } }"
+        errorLine2="                                                                                                                                                                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="156"
+            column="201"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var12(n: NavController, o: Any?, e: E, c: Boolean) { val x: Any = remember { e }; remember(x) { n.getBackStackEntry(&quot;var15&quot;) }; val y: Any = e.apply { }; remember(y) { n.getBackStackEntry(&quot;var16&quot;) } }"
+        errorLine2="                                                                                                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="158"
+            column="115"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun Var12(n: NavController, o: Any?, e: E, c: Boolean) { val x: Any = remember { e }; remember(x) { n.getBackStackEntry(&quot;var15&quot;) }; val y: Any = e.apply { }; remember(y) { n.getBackStackEntry(&quot;var16&quot;) } }"
+        errorLine2="                                                                                                                                                                                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="158"
+            column="187"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun NavBackStackEntry.Ext(n: NavController) { val x: Any = this; remember(x) { n.getBackStackEntry(&quot;ext1&quot;) }; val y: LifecycleOwner = this@Ext; remember(y) { n.getBackStackEntry(&quot;ext2&quot;) } }"
+        errorLine2="                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="159"
+            column="94"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun NavBackStackEntry.Ext(n: NavController) { val x: Any = this; remember(x) { n.getBackStackEntry(&quot;ext1&quot;) }; val y: LifecycleOwner = this@Ext; remember(y) { n.getBackStackEntry(&quot;ext2&quot;) } }"
+        errorLine2="                                                                                                                                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="159"
+            column="173"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@Composable fun LifecycleOwner.Ext4(n: NavController) { apply { if (this is E) { remember(this) { n.getBackStackEntry(&quot;ext7&quot;) }; remember(this@Ext4) { n.getBackStackEntry(&quot;ext8&quot;) } } } }"
+        errorLine2="                                                                                                                                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Smart.kt"
+            line="162"
+            column="154"/>
+    </issue>
+
+</issues>

@@ -1,0 +1,17 @@
+<widgets xmlns:tools="http://schemas.android.com/tools">
+    <wearwidget-provider>
+        <container type="@integer/small" />
+        <container previewImage="a" />
+        <container type="@integer/nowhere" previewImage="a" tools:ignore="WearWidgetUnrecognizedContainerType" />
+        <container
+            previewImage="a"
+            type="@integer/alias" />
+        <container type="@integer/small" previewImage="a" tools:ignore="WearWidgetDuplicateContainerType" />
+        <!--suppress WearWidgetUnsupportedContainerType -->
+        <container type="@integer/compat" previewImage="a" />
+    </wearwidget-provider>
+    <wearwidget-provider>
+        <container type="@integer/small" previewImage="a" /><container type="2" />
+    </wearwidget-provider>
+    <wearwidget-provider />
+</widgets>

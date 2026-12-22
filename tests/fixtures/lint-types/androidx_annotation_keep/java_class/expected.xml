@@ -1,0 +1,592 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;java_class&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="java_class"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a01`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a01() { javaClass.getMethod(&quot;a01&quot;) }"
+        errorLine2="                          ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="14"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a02`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a02() { val c = javaClass; c.getMethod(&quot;a02&quot;) }"
+        errorLine2="                                     ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="15"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a03`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a03() { this.javaClass.getMethod(&quot;a03&quot;) }"
+        errorLine2="                               ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="16"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a04`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a04() { this::class.java.getMethod(&quot;a04&quot;) }"
+        errorLine2="                                 ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="17"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a05`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a05() { listOf(1).forEach { javaClass.getMethod(&quot;a05&quot;) } }"
+        errorLine2="                                              ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="18"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Foo.a06`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a06(f: Foo) { f.apply { javaClass.getMethod(&quot;a06&quot;) } }"
+        errorLine2="                                          ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="19"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a07`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a07(f: Foo) { with(f) { this@Self.javaClass.getMethod(&quot;a07&quot;) } }"
+        errorLine2="                                                    ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="20"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method references `more2.Self.*` reflectively, so it should be annotated with `@UsesReflectionToAccessField(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a09() { javaClass.declaredFields }"
+        errorLine2="                          ~~~~~~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="22"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a10() { javaClass.getDeclaredConstructor().newInstance() }"
+        errorLine2="                                                   ~~~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="23"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a11`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a11() { val m = javaClass.getDeclaredMethod(&quot;a11&quot;); m.invoke(this) }"
+        errorLine2="                                                              ~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="24"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a12() { javaClass.newInstance() }"
+        errorLine2="                          ~~~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="25"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a13`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a13() { (javaClass).getMethod(&quot;a13&quot;) }"
+        errorLine2="                            ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="26"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a14`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a14() { javaClass?.getMethod(&quot;a14&quot;) }"
+        errorLine2="                           ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="27"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This code calls `more2.Self.a15`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    val a15 = javaClass.getMethod(&quot;a15&quot;)"
+        errorLine2="                        ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="28"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a16`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    init { javaClass.getMethod(&quot;a16&quot;) }"
+        errorLine2="                     ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="29"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.Companion.a17`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    companion object { fun a17() { javaClass.getMethod(&quot;a17&quot;) } }"
+        errorLine2="                                             ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="30"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.Nested.a18`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    class Nested { fun a18() { javaClass.getMethod(&quot;a18&quot;) } }"
+        errorLine2="                                         ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="31"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.In.a19`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    inner class In { fun a19() { javaClass.getMethod(&quot;a19&quot;); this@Self::class.java.getMethod(&quot;a19b&quot;) } }"
+        errorLine2="                                           ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="32"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.a19b`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    inner class In { fun a19() { javaClass.getMethod(&quot;a19&quot;); this@Self::class.java.getMethod(&quot;a19b&quot;) } }"
+        errorLine2="                                                                                   ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="32"
+            column="84"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Foo.a20`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun Foo.a20() { javaClass.getMethod(&quot;a20&quot;) }"
+        errorLine2="                              ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="33"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Self.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a22() { this::class.java.newInstance() }"
+        errorLine2="                                 ~~~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="35"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Obj.b01`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="object Obj { fun b01() { javaClass.getMethod(&quot;b01&quot;); Obj::class.java.getMethod(&quot;b01b&quot;); Obj.javaClass.getMethod(&quot;b01c&quot;) } }"
+        errorLine2="                                   ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="37"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Obj.b01b`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="object Obj { fun b01() { javaClass.getMethod(&quot;b01&quot;); Obj::class.java.getMethod(&quot;b01b&quot;); Obj.javaClass.getMethod(&quot;b01c&quot;) } }"
+        errorLine2="                                                                     ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="37"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Obj.b01c`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="object Obj { fun b01() { javaClass.getMethod(&quot;b01&quot;); Obj::class.java.getMethod(&quot;b01b&quot;); Obj.javaClass.getMethod(&quot;b01c&quot;) } }"
+        errorLine2="                                                                                                      ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="37"
+            column="103"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.En.b02`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="enum class En { A; fun b02() { javaClass.getMethod(&quot;b02&quot;); A::class.java.getMethod(&quot;b02b&quot;); En::class.java.getMethod(&quot;b02c&quot;) } }"
+        errorLine2="                                         ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="38"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.En.b02b`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="enum class En { A; fun b02() { javaClass.getMethod(&quot;b02&quot;); A::class.java.getMethod(&quot;b02b&quot;); En::class.java.getMethod(&quot;b02c&quot;) } }"
+        errorLine2="                                                                         ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="38"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.En.b02c`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="enum class En { A; fun b02() { javaClass.getMethod(&quot;b02&quot;); A::class.java.getMethod(&quot;b02b&quot;); En::class.java.getMethod(&quot;b02c&quot;) } }"
+        errorLine2="                                                                                                           ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="38"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.If.b03`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="interface If { fun b03() { javaClass.getMethod(&quot;b03&quot;) } }"
+        errorLine2="                                     ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="39"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.G.b04`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class G&lt;T> { fun b04() { javaClass.getMethod(&quot;b04&quot;); this::class.java.getMethod(&quot;b04b&quot;); G::class.java.getMethod(&quot;b04c&quot;) } }"
+        errorLine2="                                   ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="40"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.G.b04b`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class G&lt;T> { fun b04() { javaClass.getMethod(&quot;b04&quot;); this::class.java.getMethod(&quot;b04b&quot;); G::class.java.getMethod(&quot;b04c&quot;) } }"
+        errorLine2="                                                                      ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="40"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.G.b04c`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class G&lt;T> { fun b04() { javaClass.getMethod(&quot;b04&quot;); this::class.java.getMethod(&quot;b04b&quot;); G::class.java.getMethod(&quot;b04c&quot;) } }"
+        errorLine2="                                                                                                       ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="40"
+            column="104"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Foo.b05`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="fun Foo.b05() { javaClass.getMethod(&quot;b05&quot;) }"
+        errorLine2="                          ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="41"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `b08`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="fun &lt;T : Any> T.b08() { javaClass.getMethod(&quot;b08&quot;) }"
+        errorLine2="                                  ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="44"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Foo.b09`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="fun &lt;T : Foo> T.b09() { javaClass.getMethod(&quot;b09&quot;) }"
+        errorLine2="                                  ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="45"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Foo.b10`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="fun Foo?.b10() { this!!.javaClass.getMethod(&quot;b10&quot;) }"
+        errorLine2="                                  ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="46"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="ReflectionWithoutKeepAnnotations"
+        severity="Error"
+        message="This method calls `more2.Gen.b11`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="fun Gen&lt;String>.b11() { javaClass.getMethod(&quot;b11&quot;) }"
+        errorLine2="                                  ~~~~~~~~~">
+        <location
+            file="src/more2/JavaClass.kt"
+            line="47"
+            column="35"/>
+    </issue>
+
+</issues>

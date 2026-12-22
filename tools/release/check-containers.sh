@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs a Linux release archive inside clean distribution containers, as a user's CI image would
-# (.github/workflows/release.yml, `containers`, after each Linux build leg):
+# (.github/workflows/release.yml, at the end of each Linux build leg):
 #
 #   tools/release/check-containers.sh TARGET ARCHIVE
 #

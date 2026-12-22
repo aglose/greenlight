@@ -3,8 +3,8 @@
 //! Source: lint-checks `com/android/tools/lint/checks/ManifestDetector.kt`.
 //! Issues ported: DataExtractionRules, DeviceAdmin, DuplicateActivity, DuplicateUsesFeature,
 //! IllegalResourceRef, MissingApplicationIcon, MultipleUsesSdk, ManifestOrder, RedundantLabel,
-//! MissingVersion, UniquePermission, WrongManifestParent. The others need the Gradle model (see
-//! `UNPORTED`).
+//! MissingVersion, UniquePermission, WrongManifestParent, AppIndexingService, GradleOverrides,
+//! WearableBindListener, MockLocation, MipmapIcons.
 //!
 //! The detector walks a manifest once, keeping what it has seen in fields (`seenApplication`,
 //! `seenUsesSdk`, the activities and features met so far); `xml_file` is that walk, with the
@@ -39,6 +39,13 @@
 //!   (`merge_state`); one with constructs whose effect was not measured is not decided for these
 //!   two issues. In a Gradle build the build's merger records are used and the findings go to
 //!   the attribute.
+//! - *Which densities does the build keep?* `MipmapIcons` is only for a project whose variant's
+//!   `resourceConfigurations` name one (`Project.getApplicableDensities`), so never outside
+//!   Gradle. greenlight has them from the module's `build.gradle.kts` or the model
+//!   (`ModuleInfo::densities`) and reports where every variant keeps one, in the manifest every
+//!   variant is made of (`main`'s), but for a library that turns its resources off (it then has no
+//!   `resourceConfigurations`). lint reads `debug`'s, another build type's or a flavor's only when
+//!   the variant it takes has it, and `isDefault`, `testBuildType` and `beforeVariants` choose that.
 //! - *minSdkVersion and targetSdkVersion.* Outside Gradle lint reads them from the manifest's
 //!   `<uses-sdk>` (greenlight's `min-sdk` / `target-sdk`, else the root manifest); an unknown minimum
 //!   is -1 (and shows as such in a message). In a Gradle module the build's literal levels.
@@ -210,6 +217,16 @@ pub static MOCK_LOCATION: RuleMeta = RuleMeta {
     aliases: &[],
 };
 
+pub static MIPMAP_ICONS: RuleMeta = RuleMeta {
+    id: "MipmapIcons",
+    origin: Origin::Lint,
+    set: "Usability:Icons",
+    default_active: true,
+    severity: Severity::Warning,
+    default_excludes: &[],
+    aliases: &[],
+};
+
 pub static ISSUES: &[&RuleMeta] = &[
     &MISSING_APPLICATION_ICON,
     &DATA_EXTRACTION_RULES,
@@ -227,12 +244,11 @@ pub static ISSUES: &[&RuleMeta] = &[
     &GRADLE_OVERRIDES,
     &WEARABLE_BIND_LISTENER,
     &MOCK_LOCATION,
+    &MIPMAP_ICONS,
 ];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[
-    ("MipmapIcons", "requires Project.getApplicableDensities() (Gradle variant resConfigs density filters), which is not present on Model"),
-];
+pub static UNPORTED: &[(&str, &str)] = &[];
 
 /// One per manifest, at the root element's name: `a` the `package` attribute, `n` the `M_*` bits.
 const MANIFEST: u16 = 1;
@@ -261,6 +277,9 @@ const USES_SDK_OVERRIDE: u16 = 9;
 const PKG_PLACEHOLDER: u16 = 10;
 /// `<uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION"/>`.
 const MOCK_LOCATION_PERM: u16 = 11;
+/// An `<application>` or launchable `<activity>` whose `android:icon` is a `@drawable/`, at that
+/// attribute.
+const DRAWABLE_ICON: u16 = 12;
 
 const M_HAS_PACKAGE: u64 = 1;
 const M_NO_VERSION_CODE: u64 = 2;
@@ -388,6 +407,9 @@ impl LintCheck for Check {
                                     out.fact(ACTIVITY, e, a.name_start, &name, b"", b"", 0);
                                 }
                             }
+                            if launchable(f, e) {
+                                drawable_icon(f, e, out);
+                            }
                             redundant_label(f, e, parent, out);
                         } else if tag == b"service" {
                             service_actions(f, e, out);
@@ -445,6 +467,7 @@ impl LintCheck for Check {
             }
             if plain && tag == b"application" {
                 seen_application = true;
+                drawable_icon(f, e, out);
             } else if seen_application {
                 out.report(&MANIFEST_ORDER, e, name_at, format!("`<{}>` tag appears after `<application>` tag", text(tag)));
                 // Not for every element that follows.
@@ -583,8 +606,37 @@ fn service_actions(f: &XmlFile, service: u32, out: &mut Sink) {
     }
 }
 
+/// `isLaunchableActivity`: one of the activity's intent filters has the launcher category.
+fn launchable(f: &XmlFile, activity: u32) -> bool {
+    f.children(activity)
+        .filter(|&c| f.name(c) == b"intent-filter")
+        .flat_map(|filter| f.children(filter))
+        .any(|c| f.name(c) == b"category" && android_value(f, c, b"name").as_ref() == b"android.intent.category.LAUNCHER")
+}
+
+/// `checkMipmapIcon`, up to the densities the build keeps.
+fn drawable_icon(f: &XmlFile, e: u32, out: &mut Sink) {
+    if let Some(a) = android(f, e, b"icon").filter(|a| f.value(a).starts_with(b"@drawable/")) {
+        out.fact(DRAWABLE_ICON, e, a.name_start, b"", b"", b"", 0);
+    }
+}
+
+/// Whether every variant of the module is made of this manifest: it is the `main` source set's, as
+/// the model has it, else by its place (if the build script moves none).
+fn in_every_variant(p: &Project, file: u32) -> bool {
+    let path = p.path(file);
+    let Some(module) = p.modules.get(p.module(file) as usize) else { return false };
+    if let Some(mm) = p.model.as_deref().and_then(|m| m.find_module(module)) {
+        let mut manifests = mm.source_dirs.iter().filter(|d| d.kind == "manifest").peekable();
+        if manifests.peek().is_some() {
+            return manifests.any(|d| d.path == path && d.set == "main");
+        }
+    }
+    !p.module_info(file).is_some_and(|mi| mi.manifest_moved) && path.strip_prefix(module.as_str()).unwrap_or(path).trim_start_matches('/') == "src/main/AndroidManifest.xml"
+}
+
 /// Gradle- and model-backed manifest checks: `AppIndexingService`, `GradleOverrides`,
-/// `WearableBindListener`, and `MockLocation`.
+/// `WearableBindListener`, `MockLocation` and `MipmapIcons`.
 fn gradle_manifest_checks(p: &Project, out: &mut ProjectSink) {
     // 1. GradleOverrides (manifest `package` attribute containing `${...}` in a Gradle project).
     if out.is_enabled(&GRADLE_OVERRIDES) {
@@ -619,10 +671,27 @@ fn gradle_manifest_checks(p: &Project, out: &mut ProjectSink) {
         }
     }
 
+    // 3. MipmapIcons (a `@drawable/` launcher icon where the build keeps only some densities).
+    if out.is_enabled(&MIPMAP_ICONS) {
+        for fact in p.own(DRAWABLE_ICON) {
+            // A `com.android.test` module has no lint task: its kind is unknown here.
+            let restricted = |mi: &ModuleInfo| match mi.kind {
+                ModuleKind::Unknown => false,
+                _ if mi.densities.every.is_empty() => false,
+                ModuleKind::Application => true,
+                // The model does not say whether a library has resources.
+                ModuleKind::Library => !mi.no_resources && !p.unread_build().android_resources,
+            };
+            if p.module_info(fact.file).is_some_and(restricted) && in_every_variant(p, fact.file) && p.densities(fact.file).is_some() {
+                out.report(&MIPMAP_ICONS, fact, "Should use `@mipmap` instead of `@drawable` for launcher icons");
+            }
+        }
+    }
+
     // The remaining checks require `.greenlight/model` (`buildVariant` / `buildModule` in lint).
     let Some(model) = p.model.as_deref() else { return };
 
-    // 3. GradleOverrides (`<uses-sdk>` `minSdkVersion` / `targetSdkVersion` overridden by Gradle).
+    // 4. GradleOverrides (`<uses-sdk>` `minSdkVersion` / `targetSdkVersion` overridden by Gradle).
     if out.is_enabled(&GRADLE_OVERRIDES) {
         for fact in p.own(USES_SDK_OVERRIDE) {
             if p.in_test_sources(fact.file) {
@@ -651,7 +720,7 @@ fn gradle_manifest_checks(p: &Project, out: &mut ProjectSink) {
         }
     }
 
-    // 4. WearableBindListener (`BIND_LISTENER` with resolved `play-services-wearable >= 8.2.0`).
+    // 5. WearableBindListener (`BIND_LISTENER` with resolved `play-services-wearable >= 8.2.0`).
     if out.is_enabled(&WEARABLE_BIND_LISTENER) {
         for fact in p.own(WEAR_BIND_LISTENER) {
             if p.in_test_sources(fact.file) {
@@ -686,7 +755,7 @@ fn gradle_manifest_checks(p: &Project, out: &mut ProjectSink) {
         }
     }
 
-    // 5. MockLocation (`ACCESS_MOCK_LOCATION` in `src/main/AndroidManifest.xml` when `buildModule` exists).
+    // 6. MockLocation (`ACCESS_MOCK_LOCATION` in `src/main/AndroidManifest.xml` when `buildModule` exists).
     if out.is_enabled(&MOCK_LOCATION) {
         for fact in p.own(MOCK_LOCATION_PERM) {
             if p.in_test_sources(fact.file) {

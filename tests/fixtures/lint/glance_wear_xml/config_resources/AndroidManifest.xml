@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.pkg">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    <application>
+        <activity android:name=".Config" android:exported="true">
+            <intent-filter><action android:name="test.CONFIG" /></intent-filter>
+            <intent-filter><action android:name="@string/config" /></intent-filter>
+            <intent-filter><action android:name="@string/config_alias" /></intent-filter>
+            <intent-filter><action android:name="@string/config_theme" /></intent-filter>
+            <intent-filter><action android:name="test.CONFIG_EN" /></intent-filter>
+            <intent-filter><action android:name="@string/missing" /></intent-filter>
+            <intent-filter><action android:name="@string/missing2" /></intent-filter>
+            <intent-filter><action android:name="@android:string/ok" /></intent-filter>
+            <intent-filter><action android:name="@integer/config" /></intent-filter>
+            <intent-filter><action android:name="@string/to_integer" /></intent-filter>
+            <intent-filter><action android:name="?string/config" /></intent-filter>
+            <intent-filter><action android:name="@string/blank" /></intent-filter>
+            <intent-filter><action android:name="@string/loop_a" /></intent-filter>
+            <intent-filter><action android:name="@string/loop_b" /></intent-filter>
+            <intent-filter><action android:name="@string/tab" /></intent-filter>
+            <intent-filter><action android:name="test.TAB" /></intent-filter>
+            <intent-filter><action android:name="@string/tabs" /></intent-filter>
+            <intent-filter><action android:name="@string/escaped" /></intent-filter>
+            <intent-filter><action android:name="@string/satisfied" /></intent-filter>
+            <intent-filter><action android:name="@string/item" /></intent-filter>
+            <intent-filter><action android:name="@string/only_en" /></intent-filter>
+            <intent-filter><action android:name="@foo/config" /></intent-filter>
+            <intent-filter><action android:name="test.TAB x" /></intent-filter>
+            <intent-filter>
+                <action android:name="@string/satisfied" />
+                <category android:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="@string/blank" />
+                <action android:name="@string/missing2" />
+                <action android:name="@string/item" />
+                <action android:name="@string/config" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

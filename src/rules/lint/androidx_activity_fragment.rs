@@ -245,7 +245,7 @@ pub static ISSUES: &[&RuleMeta] = &[
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
 pub static UNPORTED: &[(&str, &str)] = &[
-    ("ContextCastToActivity", "measured silent: lint 9.6 with activity-compose 1.13.0's jar reports no `LocalContext.current as Activity` (that version compares the resolved receiver's name to `LocalContext` only; androidx-main also accepts `getLocalContext`); the newer check needs the cast's target class hierarchy across libraries"),
+    ("ContextCastToActivity", "silent in lint 9.6 with activity-compose 1.13.0, 1.13.1 and 1.14.0-alpha03 (the newest release), measured on the command line and in a Gradle build: their detector wants the receiver of `.current` to resolve to a declaration named `LocalContext`, and lint 9.6 resolves the compiled property to its getter, `getLocalContext` (the same detector does report a `@JvmField LocalContext`). androidx-main accepts the getter's name too: a release that has that will report, and the issue id alone does not tell it from the ones before"),
 ];
 
 const DIALOG_FRAGMENT: &[u8] = b"DialogFragment";

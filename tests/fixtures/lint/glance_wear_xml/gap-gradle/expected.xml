@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;@integer/debug_only&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;@integer/debug_only&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="3"
+            column="16"/>
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;SMALL&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;SMALL&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="5"
+            column="16"/>
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="4"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;2&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;2&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="6"
+            column="16"/>
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="4"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;LARGE&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;LARGE&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="8"
+            column="16"/>
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="7"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingProviderConfigCategory"
+        severity="Error"
+        message="Configuration activity intent-filter for action &apos;test.LIB_CONFIG&apos; must include &apos;&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />&apos;"
+        category="Correctness"
+        priority="6"
+        summary="Widget configuration activity must include the PROVIDER_CONFIG category"
+        explanation="When a Wear Widget declares a configuration activity via `configIntentAction` in `&lt;wearwidget-provider>` XML, the Wear OS host launches it with an implicit Intent containing the `com.google.android.clockwork.tiles.category.PROVIDER_CONFIG` category.&#xA;&#xA;The target `&lt;activity>` or `&lt;activity-alias>` must include `&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />` in its `&lt;intent-filter>` so the configuration intent resolves at runtime."
+        errorLine1="            &lt;intent-filter>&lt;action android:name=&quot;test.LIB_CONFIG&quot; />&lt;/intent-filter>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="4"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingProviderConfigCategory"
+        severity="Error"
+        message="Configuration activity intent-filter for action &apos;test.DEBUG_CONFIG&apos; must include &apos;&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />&apos;"
+        category="Correctness"
+        priority="6"
+        summary="Widget configuration activity must include the PROVIDER_CONFIG category"
+        explanation="When a Wear Widget declares a configuration activity via `configIntentAction` in `&lt;wearwidget-provider>` XML, the Wear OS host launches it with an implicit Intent containing the `com.google.android.clockwork.tiles.category.PROVIDER_CONFIG` category.&#xA;&#xA;The target `&lt;activity>` or `&lt;activity-alias>` must include `&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />` in its `&lt;intent-filter>` so the configuration intent resolves at runtime."
+        errorLine1="            &lt;intent-filter>&lt;action android:name=&quot;test.DEBUG_CONFIG&quot; />&lt;/intent-filter>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="5"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingProviderConfigCategory"
+        severity="Error"
+        message="Configuration activity intent-filter for action &apos;test.IN_DEBUG&apos; must include &apos;&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />&apos;"
+        category="Correctness"
+        priority="6"
+        summary="Widget configuration activity must include the PROVIDER_CONFIG category"
+        explanation="When a Wear Widget declares a configuration activity via `configIntentAction` in `&lt;wearwidget-provider>` XML, the Wear OS host launches it with an implicit Intent containing the `com.google.android.clockwork.tiles.category.PROVIDER_CONFIG` category.&#xA;&#xA;The target `&lt;activity>` or `&lt;activity-alias>` must include `&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />` in its `&lt;intent-filter>` so the configuration intent resolves at runtime."
+        errorLine1="            &lt;intent-filter>&lt;action android:name=&quot;test.IN_DEBUG&quot; />&lt;/intent-filter>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="6"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingProviderConfigCategory"
+        severity="Error"
+        message="Configuration activity intent-filter for action &apos;test.MAIN&apos; must include &apos;&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />&apos;"
+        category="Correctness"
+        priority="6"
+        summary="Widget configuration activity must include the PROVIDER_CONFIG category"
+        explanation="When a Wear Widget declares a configuration activity via `configIntentAction` in `&lt;wearwidget-provider>` XML, the Wear OS host launches it with an implicit Intent containing the `com.google.android.clockwork.tiles.category.PROVIDER_CONFIG` category.&#xA;&#xA;The target `&lt;activity>` or `&lt;activity-alias>` must include `&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />` in its `&lt;intent-filter>` so the configuration intent resolves at runtime."
+        errorLine1="            &lt;intent-filter>&lt;action android:name=&quot;test.MAIN&quot; />&lt;/intent-filter>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="7"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingProviderConfigCategory"
+        severity="Error"
+        message="Configuration activity intent-filter for action &apos;test.LIB_CONFIG&apos; must include &apos;&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />&apos;"
+        category="Correctness"
+        priority="6"
+        summary="Widget configuration activity must include the PROVIDER_CONFIG category"
+        explanation="When a Wear Widget declares a configuration activity via `configIntentAction` in `&lt;wearwidget-provider>` XML, the Wear OS host launches it with an implicit Intent containing the `com.google.android.clockwork.tiles.category.PROVIDER_CONFIG` category.&#xA;&#xA;The target `&lt;activity>` or `&lt;activity-alias>` must include `&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />` in its `&lt;intent-filter>` so the configuration intent resolves at runtime."
+        errorLine1="            &lt;intent-filter>"
+        errorLine2="            ^">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="10"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="    &lt;container type=&quot;@integer/lib_compat&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="2"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="    &lt;container type=&quot;@integer/debug_only&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/res/xml/resources.xml"
+            line="3"
+            column="16"/>
+    </issue>
+
+
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;@integer/nowhere&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;@integer/nowhere&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="unlinked/src/main/res/xml/resources.xml"
+            line="3"
+            column="16"/>
+        <location
+            file="unlinked/src/main/res/xml/resources.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingProviderConfigCategory"
+        severity="Error"
+        message="Configuration activity intent-filter for action &apos;@string/nowhere&apos; must include &apos;&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />&apos;"
+        category="Correctness"
+        priority="6"
+        summary="Widget configuration activity must include the PROVIDER_CONFIG category"
+        explanation="When a Wear Widget declares a configuration activity via `configIntentAction` in `&lt;wearwidget-provider>` XML, the Wear OS host launches it with an implicit Intent containing the `com.google.android.clockwork.tiles.category.PROVIDER_CONFIG` category.&#xA;&#xA;The target `&lt;activity>` or `&lt;activity-alias>` must include `&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />` in its `&lt;intent-filter>` so the configuration intent resolves at runtime."
+        errorLine1="            &lt;intent-filter>&lt;action android:name=&quot;@string/nowhere&quot; />&lt;/intent-filter>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="unlinked/src/main/AndroidManifest.xml"
+            line="4"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;@integer/nowhere&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;@integer/nowhere&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="unlinked/src/main/res/xml/resources.xml"
+            line="2"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;@integer/nowhere&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;@integer/nowhere&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="unlinked/src/main/res/xml/resources.xml"
+            line="3"
+            column="16"/>
+    </issue>
+
+
+</issues>

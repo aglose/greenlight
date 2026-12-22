@@ -508,8 +508,8 @@ pub struct Typed<'s, 'a> {
     manifest: std::cell::OnceCell<Option<Arc<super::permission::GradleManifest>>>,
     /// The file's imports, read once (`imports`).
     imports: Option<Vec<crate::rules::android::Import<'a>>>,
-    /// Per-file cache of `composable::in_composition` keyed by enclosing lambda/anonymous-fun node.
-    pub(crate) in_comp: FxMap<u32, Option<bool>>,
+    /// Per-file cache of `composable::boundary` keyed by the enclosing lambda, function or accessor.
+    pub(crate) in_comp: FxMap<u32, Option<super::composable::Boundary>>,
     /// Per-file cache of `callees_of(sem, call)` so multiple rules checking the same call reuse it.
     callees_cache: FxMap<u32, Result<Rc<[Callee]>, Why>>,
     /// Per-file cache of `annotation_fq_in`: by the name written and the context's classes and
@@ -818,6 +818,13 @@ impl<'s, 'a> Typed<'s, 'a> {
             }
             shared.gradle && crate::config::LINT_TEST_SOURCES.iter().any(|g| crate::glob::glob_match(g.as_bytes(), path.as_bytes()))
         })
+    }
+
+    /// Whether the file's module has the library `group:artifact` on a class path of its own, where
+    /// a model says so (the run's class path is every module's).
+    pub fn module_has_library(&self, group_artifact: &str) -> Option<bool> {
+        let model = self.cfg.model.as_deref()?;
+        model.depends_on(&model.module_for_file(self.f.path)?.dir, group_artifact)
     }
 
     /// Whether the root is a Gradle build (else lint's command-line layout).

@@ -33,6 +33,8 @@ status=0
 reports=""
 for dir in $(cd "$project" && find . -path '*/build/intermediates/lint*' -prune -print | sed 's#/build/intermediates/.*##' | sort -u); do
     r=$(ls "$project/$dir"/build/reports/lint-results*.xml 2>/dev/null | head -n 1)
+    # A dynamic feature's findings are in its application's report.
+    [ -n "$r" ] || ! grep -qs 'com\.android\.dynamic-feature' "$project/$dir/build.gradle.kts" || continue
     [ -n "$r" ] || { echo "lint ran in $dir but wrote no XML report" >&2; exit 1; }
     reports="$reports $r"
 done

@@ -1,0 +1,896 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;overloads&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="overloads"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable&lt;String>(1L) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="42"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&apos;a&apos;)"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="43"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(r)"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="44"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(Route(&quot;a&quot;))"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="45"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    a.composable(1)"
+        errorLine2="      ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="49"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;a&quot;) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="54"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable(&quot;local&quot;)"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="56"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    L().composable(1)"
+        errorLine2="        ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="58"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable&lt;Route.Home> { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="36"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    composable&lt;Route.Home>(emptyMap()) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="37"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="@C fun NavGraphBuilder.AliasedAnnotation(n: NavController) { composable(&quot;a&quot;, listOf()) { }; n.getBackStackEntry(&quot;a&quot;) }"
+        errorLine2="                                                             ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Receivers.kt"
+            line="9"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="@androidx.compose.runtime.Composable fun NavGraphBuilder.Qualified(n: NavController) { composable(&quot;a&quot;) { }; composable(&quot;a&quot;, listOf()) { }; n.getBackStackEntry(&quot;a&quot;) }"
+        errorLine2="                                                                                                            ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Receivers.kt"
+            line="11"
+            column="109"/>
+    </issue>
+
+    <issue
+        id="ComposableDestinationInComposeScope"
+        severity="Error"
+        message="Using composable inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building composable destination in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope. Composable destinations cannot be nested, and you should use the `navigation` function to create a nested graph instead."
+        errorLine1="    androidComposable(&quot;a&quot;) { }"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Routes.kt"
+            line="26"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    @Composable fun Use() { composable(1); navigation(1); navigation(&quot;a&quot;) }"
+        errorLine2="                            ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="25"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    @Composable fun Use() { composable(1); navigation(1); navigation(&quot;a&quot;) }"
+        errorLine2="                                           ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="25"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    @Composable fun Use() { composable(1); navigation(1); navigation(&quot;a&quot;) }"
+        errorLine2="                                                          ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="25"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    composable(1)"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="41"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="48"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    a.navigation(1)"
+        errorLine2="      ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="50"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    n.navigation(1)"
+        errorLine2="      ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="51"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    Members().composable(1)"
+        errorLine2="              ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="52"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    Members().navigation(&quot;a&quot;)"
+        errorLine2="              ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="53"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    object : Any() { fun navigation(x: Int) {} }.navigation(1)"
+        errorLine2="                                                 ~~~~~~~~~~">
+        <location
+            file="src/androidx/InPackage.kt"
+            line="59"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation(r.path, r.path) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="40"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation&lt;Route.Home>(Route.Home) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="42"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    navigation&lt;Route.Home>(startDestination = Route.Home) { }"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="44"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    val graph2 = controller.createGraph(&quot;a&quot;) { composable(&quot;a&quot;) { }; navigation(&quot;a&quot;, &quot;b&quot;) { composable(&quot;c&quot;) { } } }"
+        errorLine2="                                                                    ~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="105"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="ComposableNavGraphInComposeScope"
+        severity="Error"
+        message="Using navigation inside of a compose scope"
+        category="Correctness"
+        priority="3"
+        summary="Building navigation graph in compose scope"
+        explanation="Composable destinations should only be constructed directly within a NavGraphBuilder scope."
+        errorLine1="    androidNavigation(&quot;a&quot;, &quot;b&quot;) { }"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Routes.kt"
+            line="27"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    controller.getBackStackEntry(r)"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="45"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    controller.getBackStackEntry(r.path)"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="47"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    controller.getBackStackEntry(1)"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="48"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    controller.getBackStackEntry&lt;Route.Home>()"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="49"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    controller.getBackStackEntry(r::class)"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="50"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    controller.getBackStackEntry(&quot;a&quot;.length)"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="51"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    controller.getBackStackEntry(route = r)"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="52"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    Column { remember(this) { controller.getBackStackEntry(&quot;1&quot;) } }"
+        errorLine2="                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="65"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    Column { Row { remember(this@Column) { controller.getBackStackEntry(&quot;3&quot;) } } }"
+        errorLine2="                                                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="67"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    with(controller) { remember(this) { getBackStackEntry(&quot;5&quot;) } }"
+        errorLine2="                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="69"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    &quot;&quot;.apply { remember(this) { controller.getBackStackEntry(&quot;9&quot;) } }"
+        errorLine2="                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="73"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    remember(id) { controller.getBackStackEntry(&quot;10&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="74"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    val o = object { @Composable fun x() { remember(this) { controller.getBackStackEntry(&quot;11&quot;) }; remember(this@This) { controller.getBackStackEntry(&quot;12&quot;) } } }"
+        errorLine2="                                                                       ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="75"
+            column="72"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        remember(entry) { getBackStackEntry(&quot;1&quot;) }"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="81"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        remember(this) { getBackStackEntry(&quot;3&quot;) }"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="83"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        remember(this@Screen) { getBackStackEntry(&quot;4&quot;) }"
+        errorLine2="                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="84"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        run { val entry = 1; remember(entry) { getBackStackEntry(&quot;6&quot;) } }"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="87"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        listOf(&quot;a&quot;).forEach { entry -> remember(entry) { getBackStackEntry(&quot;7&quot;) } }"
+        errorLine2="                                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="88"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        for (entry in 1..2) remember(entry) { getBackStackEntry(&quot;9&quot;) }"
+        errorLine2="                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="90"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        graph.composable(&quot;a&quot;) { entry -> remember(entry) { getBackStackEntry(&quot;10&quot;) } }"
+        errorLine2="                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="91"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        graph.composable(&quot;a&quot;) { remember(this) { getBackStackEntry(&quot;11&quot;) } }"
+        errorLine2="                                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="92"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        graph.composable(&quot;a&quot;) { remember(it) { getBackStackEntry(&quot;12&quot;) } }"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="93"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="        remember(entry()) { getBackStackEntry(&quot;15&quot;) }"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="97"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@C fun NavGraphBuilder.AliasedAnnotation(n: NavController) { composable(&quot;a&quot;, listOf()) { }; n.getBackStackEntry(&quot;a&quot;) }"
+        errorLine2="                                                                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Receivers.kt"
+            line="9"
+            column="95"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="@androidx.compose.runtime.Composable fun NavGraphBuilder.Qualified(n: NavController) { composable(&quot;a&quot;) { }; composable(&quot;a&quot;, listOf()) { }; n.getBackStackEntry(&quot;a&quot;) }"
+        errorLine2="                                                                                                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Receivers.kt"
+            line="11"
+            column="142"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    remember(n) { n.getBackStackEntry(&quot;d&quot;) }"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Receivers.kt"
+            line="19"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="UnrememberedGetBackStackEntry"
+        severity="Error"
+        message="Calling getBackStackEntry during composition without using `remember` with a NavBackStackEntry key"
+        category="Correctness"
+        priority="3"
+        summary="Calling getBackStackEntry during composition without using `remember`with a NavBackStackEntry key"
+        explanation="Backstack entries retrieved during composition need to be `remember`ed, otherwise they will be retrieved from the navController again, and be changed. You also need to pass in a key of a NavBackStackEntry to the remember call or they will not be updated properly. If this is in a `NavGraphBuilder.composable` scope, you should pass in the lambda&apos;s given entry as the key. Either hoist the state to an object that is not created during composition, or wrap the state in a call to `remember` with a `NavBackStackEntry` as a key."
+        errorLine1="    remember(LocalNav.current) { nav.getBackStackEntry(&quot;c&quot;) }"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Receivers.kt"
+            line="55"
+            column="38"/>
+    </issue>
+
+</issues>

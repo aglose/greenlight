@@ -7,13 +7,14 @@
 //! - `lint.xml` saying `ignore` turns it off, whatever else is set. Otherwise `disable` turns it
 //!   off, unless the issue is also in one of the severity lists (`informational`, `warning`,
 //!   `error`, `fatal`: then it is on, with that severity). `enable` and `disable` are two views of
-//!   one set: whichever statement comes last wins.
+//!   one set: whichever statement comes last wins. `ignore` is another name of `disable`.
 //! - Its severity is the one `lint.xml` gives it, else the one a severity list gives it, else its
 //!   own. Any of those three also turns an issue that is off by default on, as `enable` and
 //!   `checkAllWarnings` do. `checkOnly` limits the issues to the ones it names (and the ones a
 //!   severity list names).
-//! - `ignoreWarnings` drops what is a warning by now; `warningsAsErrors` makes a warning an error,
-//!   unless `lint.xml` stated that warning. Informational findings stay informational.
+//! - `ignoreWarnings` drops what is a warning by now, and informational findings; `warningsAsErrors`
+//!   makes a warning an error, unless `lint.xml` stated that warning, and leaves an informational
+//!   finding as it is.
 //! - `ignoreTestSources` and `ignoreTestFixturesSources` drop every finding in those source sets,
 //!   even the issues that look at tests whatever `checkTestSources` says.
 //! - `abortOnError = false` makes the run pass whatever it found. Otherwise an error (or fatal)
@@ -191,6 +192,8 @@ fn normalize(name: &[u8]) -> Option<String> {
             let first = c.next()?.to_ascii_lowercase();
             format!("{first}{}", c.as_str())
         }
+        // One set under two names.
+        _ if s == "ignore" => "disable".to_string(),
         _ => s.to_string(),
     };
     Some(s)
@@ -1143,13 +1146,11 @@ impl Effective {
             return off;
         }
         let mut severity = explicit.or(listed).unwrap_or_else(|| own.unwrap_or(meta.severity));
-        if severity == Severity::Warning {
-            if o.ignore_warnings == Some(true) && !forced {
-                return off;
-            }
-            if o.warnings_as_errors == Some(true) && explicit.is_none() {
-                severity = Severity::Error;
-            }
+        if severity != Severity::Error && o.ignore_warnings == Some(true) && !forced {
+            return off;
+        }
+        if severity == Severity::Warning && o.warnings_as_errors == Some(true) && explicit.is_none() {
+            severity = Severity::Error;
         }
         Resolved { on: true, severity }
     }
@@ -1886,9 +1887,10 @@ android {
         assert_eq!(sev(&eff(LintOptions { enable: vec!["O".into()], ..LintOptions::default() }, "", None), &off), Some(Warning));
         assert_eq!(sev(&eff(LintOptions { check_all_warnings: Some(true), disable: vec!["O".into()], ..LintOptions::default() }, "", None), &off), None);
         assert_eq!(sev(&eff(LintOptions { check_all_warnings: Some(true), ..LintOptions::default() }, "", None), &off), Some(Warning));
-        // ignoreWarnings drops warnings, lint.xml's too, and keeps errors.
+        // ignoreWarnings drops warnings, lint.xml's too, and informational findings, and keeps errors.
         let ig = LintOptions { ignore_warnings: Some(true), warnings_as_errors: Some(true), ..LintOptions::default() };
         assert_eq!(sev(&eff(ig.clone(), "W", Some(Some(Warning))), &warn), None);
+        assert_eq!(sev(&eff(ig.clone(), "", None), &meta("I", Info, true)), None);
         assert_eq!(sev(&eff(ig, "", None), &err), Some(Error));
         // checkOnly names the issues, and a severity list adds to them.
         let only = LintOptions { check_only: vec!["O".into()], error: vec!["E".into()], ..LintOptions::default() };

@@ -696,7 +696,8 @@ impl Checker<'_, '_, '_> {
         }
         for found in uses {
             let mut class = class.clone();
-            if self.library() && class.is_none() && found.kind == Kind::Construct && f.tree.k(found.node) == K::Call {
+            // `getMethod("<init>")` is a constructor's here too.
+            if self.library() && class.is_none() && found.member == INIT && f.tree.k(found.node) == K::Call {
                 let Some(cast) = self.constructed_type(found.node) else { continue };
                 class = cast;
                 if !class.as_deref().map_or(Some(true), |c| self.applicable(c)).unwrap_or(false) {
@@ -1445,8 +1446,8 @@ impl Checker<'_, '_, '_> {
         }
         let Some(e) = annotation_arg(f, entry, by_class) else { return false };
         match (self.literal_returns(e), &found.returns) {
-            // Two primitives are written in different ways.
-            (Returns::Is(a, a_prim), Returns::Is(b, b_prim)) => a != *b && !(a_prim && *b_prim),
+            // Two primitives are written in different ways, and `Int::class` may be an `Integer`.
+            (Returns::Is(a, a_prim), Returns::Is(b, b_prim)) => a != *b && !(a_prim && *b_prim) && java_name(&a) != Some(b.as_str()) && java_name(b) != Some(a.as_str()),
             _ => false,
         }
     }
@@ -1927,6 +1928,7 @@ impl Narrowing {
         let f = cx.f;
         let tree = f.tree;
         let mut found = Narrowing { names: Vec::new(), from: Vec::new() };
+        let mut followed = Vec::new();
         for n in 0..tree.len() {
             match tree.k(n) {
                 K::Binary => {
@@ -1961,13 +1963,12 @@ impl Narrowing {
                 }
                 K::BinaryWithType | K::IsExpr => {
                     let (Some(value), Some(to)) = (tree.first_child(n), tree.child(n, K::TypeReference)) else { continue };
-                    // The resolver follows a name through `is` and `as`, but not the arguments of
-                    // its type.
-                    let value = deparenthesize(f, value);
-                    let followed = matches!(tree.k(value), K::NameRef | K::This) && !(tree.k(n) == K::BinaryWithType && f.op_kind(n) != T::As);
-                    if !followed || matches!(cx.sem.type_of_ref(to), Ty::Class { args, .. } if args.iter().any(|a| a.variance != Variance::Star)) {
-                        found.add(f, n, narrowed_name(f, value), false);
-                    }
+                    found.cast(cx, n, value, to, &mut followed);
+                }
+                K::WhenConditionIsPattern => {
+                    let subject = tree.parent_of(n).and_then(|e| tree.parent_of(e)).and_then(|w| tree.first_child(w));
+                    let (Some(subject), Some(to)) = (subject, tree.child(n, K::TypeReference)) else { continue };
+                    found.cast(cx, n, subject, to, &mut followed);
                 }
                 K::Call => found.called(cx, n),
                 K::DotQualified | K::SafeQualified | K::ArrayAccess | K::LoopRange => found.read(cx, n),
@@ -1992,7 +1993,35 @@ impl Narrowing {
                 _ => {}
             }
         }
+        // `val a = b; if (a is X) b`: of a `var` the resolver does not say that it is `a` too.
+        for (cast, name) in followed {
+            let member = member_of(f, cast);
+            let is_var = |n: &str| tree.descendants(member).any(|d| tree.k(d) == K::Property && is_local(f, d) && f.own_token(d, T::Var).is_some() && f.name(d) == Some(n.as_bytes()));
+            let of_var: Vec<Box<str>> = found.from.iter().filter(|(m, to, from)| *m == member && &**to == name && (is_var(to) || is_var(from))).map(|(_, _, from)| from.clone()).collect();
+            for alias in of_var {
+                found.add(f, cast, Some(&alias), false);
+            }
+        }
         found
+    }
+
+    /// `value is To`, `value as To`. The resolver follows a name through them, but not the
+    /// arguments of its type.
+    fn cast<'a>(&mut self, cx: &mut Typed<'_, 'a>, cast: u32, value: u32, to: u32, followed: &mut Vec<(u32, &'a str)>) {
+        let f = cx.f;
+        let tree = f.tree;
+        let value = deparenthesize(f, value);
+        let name = match tree.k(value) {
+            K::NameRef | K::This if !(tree.k(cast) == K::BinaryWithType && f.op_kind(cast) != T::As) => narrowed_name(f, value),
+            // `when (val x = …)`
+            K::Property => f.name(value).and_then(|n| std::str::from_utf8(n).ok()).map(unquote),
+            _ => None,
+        };
+        match name {
+            Some(name) if !matches!(cx.sem.type_of_ref(to), Ty::Class { args, .. } if args.iter().any(|a| a.variance != Variance::Star)) => followed.push((cast, name)),
+            Some(name) => self.add(f, cast, Some(name), false),
+            None => self.add(f, cast, narrowed_name(f, value), false),
+        }
     }
 
     fn add(&mut self, f: &KtFile, at: u32, name: Option<&str>, assigned: bool) {

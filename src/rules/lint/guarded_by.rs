@@ -2022,6 +2022,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             // Nor of a property with an accessor that `@Deprecated` hides.
             _ if v.get.hidden || v.set.hidden => Via::Unknown,
             Via::Get | Via::Set if (v.get.renamed || v.set.renamed) && self.has_value_class(at) => Via::Unknown,
+            // With one accessor renamed, lint finds the other by its name, but not of every property.
+            Via::Get if v.set.renamed => Via::Unknown,
+            Via::Set if v.get.renamed => Via::Unknown,
             // Nor a write past a setter that is not there, unless the property is found another way.
             Via::Field if !v.private && !v.ctor && !v.constant && !v.bare && (v.get.renamed && !v.get.synthetic || self.companion_of_interface(at, v)) => Via::Unknown,
             // `field` is another word to lint too.

@@ -805,6 +805,7 @@ merge to change it (`gradle-modules`: 8 of lint's 20 findings, no extra). Left t
 - **A module with flavors or build types that set SDK levels of their own.**
 - **A purpose string that `src/main/res` does not define**, or defines once wrongly while another source
   set, another module, a `resValue` or an AAR may define it too: the message names two of them.
+- **A run that leaves files out** (`exclude`, `include`): one of them may be such a manifest.
 
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 

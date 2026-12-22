@@ -613,7 +613,6 @@ mod tests {
     fn compare(case: &Path, platform: &Path, with: impl FnOnce(&mut Config)) -> (u32, u32, String) {
         let mut cfg = Config::new(case.to_path_buf());
         cfg.only = ISSUES.iter().map(|i| i.id.to_string()).collect();
-        cfg.exclude.extend(["expected.xml", "missed.txt", "platform"].map(String::from));
         cfg.classpath = vec![platform.join("android.jar")];
         with(&mut cfg);
         let engine = Engine::new(cfg);

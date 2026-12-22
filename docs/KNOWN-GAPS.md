@@ -403,9 +403,9 @@ the end. In a Gradle build a container's `type`, a provider's `configIntentActio
 name may refer to a resource whose value lint takes from the module's repository: its variant's source
 sets (`main` first), generated values, the project modules it depends on, then the libraries.
 greenlight follows a reference only to a default (`values/`) definition in the module's own
-`src/main/res`, which lint takes before any other (`gradle-modules`, all 18 of lint's findings). What
-it leaves to lint (`gap-gradle` and `gap-gradle-source_sets`, which hold little else: 24 of lint's 36
-findings missed, no extra):
+`src/main/res`, which lint takes before any other (`gradle-modules` and `gradle-source_sets`, all 23 of
+lint's findings). What it leaves to lint (`gap-gradle` and `gap-gradle-source_sets`, which hold little
+else: 24 of lint's 36 findings missed, no extra):
 
 - **WearWidgetUnrecognizedContainerType, WearWidgetUnsupportedContainerType and
   WearWidgetDuplicateContainerType** of a type that refers to a resource the module's `main` does not
@@ -415,13 +415,18 @@ findings missed, no extra):
 - **WearWidgetMissingProviderConfigCategory** where the action is such a reference; where the provider
   is in another source set than `main` and the filter is not in the same one (`src/debug/res/xml` with
   `src/main/AndroidManifest.xml`: not every variant has both); where a filter of any source set of
-  the module has the action and the category, in a variant lint may not be analysing; and, in a
-  module with a manifest outside `src/`, which the build script may name (`manifest.srcFile`), in those
-  inside it, and without a project model in that one too.
+  the module has the action and the category, in a variant lint may not be analysing; and, without a
+  project model, in every manifest of a module that has one outside `src/`, which the build script may
+  name in place of `src/main`'s (`manifest.srcFile`).
+- **Modules whose build scripts have names of their own** (`buildFileName`, `gap-gradle-build_file`), with no
+  `build.gradle(.kts)` anywhere: greenlight does not know the modules, so it follows no reference and
+  reports no filter there.
 
-A test source set's resources and manifests are not judged, as in lint, which reads none even with
-`checkTestSources`. Those of any other source set are, whichever variant lint runs for: what greenlight
-reports in `src/paid`, `lintPaidDebug` does and `lint`, which takes `freeDebug`, does not.
+A test source set's resources and manifests are not judged (`androidTestFree`, `screenshotTest`), as in
+lint, which reads none even with `checkTestSources`; nor are those of a Kotlin Multiplatform module outside
+`src/androidMain`, nor, with a project model, those in no source directory it has. Those of any other
+source set are, whichever variant lint runs for: what greenlight reports in `src/paid`, `lintPaidDebug`
+does and `lint`, which takes `freeDebug`, does not.
 
 In either layout:
 
@@ -432,8 +437,12 @@ In either layout:
   other's library, whose resources and manifests lint then reads with its own. A reference that another
   directory's `res` (also) defines, and a filter that another manifest satisfies, are left alone, as
   is a provider in one directory for an activity in the other.
-- **A value whose element has a prefix** (`<x:string name="a">`, `gap-prefixed_values`): lint reads it by
-  its local name, though aapt2 skips it. A reference to a resource of that name is not followed.
+- **Values lint reads and aapt2 does not** (`gap-prefixed_values`): one whose element has a prefix
+  (`<x:string name="a">`), and one in a `<declare-styleable>`. A reference to a resource of that name is not
+  followed.
+- **Files the run leaves out** (`exclude`, `include`): greenlight does not follow a reference to a resource
+  that only a values file it did not read could define, and reports no filter in a module where it did
+  not read a manifest.
 
 ## `CoreLibDesugaringV1` (`gradle_dsl.rs`)
 

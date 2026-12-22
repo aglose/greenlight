@@ -82,9 +82,9 @@ const FILTER: u16 = 3;
 /// An `<action>`'s name in one: `a` as written, `n` the filter's element. `b` is `?` where the
 /// manifest has a document type, which may say otherwise.
 const ACTION: u16 = 4;
-/// A string or integer whose element has a prefix (`<x:string name="a">`), which lint reads by its
-/// local name and aapt2 skips: `a` the resource's name.
-const PREFIXED: u16 = 5;
+/// A string or integer lint reads and aapt2 does not: one whose element has a prefix (`<x:string
+/// name="a">`), or in a `<declare-styleable>`. `a` the resource's name.
+const LINTS_OWN: u16 = 5;
 /// A provider without a container, or a container without an attribute: `n` which of `ISSUES`, `a`
 /// the message.
 const MISSING: u16 = 6;
@@ -113,9 +113,9 @@ impl LintCheck for Check {
         // Elements come by local name. The configuration detector then asks for the tag name.
         let tag = f.name(e);
         if matches!(local_name(tag), b"integer" | b"string" | b"item") {
-            if f.kind == XmlKind::Values && tag.contains(&b':') {
+            if f.kind == XmlKind::Values && (tag.contains(&b':') || f.parent(e).is_some_and(|p| f.name(p) == b"declare-styleable")) {
                 if let Some(name) = f.value_of(e, b"name") {
-                    out.fact(PREFIXED, u32::MAX, f.elem(e).start, &name, b"", b"", 0);
+                    out.fact(LINTS_OWN, u32::MAX, f.elem(e).start, &name, b"", b"", 0);
                 }
             }
             return;
@@ -146,8 +146,7 @@ impl LintCheck for Check {
     }
 
     fn finish(&self, p: &Project, out: &mut ProjectSink) {
-        // lint reads no resources of a test source set, `checkTestSources` or not.
-        let analysed = |d: &&Fact| p.modules.is_empty() || !p.in_test_sources(d.file);
+        let analysed = |d: &&Fact| !gradle(p) || source_set(p, d.file).is_some();
         for d in p.own(MISSING).iter().filter(analysed) {
             out.report(ISSUES[d.n as usize], d, String::from_utf8_lossy(p.s(d.a)));
         }
@@ -271,7 +270,7 @@ fn container_type(p: &Project, file: u32, raw: &[u8]) -> ContainerType {
             Definition::Absent if r.name == b"glance_wear_container_type_large" => return ContainerType::Large,
             Definition::Absent if r.name == b"glance_wear_container_type_small" => return ContainerType::Small,
             // Under Gradle a library may define it, or the build.
-            Definition::Absent if p.modules.is_empty() => return ContainerType::Unrecognized,
+            Definition::Absent if !gradle(p) => return ContainerType::Unrecognized,
             _ => return ContainerType::Unknown,
         };
         visited.push(std::mem::replace(&mut current, next));
@@ -328,7 +327,7 @@ fn action(p: &Project, file: u32, raw: &[u8]) -> Action {
         let Some(r) = parse_ref(&current).filter(|r| r.ty == b"string" && !r.is_framework()) else { break };
         let next = match definition(p, file, r.ty, r.name) {
             Definition::Value(v) => v,
-            Definition::Absent if p.modules.is_empty() => break,
+            Definition::Absent if !gradle(p) => break,
             _ => return Action::Unknown,
         };
         visited.push(std::mem::replace(&mut current, next));
@@ -378,7 +377,7 @@ fn config_activities(p: &Project, out: &mut ProjectSink) {
             };
             match (among(a, at, declared.iter().map(|(place, a)| (place, a))), among(a, at, with_category())) {
                 (Some(false), _) | (_, Some(true)) => {}
-                (Some(true), Some(false)) if replaced(p, filter.file) => break,
+                (Some(true), Some(false)) if replaced(p, filter.file) || manifest_left_out(p, filter.file) => break,
                 (Some(true), Some(false)) => {
                     let msg = format!("Configuration activity intent-filter for action '{name}' must include '<category android:name=\"{CATEGORY_PROVIDER_CONFIG}\" />'");
                     out.report(&MISSING_PROVIDER_CONFIG_CATEGORY, filter, msg);
@@ -392,11 +391,22 @@ fn config_activities(p: &Project, out: &mut ProjectSink) {
 }
 
 /// Whether a manifest under a module's `src/` may be one the build does not use: the module has
-/// another outside it, which the build script may name in its place (`manifest.srcFile`).
+/// another outside it, which the build script may name in its place (`manifest.srcFile`). A project
+/// model says which it is.
 fn replaced(p: &Project, file: u32) -> bool {
+    if !gradle(p) || p.model.as_deref().is_some_and(|m| m.source_dir_for_file(p.path(file)).is_some()) {
+        return false;
+    }
     let m = p.module(file);
-    let in_src = |file: u32| p.path(file).strip_prefix(p.modules[m as usize].as_str()).is_some_and(|rest| rest.trim_start_matches('/').starts_with("src/"));
-    !p.modules.is_empty() && in_src(file) && (0..p.files.len() as u32).any(|i| p.files[i as usize].kind == FileKind::Xml(XmlKind::Manifest) && p.module(i) == m && !in_src(i))
+    let in_src = |file: u32| in_module(p, file).is_some_and(|path| path.starts_with("src/"));
+    in_src(file) && (0..p.files.len() as u32).any(|i| is_manifest(p, i) && p.module(i) == m && !in_src(i))
+}
+
+/// Whether the run did not read a manifest of the module's (`exclude`), which may have the category.
+fn manifest_left_out(p: &Project, file: u32) -> bool {
+    let Some(dir) = p.modules.get(p.module(file) as usize) else { return false };
+    let of_model = p.model.as_deref().and_then(|m| m.module_for_file(p.path(file))).into_iter().flat_map(|m| &m.source_dirs).filter(|sd| sd.kind == "manifest");
+    left_out(p, || of_model.map(|sd| sd.path.clone()).chain(list(p, &format!("{dir}/src")).map(|set| format!("{set}/AndroidManifest.xml"))))
 }
 
 // --- where a file belongs, and its resources -----------------------------------------------------
@@ -414,24 +424,70 @@ struct Place<'p> {
     main: bool,
 }
 
-/// `None` for a file lint does not analyse, or greenlight cannot place.
-fn place<'p>(p: &'p Project, file: u32) -> Option<Place<'p>> {
-    let path = p.path(file);
-    if p.modules.is_empty() {
-        let dir = |path: &'p str| path.rfind('/').map_or("", |i| &path[..i]);
-        // `AndroidManifest.xml`, `res/xml/widget.xml`.
-        let set = if p.files[file as usize].kind == FileKind::Xml(XmlKind::Manifest) { dir(path) } else { dir(dir(dir(path))) };
-        return Some(Place { project: "", set: Some(set), main: false });
-    }
-    let m = p.module(file);
-    if m == u32::MAX || p.in_test_sources(file) {
+/// Whether the run is of a Gradle build: its settings script says so where the modules' build scripts
+/// have names of their own (`buildFileName`), which greenlight does not find.
+fn gradle(p: &Project) -> bool {
+    !p.modules.is_empty() || ["settings.gradle.kts", "settings.gradle"].iter().any(|name| p.root.join(name).is_file())
+}
+
+/// Whether there is a file among these that the run did not read (`exclude`).
+fn left_out<I: Iterator<Item = String>>(p: &Project, files: impl FnOnce() -> I) -> bool {
+    p.narrowed.is_some() && files().any(|path| p.root.join(&path).is_file() && !p.files.iter().any(|f| f.rel == path))
+}
+
+/// What a directory of the project holds.
+fn list(p: &Project, dir: &str) -> impl Iterator<Item = String> {
+    let dir = dir.trim_start_matches('/').to_string();
+    std::fs::read_dir(p.root.join(&dir)).into_iter().flatten().flatten().map(move |e| format!("{dir}/{}", e.file_name().to_string_lossy()).trim_start_matches('/').to_string())
+}
+
+fn is_manifest(p: &Project, file: u32) -> bool {
+    p.files[file as usize].kind == FileKind::Xml(XmlKind::Manifest)
+}
+
+/// A file's path in its module.
+fn in_module<'p>(p: &'p Project, file: u32) -> Option<&'p str> {
+    let dir = p.modules.get(p.module(file) as usize)?;
+    p.path(file).strip_prefix(dir.as_str()).map(|path| path.trim_start_matches('/'))
+}
+
+/// The source set a manifest or resource file of a Gradle build is in (`Some(None)` where the path does not
+/// say), or `None` where lint does not read it: in a test's source set (`checkTestSources` or not), in
+/// one of Kotlin Multiplatform's that is not Android's, or in none of those the project model has.
+fn source_set<'p>(p: &'p Project, file: u32) -> Option<Option<&'p str>> {
+    if p.in_test_sources(file) {
         return None;
     }
-    let project = p.modules[m as usize].as_str();
-    let set = match p.model.as_deref().and_then(|model| model.source_dir_for_file(path)) {
-        Some((_, sd)) => Some(sd.set.as_str()),
-        None => path.strip_prefix(project)?.trim_start_matches('/').strip_prefix("src/").and_then(|p| p.split('/').next()),
-    };
+    let (path, manifest) = (p.path(file), is_manifest(p, file));
+    if let Some(model) = p.model.as_deref() {
+        if let Some((_, sd)) = model.source_dir_for_file(path) {
+            return (sd.kind == if manifest { "manifest" } else { "res" }).then_some(Some(sd.set.as_str()));
+        }
+        if model.module_for_file(path).is_some_and(|m| !m.source_dirs.is_empty()) {
+            return None;
+        }
+    }
+    let Some((set, rest)) = in_module(p, file).and_then(|path| path.strip_prefix("src/")?.split_once('/')) else { return Some(None) };
+    let multiplatform = p.module_info.get(p.module(file) as usize).is_some_and(|m| m.plugins.iter().any(|p| p == "com.android.kotlin.multiplatform.library"));
+    let test = ["test", "androidTest", "screenshotTest"].iter().any(|t| set.starts_with(t)) || set.ends_with("Test");
+    if test || (set != "androidMain" && (multiplatform || set.ends_with("Main"))) {
+        return None;
+    }
+    // `src/main/assets/AndroidManifest.xml` is a file like any other.
+    Some((!manifest || rest == "AndroidManifest.xml").then_some(set))
+}
+
+/// `None` for a file lint does not analyse, or greenlight cannot place.
+fn place<'p>(p: &'p Project, file: u32) -> Option<Place<'p>> {
+    if !gradle(p) {
+        let dir = |path: &'p str| path.rfind('/').map_or("", |i| &path[..i]);
+        // `AndroidManifest.xml`, `res/xml/widget.xml`.
+        let path = p.path(file);
+        let set = if is_manifest(p, file) { dir(path) } else { dir(dir(dir(path))) };
+        return Some(Place { project: "", set: Some(set), main: false });
+    }
+    let project = p.modules.get(p.module(file) as usize)?;
+    let set = source_set(p, file)?;
     Some(Place { project, set, main: matches!(set, Some("main" | "androidMain")) })
 }
 
@@ -448,10 +504,10 @@ enum Definition {
 /// The definition a file's reference to a resource finds.
 fn definition(p: &Project, file: u32, ty: &[u8], name: &[u8]) -> Definition {
     let Some(at) = place(p, file) else { return Definition::Unknown };
-    if p.own(PREFIXED).iter().any(|d| p.s(d.a) == name) {
+    if p.own(LINTS_OWN).iter().any(|d| p.s(d.a) == name) {
         return Definition::Unknown;
     }
-    let gradle = !p.modules.is_empty();
+    let gradle = gradle(p);
     // The first by folder, then file, then place in the file: facts come in the last order.
     let mut first: Option<((bool, &str, &str), &Fact)> = None;
     let mut elsewhere = false;
@@ -480,13 +536,19 @@ fn definition(p: &Project, file: u32, ty: &[u8], name: &[u8]) -> Definition {
         }
     }
     match first {
-        // The default definition may be the other project's.
-        Some(((true, ..), _)) if elsewhere => Definition::Unknown,
+        // The default definition may be the other project's, or in a file the run left out.
+        Some(((true, ..), _)) if elsewhere || values_left_out(p, &at) => Definition::Unknown,
         Some((_, d)) => value(p, d.file, ty, name).map_or(Definition::Unknown, Definition::Value),
         // Another module's, another variant's or only a configuration's, unless a library has it.
-        None if elsewhere => Definition::Unknown,
+        None if elsewhere || values_left_out(p, &at) => Definition::Unknown,
         None => Definition::Absent,
     }
+}
+
+/// Whether the run did not read a values file of a project in lint's command-line layout (`exclude`).
+fn values_left_out(p: &Project, at: &Place) -> bool {
+    let res = format!("{}/res", at.set.unwrap_or(""));
+    !gradle(p) && left_out(p, || list(p, &res).filter(|dir| dir.rsplit('/').next().is_some_and(|name| name.starts_with("values"))).flat_map(|dir| list(p, &dir)).filter(|path| path.ends_with(".xml")))
 }
 
 /// The `res` folder of a resource file.
@@ -510,4 +572,74 @@ fn value(p: &Project, file: u32, ty: &[u8], name: &[u8]) -> Option<Vec<u8>> {
         Some(unescape_resource_string(&text_node(&f, e)))
     };
     p.read_files(&[file], read).pop().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::engine::Engine;
+
+    /// What a run finds in a project of these files, as `path:line id`.
+    fn findings(name: &str, files: &[(&str, &str)], with: impl FnOnce(&mut Config)) -> Vec<String> {
+        let dir = std::env::temp_dir().join(format!("greenlight-glance-wear-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (path, text) in files {
+            let path = dir.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let mut cfg = Config::new(dir.clone());
+        cfg.only = ISSUES.iter().map(|i| i.id.to_string()).collect();
+        with(&mut cfg);
+        let run = Engine::new(cfg).run();
+        let _ = std::fs::remove_dir_all(&dir);
+        run.findings.iter().map(|f| format!("{}:{} {}", run.files[f.file as usize].rel, f.line, run.metas[f.rule as usize].id)).collect()
+    }
+
+    const CONFIG: &str = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><application><activity>\n<intent-filter><action android:name=\"a.CONFIG\"/></intent-filter>\n</activity></application></manifest>";
+    const SATISFIED: &str = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><application><activity>\n<intent-filter><action android:name=\"a.CONFIG\"/><category android:name=\"com.google.android.clockwork.tiles.category.PROVIDER_CONFIG\"/></intent-filter>\n</activity></application></manifest>";
+    const WIDGET: &str = "<wearwidget-provider configIntentAction=\"a.CONFIG\">\n<container type=\"@integer/a\" previewImage=\"a\"/>\n<container type=\"9\" previewImage=\"a\"/>\n</wearwidget-provider>";
+
+    /// A file `exclude` leaves out may define what a type refers to, or have the category.
+    #[test]
+    fn files_the_run_leaves_out() {
+        let files = [("AndroidManifest.xml", "<manifest/>"), ("res/values/types.xml", "<resources><integer name=\"a\">1</integer></resources>"), ("res/values/more.xml", "<resources/>"), ("res/xml/widget.xml", WIDGET)];
+        let run = |files: &[(&str, &str)], exclude: &str| findings("exclude", files, |cfg| cfg.exclude.push(exclude.into()));
+        let nine = "res/xml/widget.xml:3 WearWidgetUnrecognizedContainerType";
+        assert_eq!(run(&files, "res/values/types.xml"), [nine]);
+        assert_eq!(run(&files, "none"), [nine]);
+        let undefined = [files[0], files[2], files[3]];
+        assert_eq!(run(&undefined, "none"), ["res/xml/widget.xml:2 WearWidgetUnrecognizedContainerType", nine]);
+        assert_eq!(run(&undefined, "res/values/more.xml"), [nine]);
+
+        let files = [("build.gradle.kts", ""), ("app/build.gradle.kts", ""), ("app/src/main/AndroidManifest.xml", CONFIG), ("app/src/debug/AndroidManifest.xml", SATISFIED), ("app/src/main/res/xml/widget.xml", WIDGET)];
+        let run = |files: &[(&str, &str)], exclude: &str| findings("exclude-manifest", files, |cfg| cfg.exclude.push(exclude.into()));
+        let (config, nine) = ("app/src/main/AndroidManifest.xml:2 WearWidgetMissingProviderConfigCategory", "app/src/main/res/xml/widget.xml:3 WearWidgetUnrecognizedContainerType");
+        assert_eq!(run(&files, "app/src/debug/**"), [nine]);
+        assert_eq!(run(&[files[0], files[1], files[2], files[4]], "app/src/debug/**"), [config, nine]);
+    }
+
+    /// The project model says which directories lint reads.
+    #[test]
+    fn source_sets_of_the_model() {
+        let files = [
+            ("app/build.gradle.kts", ""),
+            ("app/config/AndroidManifest.xml", CONFIG),
+            ("app/resources/xml/widget.xml", WIDGET),
+            ("app/resources/values/types.xml", "<resources><integer name=\"a\">0</integer></resources>"),
+            ("app/src/main/AndroidManifest.xml", CONFIG),
+            ("app/src/main/res/xml/stale.xml", WIDGET),
+        ];
+        let model = "greenlight-model\t2\nkey\t0\nmodule\t:app\tapp\nkind\tapp\nsrc-dir\tmain\tres\tapp/resources\nsrc-dir\tmain\tmanifest\tapp/config/AndroidManifest.xml\n";
+        let found = findings("model", &files, |cfg| cfg.model = Some(std::sync::Arc::new(crate::model::Model::parse(model).unwrap())));
+        assert_eq!(
+            found,
+            [
+                "app/config/AndroidManifest.xml:2 WearWidgetMissingProviderConfigCategory",
+                "app/resources/xml/widget.xml:2 WearWidgetUnsupportedContainerType",
+                "app/resources/xml/widget.xml:3 WearWidgetUnrecognizedContainerType",
+            ]
+        );
+    }
 }

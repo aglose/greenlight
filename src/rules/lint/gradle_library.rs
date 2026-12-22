@@ -75,6 +75,7 @@ const PLUGINS: &[&str] = &[
     "androidx.baselineprofile",
     "androidx.navigation.safeargs",
     "androidx.navigation.safeargs.kotlin",
+    "androidx.room",
     "app.cash.licensee",
     "app.cash.paparazzi",
     "app.cash.sqldelight",
@@ -84,9 +85,12 @@ const PLUGINS: &[&str] = &[
     "com.github.ben-manes.versions",
     "com.github.triplet.play",
     "com.google.android.gms.oss-licenses-plugin",
+    "com.google.android.libraries.mapsplatform.secrets-gradle-plugin",
+    "com.google.dagger.hilt.android",
     "com.google.devtools.ksp",
     "com.google.firebase.crashlytics",
     "com.google.firebase.firebase-perf",
+    "com.google.gms.google-services",
     "com.google.protobuf",
     "com.mikepenz.aboutlibraries.plugin",
     "com.vanniktech.maven.publish",
@@ -131,6 +135,11 @@ const CHANGES: &[(&str, u64)] = &[
     ("dependencySubstitution", REMOVED),
     ("withDependencies", REMOVED),
     ("withModule", REMOVED),
+    ("withFiles", REMOVED),
+    ("withCapabilities", REMOVED),
+    // A variant's configurations, in `androidComponents { onVariants { } }`.
+    ("compileConfiguration", VERSION | REMOVED | ALONE),
+    ("runtimeConfiguration", VERSION | REMOVED | ALONE),
     ("replacedBy", REMOVED),
     ("ComponentMetadataRule", REMOVED),
     ("isTransitive", ALONE),
@@ -139,7 +148,7 @@ const CHANGES: &[(&str, u64)] = &[
 ];
 
 /// Whether an `exclude` followed by this text may take away one of the libraries: it names one or
-/// its group, or has no literal to say what it names.
+/// its group, or has anything but plain literals to say what it names.
 fn may_exclude(rest: &str) -> bool {
     let args = rest.trim_start();
     if !args.starts_with(['(', '\'', '"']) && !args.starts_with("group") && !args.starts_with("module") {
@@ -147,13 +156,18 @@ fn may_exclude(rest: &str) -> bool {
     }
     let end = if args.starts_with('(') { args.find(')') } else { args.find('\n') };
     let args = &args[..end.unwrap_or(args.len())];
-    !args.contains(['"', '\'']) || ["androidx", "fragment-testing", "ui-test-manifest", "keep"].iter().any(|name| args.contains(name))
+    // `(group = "a.b", module = "c")` is `(group = , module = )` and the literals.
+    let (mut literals, mut names) = (String::new(), String::new());
+    for (i, part) in args.split(['"', '\'']).enumerate() {
+        if i % 2 == 0 { &mut names } else { &mut literals }.push_str(part);
+    }
+    let is_plain = !literals.is_empty() && !literals.contains(['$', '\\']) && names.split(|c: char| !c.is_alphanumeric()).all(|w| matches!(w, "" | "group" | "module")) && !names.contains('+');
+    !is_plain || ["androidx", "fragment-testing", "ui-test-manifest", "keep"].iter().any(|name| literals.contains(name))
 }
 
 /// What a script or a source of build logic greenlight does not follow may do (the bits above), by
 /// the names in it outside `//` comments.
 pub fn changes_in(text: &str) -> u64 {
-    let is_name = |c: char| c.is_alphanumeric() || c == '_';
     let mut found = configurations_in(text);
     for (name, change) in CHANGES.iter().copied().chain([("exclude", REMOVED)]) {
         if in_code(text, name).any(|(line, rest)| !line.ends_with(is_name) && !rest.starts_with(is_name) && (name != "exclude" || may_exclude(rest))) {
@@ -263,8 +277,9 @@ pub fn applied_in(text: &str, catalog: Option<&Catalog>, depth: usize) -> u64 {
         if before.ends_with(is_name) || ["fun", "void"].iter().any(|word| before.trim_end().ends_with(word)) {
             continue;
         }
+        let called = rest.trim_start_matches(' ').strip_prefix('(');
         let args = match rest.chars().next() {
-            Some('(') => rest[1..].split_once(')').map_or("", |(args, _)| args),
+            Some('(' | ' ') if called.is_some() => called.and_then(|args| args.split_once(')')).map_or("", |(args, _)| args),
             Some('<') => "",
             Some(' ') => {
                 let line = rest.lines().next().unwrap_or("").trim();
@@ -282,7 +297,7 @@ pub fn applied_in(text: &str, catalog: Option<&Catalog>, depth: usize) -> u64 {
         let from = args.trim_start().starts_with("from");
         let known = literal(args).filter(|_| from || args.trim_start().starts_with(['"', '\'']) || args.trim_start().starts_with("plugin"));
         found |= match known {
-            Some(path) if from => u64::from(!is_read_script(path, depth)) * ANYTHING,
+            Some(path) if from => u64::from(!is_read_script(path, if args.contains("root") { 0 } else { depth })) * ANYTHING,
             Some(id) => of_plugin(id),
             None => ANYTHING,
         };
@@ -293,7 +308,7 @@ pub fn applied_in(text: &str, catalog: Option<&Catalog>, depth: usize) -> u64 {
 /// What a statement (a line) of a `plugins { }` may do.
 fn of_statement(statement: &str, catalog: Option<&Catalog>) -> u64 {
     let s = statement.split("//").next().unwrap_or("").trim();
-    let goes_on = [".version", "version", ".apply", "/*", "*"].iter().any(|start| s.starts_with(start));
+    let goes_on = [".version", "version", ".apply"].iter().any(|start| s.starts_with(start)) || in_block_comment(s) || s == "*/";
     if s.is_empty() || goes_on || s.contains("apply false") || s.contains("apply(false)") {
         return 0;
     }
@@ -325,7 +340,8 @@ fn is_read_script(path: &str, depth: usize) -> bool {
     let mut segments = path.split('/').rev();
     let is_script = segments.next().is_some_and(|name| name.ends_with(".gradle") || name.ends_with(".gradle.kts"));
     let up = path.split('/').filter(|s| *s == "..").count();
-    is_script && !path.contains("://") && up <= depth && !path.starts_with('/') && segments.all(|s| s == ".." || s == "." || !s.starts_with('.') && s != "src" && !crate::engine::SKIP_DIRS.contains(&s))
+    let known = !path.contains('$') || ["$rootDir/", "${rootDir}/", "$projectDir/", "${projectDir}/", "${rootProject.projectDir}/"].iter().any(|dir| path.starts_with(dir));
+    is_script && known && !path.contains("://") && up <= depth && !path.starts_with('/') && segments.all(|s| s == ".." || s == "." || !s.starts_with('.') && s != "src" && !crate::engine::SKIP_DIRS.contains(&s))
 }
 
 /// Where a text has `what`, outside `//` comments: the line before it, and all after it.
@@ -333,9 +349,14 @@ fn in_code<'a>(text: &'a str, what: &'a str) -> impl Iterator<Item = (&'a str, &
     text.match_indices(what).map(move |(at, _)| (text[..at].rsplit('\n').next().unwrap_or(""), &text[at + what.len()..])).filter(|(line, _)| !is_commented(line))
 }
 
-/// Whether a `//` that is not a URL's is in the line, or it is one of a KDoc.
+/// Whether a `//` that is not a URL's or in a string is in the line, or it is one of a KDoc.
 fn is_commented(line: &str) -> bool {
-    line.trim_start().starts_with(['*', '/']) || line.match_indices("//").any(|(at, _)| !line[..at].ends_with(':'))
+    in_block_comment(line) || line.match_indices("//").any(|(at, _)| !line[..at].ends_with(':') && line[..at].matches('"').count() % 2 == 0)
+}
+
+/// Whether a line starts in a block comment that goes on to its end, as each of a KDoc's does.
+fn in_block_comment(line: &str) -> bool {
+    line.trim_start().starts_with(['*', '/']) && !line.contains("*/") && !line.trim_start().starts_with("//")
 }
 
 /// What a module's own script does. An `exclude` of a dependency leaves the others there.
@@ -354,16 +375,15 @@ fn own_changes(f: &KtFile) -> u64 {
                 let name = f.name(n).unwrap_or_default();
                 found |= u64::from(name == b"libs") * CATALOG;
                 found |= u64::from(is_configuration(name) && of_script && tree.k(n) == K::Fun) * REMOVED;
+                continue;
             }
             K::ImportDirective => {
                 let name = f.text(n).rsplit(|b| matches!(b, b'.' | b' ')).next().unwrap_or_default();
                 found |= u64::from(name == b"libs") * CATALOG | u64::from(is_configuration(name)) * REMOVED;
+                continue;
             }
             K::NameRef => {}
             _ => continue,
-        }
-        if tree.k(n) != K::NameRef {
-            continue;
         }
         let name = f.text(n);
         if name != b"exclude" {
@@ -608,6 +628,11 @@ mod tests {
             ("all { exclude(group = group, module = name) }", REMOVED),
             ("all*.exclude group: 'androidx.fragment'\n", REMOVED),
             ("all { exclude(group = \"org.jetbrains\", module = \"annotations\") }", 0),
+            ("all*.exclude group: 'org.jetbrains', module: 'annotations'\n", 0),
+            ("all { exclude(group = \"$g.fragment\") }", REMOVED),
+            ("all { exclude(group = \"\\u0061ndroidx.fragment\") }", REMOVED),
+            ("all { exclude(module = \"ui-test\" + \"-manifest\") }", REMOVED),
+            ("all { exclude(module = names.first() ?: \"a\") }", REMOVED),
             ("implementation(enforcedPlatform(project(\":bom\")))", VERSION),
             ("modules { module(\"g:n\") { replacedBy(\"g:m\") } }", REMOVED),
             ("fun DependencyHandler.debugImplementation(notation: Any) = add(\"api\", notation)", REMOVED),
@@ -635,6 +660,8 @@ mod tests {
             ("configurations.all { dependencies.clear() }", ANY),
             ("configurations.getByName(\"debugImplementation\")\n    .dependencies\n    .clear()", ANY),
             ("configurations { all { } }", ANY),
+            ("/* Tests. */ configurations.all { dependencies.clear() }", ANY),
+            ("val x = \"//\"; configurations.all { dependencies.clear() }", ANY),
             ("target.getConfigurations().all(c -> strip(c));", ANY),
         ] {
             assert_eq!(configurations_in(text), changes, "{text}");
@@ -663,6 +690,12 @@ mod tests {
             ("apply(from = \"../../a.gradle.kts\")", ANYTHING),
             ("apply(from = \"../gradle/a.kts\")", ANYTHING),
             ("apply(from = \"https://x.y/a.gradle\")", ANYTHING),
+            ("apply(from = \"$rootDir/gradle/a.gradle\")", 0),
+            ("apply(from = \"$rootDir/../a.gradle\")", ANYTHING),
+            ("apply(from = \"$shared/a.gradle\")", ANYTHING),
+            ("apply (plugin = \"tests\")", ANYTHING),
+            ("plugins {\n    /* Tests. */ id(\"tests\")\n}", ANYTHING),
+            ("plugins {\n    /* The library.\n     * Android's.\n     */\n    id(\"com.android.library\")\n}", 0),
             ("apply(from = \"src/a.gradle.kts\")", ANYTHING),
         ] {
             assert_eq!(applied_in(text, Some(&catalog), 1), does, "{text}");

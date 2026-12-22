@@ -166,7 +166,7 @@ fn a_librarys_build_script_check_runs_where_the_debug_classpath_has_its_lint_jar
     // Per module: the libraries on its debug and release runtime classpaths, `None` when the model
     // does not say, and lint's findings by line.
     type Classpaths = Option<(&'static [usize], &'static [usize])>;
-    let modules: [(&str, Classpaths, &[(u32, &str)]); 9] = [
+    let modules: [(&str, Classpaths, &[(u32, &str)]); 10] = [
         ("all", Some((&[0, 1, 2, 3], &[])), &[(3, FRAGMENT), (4, FRAGMENT), (4, FRAGMENT), (5, COMPOSE), (6, KEEP)]),
         ("testing", Some((&[0], &[0])), &[(3, FRAGMENT), (4, FRAGMENT)]),
         ("manifest", Some((&[1], &[])), &[(4, FRAGMENT)]),
@@ -175,13 +175,19 @@ fn a_librarys_build_script_check_runs_where_the_debug_classpath_has_its_lint_jar
         // lint may analyse the release variant (`testBuildType`, below).
         ("other-variant", Some((&[0, 1, 2, 3], &[])), &[]),
         ("other-variant-too", Some((&[0, 1], &[1])), &[(4, FRAGMENT)]),
+        // So may a plugin greenlight does not know have it.
+        ("plugin", Some((&[0, 1, 2, 3], &[])), &[]),
         ("nothing", Some((&[], &[])), &[]),
         ("unsaid", None, &[]),
     ];
     let include: String = modules.iter().map(|(m, _, _)| format!("include(\":{m}\")\n")).collect();
     write_file(&dir, "settings.gradle.kts", &include);
     for (m, _, _) in &modules {
-        let variant = if m.starts_with("other-variant") { "android { testBuildType = \"release\" }\n" } else { "" };
+        let variant = match *m {
+            "plugin" => "apply(plugin = \"tests\")\n",
+            _ if m.starts_with("other-variant") => "android { testBuildType = \"release\" }\n",
+            _ => "",
+        };
         write_file(&dir, &format!("{m}/build.gradle.kts"), &format!("{script}{variant}"));
     }
     let module = |m: &str, on: &Classpaths| Module {

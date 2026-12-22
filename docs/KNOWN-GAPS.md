@@ -802,23 +802,32 @@ the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside t
 - **A build that may give the module other libraries than it declares**, without a model:
   `resolutionStrategy` (not for the keep library, whose only release has the jar),
   `dependencySubstitution`, `eachDependency`, `withDependencies`, `withModule`, `replacedBy`, a
-  component metadata rule, `enforcedPlatform`, Spring's `dependencyManagement`,
-  `dependencies.remove…`, or an `exclude` of a configuration that may name one of the libraries. They
+  component metadata rule, `enforcedPlatform`, Spring's `dependencyManagement`, and `configurations`,
+  whatever is done with it, but for making one (`configurations.create("x")`) and for an
+  `all { }` or `configureEach { }` of nothing but `exclude`s that name none of the libraries. They
   count in the module's script, in one above it that configures other projects (`subprojects { }`), in
   one that names another project (`project(":a") { }`), in a script other than a
   `build.gradle(.kts)`, and in the sources of `buildSrc` and of included builds
   (`Project::unread_build`): for every module, since greenlight does not know which they reach
-  (`gap-gradle_build_changes`, `gap-gradle_sibling`). So does a script's own function named
-  `dependencies` or as a configuration, in that script.
+  (`gap-gradle_build_changes`, `gap-gradle_sibling`, `gradle_build_src`). So does a function named
+  `dependencies` or as a configuration, an import of that name, and a `return` in the
+  `dependencies { }` before the library.
+- **A plugin greenlight does not know**, the project's own convention plugins among them: it may do any
+  of this and the next. The ones it knows (`PLUGINS` in `gradle_library.rs`) are Android's, Kotlin's,
+  a few of Gradle's and some thirty others, measured to change nothing (`gradle_plugins`). It
+  counts in the module's script and in those of the directories above it, in the settings script, and
+  in an `apply` in a script or in build logic, which counts for every module. An `apply(from = …)` of
+  anything but a `.gradle` or `.gradle.kts` file of the project is the same (`gap-gradle_applied`,
+  `gap-gradle_included_build`). With a model only the variant is in doubt (next).
 - **A catalog `libs` that is not `gradle/libs.versions.toml` alone**: a library through it, where the
-  settings (or build logic) create or change `libs` or name `defaultLibrariesExtensionName`.
+  settings (or build logic) create or change `libs` or name `defaultLibrariesExtensionName`, or the
+  script has a `libs` of its own. A catalog version with a `prefer` or a `reject`.
 - **A build whose lint may analyse another variant than the debug one**: `testBuildType`, `isDefault`,
-  `beforeVariants` or `variantFilter` in the same places, or the plugin `androidx.benchmark`, which has
-  lint analyse the release variant. A library in a `debug…` configuration then
-  counts for nothing; with a model, only one on the classpath of every variant does.
-- **Not seen, so an extra finding is possible**: another published plugin, or a build outside the root,
-  that does one of these, and `androidx.benchmark` applied under a name that is not its id by a convention
-  plugin. A model has the classpaths right, but not the variant.
+  `beforeVariants` or `variantFilter` in the same places, the plugin `androidx.benchmark`, which has
+  lint analyse the release variant, or a plugin greenlight does not know. A library in a `debug…`
+  configuration then counts for nothing; with a model, only one on the classpath of every variant does.
+- **A build whose settings name `buildFileName`**: nothing is reported in it.
+- **Not seen**: a sibling module's plugin that reaches into the module, and Gradle's init scripts.
 - **A dependency in `return@label …`, or in an anonymous function.**
 - **The module's kind.** A dynamic feature's script; one whose convention plugin makes it an Android
   module, without a model.

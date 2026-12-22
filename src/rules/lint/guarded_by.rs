@@ -1419,7 +1419,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             K::Lambda | K::ObjectLiteral | K::Fun => true,
             K::NameRef if self.qualified(e).is_none() => match self.cx.sem.resolve_value(e, f.text(e)) {
                 Val::Local(Local::Var(d)) if tree.k(d) == K::Property && self.is_reassigned(d) => false,
-                Val::Local(Local::Var(d)) if tree.child(d, K::TypeReference).is_some() => true,
+                // It may be one of its initializer's class all the same.
+                Val::Local(Local::Var(d)) if tree.child(d, K::TypeReference).is_some() => {
+                    let from = psi::initializer(f, d).filter(|_| tree.k(d) == K::Property);
+                    from.is_none_or(|i| tree.descendants(i).collect::<Vec<_>>().into_iter().all(|x| tree.k(x) != K::NameRef || !matches!(self.cx.sem.resolve_value(x, f.text(x)), Val::Local(_)) || self.is_sound(x)))
+                }
                 Val::Local(Local::Var(d)) => match tree.ancestor(d, &[K::Lambda, K::For, K::DestructuringDeclaration]) {
                     _ if tree.k(d) == K::Property => psi::initializer(f, d).is_none_or(|i| self.is_sound(i)),
                     Some(x) if tree.k(x) == K::Lambda => self.lambdas_are_sound(d),
@@ -1431,6 +1435,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 _ => self.is_name_sound(e),
             },
             K::NameRef => self.is_name_sound(e),
+            K::This => self.lambdas_are_sound(e),
             K::Call => {
                 let Some(all) = self.callees(e) else {
                     self.sound.insert(e, false);
@@ -1757,7 +1762,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let own = self.decl_at(at);
         types.iter().filter(|t| on_this || !t.0).any(|(_, t)| {
             let (all, complete) = self.cx.sem.members(t, &name);
-            !complete || all.iter().any(|m| m.sig.decl.is_none() || m.sig.decl != own)
+            // The class's own come first, and then those of what it inherits from.
+            !complete || all.first().is_some_and(|m| m.sig.decl.is_none() || m.sig.decl != own)
         }) || self.is_hidden_by_cast(m, at)
     }
 

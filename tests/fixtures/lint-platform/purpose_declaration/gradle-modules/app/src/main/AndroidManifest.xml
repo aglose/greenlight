@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="APP_ONLY" />
+    <uses-permission android:name="APP_NESTED">
+        <purpose android:name="from39" />
+    </uses-permission>
+    <uses-permission android:name="IN_BOTH_MODULES" />
+    <uses-permission android:name="LIB_HAS_PURPOSE" />
+    <uses-permission android:name="LIB_REMOVED" tools:node="remove" />
+    <uses-permission android:name="APP_CAPPED" android:maxSdkVersion="39" />
+    <uses-permission android:name="TWICE" />
+    <uses-permission android:name="TWICE" />
+    <uses-permission android:name="STRING_MISSING" />
+    <uses-permission android:name="STRING_TYPE" android:purposeString="@array/list" />
+    <uses-permission android:name="STRING_APP" android:purposeString="@string/app" />
+    <uses-permission android:name="STRING_LIB" android:purposeString="@string/lib" />
+    <uses-permission android:name="STRING_ALL" android:purposeString="@string/all" />
+    <uses-permission android:name="IGNORED" tools:ignore="MissingPurpose" />
+    <uses-permission android:name="DEBUG_TOO" />
+    <uses-permission-sdk-23 android:name="SDK_23" />
+    <application />
+</manifest>

@@ -865,7 +865,8 @@ fn record_type_safe_destination_use(cx: &mut Typed, call: u32, name: &[u8], out:
     }
 }
 
-fn package_of_owner(cx: &mut Typed, owner_fq: &str) -> String {
+/// The package of the class `owner_fq`.
+pub(super) fn package_of_owner(cx: &mut Typed, owner_fq: &str) -> String {
     let mut cur = owner_fq.to_string();
     for _ in 0..8 {
         match cx.sem.class(&cur) {

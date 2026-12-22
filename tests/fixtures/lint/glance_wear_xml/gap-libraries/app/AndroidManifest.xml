@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.app">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    <application>
+        <activity android:name=".Main" android:exported="true">
+            <intent-filter><action android:name="test.APP" /></intent-filter>
+            <intent-filter><action android:name="test.SATISFIED_IN_LIB" /></intent-filter>
+            <intent-filter><action android:name="test.LIB" /></intent-filter>
+            <intent-filter><action android:name="test.LIB_STRING" /></intent-filter>
+        </activity>
+    </application>
+</manifest>

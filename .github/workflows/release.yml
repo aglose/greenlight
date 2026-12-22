@@ -102,9 +102,10 @@ jobs:
       quick: ${{ steps.diff.outputs.quick }}
       built: ${{ steps.diff.outputs.built }}
     steps:
+      # The whole history only for a pull request, whose changes are read from it.
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name != 'pull_request' && 1 || 0 }}
       - id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha }}

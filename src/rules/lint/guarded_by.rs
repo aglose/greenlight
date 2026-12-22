@@ -19,7 +19,7 @@
 
 use super::synthetic_accessor::facade_simple_name;
 use super::types::Typed;
-use crate::classpath::{param_flags, CallableKind, Variance};
+use crate::classpath::{param_flags, CallableKind, Null, Variance};
 use crate::rules::prelude::*;
 use crate::rules::psi;
 use crate::sem::fx::{FxMap, FxSet};
@@ -108,7 +108,7 @@ impl LintCheck for Check {
         }
         let invoke = own.contains("invoke") || cx.may_be_annotated("invoke", NAMES);
         let Some(cur) = cx.sem.w.file_index(fs.file) else { return };
-        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), left_out: FxMap::default(), parts: FxMap::default(), absent: None };
+        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None };
         g.used = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && g.may_be_guarded(n)).collect();
         if !g.used.is_empty() || !g.own.is_empty() {
             g.declarations(out);
@@ -216,6 +216,13 @@ struct Accessor {
     guards: Guards,
 }
 
+impl Accessor {
+    /// No light class shows it.
+    fn is_absent(&self) -> bool {
+        self.jvm.as_deref() == Some("")
+    }
+}
+
 /// A property, a primary constructor's `val` or `var`, or an enum entry.
 struct Var {
     name: String,
@@ -251,7 +258,7 @@ struct Fun {
     mangled: bool,
     /// `@JvmName`.
     renamed: bool,
-    /// By `@Deprecated`: no call resolves to it.
+    /// By `@Deprecated`, or an `expect` function: no call resolves to its light method.
     hidden: bool,
     /// There is no one JVM method of the name.
     loose: bool,
@@ -326,6 +333,15 @@ fn is_class_like(f: &KtFile, n: u32) -> bool {
     }
 }
 
+fn is_odd(f: &KtFile, n: u32) -> bool {
+    is_expected(f, n) || [Soft::Actual, Soft::External].iter().any(|&m| f.has_modifier(n, m))
+}
+
+/// Whether a declaration is an `expect` one or in an `expect` class.
+fn is_expected(f: &KtFile, n: u32) -> bool {
+    f.has_modifier(n, Soft::Expect) || class_around(f, n).is_some_and(|c| is_expected(f, c))
+}
+
 /// The class, object or enum entry with a body around a node.
 fn class_around(f: &KtFile, n: u32) -> Option<u32> {
     let mut p = f.tree.parent_of(n);
@@ -336,6 +352,19 @@ fn class_around(f: &KtFile, n: u32) -> Option<u32> {
         p = f.tree.parent_of(x);
     }
     None
+}
+
+/// Whether an expression's type is asked for (`is`, `when`) or cast.
+fn is_cast(f: &KtFile, e: u32) -> bool {
+    let mut at = e;
+    while let Some(p) = f.tree.parent_of(at) {
+        match f.tree.k(p) {
+            K::Parenthesized => at = p,
+            K::IsExpr | K::BinaryWithType | K::When => return f.tree.first_child(p) == Some(at),
+            _ => return false,
+        }
+    }
+    false
 }
 
 fn owner_of(f: &KtFile, n: u32) -> Owner {
@@ -434,7 +463,7 @@ fn read_var(f: &KtFile, n: u32) -> RawVar {
     let lateinit = f.has_modifier(n, Soft::Lateinit);
     let delegated = tree.child(n, K::PropertyDelegate).is_some();
     let ext = kind == K::Property && psi::receiver_type(f, n).is_some();
-    let odd = [Soft::Expect, Soft::Actual, Soft::External].iter().any(|&m| f.has_modifier(n, m));
+    let odd = is_odd(f, n);
     let in_interface = matches!(owner, Owner::Class(c) if psi::is_interface(f, c));
     let uses_field = || {
         [get.node, set.node].into_iter().flatten().any(|a| tree.descendants(a).any(|x| tree.k(x) == K::NameRef && f.text(x) == b"field"))
@@ -508,6 +537,14 @@ fn read_class(f: &KtFile, n: u32) -> Class {
         }
     }
     made
+}
+
+fn is_known(t: &Ty) -> bool {
+    match t {
+        Ty::Class { args, .. } => args.iter().all(|a| a.variance == Variance::Star || is_known(&a.ty)),
+        Ty::Param { .. } => true,
+        Ty::Unknown => false,
+    }
 }
 
 fn is_prefixed(name: &str) -> bool {
@@ -673,9 +710,17 @@ struct Guarding<'x, 's, 'a> {
     invoke: bool,
     /// The names that may be of something guarded, in source order.
     used: Vec<u32>,
+    /// What `is_overridden` found.
+    overridden: FxMap<At, bool>,
+    /// The functions and accessors that may cast something the resolver does not know of.
+    casts: FxMap<u32, bool>,
     classes: FxMap<At, Rc<Class>>,
     vars: FxMap<At, Rc<Var>>,
     funs: FxMap<At, Rc<Fun>>,
+    /// What `is_sound` found.
+    sound: FxMap<u32, bool>,
+    /// The project's top-level functions and extensions by name.
+    free: Option<FxMap<Box<str>, Vec<DeclId>>>,
     /// What `is_left_out` found.
     left_out: FxMap<At, Option<bool>>,
     /// What `is_part` found.
@@ -905,7 +950,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 owner_of(f, n),
                 psi::receiver_type(f, n).is_some(),
                 f.has_modifier(n, Soft::Internal),
-                reified || [Soft::Expect, Soft::Actual, Soft::External].iter().any(|&m| f.has_modifier(n, m)),
+                reified || is_odd(f, n),
                 read_anns(f, n),
             )
         });
@@ -931,6 +976,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let renamed = written("JvmName");
         let mangled = internal && owner != Owner::File && !renamed && !written("PublishedApi");
         let loose = odd || hidden || written("JvmOverloads");
+        hidden |= self.read(at.0, |f| is_expected(f, at.1));
         let made = Rc::new(Fun { name, jvm, mangled, renamed, hidden, loose, owner, ext, jvm_static, synchronized, odd, guards });
         self.funs.insert(at, made.clone());
         made
@@ -1100,7 +1146,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     /// `InheritanceUtil.isInheritorOrSelf`.
     fn inherits(&mut self, sub: &C, sup: &C) -> Option<bool> {
-        if sub == sup {
+        // Interfaces too.
+        if sub == sup || matches!(sup, C::Lib(fq) if matches!(&**fq, "kotlin.Any" | "java.lang.Object")) {
             return Some(true);
         }
         if matches!(sub, C::Facade(_)) || matches!(sup, C::Facade(_)) || matches!((sub, sup), (C::Lib(_), C::Src(_))) {
@@ -1159,6 +1206,20 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         None
     }
 
+    /// The class of an expression's type: Java has no name for an object literal's own, and its
+    /// supertype's stands for it.
+    fn type_class(&mut self, c: C) -> Option<C> {
+        let C::Src(at) = &c else { return Some(c) };
+        if self.class(*at).shape != Shape::Anonymous || at.0 != self.cur {
+            return Some(c);
+        }
+        match self.cx.sem.node_supers(at.1) {
+            (direct, true) if direct.is_empty() => Some(C::Lib("java.lang.Object".into())),
+            (direct, true) if direct.len() == 1 => self.class_of(&direct[0]),
+            _ => None,
+        }
+    }
+
     // --- what names mean ------------------------------------------------------------------
 
     /// The qualified expression a name or call is the selector of, or itself.
@@ -1176,11 +1237,154 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         Some((q, tree.first_child(q).filter(|&r| r != n)?))
     }
 
-    fn sig_var(&self, s: &Sig) -> Named {
-        match s.decl {
-            Some(id) => Named::Var(self.at_decl(id)),
+    /// The property a name `n` is resolved to.
+    fn sig_var(&mut self, n: u32, s: &Sig) -> Named {
+        match s.decl.map(|id| self.at_decl(id)) {
+            Some(at) => self.own_var(n, at),
             None => Named::Foreign,
         }
+    }
+
+    fn own_var(&mut self, n: u32, at: At) -> Named {
+        if self.is_visible(n, at) && self.is_there(n, at) { Named::Var(at) } else { Named::Unknown }
+    }
+
+    /// Whether a member can be named at `n`: the resolver finds the private ones too, where the
+    /// compiler goes on to what is around.
+    fn is_visible(&mut self, n: u32, at: At) -> bool {
+        let (owner, private, protected) = self.read(at.0, |f| (owner_of(f, at.1), f.has_modifier(at.1, Soft::Private), f.has_modifier(at.1, Soft::Protected)));
+        if !private && !protected {
+            return true;
+        }
+        let Owner::Class(mut class) = owner else { return at.0 == self.cur };
+        // A companion object's are the class's too.
+        if self.class((at.0, class)).shape == Shape::Companion {
+            class = self.class((at.0, class)).around.unwrap_or(class);
+        }
+        let mut around = class_around(self.f, n);
+        while let Some(x) = around {
+            if (self.cur, x) == (at.0, class) || protected && self.inherits(&C::Src((self.cur, x)), &C::Src((at.0, class))) != Some(false) {
+                return true;
+            }
+            around = class_around(self.f, x);
+        }
+        false
+    }
+
+    /// Whether what a member is taken from is what the resolver says it is.
+    fn is_there(&mut self, n: u32, at: At) -> bool {
+        match self.qualified(n) {
+            Some((_, recv)) => self.is_sound(recv),
+            None => self.is_in_reach(n, at) && self.lambdas_are_sound(n),
+        }
+    }
+
+    /// Whether the type of an expression hangs on no name that the resolver takes for another
+    /// declaration than the compiler (`is_java_property`, `is_visible`, `is_in_reach`).
+    fn is_sound(&mut self, e: u32) -> bool {
+        if let Some(&known) = self.sound.get(&e) {
+            return known;
+        }
+        self.sound.insert(e, true);
+        let f = self.f;
+        let tree = f.tree;
+        let known = match tree.k(e) {
+            K::Lambda | K::ObjectLiteral | K::Fun => true,
+            K::NameRef if self.qualified(e).is_none() => match self.cx.sem.resolve_value(e, f.text(e)) {
+                Val::Local(Local::Var(d)) if tree.child(d, K::TypeReference).is_some() => true,
+                Val::Local(Local::Var(d)) => match tree.ancestor(d, &[K::Lambda, K::For, K::DestructuringDeclaration]) {
+                    _ if tree.k(d) == K::Property => psi::initializer(f, d).is_none_or(|i| self.is_sound(i)),
+                    Some(x) if tree.k(x) == K::Lambda => self.lambdas_are_sound(d),
+                    Some(x) => tree.children(x).all(|c| tree.k(c) == K::Body || self.is_sound(c)),
+                    None => true,
+                },
+                Val::Local(Local::It(_)) => self.lambdas_are_sound(e),
+                Val::Local(_) => true,
+                val => {
+                    let decl = match &val {
+                        Val::Member(m) => m.sig.decl.map(|id| self.at_decl(id)),
+                        Val::NodeMember(d) => Some((self.cur, *d)),
+                        _ => None,
+                    };
+                    !self.is_java_property(e) && decl.is_none_or(|at| self.is_visible(e, at) && self.is_in_reach(e, at) && self.lambdas_are_sound(e))
+                }
+            },
+            K::Call => {
+                let Some(all) = self.callees(e) else {
+                    self.sound.insert(e, false);
+                    return false;
+                };
+                let decl = all.first().and_then(|c| c.sig.decl).map(|id| self.at_decl(id));
+                let there = decl.is_none_or(|at| self.is_visible(e, at) && (self.qualified(e).is_some() || self.is_in_reach(e, at) && self.lambdas_are_sound(e)));
+                there && tree.children(e).skip(1).all(|c| self.is_sound(c))
+            }
+            _ => tree.children(e).all(|c| self.is_sound(c)),
+        };
+        self.sound.insert(e, known);
+        known
+    }
+
+    /// Whether what the lambdas around `n` are called on is sound: their `it`, their `this`.
+    fn lambdas_are_sound(&mut self, n: u32) -> bool {
+        let tree = self.f.tree;
+        let mut at = n;
+        while let Some(x) = tree.ancestor(at, &[K::Lambda, K::ClassBody]).filter(|&x| tree.k(x) == K::Lambda) {
+            if let Some(call) = tree.ancestor(x, &[K::Call, K::Lambda]).filter(|&c| tree.k(c) == K::Call) {
+                let recv = self.qualified(call).map(|q| q.1);
+                let args = self.arguments(call);
+                if !recv.into_iter().chain(args).all(|e| self.is_sound(e)) {
+                    return false;
+                }
+            }
+            at = x;
+        }
+        true
+    }
+
+    /// Whether the implicit receiver that has a member is there at `n`: a nested class has no
+    /// instance of the class around it, and a superclass's companion object is one, neither of
+    /// which the resolver minds.
+    fn is_in_reach(&mut self, n: u32, at: At) -> bool {
+        let f = self.f;
+        let owner = self.read(at.0, |f| owner_of(f, at.1));
+        let mut around = class_around(f, n);
+        while let Some(x) = around {
+            for c in self.supers(&C::Src((self.cur, x))).0 {
+                let C::Src(c) = c else { continue };
+                let Some(companion) = self.class(c).companion.filter(|&k| (c.0, Owner::Class(k)) != (at.0, owner)) else { continue };
+                let k = self.class((c.0, companion));
+                if k.vars.iter().chain(&k.funs).any(|m| m.0 == name_of(f, n) || f.tree.first_child(n).is_some_and(|x| m.0 == name_of(f, x))) {
+                    return false;
+                }
+            }
+            around = class_around(f, x);
+        }
+        let Owner::Class(owner) = owner else { return true };
+        let owner = C::Src((at.0, owner));
+        let mut cur = self.cx.sem.recv_cursor(n);
+        while let Some(l) = self.cx.sem.next_level(&mut cur, b"\0this") {
+            let Level::Recv(r) = l else { break };
+            let class = match r.node {
+                Some(node) => Some(C::Src((self.cur, node))),
+                None => self.class_of(&r.ty),
+            };
+            if class.is_none_or(|c| self.inherits(&c, &owner) == Some(false)) {
+                continue;
+            }
+            let Some(node) = r.node.filter(|&c| f.tree.k(c) == K::Class) else { return true };
+            let mut x = class_around(f, n);
+            while let Some(c) = x.filter(|&c| c != node) {
+                let info = self.class((self.cur, c));
+                if info.member && !info.inner && !matches!(info.shape, Shape::Anonymous | Shape::Entry) {
+                    return false;
+                }
+                x = info.around;
+            }
+            return true;
+        }
+        // Of a superclass's companion object, or imported.
+        let C::Src(owner) = owner else { return false };
+        matches!(self.class(owner).shape, Shape::Companion | Shape::Object)
     }
 
     fn entry(&mut self, fq: &str, name: &str) -> Named {
@@ -1214,21 +1418,129 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         found.filter(|_| complete)
     }
 
+    /// The functions a call can mean.
+    fn callees(&mut self, call: u32) -> Option<Rc<[super::types::Callee]>> {
+        let f = self.f;
+        // The resolver does not see a local function from inside it.
+        let name = f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef).map(|c| name_of(f, c));
+        let mut at = call;
+        while let Some(x) = f.tree.ancestor(at, &[K::Fun]).filter(|_| self.qualified(call).is_none()) {
+            if owner_of(f, x) == Owner::Local && f.name_node(x).map(|n| name_of(f, n)) == name {
+                return None;
+            }
+            at = x;
+        }
+        self.cx.callees_rc(call).ok()
+    }
+
     /// The one function a call calls: a constructor and a function value's `invoke` are none.
     fn called(&mut self, call: u32) -> Option<Arc<Sig>> {
         if let Some((_, r)) = self.qualified(call).filter(|&(_, r)| self.f.tree.k(r) == K::Super) {
             let name = name_of(self.f, self.f.tree.first_child(call)?);
             return self.super_member(r, name, SigKind::Fun);
         }
-        let callees = self.cx.callees_rc(call).ok()?;
+        let callees = self.callees(call)?;
         let sig = callees.first()?.sig.clone();
         let one = callees.len() == 1 || sig.decl.is_some() && callees.iter().all(|c| c.sig.decl == sig.decl);
-        (one && sig.kind == SigKind::Fun && sig.flags & flag::FN_INVOKE == 0).then_some(sig)
+        if !one || sig.kind != SigKind::Fun || sig.flags & flag::FN_INVOKE != 0 {
+            return None;
+        }
+        if let Some(at) = sig.decl.map(|id| self.at_decl(id)) {
+            let through_value = self.f.tree.first_child(call).is_some_and(|c| *sig.name != *name_of(self.f, c)) && &*sig.name == "invoke";
+            if !self.is_visible(call, at) || !through_value && !self.is_there(call, at) {
+                return None;
+            }
+        }
+        Some(sig)
     }
 
-    fn node_named(&self, n: u32) -> Named {
-        match self.f.tree.k(n) {
-            K::Property | K::ValueParameter | K::EnumEntry => Named::Var((self.cur, n)),
+    /// Whether a use of a member can be one of a subclass's override instead, which has guards of
+    /// its own: there is one, and the method has a smart cast the resolver does not follow (of an
+    /// implicit receiver, by `===` or by a contract).
+    fn may_be_cast(&mut self, n: u32, at: At) -> bool {
+        if !self.is_overridden(at) {
+            return false;
+        }
+        let Some(m) = self.method_around(n) else { return false };
+        if let Some(&known) = self.casts.get(&m) {
+            return known;
+        }
+        let f = self.f;
+        let nodes: Vec<u32> = f.tree.descendants(m).collect();
+        let casts = nodes.into_iter().any(|x| match f.tree.k(x) {
+            K::This => is_cast(f, x),
+            // One that is a statement, as in `single { it === x }`, is no condition.
+            K::Binary => f.op_kind(x) == T::EqEqEq && !f.tree.parent_of(x).is_some_and(|p| f.tree.k(p) == K::Block),
+            K::Call => self.cx.callees_rc(x).is_ok_and(|all| {
+                all.iter().any(|c| c.sig.flags & flag::CONTRACT != 0 && (c.sig.decl.is_some() || !c.sig.owner.starts_with("kotlin") || &*c.sig.owner == "kotlin.test"))
+            }),
+            _ => false,
+        });
+        self.casts.insert(m, casts);
+        casts
+    }
+
+    /// Whether a class of the project overrides a member.
+    fn is_overridden(&mut self, at: At) -> bool {
+        if let Some(&known) = self.overridden.get(&at) {
+            return known;
+        }
+        let w = self.cx.sem.w;
+        let mut found = false;
+        if let Some(id) = self.decl_at(at).filter(|&id| w.decl(id).parent != crate::sem::stub::NONE) {
+            let d = w.decl(id);
+            let own = C::Src(self.at_decl((id.0, d.parent)));
+            for (i, fs) in w.files.iter().enumerate() {
+                for o in fs.decls.iter().filter(|o| o.flags & flag::OVERRIDE != 0 && o.name == d.name && o.kind == d.kind && o.parent != crate::sem::stub::NONE) {
+                    let c = C::Src(self.at_decl((i as u32, o.parent)));
+                    found |= c != own && self.inherits(&c, &own) != Some(false);
+                }
+            }
+        }
+        self.overridden.insert(at, found);
+        found
+    }
+
+    /// Whether an unqualified name reads or writes a Java property (`tag` in `view.apply { }`),
+    /// which the resolver passes over.
+    fn is_java_property(&mut self, n: u32) -> bool {
+        let name = name_of(self.f, n);
+        let getters: Vec<String> = match name.as_bytes() {
+            [b'i', b's', c, ..] if !c.is_ascii_lowercase() => vec![name.to_string()],
+            [c, ..] if c.is_ascii_lowercase() => {
+                // `getURL()` is `url` too.
+                let run = name.bytes().position(|c| !c.is_ascii_lowercase()).map_or(name.len(), |i| if i > 1 && name.as_bytes()[i].is_ascii_uppercase() { i } else { i.max(1) });
+                vec![format!("get{}", capitalized(name)), format!("get{}{}", name[..run].to_ascii_uppercase(), &name[run..])]
+            }
+            _ => return false,
+        };
+        let mut cur = self.cx.sem.recv_cursor(n);
+        while let Some(l) = self.cx.sem.next_level(&mut cur, self.f.text(n)) {
+            let Level::Recv(r) = l else { return false };
+            let (found, own, _) = self.cx.sem.recv_members(&r, self.f.text(n));
+            if !own.is_empty() || found.iter().any(|m| m.sig.kind == SigKind::Prop) {
+                return false;
+            }
+            let types = match r.node {
+                Some(node) => self.cx.sem.node_supers(node).0,
+                None => vec![r.ty],
+            };
+            for t in &types {
+                for g in &getters {
+                    let (found, _) = self.cx.sem.members(t, g);
+                    if found.iter().any(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty() && m.sig.decl.is_none() && m.sig.flags & flag::STATIC == 0) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// What the declaration `d` of a local class is, for a name `n`.
+    fn node_named(&mut self, n: u32, d: u32) -> Named {
+        match self.f.tree.k(d) {
+            K::Property | K::ValueParameter | K::EnumEntry => self.own_var(n, (self.cur, d)),
             K::Class | K::ObjectDeclaration => Named::Class,
             _ => Named::Unknown,
         }
@@ -1244,7 +1556,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 if let Some(C::Src(at)) = self.this_class(recv) {
                     if self.class(at).fq.is_empty() {
                         return match self.cx.sem.node_members(at.1, name.as_bytes())[..] {
-                            [m] if tree.k(m) != K::Fun => self.node_named(m),
+                            [m] if tree.k(m) != K::Fun => self.node_named(n, m),
                             _ => Named::Unknown,
                         };
                     }
@@ -1252,15 +1564,19 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             if tree.k(recv) == K::Super {
                 return match self.super_member(recv, name, SigKind::Prop) {
-                    Some(s) => self.sig_var(&s),
+                    Some(s) => self.sig_var(n, &s),
                     None => Named::Unknown,
                 };
             }
             if matches!(self.cx.sem.qualifier(q), Qual::Class(_) | Qual::Package(_)) {
                 return Named::Class;
             }
+            // On a value that may be null, an extension comes before the member.
+            if tree.k(q) == K::DotQualified && matches!(self.cx.sem.type_of(recv), Ty::Class { null: Null::Nullable, .. }) && self.may_be_guarded(n) && !self.free(name, DeclKind::Prop).is_empty() {
+                return Named::Unknown;
+            }
             return match self.cx.sem.selector_props(recv, n) {
-                Ok(v) if v.first().is_some_and(|s| s.member || v.len() == 1) => self.sig_var(&v[0]),
+                Ok(v) if v.first().is_some_and(|s| s.member || v.len() == 1) => self.sig_var(n, &v[0]),
                 Ok(v) if !v.is_empty() => Named::Unknown,
                 Ok(_) => match self.cx.sem.qualifier(recv) {
                     Qual::Class(c) => self.entry(&c, name),
@@ -1269,7 +1585,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 Err(_) => Named::Unknown,
             };
         }
-        match self.cx.sem.resolve_value(n, f.text(n)) {
+        let val = self.cx.sem.resolve_value(n, f.text(n));
+        if !matches!(val, Val::Local(_) | Val::Unknown(_)) && self.is_java_property(n) {
+            return Named::Unknown;
+        }
+        match val {
             Val::Local(Local::Var(d)) => match tree.k(d) {
                 K::ValueParameter if tree.parent_of(d).is_some_and(|p| tree.k(p) == K::For) => Named::Loop,
                 K::ValueParameter => Named::Param,
@@ -1281,9 +1601,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             Val::Local(Local::It(_)) => Named::It,
             Val::Local(Local::Field) => Named::FieldWord,
             Val::Local(_) => Named::Unknown,
-            Val::Member(m) => self.sig_var(&m.sig),
-            Val::NodeMember(n) => self.node_named(n),
-            Val::Top(v) if v.len() == 1 => self.sig_var(&v[0]),
+            Val::Member(m) => self.sig_var(n, &m.sig),
+            Val::NodeMember(d) => self.node_named(n, d),
+            Val::Top(v) if v.len() == 1 => self.sig_var(n, &v[0]),
             Val::Top(_) => Named::Unknown,
             Val::Classifier(_) | Val::Package(_) => Named::Class,
             Val::EnumEntry(fq) => self.entry(&fq, name),
@@ -1341,6 +1661,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// field.
     fn via_in(&mut self, at: At, v: &Var, written: Option<bool>) -> Via {
         match Self::via(v, written) {
+            _ if self.shares_field(at, v) => Via::Unknown,
+            Via::Get if v.get.is_absent() => Via::Unknown,
+            Via::Set if v.set.is_absent() => Via::Unknown,
             known @ (Via::Get | Via::Set) => match self.is_left_out(at) {
                 Some(false) => known,
                 Some(true) if Self::has_field(v) => Via::Field,
@@ -1837,14 +2160,15 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     fn method_name(&mut self, m: &Method) -> Option<String> {
         Some(match m {
-            Method::Fun(at) => self.fun(*at).jvm.clone()?,
+            // The module's name is in an internal member's.
+            Method::Fun(at) => self.fun(*at).jvm.clone().filter(|_| !self.fun(*at).mangled)?,
             Method::Get(at) => {
                 let v = self.var(*at);
-                self.accessor_name(m, &v.get)?
+                self.accessor_name(m, &v.get).filter(|_| !v.get.mangled)?
             }
             Method::Set(at) => {
                 let v = self.var(*at);
-                self.accessor_name(m, &v.set)?
+                self.accessor_name(m, &v.set).filter(|_| !v.set.mangled)?
             }
             Method::Lib(n) => n.clone(),
         })
@@ -1910,10 +2234,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             Kind::Method(m, _) | Kind::Itself(Member::Method(m)) => match m {
                 Method::Fun(at) => {
                     let t = self.decl_at(*at).map_or(Ty::Unknown, |id| self.cx.sem.proj_sig(id).ret.clone());
-                    let t = match psi::body_expression(self.f, at.1) {
-                        Some(e) if at.0 == self.cur && matches!(t, Ty::Unknown) => self.cx.sem.type_of(e),
-                        _ => t,
-                    };
+                    // The node is one of its own file.
+                    let body = if at.0 == self.cur && matches!(t, Ty::Unknown) { psi::body_expression(self.f, at.1) } else { None };
+                    let t = body.map_or(t, |e| self.cx.sem.type_of(e));
                     (t, *at)
                 }
                 Method::Get(at) => (self.type_of_var(*at), *at),
@@ -2142,7 +2465,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         match self.named(sel) {
             // Its getter to lint, most often, which is not the field a guard names.
-            Named::Var(at) if !self.same_module(at.0) => Look::Unknown,
+            Named::Var(at) if !self.same_module(at.0) || self.may_be_cast(sel, at) => Look::Unknown,
             Named::Var(at) => {
                 let v = self.var(at);
                 match self.via_in(at, &v, Some(false)) {
@@ -2160,13 +2483,37 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             Named::Local(_) | Named::Param | Named::It => {
                 let t = self.cx.sem.type_of(e);
-                let c = self.class_of(&t);
-                Look::Found(Expr { kind: Kind::Value(c), q: self.trim(e) })
+                match self.has_class(&t) {
+                    Some(true) => {
+                        let c = self.class_of(&t);
+                        Look::Found(Expr { kind: Kind::Value(c), q: self.trim(e) })
+                    }
+                    Some(false) => Look::Missing,
+                    None => Look::Unknown,
+                }
             }
             Named::Loop | Named::Class => Look::Missing,
             Named::Foreign => Look::Found(Expr { kind: Kind::Foreign, q: self.trim(e) }),
             Named::FieldWord | Named::Unknown => Look::Unknown,
         }
+    }
+
+    /// Whether a variable's type is one of a class to Java, and not a primitive or an array.
+    /// `None`: not known.
+    fn has_class(&mut self, t: &Ty) -> Option<bool> {
+        let Ty::Class { fq, null, .. } = t else { return matches!(t, Ty::Param { .. }).then_some(true) };
+        let name = fq.strip_prefix("kotlin.").unwrap_or("");
+        let primitive = matches!(name, "Boolean" | "Byte" | "Short" | "Int" | "Long" | "Char" | "Float" | "Double");
+        if name.ends_with("Array") && !name.contains('.') || primitive && *null == Null::NotNull {
+            return Some(false);
+        }
+        if ty::is_fn_class(fq) {
+            return Some(true);
+        }
+        if primitive && *null == Null::Platform || matches!(self.cx.sem.class(fq)?, Cls::Lib(l) if l.flags & crate::classpath::class_flags::VALUE != 0) {
+            return None;
+        }
+        Some(true)
     }
 
     fn call_lock(&mut self, call: u32, recv: Option<u32>) -> Look<Expr> {
@@ -2459,7 +2806,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     /// `visitField` for a guarded field: the accessors without a body read and write it.
     fn default_accessors(&mut self, at: At, v: &Rc<Var>, out: &mut Sink) {
-        if !self.accessed_field(at, v) || !is_looked_up(&v.name) || v.wildcards {
+        if self.shares_field(at, v) || !self.accessed_field(at, v) || !is_looked_up(&v.name) || v.wildcards {
             return;
         }
         if v.owner == Owner::Local {
@@ -2483,6 +2830,14 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         if !v.get.body && !v.get.renamed && (!v.mutable || self.same_in_java(&t)) {
             self.default_accessor(at, v, &v.get, getter_name(&v.name), out);
         }
+    }
+
+    /// Whether a class and its companion object both have a property of the name: two fields.
+    fn shares_field(&mut self, at: At, v: &Var) -> bool {
+        let Owner::Class(n) = v.owner else { return false };
+        let info = self.class((at.0, n));
+        let other = if info.shape == Shape::Companion { info.around } else { info.companion };
+        other.is_some_and(|o| self.class((at.0, o)).vars.iter().any(|x| x.0 == v.name))
     }
 
     /// Whether `isX` and `x` are both properties of the class: two setters of one name.
@@ -2601,7 +2956,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                         _ => None,
                     };
                     if let Some((at, via)) = named {
-                        if !self.same_module(at.0) {
+                        if !self.same_module(at.0) || self.may_be_cast(n, at) {
                             continue;
                         }
                         let v = self.var(at);
@@ -2630,13 +2985,103 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         if !self.may_be_guarded(name) {
             return None;
         }
-        let id = self.called(call)?.decl?;
-        if !self.same_module(id.0) {
+        let sig = self.called(call)?;
+        let id = sig.decl?;
+        if !self.same_module(id.0) || sig.params.iter().any(|p| !is_known(&p.ty)) && self.is_overloaded(id) {
+            return None;
+        }
+        if !self.is_called_with(call, &sig).unwrap_or_else(|| !self.has_rival(call, &sig)) {
             return None;
         }
         let at = self.at_decl(id);
         let fun = self.fun(at);
-        (fun.guards.any && !fun.hidden).then_some(at)
+        (fun.guards.any && !fun.hidden && !self.may_be_cast(call, at)).then_some(at)
+    }
+
+    /// Whether there is another function of the name beside one.
+    fn is_overloaded(&self, id: DeclId) -> bool {
+        let w = self.cx.sem.w;
+        let d = w.decl(id);
+        w.files[id.0 as usize].decls.iter().filter(|o| o.parent == d.parent && o.kind == d.kind && o.name == d.name).count() > 1
+    }
+
+    /// Whether a function takes the arguments of a call. The resolver only compares their number
+    /// when it has found one function, where the compiler goes on to the next scope.
+    fn is_called_with(&mut self, call: u32, sig: &Sig) -> Option<bool> {
+        let f = self.f;
+        let mut known = Some(true);
+        for (i, a) in psi::value_args(f, call).enumerate() {
+            let param = match f.tree.child(a, K::ValueArgumentName) {
+                Some(n) => sig.params.iter().find(|p| *p.name == *name_of(f, n)),
+                None => sig.params.get(i).or(sig.params.last().filter(|p| p.vararg)),
+            };
+            let fits = match (param, psi::arg_expression(f, a)) {
+                (Some(p), Some(e)) => match (&self.cx.sem.type_of(e), &p.ty) {
+                    (Ty::Class { fq: from, .. }, Ty::Class { fq: to, args, .. }) => match self.is_a(from, to) {
+                        Some(true) if args.is_empty() => Some(true),
+                        // `1` is a `Long` too.
+                        Some(false) if !matches!(&**from, "kotlin.Int" | "kotlin.Array") && !ty::is_fn_class(from) => Some(false),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            };
+            match fits {
+                Some(true) => {}
+                Some(false) => return Some(false),
+                None => known = None,
+            }
+        }
+        // A lambda's own type is not looked at.
+        known.filter(|_| f.tree.child(call, K::LambdaArgument).is_none())
+    }
+
+    /// Whether a call can be of another function of the project: an overload, a top-level
+    /// function, an extension or a member of a receiver further out.
+    fn has_rival(&mut self, call: u32, sig: &Sig) -> bool {
+        let recv = self.qualified(call).map(|q| q.1);
+        let count = self.arguments(call).len();
+        let takes = |s: &Sig| s.params.iter().any(|p| p.vararg) || s.params.len() >= count && s.params.iter().filter(|p| !p.has_default).count() <= count;
+        for id in self.free(&sig.name, DeclKind::Fun) {
+            let other = self.cx.sem.proj_sig(id);
+            if Some(id) != sig.decl && (recv.is_none() || other.recv.is_some()) && takes(&other) {
+                return true;
+            }
+        }
+        let mut members = Vec::new();
+        if let Some(recv) = recv {
+            let t = self.cx.sem.type_of(recv);
+            members.extend(self.cx.sem.members(&t, &sig.name).0);
+        } else {
+            let mut cur = self.cx.sem.recv_cursor(call);
+            while let Some(Level::Recv(r)) = self.cx.sem.next_level(&mut cur, sig.name.as_bytes()) {
+                let (found, own, _) = self.cx.sem.recv_members(&r, sig.name.as_bytes());
+                if !own.is_empty() {
+                    return true;
+                }
+                members.extend(found);
+            }
+        }
+        // One it overrides takes the same.
+        members.iter().any(|m| m.sig.decl != sig.decl && takes(&m.sig) && !m.sig.params.iter().map(|p| &p.ty).eq(sig.params.iter().map(|p| &p.ty)))
+    }
+
+    /// The project's functions or properties of a name that are top-level or extensions.
+    fn free(&mut self, name: &str, kind: DeclKind) -> Vec<DeclId> {
+        let w = self.cx.sem.w;
+        let free = self.free.get_or_insert_with(|| {
+            let mut free: FxMap<Box<str>, Vec<DeclId>> = FxMap::default();
+            for (i, fs) in w.files.iter().enumerate() {
+                for (k, d) in fs.decls.iter().enumerate() {
+                    if matches!(d.kind, DeclKind::Fun | DeclKind::Prop) && (d.parent == crate::sem::stub::NONE || d.receiver.is_some()) {
+                        free.entry(d.name.clone()).or_default().push((i as u32, k as u32));
+                    }
+                }
+            }
+            free
+        });
+        free.get(name).map_or(&[][..], |v| v).iter().copied().filter(|&id| w.decl(id).kind == kind).collect()
     }
 
     /// `getContainingUMethod`: the function, accessor or constructor a place is in. `None` for a
@@ -2799,7 +3244,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
                 _ => false,
             };
-            if !guarded {
+            let (Member::Field(at) | Member::Method(Method::Fun(at) | Method::Get(at) | Method::Set(at))) = m else { return None };
+            if !guarded || self.may_be_cast(r, *at) {
                 return None;
             }
         }
@@ -2859,7 +3305,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         let whole = self.whole(n);
         let (at, via) = match self.named(n) {
-            Named::Var(at) if self.same_module(at.0) => {
+            Named::Var(at) if self.same_module(at.0) && !self.may_be_cast(n, at) => {
                 let v = self.var(at);
                 (at, self.via_in(at, &v, self.is_written(whole)))
             }
@@ -2887,8 +3333,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         self.access(whole, &v.name.clone(), &member, &guards, &class, q, s, out);
     }
 
-    /// The guards of the function or getter `m`, used at `at` behind `recv`.
-    fn use_method(&mut self, at: u32, m: &Method, recv: Option<u32>, s: &mut Sets, out: &mut Sink) {
+    /// The guards of the function or getter `m`, used at `at` behind `q`.
+    fn use_method(&mut self, at: u32, m: &Method, q: Q, s: &mut Sets, out: &mut Sink) {
         let (name, guards, ext, owner, file, fixed) = match m {
             Method::Fun(at) => {
                 let fun = self.fun(*at);
@@ -2906,10 +3352,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         if fixed && guards.values.iter().any(|g| g.ends_with("this")) {
             return;
         }
-        let q = match recv {
-            Some(r) if !ext => self.trim(r),
-            _ => Q::None,
-        };
+        let q = if ext { Q::None } else { q };
         self.access(at, &name, &Member::Method(m.clone()), &guards, &class, q, s, out);
     }
 
@@ -3081,11 +3524,37 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     // --- calls ----------------------------------------------------------------------------
 
+    /// The name a call may be written with an import's alias for, as well as the written one.
+    fn may_call(&self, call: u32, names: &[&str]) -> bool {
+        let Some(written) = self.f.tree.first_child(call).filter(|&c| self.f.tree.k(c) == K::NameRef).map(|c| name_of(self.f, c)) else { return false };
+        names.contains(&written) || self.cx.sem.fs.imports.iter().any(|i| i.aliased && &*i.name == written && names.iter().any(|n| i.path.rsplit('.').next() == Some(n)))
+    }
+
+    /// The name of the function a call calls, whatever name an import gives it; as written when
+    /// it is not resolved.
+    fn called_name(&mut self, call: u32) -> Box<str> {
+        match self.for_callees(call, |_, s| Some(s.name.clone())) {
+            Some(name) => name,
+            None => self.f.tree.first_child(call).filter(|&c| self.f.tree.k(c) == K::NameRef).map_or("", |c| name_of(self.f, c)).into(),
+        }
+    }
+
     /// The arguments of a call in source order, the trailing lambda last: their expressions.
     fn arguments(&self, call: u32) -> Vec<u32> {
         let f = self.f;
         let trailing = f.tree.children(call).filter(|&c| f.tree.k(c) == K::LambdaArgument).filter_map(|l| f.tree.first_child(l));
-        psi::value_args(f, call).filter_map(|a| psi::arg_expression(f, a)).chain(trailing).collect()
+        psi::value_args(f, call).filter_map(|a| psi::arg_expression(f, a)).chain(trailing).map(|a| self.unannotated(a)).collect()
+    }
+
+    /// The expression behind its annotations, which UAST has no element for.
+    fn unannotated(&self, mut e: u32) -> u32 {
+        while self.f.tree.k(e) == K::Annotated {
+            match self.f.tree.last_child(e) {
+                Some(x) => e = x,
+                None => break,
+            }
+        }
+        e
     }
 
     /// Whether an argument is a lambda or an anonymous function itself, without a label or
@@ -3095,8 +3564,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     }
 
     fn is_immediate(&mut self, call: u32) -> Option<bool> {
-        let name = psi::callee_name(self.f, call).map_or("", |n| std::str::from_utf8(n).unwrap_or(""));
-        let owners: &[&str] = match name {
+        let owners: &[&str] = match &*self.called_name(call) {
             "ifPresent" | "ifPresentOrElse" | "filter" | "map" | "flatMap" | "or" | "orElseGet" | "orElseThrow" => &["java.util.Optional"],
             "tryFind" | "any" | "all" | "indexOf" => &["com.google.common.collect.Iterables"],
             "replaceAll" => &["java.util.List", "java.util.Map", "kotlin.collections.MutableList", "kotlin.collections.MutableMap"],
@@ -3127,7 +3595,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     /// What holds for every function a call can mean.
     fn for_callees<X: PartialEq>(&mut self, call: u32, mut ask: impl FnMut(&mut Self, &Sig) -> Option<X>) -> Option<X> {
-        let callees = self.cx.callees_rc(call).ok()?;
+        let callees = self.callees(call)?;
         let mut out: Option<X> = None;
         for c in callees.iter() {
             let x = ask(self, &c.sig)?;
@@ -3141,10 +3609,10 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     /// Whether a call is of one of the methods `names` of a `Lock` or a `Semaphore`.
     fn is_lock_method(&mut self, call: u32, lock: &[&str], semaphore: &[&str]) -> Option<bool> {
-        let name = psi::callee_name(self.f, call).map_or("", |n| std::str::from_utf8(n).unwrap_or(""));
-        let class = if lock.contains(&name) {
+        let name = self.called_name(call);
+        let class = if lock.contains(&&*name) {
             LOCK
-        } else if semaphore.contains(&name) {
+        } else if semaphore.contains(&&*name) {
             SEMAPHORE
         } else {
             return Some(false);
@@ -3154,10 +3622,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     fn callee(&mut self, call: u32) -> Callee {
         let f = self.f;
-        let name = psi::callee_name(f, call).unwrap_or(b"");
         let library = |s: &Sig, package: &str| s.decl.is_none() && !s.member && &*s.owner == package;
-        if name == b"synchronized" {
-            match self.for_callees(call, |_, s| Some(library(s, "kotlin"))) {
+        if self.may_call(call, &["synchronized"]) {
+            match self.for_callees(call, |_, s| Some(library(s, "kotlin") && &*s.name == "synchronized")) {
                 Some(true) => return Callee::Synchronized,
                 Some(false) => {}
                 None => return Callee::Unknown,
@@ -3168,8 +3635,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             Some(false) => {}
             None => return Callee::Unknown,
         }
-        if name == b"withLock" {
-            match self.for_callees(call, |_, s| Some(library(s, "kotlin.concurrent"))) {
+        if self.may_call(call, &["withLock"]) {
+            match self.for_callees(call, |_, s| Some(library(s, "kotlin.concurrent") && &*s.name == "withLock")) {
                 Some(true) => return Callee::WithLock,
                 Some(false) => {}
                 None => return Callee::Unknown,
@@ -3195,9 +3662,21 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         });
         match kinds {
             Some(Some(params)) => Callee::Inline(params),
+            // lint takes what is declared in an inline function for inline too.
+            Some(None) if self.is_in_inline(call) => Callee::Unknown,
             Some(None) => Callee::Plain,
             None => Callee::Unknown,
         }
+    }
+
+    fn is_in_inline(&self, mut n: u32) -> bool {
+        while let Some(x) = self.f.tree.ancestor(n, &[K::Fun]) {
+            if self.f.has_modifier(x, Soft::Inline) {
+                return true;
+            }
+            n = x;
+        }
+        false
     }
 
     fn visit_call(&mut self, call: u32, s: &mut Sets, out: &mut Sink) {
@@ -3205,7 +3684,13 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = f.tree;
         let recv = self.qualified(call).map(|(_, r)| r);
         if let Some(at) = self.guarded_callee(call) {
-            self.use_method(self.whole(call), &Method::Fun(at), recv, s, out);
+            // What is before the parentheses is the receiver of an `invoke`.
+            let q = match recv {
+                _ if self.fun(at).name == "invoke" && tree.first_child(call).is_some_and(|c| name_of(f, c) != "invoke") => Q::Unsure,
+                Some(r) => self.trim(r),
+                None => Q::None,
+            };
+            self.use_method(self.whole(call), &Method::Fun(at), q, s, out);
         }
         let args = self.arguments(call);
         match self.callee(call) {
@@ -3252,6 +3737,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                                 self.visit(q, s, out);
                             }
                             if let Some(Member::Method(m)) = self.referenced(a) {
+                                let q = q.map_or(Q::None, |q| self.trim(q));
                                 self.use_method(a, &m, q, s, out);
                             }
                         }
@@ -3283,12 +3769,10 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 // It may be inline, and then its lambdas run with what is held and its other
                 // arguments are not looked at; or it may lock something.
                 s.open.clear();
-                let may_lock = matches!(psi::callee_name(f, call), Some(b"lock" | b"tryLock" | b"lockInterruptibly" | b"acquire" | b"tryAcquire" | b"acquireUninterruptibly"));
-                if may_lock {
+                if self.may_call(call, &["lock", "tryLock", "lockInterruptibly", "acquire", "tryAcquire", "acquireUninterruptibly"]) {
                     s.held.push(Held::Any);
                 }
-                let locks = matches!(psi::callee_name(f, call), Some(b"synchronized" | b"withLock"));
-                if !locks {
+                if !self.may_call(call, &["synchronized", "withLock"]) {
                     let lambdas: Vec<u32> = args.into_iter().filter(|&a| self.is_lambda(a)).collect();
                     for a in lambdas {
                         self.visit_body(a, s, out);
@@ -3308,11 +3792,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = f.tree;
         let named = |a: u32| tree.child(a, K::ValueArgumentName).is_some_and(|n| f.text_str(n).trim_matches('`') == "lock");
         let on = psi::value_args(f, call).find(|&a| named(a)).or_else(|| psi::value_args(f, call).next().filter(|&a| !psi::is_named_arg(f, a)));
-        let on = on.and_then(|a| psi::arg_expression(f, a)).map(|e| if tree.k(e) == K::Labeled { tree.last_child(e).unwrap_or(e) } else { e });
+        let on = on.and_then(|a| psi::arg_expression(f, a)).map(|e| self.unannotated(e)).map(|e| if tree.k(e) == K::Labeled { tree.last_child(e).unwrap_or(e) } else { e });
         let lock = match on.map(|e| (e, tree.k(e))) {
             None => Look::Unknown,
             // Where the `this` is from is not kept.
-            Some((e, K::This)) => self.this_class(e).map_or(Look::Unknown, |c| Look::Found(Expr { kind: Kind::This(c), q: Q::None })),
+            Some((e, K::This)) => self.this_class(e).and_then(|c| self.type_class(c)).map_or(Look::Unknown, |c| Look::Found(Expr { kind: Kind::This(c), q: Q::None })),
             Some((e, K::NameRef | K::DotQualified | K::SafeQualified)) => {
                 let found = self.lock(e);
                 if let Look::Found(l) = &found {

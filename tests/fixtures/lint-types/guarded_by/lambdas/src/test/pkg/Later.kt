@@ -34,4 +34,21 @@ class Later {
         Runnable { try { count++ } finally { lock.unlock() } }
         count++
     }
+
+    // lint reports the open lock in `run`, and then no more.
+    fun literal() {
+        lock.lock()
+        val task = object : Runnable {
+            override fun run() {
+                count++
+            }
+        }
+        count++
+        task.run()
+    }
+
+    fun open() {
+        lock.lock()
+        count++
+    }
 }

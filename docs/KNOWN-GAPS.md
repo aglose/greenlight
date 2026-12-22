@@ -509,9 +509,10 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 
 Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
 compiles to, resolves the text of each guard as lint does, and walks the methods that use something
-guarded with the locks held on the way. On its fixtures it finds 3,729 of lint's 4,606
-(`tests/fixtures/lint-types/guarded_by/`, 877 in the cases' `missed.txt`), with no extra. A lock it
-cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
+guarded with the locks held on the way. On its fixtures it finds 3,731 of lint's 4,619
+(`tests/fixtures/lint-types/guarded_by/`, 888 in the cases' `missed.txt`), with no extra. A lock it
+cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint. After
+a use of a guarded name it does not settle, it no longer reports a lock that is still open.
 Left to lint:
 
 - **`.java` files:** their own guards and uses, and Kotlin's uses of members Java guards. A guard
@@ -547,7 +548,8 @@ Left to lint:
   the name.
   So are uses where `a.b` or an object is cast to a type with a member of the name, or where an
   `as?` or a `when (val x = a)` tells what a value is, and, with `===` or a contract in the
-  function, uses of an extension.
+  function, uses of an extension. What a call infers from such a `this` (`apply { }`, `also { }`)
+  counts as unknown.
 - **Local variables given a value of another class than their own** (`var a: Dog = make()`, then
   `a = Puppy()`) or `null`, and what is taken from them: from there on they are of that class, or
   `Nothing` (`assigned`). So is what is compared with `null` in the function and cannot be it.

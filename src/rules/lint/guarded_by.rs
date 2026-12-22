@@ -1353,6 +1353,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         match self.qualified(n) {
             // What a member extension is called on is not what has it.
             Some((_, recv)) if self.read(at.0, |f| psi::receiver_type(f, at.1).is_some()) => self.is_sound(recv) && self.is_in_reach(n, at),
+            Some((_, recv)) if self.f.tree.k(recv) == K::This => self.lambdas_are_sound(recv) && self.is_shown(recv, at),
             Some((_, recv)) => self.is_sound(recv) && self.is_shown(recv, at),
             None => self.is_in_reach(n, at) && self.lambdas_are_sound(n),
         }
@@ -1438,7 +1439,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 _ => self.is_name_sound(e),
             },
             K::NameRef => self.is_name_sound(e),
-            K::This => self.lambdas_are_sound(e),
+            K::This => !self.is_this_cast(e) && self.lambdas_are_sound(e),
             K::Call => {
                 let Some(all) = self.callees(e) else {
                     self.sound.insert(e, false);
@@ -1446,7 +1447,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 };
                 let decl = all.first().and_then(|c| c.sig.decl).map(|id| self.at_decl(id));
                 let there = decl.is_none_or(|at| self.is_visible(e, at) && self.is_there(e, at) && self.is_type_sound(at));
-                there && tree.children(e).skip(1).all(|c| self.is_sound(c))
+                there && !self.takes_cast_this(e) && tree.children(e).skip(1).all(|c| self.is_sound(c))
             }
             _ => tree.children(e).all(|c| self.is_sound(c)),
         };
@@ -1558,7 +1559,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             if let Some(call) = tree.ancestor(x, &[K::Call, K::Lambda]).filter(|&c| tree.k(c) == K::Call) {
                 let recv = self.qualified(call).map(|q| q.1);
                 let args = self.arguments(call);
-                if !recv.into_iter().chain(args).all(|e| self.is_sound(e)) {
+                if !recv.into_iter().chain(args).all(|e| self.is_sound(e)) || self.takes_cast_this(call) {
                     return false;
                 }
             }
@@ -1783,22 +1784,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     fn is_hidden_by_cast(&mut self, n: u32, at: At) -> bool {
         let on_this = self.qualified(n).is_none_or(|(_, r)| self.f.tree.k(r) == K::This);
         let Some(m) = self.method_around(n) else { return false };
-        let types = match self.cast_types.get(&m) {
-            Some(known) => known.clone(),
-            None => {
-                let tree = self.f.tree;
-                let casts: Vec<u32> = tree.descendants(m).filter(|&x| matches!(tree.k(x), K::IsExpr | K::BinaryWithType | K::WhenConditionIsPattern)).collect();
-                let mut types = Vec::new();
-                for x in casts {
-                    if let (Some(this), Some(t)) = (self.casts_unseen(x), tree.child(x, K::TypeReference)) {
-                        types.push((this, self.cx.sem.type_of_ref(t)));
-                    }
-                }
-                let types: Rc<[(bool, Ty)]> = types.into();
-                self.cast_types.insert(m, types.clone());
-                types
-            }
-        };
+        let types = self.unseen_casts(m);
         let name = self.read(at.0, |f| f.name(at.1).map(|s| String::from_utf8_lossy(s).into_owned())).unwrap_or_default();
         let own = self.decl_at(at);
         types.iter().filter(|t| on_this || !t.0).any(|(_, t)| {
@@ -1806,6 +1792,36 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             // The class's own come first, and then those of what it inherits from.
             !complete || all.first().is_some_and(|m| m.sig.decl.is_none() || m.sig.decl != own)
         }) || self.is_hidden_by_cast(m, at)
+    }
+
+    /// The types of the casts in a function that `casts_unseen` is about, and whether they are of
+    /// `this`.
+    fn unseen_casts(&mut self, m: u32) -> Rc<[(bool, Ty)]> {
+        if let Some(known) = self.cast_types.get(&m) {
+            return known.clone();
+        }
+        let tree = self.f.tree;
+        let casts: Vec<u32> = tree.descendants(m).filter(|&x| matches!(tree.k(x), K::IsExpr | K::BinaryWithType | K::WhenConditionIsPattern)).collect();
+        let mut types = Vec::new();
+        for x in casts {
+            if let (Some(this), Some(t)) = (self.casts_unseen(x), tree.child(x, K::TypeReference)) {
+                types.push((this, self.cx.sem.type_of_ref(t)));
+            }
+        }
+        let types: Rc<[(bool, Ty)]> = types.into();
+        self.cast_types.insert(m, types.clone());
+        types
+    }
+
+    /// Whether `this` may be of another class than its own at `n`: what is inferred from it is too.
+    fn is_this_cast(&mut self, n: u32) -> bool {
+        let Some(m) = self.method_around(n) else { return false };
+        self.unseen_casts(m).iter().any(|t| t.0) || self.is_this_cast(m)
+    }
+
+    /// Whether a call without a receiver is of an extension on such a `this` (`apply { }`).
+    fn takes_cast_this(&mut self, call: u32) -> bool {
+        self.qualified(call).is_none() && self.is_this_cast(call) && self.callees(call).is_none_or(|all| all.iter().any(|c| c.sig.recv.is_some()))
     }
 
     /// Whether what a cast or type test is of is `this`, when the resolver does not follow it.
@@ -2087,8 +2103,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             // Nor a write past a setter that is not there, unless the property is found another way.
             Via::Field if !v.private && !v.ctor && !v.constant && !v.bare && (v.get.renamed && !v.get.synthetic || self.companion_of_interface(at, v)) => Via::Unknown,
             // `field` is another word to lint too.
-            Via::Get if v.name == "field" && v.get.guards.any && !v.field.any => Via::Unknown,
-            Via::Set if v.name == "field" && v.set.guards.any && !v.field.any => Via::Unknown,
+            Via::Get if v.name == "field" && v.get.guards.any => Via::Unknown,
+            Via::Set if v.name == "field" && v.set.guards.any => Via::Unknown,
             Via::Get if v.get.is_absent() => Via::Unknown,
             Via::Set if v.set.is_absent() => Via::Unknown,
             known @ (Via::Get | Via::Set) => match self.is_accessor_left_out(at, v, known == Via::Get) {
@@ -3299,6 +3315,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         if self.is_value_class_member(at) || self.is_lost_in_entry(at) {
             return;
         }
+        if (v.get.renamed || v.set.renamed) && self.has_value_class(at) {
+            return;
+        }
         let name = self.name_start(d);
         for (a, m, exists) in [(&v.get, Method::Get(at), true), (&v.set, Method::Set(at), v.mutable)] {
             if a.guards.any && exists && !a.renamed && !v.jvm_static && !v.bare && !v.delegated && (a.body || !v.private && !a.private) {
@@ -3789,10 +3808,14 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// `reportUnheldLocks`: a use of `member`, guarded by `guards`, at the expression `at`.
     fn access(&mut self, at: u32, name: &str, member: &Member, guards: &Guards, c: &C, q: Q, s: &mut Sets, out: &mut Sink) {
         for text in &guards.values {
-            let Look::Found(g) = self.guard(text, c, member, q.clone()) else { continue };
-            if self.unsupported(&g) != Some(None) {
-                continue;
-            }
+            let g = match self.guard(text, c, member, q.clone()) {
+                Look::Found(g) if self.unsupported(&g) == Some(None) => g,
+                Look::Missing => continue,
+                _ => {
+                    s.open.clear();
+                    continue;
+                }
+            };
             let mut released = true;
             let mut open = std::mem::take(&mut s.open);
             open.retain(|l| match self.fulfils(&g, l) {
@@ -3835,10 +3858,14 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             Named::FieldWord => match self.field_word(n) {
                 Some(x) => x,
-                None => return,
+                None => return s.open.clear(),
             },
-            _ => return,
+            // lint may report it, and with it that a lock is open: it does that once.
+            _ => return s.open.clear(),
         };
+        if via == Via::Unknown {
+            s.open.clear();
+        }
         let v = self.var(at);
         let guards = Self::var_guards(&v, via);
         if guards.values.is_empty() {
@@ -4226,6 +4253,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 None => Q::None,
             };
             self.use_method(self.whole(call), &Method::Fun(at), q, s, out);
+        } else if tree.first_child(call).is_some_and(|c| self.may_be_guarded(c)) {
+            s.open.clear();
         }
         let args = self.arguments(call);
         match self.callee(call) {

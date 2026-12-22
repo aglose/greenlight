@@ -23,6 +23,7 @@
 //! Where an argument's type is not known, nothing is reported; nor where a `this` may have another
 //! type by a smart cast, by which the call may be of another function.
 
+use super::intent_null_action::{self, is_annotated, is_hidden};
 use super::types::Typed;
 use crate::rules::prelude::*;
 use crate::sem::infer::Val;
@@ -113,19 +114,22 @@ fn unannotated(f: &KtFile, mut n: u32) -> u32 {
     n
 }
 
-/// Whether lint visits an expression: UAST has no element for the guard of a `when` branch
-/// (`is A if …`), nor for the callee of a call where that is more than a name (`f(…)(…)`).
+/// Whether lint visits an expression: not what `intent_null_action::is_visited` leaves out, nor
+/// the callee of a call where that is more than a name (`f(…)(…)`), nor an accessor that light
+/// classes hide: one that is itself deprecated as `HIDDEN`, or since a later Kotlin than this one
+/// (here: since any).
 fn is_visited(f: &KtFile, n: u32) -> bool {
     let tree = f.tree;
     let mut cur = n;
     while let Some(p) = tree.parent_of(cur) {
         match tree.k(p) {
-            K::WhenGuard => return false,
             K::Call if tree.first_child(p) == Some(cur) => return false,
+            K::PropertyAccessor if is_hidden(f, p) || is_annotated(f, p, b"SinceKotlin") => return false,
+            K::Property if tree.k(cur) == K::PropertyAccessor && is_annotated(f, p, b"SinceKotlin") => return false,
             _ => cur = p,
         }
     }
-    true
+    intent_null_action::is_visited(f, n)
 }
 
 /// `UBlockExpression.getExpressions()`, but for the declarations and `return`s, which are of no

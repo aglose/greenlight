@@ -1438,8 +1438,15 @@ impl<'a> Sem<'a> {
         }
         // Java parameter names are not part of a call; Kotlin ones must exist. (A library's
         // top-level function is Kotlin's.)
-        if (sig.decl.is_some() || !sig.member) && a.named.iter().any(|n| !sig.params.iter().any(|p| p.name == *n)) {
-            return false;
+        if sig.decl.is_some() || !sig.member {
+            if a.named.iter().any(|n| !sig.params.iter().any(|p| p.name == *n)) {
+                return false;
+            }
+            // Nor can one be called without a parameter it requires, however many are given.
+            let unnamed = sig.params.iter().enumerate().filter(|(i, p)| !p.has_default && !p.vararg && !a.named.contains(&p.name) && !(a.trailing && i + 1 == sig.params.len())).count();
+            if unnamed > a.positional {
+                return false;
+            }
         }
         if a.trailing {
             match sig.params.last() {

@@ -13,6 +13,9 @@ use greenlight::engine::{Engine, Run};
 use greenlight::rules::Origin;
 use std::path::{Path, PathBuf};
 
+#[path = "support/pool.rs"]
+mod pool;
+
 /// A copy of the fixture to change.
 fn project(name: &str) -> PathBuf {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/baseline-import");
@@ -567,15 +570,14 @@ fn type_fixture_findings_are_named_as_detekt_names_them() {
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&base).unwrap().flatten().map(|e| e.path()).filter(|p| p.join("baseline.xml").is_file()).collect();
     dirs.sort();
     assert!(dirs.len() >= 90, "type fixture baselines: only {} fixtures have a baseline.xml", dirs.len());
-    let out = std::env::temp_dir().join(format!("greenlight-import-types-{}.txt", std::process::id()));
-    let (mut held, mut failures) = (0, Vec::new());
-    for dir in dirs {
+    let results = pool::each(&dirs, |_, dir| {
         let rule = dir.file_name().unwrap().to_string_lossy().to_string();
         let requires = std::fs::read_to_string(dir.join("requires.txt")).unwrap_or_default();
         if requires.lines().map(str::trim).any(|r| !r.is_empty() && !cp_text.lines().any(|l| Path::new(l.trim()).file_name().is_some_and(|n| n.to_string_lossy().contains(r)))) {
             assert!(!required, "type fixture baselines: {rule} needs a library the classpath does not have");
-            continue;
+            return (0, None);
         }
+        let out = std::env::temp_dir().join(format!("greenlight-import-types-{}-{rule}.txt", std::process::id()));
         let mut cfg = Config::new(dir.clone());
         cfg.only = vec![rule.clone()];
         cfg.lint_enabled = false;
@@ -586,14 +588,13 @@ fn type_fixture_findings_are_named_as_detekt_names_them() {
         cfg.lib_cache = None;
         let engine = Engine::new(cfg);
         let run = engine.run();
-        let report = import(&dir, &engine, &run, &["baseline.xml"], &out);
-        held += report.held;
+        let report = import(dir, &engine, &run, &["baseline.xml"], &out);
         let new = fresh(&engine, &run, &out);
-        if !new.is_empty() {
-            failures.push(format!("{rule}: {} of {} findings are not held by detekt's baseline, e.g. {}", new.len(), run.findings.len(), new[0]));
-        }
-    }
-    let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_file(&out);
+        (report.held, (!new.is_empty()).then(|| format!("{rule}: {} of {} findings are not held by detekt's baseline, e.g. {}", new.len(), run.findings.len(), new[0])))
+    });
+    let held = results.iter().map(|r| r.0).sum::<usize>();
+    let failures: Vec<String> = results.into_iter().filter_map(|r| r.1).collect();
     println!("type fixture baselines: {held} findings held");
     assert!(failures.is_empty(), "findings named otherwise than detekt names them:\n{}", failures.join("\n"));
 }

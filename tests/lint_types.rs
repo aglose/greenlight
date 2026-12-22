@@ -14,13 +14,18 @@
 //!
 //! Each case runs three times: reading the libraries and keeping nothing, reading them and
 //! keeping what was read, and from what was kept. The three must find the same, and the third
-//! must open no archive.
+//! must open no archive. Then the binary runs over it twice, with the libraries from a model and as
+//! `--classpath`, from what was kept: one pass over the cases for the two tests that read them
+//! (`passes`), as reading the libraries is most of the time.
 
 use greenlight::classpath::Classpath;
 use greenlight::config::Config;
 use greenlight::engine::{Engine, Run};
 use greenlight::oracle;
 use std::path::{Path, PathBuf};
+
+#[path = "support/pool.rs"]
+mod pool;
 
 fn dirs(p: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = match std::fs::read_dir(p) {
@@ -65,12 +70,27 @@ fn classpath_for_case(cp_text: &str, reqs: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 
-#[test]
-fn lint_type_fixtures_never_over_report() {
-    let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {
-        println!("lint type fixtures: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
-        return;
-    };
+/// What the pass over the cases found: each of the two tests that read it asserts its part.
+struct Passes {
+    ran: usize,
+    /// The findings greenlight and lint agree on, and those left to lint.
+    both: u32,
+    missed: u32,
+    /// Where the library's runs differ from lint's report, or from each other.
+    differ: Vec<String>,
+    /// The cases the binary found something in, and where its two runs differ.
+    found_any: usize,
+    from_model: Vec<String>,
+}
+
+/// The pass, made once for this process; `None` without the libraries.
+fn passes() -> Option<&'static Passes> {
+    static PASSES: std::sync::OnceLock<Option<Passes>> = std::sync::OnceLock::new();
+    PASSES.get_or_init(run_passes).as_ref()
+}
+
+fn run_passes() -> Option<Passes> {
+    let cp = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH")?;
     let cp_text = std::fs::read_to_string(&cp).unwrap_or_default();
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-types");
     let modules = greenlight::rules::lint::modules();
@@ -95,89 +115,88 @@ fn lint_type_fixtures_never_over_report() {
         }
     }
 
-    let ran = work.len();
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let results = std::sync::Mutex::new(Vec::<(usize, u32, u32, Option<String>)>::with_capacity(ran));
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(ran.max(1));
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            s.spawn(|| loop {
-                let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some((name, case, only, case_cp)) = work.get(idx) else { break };
-                let case_kept = kept.join(format!("case-{idx}"));
-                let run_with = |lib_cache: Option<&Path>| {
-                    let toml = case.join("greenlight.toml");
-                    let mut cfg = if toml.is_file() { Config::load(case.clone(), &toml).unwrap() } else { Config::new(case.clone()) };
-                    cfg.only = only.clone();
-                    cfg.detekt_enabled = false;
-                    cfg.threads = 1;
-                    for f in ["expected.xml", "missed.txt", "requires.txt", "greenlight.toml"] {
-                        cfg.exclude.push(f.into());
-                    }
-                    if let (false, Some(sdk)) = (cfg.min_sdk_known, manifest_min_sdk(case)) {
-                        cfg.min_sdk = sdk;
-                        cfg.min_sdk_known = true;
-                    }
-                    if cfg.target_sdk.is_none() {
-                        cfg.target_sdk = manifest_target_sdk(case);
-                    }
-                    cfg.classpath = case_cp.clone();
-                    cfg.lib_cache = lib_cache.map(Path::to_path_buf);
-                    let engine = Engine::new(cfg);
-                    let run = engine.run();
-                    (engine, run)
-                };
-                let found = |run: &Run| run.findings.iter().map(|f| (f.rule, f.file, f.line, f.col, f.msg.clone())).collect::<Vec<_>>();
-                let (engine, run) = run_with(None);
-                let (_, cold) = run_with(Some(&case_kept));
-                let (_, warm) = run_with(Some(&case_kept));
-                let mut case_failures = String::new();
-                if found(&cold) != found(&run) || found(&warm) != found(&run) {
-                    case_failures.push_str(&format!("{name}: the findings differ with the libraries kept between runs ({} plain, {} keeping, {} from what was kept)\n", run.findings.len(), cold.findings.len(), warm.findings.len()));
-                }
-                if warm.stats.lib_opened {
-                    case_failures.push_str(&format!("{name}: the second run read the libraries again\n"));
-                }
-                let expected = oracle::read_lint(&case.join("expected.xml"), case, Some("")).unwrap();
-                let active = |id: &str| engine.metas.iter().zip(&engine.states).any(|(m, st)| m.id == id && st.active);
-                let allowed: u32 = std::fs::read_to_string(case.join("missed.txt")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
-                let (mut case_both, mut case_missed) = (0u32, 0u32);
-                let mut out = String::new();
-                for (r, p) in &oracle::compare(&run, &expected, &active, false) {
-                    case_both += p.both;
-                    case_missed += p.missed;
-                    if p.extra != 0 || p.same_col != p.both || p.same_msg != p.both || p.same_sev != p.both {
-                        out.push_str(&format!("  {r}: both {} missed {} extra {} col ok {} msg ok {} severity ok {}\n", p.both, p.missed, p.extra, p.same_col, p.same_msg, p.same_sev));
-                        for e in p.extra_examples.iter().chain(&p.msg_examples).chain(&p.sev_examples) {
-                            out.push_str(&format!("    {e}\n"));
-                        }
-                    }
-                }
-                if case_missed > allowed {
-                    out.push_str(&format!("  missed {case_missed}, where missed.txt allows {allowed}\n"));
-                }
-                if !out.is_empty() {
-                    case_failures.push_str(&format!("{name}\n{out}"));
-                }
-                let err = if case_failures.is_empty() { None } else { Some(case_failures) };
-                results.lock().unwrap().push((idx, case_both, case_missed, err));
-            });
+    let tmp = std::env::temp_dir().join(format!("greenlight-test-{}-lint-types-model", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let results = pool::each(&work, |_, (name, case, only, case_cp)| {
+        let case_kept = kept.join(name);
+        let run_with = |lib_cache: Option<&Path>| {
+            let toml = case.join("greenlight.toml");
+            let mut cfg = if toml.is_file() { Config::load(case.clone(), &toml).unwrap() } else { Config::new(case.clone()) };
+            cfg.only = only.clone();
+            cfg.detekt_enabled = false;
+            cfg.threads = 1;
+            for f in ["expected.xml", "missed.txt", "requires.txt", "greenlight.toml"] {
+                cfg.exclude.push(f.into());
+            }
+            if let (false, Some(sdk)) = (cfg.min_sdk_known, manifest_min_sdk(case)) {
+                cfg.min_sdk = sdk;
+                cfg.min_sdk_known = true;
+            }
+            if cfg.target_sdk.is_none() {
+                cfg.target_sdk = manifest_target_sdk(case);
+            }
+            cfg.classpath = case_cp.clone();
+            cfg.lib_cache = lib_cache.map(Path::to_path_buf);
+            let engine = Engine::new(cfg);
+            let run = engine.run();
+            (engine, run)
+        };
+        let found = |run: &Run| run.findings.iter().map(|f| (f.rule, f.file, f.line, f.col, f.msg.clone())).collect::<Vec<_>>();
+        let (engine, run) = run_with(None);
+        let (_, cold) = run_with(Some(&case_kept));
+        let (_, warm) = run_with(Some(&case_kept));
+        let mut case_failures = String::new();
+        if found(&cold) != found(&run) || found(&warm) != found(&run) {
+            case_failures.push_str(&format!("{name}: the findings differ with the libraries kept between runs ({} plain, {} keeping, {} from what was kept)\n", run.findings.len(), cold.findings.len(), warm.findings.len()));
         }
+        if warm.stats.lib_opened {
+            case_failures.push_str(&format!("{name}: the second run read the libraries again\n"));
+        }
+        let expected = oracle::read_lint(&case.join("expected.xml"), case, Some("")).unwrap();
+        let active = |id: &str| engine.metas.iter().zip(&engine.states).any(|(m, st)| m.id == id && st.active);
+        let allowed: u32 = std::fs::read_to_string(case.join("missed.txt")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        let (mut case_both, mut case_missed) = (0u32, 0u32);
+        let mut out = String::new();
+        for (r, p) in &oracle::compare(&run, &expected, &active, false) {
+            case_both += p.both;
+            case_missed += p.missed;
+            if p.extra != 0 || p.same_col != p.both || p.same_msg != p.both || p.same_sev != p.both {
+                out.push_str(&format!("  {r}: both {} missed {} extra {} col ok {} msg ok {} severity ok {}\n", p.both, p.missed, p.extra, p.same_col, p.same_msg, p.same_sev));
+                for e in p.extra_examples.iter().chain(&p.msg_examples).chain(&p.sev_examples) {
+                    out.push_str(&format!("    {e}\n"));
+                }
+            }
+        }
+        if case_missed > allowed {
+            out.push_str(&format!("  missed {case_missed}, where missed.txt allows {allowed}\n"));
+        }
+        if !out.is_empty() {
+            case_failures.push_str(&format!("{name}\n{out}"));
+        }
+        let (found_any, from_model) = model_matches_classpath(name, case, &only.join(","), case_cp, &case_kept, &tmp.join(name));
+        (case_both, case_missed, case_failures, found_any, from_model)
     });
-    let mut results = results.into_inner().unwrap();
-    results.sort_by_key(|(idx, _, _, _)| *idx);
-    let (mut both, mut missed) = (0, 0);
-    let mut failures = Vec::new();
-    for (_, b, m, err) in results {
-        both += b;
-        missed += m;
-        if let Some(e) = err {
-            failures.push(e);
-        }
-    }
     let _ = std::fs::remove_dir_all(&kept);
-    println!("lint type fixtures: {ran} run, {both} findings decided, {missed} left to the real tool");
-    assert!(failures.is_empty(), "lint type fixtures differ:\n{}", failures.join("\n"));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let mut p = Passes { ran: work.len(), both: 0, missed: 0, differ: Vec::new(), found_any: 0, from_model: Vec::new() };
+    for (both, missed, differ, found_any, from_model) in results {
+        p.both += both;
+        p.missed += missed;
+        p.differ.extend((!differ.is_empty()).then_some(differ));
+        p.found_any += usize::from(found_any);
+        p.from_model.extend(from_model);
+    }
+    Some(p)
+}
+
+#[test]
+fn lint_type_fixtures_never_over_report() {
+    let Some(p) = passes() else {
+        println!("lint type fixtures: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
+        return;
+    };
+    println!("lint type fixtures: {} run, {} findings decided, {} left to the real tool", p.ran, p.both, p.missed);
+    assert!(p.differ.is_empty(), "lint type fixtures differ:\n{}", p.differ.join("\n"));
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -199,93 +218,67 @@ fn copy_tree(from: &Path, to: &Path) {
 /// them and greenlight found nothing (the false pass of #186). Runs the binary, as a user does.
 #[test]
 fn lint_type_fixtures_find_the_same_from_the_model_as_from_the_classpath() {
-    let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {
+    let Some(p) = passes() else {
         println!("lint type fixtures from the model: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
         return;
     };
-    let cp_text = std::fs::read_to_string(&cp).unwrap_or_default();
-    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-types");
-    let modules = greenlight::rules::lint::modules();
-    let tmp = std::env::temp_dir().join(format!("greenlight-test-{}-lint-types-model", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    let mut work: Vec<(String, PathBuf, String, Vec<PathBuf>)> = Vec::new();
-    for module_dir in dirs(&base) {
-        let module = module_dir.file_name().unwrap().to_string_lossy().to_string();
-        let Some((_, issues, true)) = modules.iter().find(|(m, _, _)| *m == module) else { continue };
-        let only = issues.iter().map(|m| m.id).collect::<Vec<_>>().join(",");
-        for case in dirs(&module_dir).into_iter().filter(|c| c.join("expected.xml").is_file()) {
-            let requires = std::fs::read_to_string(case.join("requires.txt")).unwrap_or_default();
-            let reqs: Vec<&str> = requires.lines().map(str::trim).filter(|r| !r.is_empty()).collect();
-            if reqs.iter().any(|r| !cp_text.lines().any(|l| Path::new(l.trim()).file_name().is_some_and(|n| n.to_string_lossy().starts_with(r)))) {
-                continue;
-            }
-            let name = format!("{module}/{}", case.file_name().unwrap().to_string_lossy());
-            work.push((name, case, only.clone(), classpath_for_case(&cp_text, &reqs)));
-        }
-    }
+    println!("lint type fixtures from the model: {} run, {} with findings", p.ran, p.found_any);
+    assert!(p.from_model.is_empty(), "lint type fixtures differ:\n{}", p.from_model.join("\n"));
+    // The comparison means something only if the runs find what the cases are made to show.
+    assert!(p.ran == 0 || p.found_any * 2 > p.ran, "only {} of {} cases found anything", p.found_any, p.ran);
+}
+
+/// Both runs of the binary over a copy of `case` in `dir`, with the libraries in the model and as
+/// `--classpath`: whether they found anything, and how they differ, if they do. The first reads the
+/// libraries and keeps nothing; the second answers from `kept`, what the library's runs of the
+/// case kept.
+fn model_matches_classpath(name: &str, case: &Path, only: &str, case_cp: &[PathBuf], kept: &Path, dir: &Path) -> (bool, Option<String>) {
     let bin = env!("CARGO_BIN_EXE_greenlight");
-    let out = |args: &[&str]| {
-        let o = std::process::Command::new(bin).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", "").output().unwrap();
+    let out = |args: &[&str], lib_cache: &Path| {
+        let o = std::process::Command::new(bin).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", lib_cache).output().unwrap();
         // A run that fails finds nothing either way: that is no agreement.
-        assert!(o.status.success(), "greenlight {args:?}: {}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
-        String::from_utf8_lossy(&o.stdout).into_owned()
+        if !o.status.success() {
+            return Err(format!("{name}: greenlight {args:?}: {}\n{}", o.status, String::from_utf8_lossy(&o.stderr)));
+        }
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     };
     // One finding per line in `--format json`.
-    let run = |args: &[&str]| {
-        let mut lines: Vec<String> = out(args).lines().filter(|l| l.contains("\"rule\"")).map(|l| l.trim_end_matches(',').to_string()).collect();
+    let run = |args: &[&str], lib_cache: &Path| {
+        let mut lines: Vec<String> = out(args, lib_cache)?.lines().filter(|l| l.contains("\"rule\"")).map(|l| l.trim_end_matches(',').to_string()).collect();
         lines.sort();
-        lines
+        Ok(lines)
     };
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let found_any = std::sync::atomic::AtomicUsize::new(0);
-    let failures = std::sync::Mutex::new(Vec::<String>::new());
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(work.len().max(1));
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            s.spawn(|| loop {
-                let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some((name, case, only, case_cp)) = work.get(idx) else { break };
-                let dir = tmp.join(format!("case-{idx}"));
-                copy_tree(case, &dir);
-                let model = greenlight::model::Model {
-                    key: greenlight::model::key::staleness_key(&dir),
-                    artifacts: case_cp.iter().enumerate().map(|(i, p)| greenlight::model::Artifact { coordinates: format!("g:a{i:03}:1"), path: p.clone() }).collect(),
-                    ..Default::default()
-                };
-                std::fs::create_dir_all(dir.join(".greenlight")).unwrap();
-                std::fs::write(dir.join(greenlight::model::MODEL_FILE), model.write()).unwrap();
-                let list = tmp.join(format!("case-{idx}.classpath"));
-                std::fs::write(&list, case_cp.iter().map(|p| format!("{}\n", p.display())).collect::<String>()).unwrap();
-                let d = dir.to_str().unwrap();
-                let check = ["check", d, "--only", only.as_str(), "--format", "json", "--exit-zero", "--no-baseline"];
-                let from_model = run(&check);
-                let mut with = check.to_vec();
-                with.extend(["--classpath", list.to_str().unwrap()]);
-                let from_classpath = run(&with);
-                if !from_classpath.is_empty() {
-                    found_any.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                }
-                if from_model != from_classpath {
-                    let ids = out(&["rules", "--lint-handoff", d, "--format", "ids"]);
-                    let handed: Vec<&str> = only.split(',').filter(|id| ids.lines().any(|l| l == *id)).collect();
-                    let missing: Vec<&String> = from_classpath.iter().filter(|f| !from_model.contains(f)).collect();
-                    let extra: Vec<&String> = from_model.iter().filter(|f| !from_classpath.contains(f)).collect();
-                    failures.lock().unwrap().push(format!(
-                        "{name}: {} findings from the model, {} with the same libraries as --classpath; the hand-off from the model gives lint's {handed:?} to greenlight\n  only with --classpath: {missing:?}\n  only from the model: {extra:?}",
-                        from_model.len(),
-                        from_classpath.len(),
-                    ));
-                }
-            });
-        }
+    copy_tree(case, dir);
+    let model = greenlight::model::Model {
+        key: greenlight::model::key::staleness_key(dir),
+        artifacts: case_cp.iter().enumerate().map(|(i, p)| greenlight::model::Artifact { coordinates: format!("g:a{i:03}:1"), path: p.clone() }).collect(),
+        ..Default::default()
+    };
+    std::fs::create_dir_all(dir.join(".greenlight")).unwrap();
+    std::fs::write(dir.join(greenlight::model::MODEL_FILE), model.write()).unwrap();
+    let list = PathBuf::from(format!("{}.classpath", dir.display()));
+    std::fs::write(&list, case_cp.iter().map(|p| format!("{}\n", p.display())).collect::<String>()).unwrap();
+    let d = dir.to_str().unwrap();
+    let check = ["check", d, "--only", only, "--format", "json", "--exit-zero", "--no-baseline"];
+    let mut with = check.to_vec();
+    with.extend(["--classpath", list.to_str().unwrap()]);
+    let keep_nothing = Path::new("");
+    let (from_model, from_classpath) = match (run(&check, keep_nothing), run(&with, kept)) {
+        (Ok(model), Ok(classpath)) => (model, classpath),
+        (Err(failed), _) | (_, Err(failed)) => return (false, Some(failed)),
+    };
+    let differ = (from_model != from_classpath).then(|| {
+        let ids = out(&["rules", "--lint-handoff", d, "--format", "ids"], keep_nothing).unwrap_or_else(|failed| failed);
+        let handed: Vec<&str> = only.split(',').filter(|id| ids.lines().any(|l| l == *id)).collect();
+        let missing: Vec<&String> = from_classpath.iter().filter(|f| !from_model.contains(f)).collect();
+        let extra: Vec<&String> = from_model.iter().filter(|f| !from_classpath.contains(f)).collect();
+        format!(
+            "{name}: {} findings from the model, {} with the same libraries as --classpath; the hand-off from the model gives lint's {handed:?} to greenlight\n  only with --classpath: {missing:?}\n  only from the model: {extra:?}",
+            from_model.len(),
+            from_classpath.len(),
+        )
     });
-    let _ = std::fs::remove_dir_all(&tmp);
-    let failures = failures.into_inner().unwrap();
-    let found_any = found_any.into_inner();
-    println!("lint type fixtures from the model: {} run, {found_any} with findings", work.len());
-    assert!(failures.is_empty(), "lint type fixtures differ:\n{}", failures.join("\n"));
-    // The comparison means something only if the runs find what the cases are made to show.
-    assert!(work.is_empty() || found_any * 2 > work.len(), "only {found_any} of {} cases found anything", work.len());
+    (!from_classpath.is_empty(), differ)
 }
 
 #[test]

@@ -760,7 +760,10 @@ kind of runner (run it by hand once a release exists).
 ## Tests
 
 `tools/ci/test.sh` runs exactly what CI runs (`.github/workflows/ci.yml` calls it): a build with
-warnings as errors, then every test binary with `cargo test --release --no-fail-fast`. The type
+warnings as errors, then every test binary, without stopping at the first failure. It has three
+parts, which CI runs in jobs side by side; `--part` picks one: `unit` (the library's unit tests),
+`suite` (the rest of `tests/`, built with `opt-level = 1`) and `gradle` (`tests/model_gradle.rs`, for
+which `GREENLIGHT_TEST_GRADLE` names a Gradle launcher). The type
 fixtures (`tests/fixtures/types/`) read three libraries they were recorded with: kotlin-stdlib,
 kotlinx-coroutines and the JDK's `java.base.jmod`. `tools/ci/classpath.sh` fetches the two jars from
 Maven Central, checks them against the SHA-256 sums in `tools/ci/classpath.sha256` (a mismatch stops

@@ -123,6 +123,7 @@ pub mod gesture_back_nav;
 pub mod get_content_description_override;
 pub mod gradle;
 pub mod grid_layout;
+pub mod guarded_by;
 pub mod half_float;
 pub mod handler;
 pub mod hardcoded_debug_mode;
@@ -487,6 +488,7 @@ checks! {
     get_content_description_override,
     gradle,
     grid_layout,
+    guarded_by,
     half_float,
     handler,
     hardcoded_debug_mode,

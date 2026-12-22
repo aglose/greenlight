@@ -373,6 +373,64 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
   builds where the project lint reads them in is not an Android module greenlight recognises
   (above, and `similar_deps_holder_*`).
 
+## `GuardedBy` (`guarded_by.rs`)
+
+Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
+compiles to, resolves the text of each guard as lint does, and walks the methods that use something
+guarded with the locks held on the way. On its fixtures it finds 2,547 of lint's 2,815
+(`tests/fixtures/lint-types/guarded_by/`, 268 in the cases' `missed.txt`), with no extra. A lock it
+cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
+Left to lint:
+
+- **`.java` files:** their own guards and uses, and Kotlin's uses of members Java guards. A guard
+  that names a class (`Foo.class`) which no Kotlin file or library has in the file's package is
+  reported as unresolved only when another package has a class of that name and no `.java` file may
+  declare it.
+- **Other Gradle modules:** the uses of what another module guards. lint reads it from the
+  compiled classes. There a property is its getter, so that `synchronized(lock)` does not hold what
+  the guard `lock` names, the field, and lint reports the use inside. greenlight takes a lock that
+  is another module's property for any lock (`modules`, recorded with `gradle lint`).
+- **Names of other files' classes:** a use of a top-level declaration whose guard is a top-level
+  lock of another file (`FooKt.lock`), and `FooKt.class` for another file.
+- **Receivers and locks the resolver does not type:** an element of a list or map whose type is
+  inferred from a call (`listOf(ReentrantLock())[i].withLock { }`), a `for` variable, a variable
+  that holds an object literal, `this@function` in an extension function, a member of a
+  companion object that a superclass has.
+- **Calls the resolver does not settle:** what a lambda does in a call of a Java method on a Kotlin
+  collection (`mutableMap.computeIfAbsent(k) { }`, `list.removeIf { }`, `list.stream()`), or of
+  overloads of which one is `inline` and another is not (`compareBy { }`, a constructor with a
+  function parameter beside another). If the call were inline, the lambda would run with the locks
+  held, and lint would not look at the other arguments.
+- **Names the compiler may take for something else than the resolver:** a use where a Java property
+  of an implicit receiver, a private member, a member of a class around a nested class or one of a
+  superclass's companion object has the name, and a use of anything whose type hangs on such a
+  name; a property read with `.` from a value that may be null when an extension has the name.
+- **Smart casts of an implicit receiver, by `===` or by a contract** (`if (this is Dog) bark()`):
+  the uses in such a function of a member that a class of the project overrides.
+- **Calls of guarded functions with arguments the resolver does not type**, when another function
+  of the name takes as many: an overload, an extension, a top-level function or a member of a
+  receiver further out.
+- **Lambdas in an `inline fun`** given to a function that is not inline.
+- **Locks of a type that is not known** or that is a library's value class (`synchronized(uint)`).
+- **Members of object literals and local classes:** calls of their guarded functions, and the
+  second report lint makes of a use in them when the function around is looked at too.
+- **A guarded `operator fun invoke`** called on `this` or on an object (`this(1)`, `Foo(1)`), and
+  extensions declared as members with a receiver that is a literal (`1.extension`).
+- **Value classes:** the default accessors of a guarded property of such a type, and uses whose
+  guard is a function or getter that leaves such a type to be inferred.
+- **Members Java does not see:** `@JvmSynthetic` and `@Deprecated(level = HIDDEN)` properties and
+  functions, as what is guarded or as a guard, and `expect`, `actual` and `external` ones and the
+  members of an `expect` class. An `internal` function as a guard (`itself`): lint's message has
+  the module's name in it.
+- **`@JvmMultifileClass` files:** the guards and uses of their top-level declarations.
+- **Classes a Kotlin library declares:** a method or getter of a superclass as a guard, whose name
+  in the class file may be another (`@JvmName`), and what a companion object there declares.
+- **Annotations of the project or another library called `GuardedBy`** whose value is a default, an
+  array or one of several arguments.
+- **`@JvmStatic` functions guarded by `this`** called elsewhere: lint looks at one of the two
+  methods they compile to, by the call.
+- **Guards on the parameters of functions**, which the annotation does not allow.
+
 ## MemberExtensionConflict (`member_extension_conflict.rs`)
 
 lint asks the K2 resolver for every applicable candidate of a call or a name and reports when a

@@ -34,7 +34,9 @@ pub mod androidx_activity_fragment;
 pub mod androidx_annotation_experimental;
 pub mod androidx_annotation_keep;
 pub mod androidx_appcompat;
+pub mod androidx_credentials;
 pub mod androidx_lifecycle;
+pub mod androidx_lifecycle_testing;
 pub mod androidx_navigation;
 pub mod androidx_navigation_compose;
 pub mod androidx_recyclerview;
@@ -405,7 +407,9 @@ checks! {
     androidx_annotation_experimental,
     androidx_annotation_keep,
     androidx_appcompat,
+    androidx_credentials,
     androidx_lifecycle,
+    androidx_lifecycle_testing,
     androidx_navigation,
     androidx_navigation_compose,
     androidx_recyclerview,

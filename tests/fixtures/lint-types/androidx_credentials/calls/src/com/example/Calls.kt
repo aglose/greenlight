@@ -71,3 +71,22 @@ class Delegating(m: CredentialManager) : CredentialManager by m {
 }
 
 suspend fun ofDelegating(d: Delegating, a: Activity) { d.createCredential(a, CreatePasswordRequest("", "")) }
+
+class Arguments(private val manager: CredentialManager, private val a: Activity) {
+    suspend fun unresolved() { manager.getCredential(a, nowhere) }
+    suspend fun unresolvedSingle() { manager.createCredential(a, nowhere) }
+    suspend fun unresolvedCall() { manager.getCredential(a, nowhere()) }
+    suspend fun unresolvedNamed() { manager.getCredential(context = a, request = nowhere) }
+    suspend fun wrongSingle() { manager.createCredential(a, "x") }
+    suspend fun missingSingle() { manager.createCredential(a) }
+    suspend fun tooMany(r: CreateCredentialRequest) { manager.createCredential(a, r, 1) }
+    suspend fun nullRequest() { manager.createCredential(a, null) }
+    suspend fun inline() { manager.getCredential(a, GetCredentialRequest(listOf(GetPasswordOption()))) }
+    suspend fun inlineBuilt() { manager.getCredential(a, GetCredentialRequest.Builder().addCredentialOption(GetPasswordOption()).build()) }
+    suspend fun inlineCreate() { manager.createCredential(a, CreatePasswordRequest("", "")) }
+    suspend fun local() { val r = GetCredentialRequest(listOf(GetPasswordOption())); manager.getCredential(a, r) }
+    suspend fun conditional(b: Boolean, x: GetCredentialRequest, y: GetCredentialRequest) { manager.getCredential(a, if (b) x else y) }
+    suspend fun nullable(r: GetCredentialRequest?) { manager.getCredential(a, r) }
+    suspend fun lambda() { manager.getCredential(a) { } }
+    suspend fun caught(r: GetCredentialRequest) = try { manager.getCredential(a, r) } catch (e: GetCredentialException) { null }
+}

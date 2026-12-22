@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;stub&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="stub"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="fun member(m: CredentialManager, a: Activity) { m.getCredentialAsync(a, &quot;&quot;) }"
+        errorLine2="                                                                     ~">
+        <location
+            file="src/com/example/Stub.kt"
+            line="7"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="fun memberBody(m: CredentialManager, a: Activity) { m.createCredentialAsync(a, &quot;&quot;) }"
+        errorLine2="                                                                            ~">
+        <location
+            file="src/com/example/Stub.kt"
+            line="8"
+            column="77"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="fun second(m: CredentialManager, a: Activity) { m.createCredential(&quot;&quot;, a) }"
+        errorLine2="                                                                       ~">
+        <location
+            file="src/com/example/Stub.kt"
+            line="10"
+            column="72"/>
+    </issue>
+
+</issues>

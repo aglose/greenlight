@@ -141,3 +141,25 @@ class Properties(private val ctor: Context, val ctorPublic: Context, private val
     }
     suspend fun companionField() { manager.getCredential(shared, r) }
 }
+
+fun <T> same(t: T): T = t
+
+class Inference(private val manager: CredentialManager, private val r: GetCredentialRequest) {
+    suspend fun generic(a: Activity) { val c: Context = same(a); manager.getCredential(c, r) }
+    suspend fun genericWrapper(a: Activity) { val c: Context = same(wrapped(a)); manager.getCredential(c, r) }
+    suspend fun genericUp(a: Activity) { val c: Context = same<Context>(a); manager.getCredential(c, r) }
+    suspend fun let(a: Activity) { val c: Context = a.let { it }; manager.getCredential(c, r) }
+    suspend fun letConditional(a: Activity, b: Boolean) { val c: Context = a.let { if (b) it else wrapped(it) }; manager.getCredential(c, r) }
+    suspend fun also(a: Activity) { val c: Context = a.also { println() }; manager.getCredential(c, r) }
+    suspend fun with(a: Activity) { val c: Context = with(a) { this }; manager.getCredential(c, r) }
+    suspend fun element(l: List<Activity>) { val c: Context = l.first(); manager.getCredential(c, r) }
+    suspend fun elementOr(l: List<Activity>) { val c: Context = l.firstOrNull() ?: return; manager.getCredential(c, r) }
+    suspend fun createdList(a: Activity) { val c: Context = listOf(a).first(); manager.getCredential(c, r) }
+    suspend fun createdListWrapper(a: Activity) { val c: Context = listOf(wrapped(a), wrapped(a)).first(); manager.getCredential(c, r) }
+    suspend fun argument(a: Activity) { manager.getCredential(same(a), r); manager.getCredential(same<Context>(a), r) }
+    suspend fun asserted(a: Activity?) { val c: Context = a!!; manager.getCredential(c, r) }
+    suspend fun castElvis(a: Context) { val c: Context = (a as? Activity) ?: throw Exception(); manager.getCredential(c, r) }
+    suspend fun getters(a: Activity) { val c = a.applicationContext; manager.getCredential(c, r) }
+    suspend fun gettersApply(a: Activity) { a.apply { val c = applicationContext; manager.getCredential(c, r) } }
+    suspend fun smartGetter(a: Activity) { a.apply { if (applicationContext is MutableContextWrapper) manager.getCredential(applicationContext, r) } }
+}

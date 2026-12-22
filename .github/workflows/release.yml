@@ -56,8 +56,9 @@
 #   runner of its own architecture with rustup's musl target and musl-tools; the leg fails if it
 #   needs any shared library.
 # - The arm64 Linux legs run natively on ubuntu-24.04-arm, not under QEMU.
-# - x86_64-apple-darwin is cross-built on the Apple Silicon runner and checked under Rosetta
-#   when the runner has it. Both macOS legs, the slowest, use thin LTO (tools/release/build.sh).
+# - Each macOS leg runs on a runner of its own architecture. GitHub's Apple Silicon runners are often
+#   short, and drop a job they can't start: the Intel leg is not to wait for one too. Both, the
+#   slowest legs, use thin LTO (tools/release/build.sh).
 # - The check unpacks the archive into a read-only folder and runs `greenlight --version`, which must
 #   print Cargo.toml's version and this commit, and a real `check` of tests/fixtures/detekt-sets from
 #   it, as an installed copy runs.
@@ -157,7 +158,7 @@ jobs:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: macos-26-intel, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -199,16 +200,7 @@ jobs:
         run: $IN_IMAGE tools/release/build.sh "${{ matrix.target }}"
       - name: Check the installed copy
         run: |
-          archive=dist/greenlight-${{ matrix.target }}.tar.gz
-          if [ ${{ matrix.target }} = x86_64-apple-darwin ]; then
-            if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
-              echo "::warning title=x86_64-apple-darwin not run::no Rosetta on this runner: the archive's layout is checked, not the binary"
-              tar -tzf "$archive" | grep -qx greenlight
-              exit 0
-            fi
-            export GREENLIGHT_RUN_PREFIX="arch -x86_64"
-          fi
-          $IN_IMAGE tools/release/check-installed.sh ${{ matrix.target }} "$archive"
+          $IN_IMAGE tools/release/check-installed.sh ${{ matrix.target }} dist/greenlight-${{ matrix.target }}.tar.gz
       # Each Linux archive in fresh containers of the distributions users' CI runs on, natively:
       # the same check, with no network.
       - name: Run in clean containers

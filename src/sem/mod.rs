@@ -438,14 +438,16 @@ impl Sem<'_> {
 }
 
 /// Whether a class-like node is a member of its class that has no `this` of it: a nested class that is
-/// not `inner`, an object, an enum entry.
+/// not `inner`, an object, an enum entry. (An `inner` class may have none: the compiler refuses them,
+/// and lets them see the `this`.)
 fn is_nested(f: &KtFile, class: u32) -> bool {
-    f.tree.parent_of(class).is_some_and(|b| f.tree.k(b) == K::ClassBody)
-        && match f.tree.k(class) {
-            K::Class => !f.has_modifier(class, crate::kotlin::Soft::Inner),
-            K::ObjectDeclaration | K::EnumEntry => true,
-            _ => false,
-        }
+    let Some(outer) = f.tree.parent_of(class).filter(|&b| f.tree.k(b) == K::ClassBody).and_then(|b| f.tree.parent_of(b)) else { return false };
+    match f.tree.k(class) {
+        K::Class => !f.has_modifier(class, crate::kotlin::Soft::Inner) && !f.has_modifier(outer, crate::kotlin::Soft::Inner),
+        K::ObjectDeclaration => !f.has_modifier(outer, crate::kotlin::Soft::Inner),
+        K::EnumEntry => true,
+        _ => false,
+    }
 }
 
 /// `GREENLIGHT_TRACE=<end of a file's path>:<line>` or `…:<from>-<to>`: what the resolver finds
@@ -2034,19 +2036,9 @@ impl<'a> Sem<'a> {
 
     /// The next scope that may declare `name`, in the order the compiler looks: every local
     /// scope from the innermost out (a local declaration wins over a member even of a class
-    /// declared inside its function), then the implicit receivers from the innermost out, then
-    /// the file. `None` after the file.
+    /// declared inside its function), then the implicit receivers from the innermost out (with a
+    /// class's, the constructor's `val`s its initializers see), then the file. `None` after the file.
     pub fn next_level(&mut self, cur: &mut Cursor, name: &[u8]) -> Option<Level> {
-        loop {
-            let l = self.walk(cur, name)?;
-            match (&l, cur.phase) {
-                (Level::Locals(_), 1) => {}
-                _ => return Some(l),
-            }
-        }
-    }
-
-    fn walk(&mut self, cur: &mut Cursor, name: &[u8]) -> Option<Level> {
         let f = self.f;
         if cur.done {
             return None;
@@ -2145,7 +2137,12 @@ impl<'a> Sem<'a> {
                         }
                     }
                     K::Class | K::ObjectDeclaration | K::EnumEntry => match f.tree.k(from) {
-                        K::ClassBody => cur.stage = 1,
+                        K::ClassBody => {
+                            cur.stage = 1;
+                            if let Some(prm) = self.initializer_param(p, below, cur.origin, name).filter(|&prm| self.is_property_param(prm)) {
+                                return Some(Level::Locals(vec![Local::CtorParam(prm)]));
+                            }
+                        }
                         K::SuperTypeList | K::PrimaryConstructor => cur.stage = 2,
                         _ => {}
                     },
@@ -2259,17 +2256,9 @@ impl<'a> Sem<'a> {
                     match f.tree.k(from) {
                         K::ClassBody => {
                             cur.stage = 1;
-                            // An initializer (a property's value or delegate, an `init` block)
-                            // sees the primary constructor's parameters, before the members.
-                            let init = match f.tree.k(below) {
-                                K::ClassInitializer => true,
-                                K::Property => self.in_initializer_of(cur.origin, below),
-                                _ => false,
-                            };
-                            if init {
-                                if let Some(prm) = primary.and_then(|pc| self.param_named(pc, name)) {
-                                    return Some(Level::Locals(vec![Local::CtorParam(prm)]));
-                                }
+                            // (One that is a property too comes with the class's members.)
+                            if let Some(prm) = self.initializer_param(p, below, cur.origin, name).filter(|&prm| !self.is_property_param(prm)) {
+                                return Some(Level::Locals(vec![Local::CtorParam(prm)]));
                             }
                         }
                         K::SuperTypeList => {
@@ -2287,6 +2276,22 @@ impl<'a> Sem<'a> {
                 _ => {}
             }
         }
+    }
+
+    /// The primary constructor's parameter `name` of the class `class`, where `at` is in what sees it:
+    /// an initializer (a property's value or delegate, an `init` block), `member` of the class's body.
+    fn initializer_param(&self, class: u32, member: u32, at: u32, name: &[u8]) -> Option<u32> {
+        let f = self.f;
+        let init = match f.tree.k(member) {
+            K::ClassInitializer => true,
+            K::Property => self.in_initializer_of(at, member),
+            _ => false,
+        };
+        self.param_named(f.tree.child(class, K::PrimaryConstructor).filter(|_| init)?, name)
+    }
+
+    fn is_property_param(&self, prm: u32) -> bool {
+        self.f.own_token(prm, T::Val).is_some() || self.f.own_token(prm, T::Var).is_some()
     }
 
     /// Whether an object is private to its class.

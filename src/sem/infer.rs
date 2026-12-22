@@ -2176,7 +2176,7 @@ impl<'a> Sem<'a> {
                             }
                             match self.local_fun_cand(nd) {
                                 Some(c) => {
-                                    out.push(c);
+                                    out.push(Cand { recv: Some(r.ty.clone()), ..c });
                                     any = true;
                                 }
                                 None => return Err(self.why(Why::Unsupported)),
@@ -2432,7 +2432,58 @@ impl<'a> Sem<'a> {
             }
         };
         let nulls: Vec<u32> = f.tree.descendants(around).filter(|&d| d < e && f.tree.k(d) == K::Null).collect();
-        nulls.into_iter().any(|d| about(d) == Some(true)) && self.flow_type(e).nn != super::flow::Nn::NotNull
+        for d in nulls {
+            if about(d) != Some(true) {
+                continue;
+            }
+            // A comparison tells nothing beyond the lambda it is in, when that does not run in place,
+            // nor beyond an `if` whose branches all go on.
+            let holds = |c: u32, x: u32| c == x || f.tree.descendants(c).contains(&x);
+            let assigned = f.tree.parent_of(d).is_some_and(|p| f.tree.k(p) == K::Binary && super::solve::is_assignment(f.op_kind(p)));
+            let apart = f.tree.ancestor(d, &[K::Lambda]).filter(|&l| holds(around, l) && !holds(l, e));
+            if apart.is_some_and(|l| !self.runs_in_place(l)) {
+                continue;
+            }
+            let branches = f.tree.ancestor(d, &[K::If, K::When]).filter(|&c| holds(around, c) && !holds(c, e));
+            if !assigned && apart.is_none() && branches.is_some_and(|c| !self.may_jump(c)) {
+                continue;
+            }
+            return self.flow_type(e).nn != super::flow::Nn::NotNull;
+        }
+        false
+    }
+
+    /// Whether the code of `n` may not go on to what follows it.
+    fn may_jump(&mut self, n: u32) -> bool {
+        let f = self.f;
+        let range = f.tree.descendants(n);
+        let mut d = range.start;
+        while d < range.end {
+            let jumps = match f.tree.k(d) {
+                K::Return | K::Throw | K::Break | K::Continue => true,
+                K::Lambda if self.runs_in_place(d) => true,
+                K::Lambda => {
+                    d = f.tree.descendants(d).end;
+                    continue;
+                }
+                K::Call => self.call_cands_rc(d).map_or(true, |cands| cands.iter().any(|c| ty::fq_of(&c.sig.ret).is_none_or(|t| t == "kotlin.Nothing"))),
+                _ => false,
+            };
+            if jumps {
+                return true;
+            }
+            d += 1;
+        }
+        false
+    }
+
+    /// Whether the lambda `l` may run where it stands: a function with a contract takes it.
+    fn runs_in_place(&mut self, l: u32) -> bool {
+        match self.expected(l) {
+            Exp::Arg(call, _) => self.call_cands_rc(call).map_or(true, |cands| cands.iter().any(|c| c.sig.flags & flag::CONTRACT != 0)),
+            Exp::Unknown => true,
+            _ => false,
+        }
     }
 
     /// Whether the declaration `s`, a member of a receiver of type `of` where one is written, may be
@@ -2452,6 +2503,13 @@ impl<'a> Sem<'a> {
                 continue;
             }
             let around = self.class_recv(p).ty;
+            // One that is private in a superclass is not the subclass's, even inside the superclass.
+            if of.is_none() && s.flags & flag::PRIVATE != 0 && ty::fq_of(&around) != Some(&*s.owner) {
+                let supers = if around == Ty::Unknown { self.node_supers(p).0 } else { vec![around.clone()] };
+                if supers.iter().any(|t| matches!(self.as_super(t, &s.owner), Ok(Some(_)))) {
+                    return true;
+                }
+            }
             let seen = match ty::fq_of(&around) {
                 Some(class) if class == &*s.owner => true,
                 Some(class) => {
@@ -2488,6 +2546,11 @@ impl<'a> Sem<'a> {
         let of = self.call_receiver(call).map(|r| self.type_of(r)).filter(|t| *t != Ty::Unknown);
         if cands.iter().any(|c| self.may_be_hidden(&c.sig, call, of.as_ref())) {
             return None;
+        }
+        if let (None, Some(name)) = (self.call_receiver(call), self.f.tree.first_child(call).filter(|&c| self.f.tree.k(c) == K::NameRef)) {
+            if !cands.iter().any(|c| c.sig.member && c.sig.recv.is_some()) && self.may_be_member_extension(call, self.f.text(name), Some(&cands)) {
+                return None;
+            }
         }
         let shape = self.arg_shape(call);
         if shape.count() == 0 {
@@ -2587,6 +2650,50 @@ impl<'a> Sem<'a> {
         !complete || ty::fq_of(t).is_none() || mems.iter().any(|m| m.sig.recv.is_some())
     }
 
+    /// Whether `name` at `at` may be a member extension (`val View.x` in a class around) on a receiver
+    /// nearer than the one it was found on, which comes first: `found` has the functions of a call, or
+    /// it is a value.
+    fn may_be_member_extension(&mut self, at: u32, name: &[u8], found: Option<&[Cand]>) -> bool {
+        let f = self.f;
+        let mut receivers: Vec<Recv> = Vec::new();
+        let mut extensions: Vec<Arc<Sig>> = Vec::new();
+        // The receivers before the one with the member.
+        let mut nearer = None;
+        let mut cur = self.cursor(at);
+        while let Some(l) = self.next_level(&mut cur, name) {
+            match l {
+                Level::Recv(r) => {
+                    let (mems, nodes, _) = self.recv_members(&r, name);
+                    let kind = if found.is_some() { SigKind::Fun } else { SigKind::Prop };
+                    let is_extension = |n: u32| super::stub::receiver_and_type(f, n).0.is_some();
+                    if nodes.iter().any(|&n| matches!(f.tree.k(n), K::Fun | K::Property) && (f.tree.k(n) == K::Fun) == found.is_some() && is_extension(n)) {
+                        return true;
+                    }
+                    let own = match found {
+                        Some(cands) => cands.iter().any(|c| mems.iter().any(|m| Arc::ptr_eq(&m.sig, &c.sig)) || (c.sig.decl.is_none() && !nodes.is_empty())),
+                        None => !nodes.is_empty() || mems.iter().any(|m| m.sig.kind == kind && m.sig.recv.is_none()),
+                    };
+                    if own && nearer.is_none() {
+                        nearer = Some(receivers.len());
+                    }
+                    extensions.extend(mems.into_iter().map(|m| m.sig).filter(|s| s.kind == kind && s.recv.is_some()));
+                    receivers.push(r);
+                }
+                // A constructor's parameter comes with the members of its class; any other is nearer
+                // than all receivers.
+                Level::Locals(ls) if found.is_none() && !ls.iter().all(|l| matches!(l, Local::Fun(_) | Local::Class(_))) => {
+                    if receivers.is_empty() && !ls.iter().any(|l| matches!(l, Local::CtorParam(_))) {
+                        return false;
+                    }
+                    nearer = nearer.or(Some(receivers.len()));
+                }
+                _ => {}
+            }
+        }
+        receivers.truncate(nearer.unwrap_or(receivers.len()));
+        extensions.iter().any(|e| receivers.iter().any(|r| !matches!(self.recv_ext_applies(e, r), Tri::No)))
+    }
+
     /// Whether the type of `e` rests on a call that may mean another function, with another
     /// result, than the ones found for it (`callees`): the call it is of, one of its receiver, or
     /// one a type parameter of the result is inferred from.
@@ -2608,7 +2715,7 @@ impl<'a> Sem<'a> {
                         }
                         continue;
                     }
-                    if self.may_be_null(n) {
+                    if self.may_be_null(n) || self.may_be_member_extension(n, f.text(n), None) {
                         return true;
                     }
                     match self.resolve_value(n, f.text(n)) {

@@ -163,7 +163,8 @@ pub(super) fn method_of(f: &KtFile, n: u32) -> Option<u32> {
 }
 
 /// Whether lint visits the code at `n`. Its UAST has nothing for the guard of a `when` branch; for
-/// the `init` blocks and the classes in an enum entry's body; for a value class's `init` blocks,
+/// the `init` blocks and the classes in an enum entry's body; for a class or object that is the last
+/// statement of a `when` branch (its value); for a value class's `init` blocks,
 /// secondary constructors and accessors; for what sets a top-level property of a
 /// `@JvmMultifileClass` file; nor for what `@JvmSynthetic` hides (a constructor, an accessor, what
 /// sets a property) or a hidden primary constructor does.
@@ -177,6 +178,7 @@ pub(super) fn is_visited(f: &KtFile, n: u32) -> bool {
         let visited = match f.tree.k(p) {
             K::WhenGuard => false,
             K::Class | K::ObjectDeclaration if in_entry => false,
+            K::Class | K::ObjectDeclaration if is_value_of_branch(f, p) => false,
             K::ClassInitializer => !in_entry && !in_value_class && !class.is_some_and(|c| has_hidden_constructor(f, c)),
             K::SuperTypeList | K::PrimaryConstructor => !f.tree.parent_of(p).is_some_and(|c| has_hidden_constructor(f, c)),
             K::SecondaryConstructor => !in_value_class && !is_annotated(f, p, b"JvmSynthetic"),
@@ -192,6 +194,11 @@ pub(super) fn is_visited(f: &KtFile, n: u32) -> bool {
         from = p;
     }
     true
+}
+
+/// Whether a declaration is the last statement of a `when` branch.
+fn is_value_of_branch(f: &KtFile, decl: u32) -> bool {
+    f.tree.parent_of(decl).filter(|&b| f.tree.k(b) == K::Block).is_some_and(|b| f.tree.parent_of(b).is_some_and(|e| f.tree.k(e) == K::WhenEntry) && f.tree.children(b).last() == Some(decl))
 }
 
 pub(super) fn is_value_class(f: &KtFile, class: u32) -> bool {

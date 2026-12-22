@@ -26,17 +26,19 @@
 //! Which call it is: the receiver's type is the one of the value, not the one the extension declares
 //! (`fun View.load` on an `ImageView`), smart casts applied for an extension, but not for a member that
 //! the declared type has too (`is_builder_call`). A labeled or parenthesized lambda has no call for a
-//! parent, the argument of a functional interface's constructor has no function to resolve, and a class
-//! that is constructed is no result.
+//! parent, the argument of a functional interface's constructor has no function to resolve, nor has a
+//! call of a local function in a file that has nothing at top level but classes, and a class that is
+//! constructed is no result.
 
 use super::chrome_os_source::call_start;
+use super::compose_ui::has_facade;
 use super::smart_casts::{self, Checked};
 use super::types::Typed;
 use super::{intent_null_action, keep_rule};
 use crate::classpath::class_flags;
 use crate::rules::prelude::*;
 use crate::sem::infer::{Cand, Qual};
-use crate::sem::stub::flag;
+use crate::sem::stub::{flag, Decl, DeclKind, NONE};
 use crate::sem::ty::{self, Null, Ty, Variance};
 use crate::sem::{Cls, Sig, SigKind};
 
@@ -176,7 +178,7 @@ fn is_builder_call(cx: &mut Typed, call: u32) -> bool {
     if smart_casts::may_rebind(cx, call) {
         return false;
     }
-    if by_signature(cx, &c.sig) {
+    if has_method(cx, &c) && by_signature(cx, &c.sig) {
         return true;
     }
     let checked = smart_casts::checked(cx, call);
@@ -184,6 +186,28 @@ fn is_builder_call(cx: &mut Typed, call: u32) -> bool {
         Some(r) => by_receiver(cx, r, &c, &checked),
         None => c.recv.as_ref().is_some_and(|t| of_receiver(cx, &c.sig, t) && !is_other(cx, &c.sig, t, &checked)),
     }
+}
+
+/// Whether lint has a method for a function. It puts a local one in the file's facade class, so it has
+/// none where there is no such class; the same goes for an `expect` one, and it has none for what an
+/// `expect` class declares.
+fn has_method(cx: &mut Typed, c: &Cand) -> bool {
+    let Some((file, mut decl)) = c.sig.decl else {
+        let local = c.sig.flags & flag::FN_INVOKE == 0 && c.recv.is_none() && c.sig.owner.is_empty();
+        return !local || has_facade(cx.f);
+    };
+    let decls = &cx.sem.w.files[file as usize].decls;
+    let top = |d: &Decl| d.parent == NONE && d.flags & flag::EXPECT == 0 && matches!(d.kind, DeclKind::Fun | DeclKind::Prop | DeclKind::TypeAlias);
+    if decls[decl as usize].parent == NONE && decls.iter().any(top) {
+        return true;
+    }
+    while decl != NONE {
+        if decls[decl as usize].flags & flag::EXPECT != 0 {
+            return false;
+        }
+        decl = decls[decl as usize].parent;
+    }
+    true
 }
 
 /// By the types the function declares.

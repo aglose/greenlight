@@ -1,0 +1,17 @@
+[versions]
+agp = "9.6.0-alpha02"
+one = "1.0"
+
+[libraries]
+unused = { module = "com.acme:nowhere", version.ref = "one" }
+zkeep = { group = "com.acme", name = "cat-keep", version.ref = "one" }
+so = { module = "com.acme:cat-so", version.ref = "one" }
+in-both-places = "com.acme:in-both-places:1.0"
+both = { module = "com.acme:both", version = "1.0" }
+second-so = { module = "com.acme:cat-second-so", version.ref = "one" }
+second-keep = { module = "com.acme:cat-second-keep", version.ref = "one" }
+plain = "com.acme:f-plain:1.0"
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }

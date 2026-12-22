@@ -2130,19 +2130,15 @@ impl<'a> Sem<'a> {
                     let in_signature = f.tree.k(from) == K::TypeReference || f.tree.k(from) == K::TypeParameterList || f.tree.k(from) == K::ModifierList;
                     if !in_signature {
                         cur.stage = 1;
+                        // (In a default value too the name is a later parameter's: an error.)
                         if let Some(prm) = self.param_named(p, name) {
-                            // A default value sees the parameters before it.
-                            if f.tree.k(from) != K::ValueParameterList || prm < below {
-                                return Some(Level::Locals(vec![Local::Var(prm)]));
-                            }
+                            return Some(Level::Locals(vec![Local::Var(prm)]));
                         }
                     }
                 }
                 K::SecondaryConstructor | K::PrimaryConstructor => {
                     if let Some(prm) = self.param_named(p, name) {
-                        if f.tree.k(from) != K::ValueParameterList || prm < below {
-                            return Some(Level::Locals(vec![Local::Var(prm)]));
-                        }
+                        return Some(Level::Locals(vec![Local::Var(prm)]));
                     }
                 }
                 K::PropertyAccessor => {

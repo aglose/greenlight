@@ -108,6 +108,9 @@ struct Arg {
     exact: bool,
 }
 
+/// The one abstract function of a functional interface: its receiver, parameters and result.
+type Sam = (Option<Ty>, Vec<Ty>, Ty);
+
 /// Whether the type parameter `p` is in `t`.
 fn names_param(t: &Ty, p: &str) -> bool {
     match t {
@@ -2725,8 +2728,13 @@ impl<'a> Sem<'a> {
             }
             let me = self.self_type(fq);
             return match self.sam_of(&me) {
-                Some(Some((params, ret))) => {
-                    let fnty = ty::cls_args(&format!("kotlin.Function{}", params.len()), params.into_iter().chain(std::iter::once(ret)).collect());
+                Some(Some((recv, params, ret))) => {
+                    let extends = recv.is_some();
+                    let types: Vec<Ty> = recv.into_iter().chain(params).chain(std::iter::once(ret)).collect();
+                    let mut fnty = ty::cls_args(&format!("kotlin.Function{}", types.len() - 1), types);
+                    if let Ty::Class { ext_fn, .. } = &mut fnty {
+                        *ext_fn = extends;
+                    }
                     let tparams = match self.class(fq) {
                         Some(c) => self.class_tparams(&c),
                         None => Vec::new(),
@@ -2780,9 +2788,9 @@ impl<'a> Sem<'a> {
 
     // --- lambdas --------------------------------------------------------------------------
 
-    /// The single abstract method of an interface, as (parameters, result): `Some(None)` when
+    /// The single abstract method of an interface, as (receiver, parameters, result): `Some(None)` when
     /// the type is not such an interface, `None` when that cannot be told.
-    fn sam_of(&mut self, t: &Ty) -> Option<Option<(Vec<Ty>, Ty)>> {
+    fn sam_of(&mut self, t: &Ty) -> Option<Option<Sam>> {
         let Ty::Class { fq, .. } = t else { return Some(None) };
         let c = self.class(fq)?;
         match &c {
@@ -2800,7 +2808,7 @@ impl<'a> Sem<'a> {
                 let [one] = funs.as_slice() else { return None };
                 let sig = self.proj_sig((id.0, *one));
                 let env = self.env_of(t);
-                Some(Some((sig.params.iter().map(|p| subst(&p.ty, &env)).collect(), subst(&sig.ret, &env))))
+                Some(Some((sig.recv.as_ref().map(|t| subst(t, &env)), sig.params.iter().map(|p| subst(&p.ty, &env)).collect(), subst(&sig.ret, &env))))
             }
             Cls::Lib(l) => {
                 if l.kind != cp::ClassKind::Interface {
@@ -2814,7 +2822,7 @@ impl<'a> Sem<'a> {
                     return None;
                 }
                 let env = self.env_of(t);
-                let mut found: Option<(Vec<Ty>, Ty)> = None;
+                let mut found: Option<Sam> = None;
                 for item in lin.items.iter() {
                     let item = subst(item, &env);
                     let Some(Cls::Lib(il)) = ty::fq_of(&item).and_then(|q| self.class(q)) else { continue };
@@ -2826,11 +2834,11 @@ impl<'a> Sem<'a> {
                         if matches!(&*m.name, "equals" | "hashCode" | "toString") {
                             continue;
                         }
-                        let sig = (m.params.iter().map(|p| subst(&p.ty, &ienv)).collect::<Vec<Ty>>(), subst(&m.ret, &ienv));
+                        let sig = (m.receiver.as_ref().map(|t| subst(t, &ienv)), m.params.iter().map(|p| subst(&p.ty, &ienv)).collect::<Vec<Ty>>(), subst(&m.ret, &ienv));
                         match &found {
                             None => found = Some(sig),
                             // An override repeated in a subinterface is the same method.
-                            Some(prev) if prev.0.len() == sig.0.len() => {}
+                            Some(prev) if prev.1.len() == sig.1.len() && prev.0.is_some() == sig.0.is_some() => {}
                             Some(_) => return Some(None),
                         }
                     }
@@ -2853,7 +2861,7 @@ impl<'a> Sem<'a> {
                     return Shape::NotFn;
                 }
                 match self.sam_of(t) {
-                    Some(Some((params, _))) => Shape::Fn { arity: params.len(), recv: None, params },
+                    Some(Some((recv, params, _))) => Shape::Fn { arity: params.len(), recv, params },
                     Some(None) => Shape::NotFn,
                     None => Shape::Unknown,
                 }
@@ -2930,6 +2938,97 @@ impl<'a> Sem<'a> {
         }
     }
 
+    /// The type that is expected of the expression `e` where it stands, through the blocks and
+    /// lambdas it is the value of: `Some(None)` when there is none, `None` when that cannot be told.
+    fn wanted(&mut self, e: u32) -> Option<Option<Ty>> {
+        if !self.may_expect(e) {
+            return Some(None);
+        }
+        let f = self.f;
+        let mut e = e;
+        loop {
+            let p = f.tree.parent_of(e)?;
+            let owner = f.tree.parent_of(p)?;
+            e = match f.tree.k(p) {
+                K::Parenthesized | K::Labeled | K::Annotated => p,
+                K::DotQualified | K::SafeQualified if f.tree.first_child(p) != Some(e) => p,
+                K::Then | K::Else | K::WhenEntry => owner,
+                K::Block => match f.tree.k(owner) {
+                    K::Then | K::Else | K::WhenEntry | K::Catch => f.tree.parent_of(owner)?,
+                    K::Try => owner,
+                    K::FunctionLiteral => return self.wanted_result(f.tree.parent_of(owner)?),
+                    _ => return None,
+                },
+                _ => break,
+            };
+        }
+        match self.expected(e) {
+            Exp::Unknown => None,
+            Exp::None => Some(None),
+            Exp::Ty(t) => Some(Some(t)),
+            Exp::Arg(call, pos) => self.wanted_by(call, &pos, false),
+        }
+    }
+
+    /// `wanted` for the value of a lambda.
+    fn wanted_result(&mut self, lambda: u32) -> Option<Option<Ty>> {
+        if let Exp::Arg(call, pos) = self.expected(lambda) {
+            return self.wanted_by(call, &pos, true);
+        }
+        match self.wanted(lambda)? {
+            Some(t) => self.result_of(&t).map(Some),
+            None => Some(None),
+        }
+    }
+
+    /// The type that every function a call may mean has for an argument, or for what the argument
+    /// returns.
+    fn wanted_by(&mut self, call: u32, pos: &ArgPos, result: bool) -> Option<Option<Ty>> {
+        let cands = self.call_cands_rc(call).ok()?;
+        let mut agreed: Option<Option<Ty>> = None;
+        for c in cands.iter() {
+            let p = Self::param_at(&c.sig, pos)?;
+            let env = if c.sig.tparams.is_empty() { c.env.clone() } else { self.infer_env(call, c, false) };
+            let mut t = subst(&p.ty, &env);
+            if result {
+                t = self.result_of(&t)?;
+            }
+            let t = self.settled(call, &c.sig, t)?;
+            if agreed.as_ref().is_some_and(|a| *a != t) {
+                return None;
+            }
+            agreed = Some(t);
+        }
+        agreed
+    }
+
+    fn result_of(&mut self, t: &Ty) -> Option<Ty> {
+        match ty::fn_parts(t) {
+            Some((_, _, ret)) => Some(ret.clone()),
+            None => self.sam_of(t)?.map(|(_, _, ret)| ret),
+        }
+    }
+
+    /// `t`, a type that the function `s` has for an argument of `call`. A type parameter that the
+    /// other arguments leave open is what is expected of the call, where it is the call's type, and
+    /// nothing where the result does not name it.
+    fn settled(&mut self, call: u32, s: &Sig, t: Ty) -> Option<Option<Ty>> {
+        let Ty::Param { name, .. } = &t else { return Some(Some(t)) };
+        let f = self.f;
+        let elsewhere = s.recv.iter().chain(s.params.iter().map(|p| &p.ty)).filter(|t| names_param(t, name)).count() > 1;
+        let several = s.params.iter().any(|p| p.vararg && names_param(&p.ty, name)) && psi::value_args(f, call).count() > 1;
+        if elsewhere || several || f.tree.child(call, K::TypeArgumentList).is_some() || !s.tparams.iter().any(|p| **p == **name) || s.bounds.iter().any(|(p, _)| **p == **name) {
+            return None;
+        }
+        if !names_param(&s.ret, name) || !self.may_expect(call) {
+            return Some(None);
+        }
+        match &s.ret {
+            Ty::Param { .. } => self.wanted(call),
+            _ => None,
+        }
+    }
+
     /// What the lambda `lambda` (a `K::Lambda`) is given where it stands.
     pub fn lambda_sig(&mut self, lambda: u32) -> Rc<LamSig> {
         if let Some(s) = self.lams.get(&lambda) {
@@ -2970,7 +3069,15 @@ impl<'a> Sem<'a> {
                 self.why(Why::Unsupported);
                 return LamSig::default();
             }
-            Exp::None => vec![Shape::NotFn],
+            // The last of a block may be the value of what the block is in.
+            Exp::None => match self.wanted(lambda) {
+                Some(None) => vec![Shape::NotFn],
+                Some(Some(t)) => vec![self.shape_of(&t)],
+                None => {
+                    self.why(Why::Unsupported);
+                    return LamSig::default();
+                }
+            },
             Exp::Ty(t) => vec![self.shape_of(&t)],
             Exp::Arg(call, pos) => {
                 let Ok(cands) = self.call_cands_rc(call) else { return LamSig::default() };
@@ -2980,7 +3087,11 @@ impl<'a> Sem<'a> {
                     let Some(p) = Self::param_at(&c.sig, &pos) else { continue };
                     let env = if c.sig.tparams.is_empty() { c.env.clone() } else { self.infer_env(call, c, false) };
                     let t = subst(&p.ty, &env);
-                    v.push(self.shape_of(&t));
+                    v.push(match self.settled(call, &c.sig, t) {
+                        Some(Some(t)) => self.shape_of(&t),
+                        Some(None) => Shape::NotFn,
+                        None => Shape::Unknown,
+                    });
                     declared.push(subst(&p.ty, &c.env));
                 }
                 // Where one takes a function, the call is of no overload that takes something else

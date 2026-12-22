@@ -31,11 +31,12 @@
 use super::chrome_os_source::call_start;
 use super::smart_casts::{self, Checked};
 use super::types::Typed;
+use crate::classpath::class_flags;
 use crate::rules::prelude::*;
 use crate::sem::infer::{Cand, Qual};
 use crate::sem::stub::flag;
 use crate::sem::ty::{self, Null, Ty};
-use crate::sem::{Sig, SigKind};
+use crate::sem::{Cls, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -104,12 +105,12 @@ fn is_kotlin_error(cx: &mut Typed, call: u32) -> bool {
         return false;
     }
     let around = smart_casts::implicit_receivers(cx, call);
-    let also: Vec<Ty> = checked.iter().filter(|c| around.iter().any(|r| smart_casts::is_news(cx, r, c))).map(|c| c.ty.clone()).collect();
+    let also: Vec<Ty> = checked.iter().filter(|c| around.iter().any(|r| may_be(cx, r, c))).map(|c| c.ty.clone()).collect();
     let mut types = vec![given.clone()];
     if let Some(e) = e.filter(|&e| given.is_none() && cx.f.tree.descendants(e).chain([e]).any(|n| matches!(cx.f.tree.k(n), K::NameRef | K::This))) {
         let ty = cx.sem.flow_type(e).ty;
         types.extend((ty != Ty::Unknown).then(|| Some(ty::with_null(ty.clone(), Null::NotNull))));
-        types.extend(checked.iter().filter(|c| smart_casts::is_news(cx, &ty, c)).map(|c| Some(ty::with_null(c.ty.clone(), Null::NotNull))));
+        types.extend(checked.iter().filter(|c| may_be(cx, &ty, c)).map(|c| Some(ty::with_null(c.ty.clone(), Null::NotNull))));
     }
     types.into_iter().all(|t| cx.sem.past_inapplicable(call, t, &also).is_some_and(|s| stdlib(&s)))
 }
@@ -184,10 +185,20 @@ fn is_builder_call(cx: &mut Typed, call: u32) -> bool {
 
 /// By the types the function declares.
 fn by_signature(cx: &mut Typed, s: &Sig) -> bool {
-    if s.kind == SigKind::Ctor {
-        return !cx.sem.is_interface(&s.owner) && s.params.iter().any(|p| mentions(&p.ty, BUILDER));
+    if s.kind == SigKind::Ctor && cx.sem.is_interface(&s.owner) {
+        return false;
     }
-    s.params.iter().any(|p| mentions(&p.ty, BUILDER)) || mentions(&s.ret, BUILDER) || s.recv.as_ref().is_some_and(|t| mentions(t, BUILDER))
+    let result = Some(&s.ret).filter(|_| s.kind != SigKind::Ctor);
+    s.params.iter().map(|p| &p.ty).chain(result).chain(&s.recv).any(|t| mentions(t, BUILDER) && !is_value_class(cx, t))
+}
+
+/// Whether a function has what is in `t` in place of it: `Result<ImageRequest.Builder>` is an `Object`.
+fn is_value_class(cx: &mut Typed, t: &Ty) -> bool {
+    match ty::fq_of(t).and_then(|fq| cx.sem.class(fq)) {
+        Some(Cls::Proj(id)) => cx.sem.w.decl(id).flags & flag::VALUE != 0,
+        Some(Cls::Lib(l)) => l.flags & class_flags::VALUE != 0,
+        None => true,
+    }
 }
 
 /// Whether a function on a receiver of type `t` is one the detector knows.
@@ -195,9 +206,15 @@ fn of_receiver(s: &Sig, t: &Ty) -> bool {
     mentions(t, BUILDER) || (&*s.name == "load" && s.flags & flag::FN_INVOKE == 0 && mentions(t, IMAGE_VIEW))
 }
 
+/// Whether a value of type `t` may be a `checked.ty` too. (The compiler takes the word of an `is`
+/// for a final class that is none too.)
+fn may_be(cx: &mut Typed, t: &Ty, checked: &Checked) -> bool {
+    smart_casts::is_news(cx, t, checked) || (ty::fq_of(t).is_some() && ty::fq_of(t) == ty::fq_of(&checked.value) && ty::fq_of(t) != ty::fq_of(&checked.ty))
+}
+
 /// Whether a receiver of type `t` may be smart cast to a type the detector does not know.
 fn is_other(cx: &mut Typed, s: &Sig, t: &Ty, checked: &[Checked]) -> bool {
-    checked.iter().any(|c| !of_receiver(s, &c.ty) && smart_casts::is_news(cx, t, c))
+    checked.iter().any(|c| !of_receiver(s, &c.ty) && may_be(cx, t, c))
 }
 
 /// By the type of the receiver `r` as it is written before the call.
@@ -225,6 +242,8 @@ fn by_receiver(cx: &mut Typed, r: u32, c: &Cand, checked: &[Checked]) -> bool {
 /// Whether the canonical text of a type has `name` in it (in one of the classes it names).
 fn mentions(t: &Ty, name: &str) -> bool {
     match t {
+        // A function of more than 22 parameters is a `FunctionN` of its result.
+        Ty::Class { args, .. } if ty::is_fn_class(ty::fq_of(t).unwrap_or_default()) && args.len() > 22 => args.last().is_some_and(|a| mentions(&a.ty, name)),
         Ty::Class { fq, args, .. } => fq.contains(name) || args.iter().any(|a| mentions(&a.ty, name)),
         _ => false,
     }

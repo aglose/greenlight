@@ -3952,7 +3952,7 @@ fn lint_names(meta: &RuleMeta, mut each: impl FnMut(&str) -> bool) -> bool {
 }
 
 /// Whether a lint suppression list (`tools:ignore`, `@SuppressLint`) names this issue.
-fn lint_suppresses(list: &[u8], meta: &RuleMeta) -> bool {
+pub(crate) fn lint_suppresses(list: &[u8], meta: &RuleMeta) -> bool {
     lint_names(meta, |name| crate::xml::suppress_list_matches(list, name))
 }
 

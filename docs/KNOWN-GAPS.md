@@ -340,6 +340,69 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 - **A Java getter through an implicit receiver** (`with(player) { videoFormat }`) is reported
   only where the name resolves to nothing else in scope.
 
+## ProtoLayout's checks (`androidx_protolayout.rs`)
+
+Measured against lint 9.6 with protolayout 1.4.2's `lint.jar` on the fixtures of
+`lint-types/androidx_protolayout`; each case's `missed.txt` counts what is left to lint.
+
+- **`ProtoLayoutMinSchema` says less than its name in lint itself**: it reports only calls of
+  functions the module declares in its own source. lint finds `@RequiresSchemaVersion` on a
+  compiled function (all of protolayout's own API, and another module's) but cannot read its
+  numbers, so it takes the annotation for absent. greenlight reports the same; it is not a gap.
+- **Not reported by `ProtoLayoutMinSchema`**: versions that are not number literals
+  (`minor = SCHEMA_300`); a call inside a lambda passed to a project function (lint looks for a
+  version check around the lambda's call in that function), or under a check that names a
+  project function or reads a property other than `SDK_INT` (but for a library's Java getter), or
+  a parameter beside `||`; a call through an `invoke` that is not
+  certain; a call on `super` (`super.render()`), which the resolver does not follow; constructors
+  chosen among overloads with as many parameters (`: this(3)`); two early returns that exclude
+  the lower levels only together; a condition of a `when` branch joined by `&&` with another,
+  and what follows that branch; what follows a version check that calls something greenlight cannot
+  tell to return (lint takes a call of type `Nothing` for leaving: `exitProcess(1)`); a parameter's
+  default value beside a constructor with `@RequiresApi`; a property with a getter and
+  `@RequiresApi` on the property alone; a function whose name a local variable or a property of an
+  anonymous object shadows; a member that overrides two with different versions; a call beside a
+  variable of the file named `SDK_INT`; calls in test sources. A lambda or object given to a project
+  class's constructor counts as one given to a project function.
+- **Conditions `ProtoLayoutMinSchema` leaves to lint**: a function called by an import's alias, since
+  lint goes by its own name (`isAtLeastT as newer`); a property without an initializer whose name
+  states a version (an abstract `isAtLeastT`); `||` or `&&` beside what may be a constant, directly
+  or through a local variable or an `if` (lint evaluates it).
+- **Overrides**: lint matches a function to the one it overrides as Java would, so it does not find
+  the annotation where a class gives a type parameter in the function's parameters (or in the result
+  of a `suspend` function) a primitive, a function type or `List<Int>`. greenlight matches only types
+  without arguments there, and leaves `List<CharSequence>`, `Array<String>` or `Class<*>`, which lint
+  does match, unreported.
+- **An `invoke` on the result of a call** (`h(1)(2)`, `H()(1)`) is left to lint. What is called there
+  (`f()` in `f()()`, the lambda in `{ f() }()`) lint does not visit, and greenlight does not report.
+- **Hidden declarations**: Kotlin resolves no call to a function or constructor that is
+  `@Deprecated` at level `HIDDEN`, and UAST lacks some of what is `@JvmSynthetic` or hidden. greenlight
+  reports nothing in a `@JvmSynthetic` property, in what a `@JvmSynthetic` or hidden primary constructor
+  runs, in a hidden or synthetic `@JvmStatic` function, for a call of a `@SinceKotlin` function, and for
+  one that overrides a hidden function. lint reports some of these.
+- **Version constants**: lint takes `S` for API level 31 by its name alone or for its value, by what
+  kind of property it is. greenlight leaves a check or a `@RequiresApi` to lint where the name is not
+  the one of `Build.VERSION_CODES` (`Api.S`, or `TIRAMISU` imported as `S`).
+- **A file that imports by an alias in backticks** (``import a.b as `c` ``) is left out by all three checks:
+  lint resolves nothing by such an alias. So is a call of a function annotated in a file that uses one.
+- **Modules with `expect` declarations** are left out by all three: UAST lacks those declarations, and
+  what is declared through them can be ambiguous to lint.
+- **A call inside `when (val x = …)`** is not reported; lint reports it.
+- **`ProtoLayoutMinSchema` with an older protolayout**: which schema version comes with which API
+  level is in the library's `lint.jar`, up to 1.300 in protolayout 1.1, 1.400 in 1.2, 1.500 in 1.3
+  and 1.600 in 1.4; past them any version check will do. greenlight tells 1.3 and 1.4 by a class of
+  each, but 1.2 from 1.1 by none: with 1.2 a function that needs 1.301 to 1.400 is not reported
+  under a check for too low a level.
+- **`ProtoLayoutPrimaryLayoutResponsive`, `ProtoLayoutEdgeContentLayoutResponsive`**: the
+  argument of `setResponsiveContentInsetEnabled` decides, and lint evaluates it as a constant.
+  Not reported where greenlight cannot tell what lint gets: a `val` of another file (its
+  initializer is not read), an enum entry's property, a reassigned local variable, and a call on a
+  constant (`true.not()`). A builder passed to a callable reference (`.also(::configure)`) is
+  left out too.
+- **None of the three is reported** under a suppression, `@RequiresApi` or `@TargetApi` written by
+  another name (an import's alias, a typealias), whatever its arguments say, nor under a suppression
+  whose string holds a template or an escape.
+
 ## Compose runtime checks on the typed pass (`compose_runtime.rs`)
 
 - **RememberReturnType** on a lambda that ends in a call of an `expect` function with `actual`s

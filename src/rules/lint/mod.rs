@@ -37,6 +37,7 @@ pub mod androidx_appcompat;
 pub mod androidx_lifecycle;
 pub mod androidx_navigation;
 pub mod androidx_navigation_compose;
+pub mod androidx_protolayout;
 pub mod androidx_recyclerview;
 pub mod androidx_startup;
 pub mod androidx_uiautomator;
@@ -409,6 +410,7 @@ checks! {
     androidx_lifecycle,
     androidx_navigation,
     androidx_navigation_compose,
+    androidx_protolayout,
     androidx_recyclerview,
     androidx_startup,
     androidx_uiautomator,

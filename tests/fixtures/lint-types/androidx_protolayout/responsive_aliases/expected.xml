@@ -1,0 +1,624 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;responsive_aliases&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="responsive_aliases"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutEdgeContentLayoutResponsive"
+        severity="Warning"
+        message="EdgeContentLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes and update to the looks of layout."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material EdgeContentLayout should be used with responsivebehaviour to ensure the best behaviour across different screen sizes andlocales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s EdgeContentLayout.&#xA;&#xA;This is will take care of all outer margins and inner padding to ensure that content of&#xA;labels doesn&apos;t go off the screen (especially with different locales) and that primary&#xA;label is placed in the consistent place."
+        errorLine1="    Edge(d).conf { setResponsiveContentInsetEnabled(true) }"
+        errorLine2="    ~~~~">
+        <location
+            file="src/test/Q.kt"
+            line="21"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutEdgeContentLayoutResponsive"
+        severity="Warning"
+        message="EdgeContentLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes and update to the looks of layout."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material EdgeContentLayout should be used with responsivebehaviour to ensure the best behaviour across different screen sizes andlocales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s EdgeContentLayout.&#xA;&#xA;This is will take care of all outer margins and inner padding to ensure that content of&#xA;labels doesn&apos;t go off the screen (especially with different locales) and that primary&#xA;label is placed in the consistent place."
+        errorLine1="    Edge(d)"
+        errorLine2="    ~~~~">
+        <location
+            file="src/test/Q.kt"
+            line="33"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutEdgeContentLayoutResponsive"
+        severity="Warning"
+        message="EdgeContentLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes and update to the looks of layout."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material EdgeContentLayout should be used with responsivebehaviour to ensure the best behaviour across different screen sizes andlocales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s EdgeContentLayout.&#xA;&#xA;This is will take care of all outer margins and inner padding to ensure that content of&#xA;labels doesn&apos;t go off the screen (especially with different locales) and that primary&#xA;label is placed in the consistent place."
+        errorLine1="    Edge(d).conf { setResponsiveContentInsetEnabled(true) }"
+        errorLine2="    ~~~~">
+        <location
+            file="src/test/R.kt"
+            line="19"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutEdgeContentLayoutResponsive"
+        severity="Warning"
+        message="EdgeContentLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes and update to the looks of layout."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material EdgeContentLayout should be used with responsivebehaviour to ensure the best behaviour across different screen sizes andlocales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s EdgeContentLayout.&#xA;&#xA;This is will take care of all outer margins and inner padding to ensure that content of&#xA;labels doesn&apos;t go off the screen (especially with different locales) and that primary&#xA;label is placed in the consistent place."
+        errorLine1="    Edge(d)"
+        errorLine2="    ~~~~">
+        <location
+            file="src/test/R.kt"
+            line="31"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    Primary.Builder(d).too { it.setResponsiveContentInsetEnabled(true) }"
+        errorLine2="    ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/R.kt"
+            line="20"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    PB(d).map1 { it.setResponsiveContentInsetEnabled(true) }"
+        errorLine2="    ~~">
+        <location
+            file="src/test/R.kt"
+            line="21"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    PB(d).go { setResponsiveContentInsetEnabled(true) }"
+        errorLine2="    ~~">
+        <location
+            file="src/test/R.kt"
+            line="22"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    using(PB(d)) { setResponsiveContentInsetEnabled(true) }"
+        errorLine2="          ~~">
+        <location
+            file="src/test/R.kt"
+            line="23"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val a = PB(d)"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="24"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val b = PB(d)"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="26"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val c = PB(d).conf { }.setResponsiveContentInsetEnabled(true)"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="28"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val e = PB(d).conf { setResponsiveContentInsetEnabled(false) }"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="29"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val g = PB(d).conf { }"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="30"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    PB(d)"
+        errorLine2="    ~~">
+        <location
+            file="src/test/R.kt"
+            line="32"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    y!!.setContent(PB(d).build())"
+        errorLine2="                   ~~">
+        <location
+            file="src/test/R.kt"
+            line="51"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val (p, q) = PB(d) to PB(d)"
+        errorLine2="                 ~~">
+        <location
+            file="src/test/R.kt"
+            line="53"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val (p, q) = PB(d) to PB(d)"
+        errorLine2="                          ~~">
+        <location
+            file="src/test/R.kt"
+            line="53"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val v by lazy { PB(d) }"
+        errorLine2="                    ~~">
+        <location
+            file="src/test/R.kt"
+            line="55"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="class R6(d: DeviceParameters, val b: PB = PB(d)) {"
+        errorLine2="                                          ~~">
+        <location
+            file="src/test/R.kt"
+            line="60"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="class R6(d: DeviceParameters, val b: PB = PB(d)) {"
+        errorLine2="                                          ~~">
+        <location
+            file="src/test/R.kt"
+            line="60"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val f = PB(d)"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="61"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val g = PB(d).conf { setResponsiveContentInsetEnabled(true) }"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="62"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    var h: PB = PB(d).also { x -> x.setResponsiveContentInsetEnabled(true) }"
+        errorLine2="                ~~">
+        <location
+            file="src/test/R.kt"
+            line="63"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="        @JvmStatic fun s(d: DeviceParameters) = PB(d)"
+        errorLine2="                                                ~~">
+        <location
+            file="src/test/R.kt"
+            line="68"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="        @JvmStatic fun s(d: DeviceParameters) = PB(d)"
+        errorLine2="                                                ~~">
+        <location
+            file="src/test/R.kt"
+            line="68"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    PB(d).apply { setResponsiveContentInsetEnabled(true) }"
+        errorLine2="    ~~">
+        <location
+            file="src/test/R.kt"
+            line="79"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val a = PB(d).apply { }.setResponsiveContentInsetEnabled(true)"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="80"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val b = PB(d)"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="81"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val c = PB(d).also { x -> x.setResponsiveContentInsetEnabled(true) }"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="83"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val a = PB(d)"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="89"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    PB(d).conf { k.setResponsiveContentInsetEnabled(true) }"
+        errorLine2="    ~~">
+        <location
+            file="src/test/R.kt"
+            line="91"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    with(k) { PB(d).conf { setResponsiveContentInsetEnabled(true) } }"
+        errorLine2="              ~~">
+        <location
+            file="src/test/R.kt"
+            line="92"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    PB(d).conf { with(k) { setResponsiveContentInsetEnabled(true) } }"
+        errorLine2="    ~~">
+        <location
+            file="src/test/R.kt"
+            line="93"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    PB(d).on()"
+        errorLine2="    ~~">
+        <location
+            file="src/test/R.kt"
+            line="101"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    PB(d).setResponsiveContentInsetEnabled(true, 1)"
+        errorLine2="    ~~">
+        <location
+            file="src/test/R.kt"
+            line="102"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val a = PB(d); a.on()"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="103"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val b = PB(d); listOf(b).forEach { it.setResponsiveContentInsetEnabled(true) }"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="104"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutPrimaryLayoutResponsive"
+        severity="Warning"
+        message="PrimaryLayout used, but responsiveness isn&apos;t set: Please call&#xA;`setResponsiveContentInsetEnabled(true)` for the best results across&#xA;different screen sizes."
+        category="Correctness"
+        priority="5"
+        summary="ProtoLayout Material PrimaryLayout should be used with responsive behaviourto ensure the best behaviour across different screen sizes and locales."
+        explanation="It is highly recommended to use the latest setResponsiveInsetEnabled(true) when you&apos;re&#xA;using the ProtoLayout&apos;s PrimaryLayout.&#xA;&#xA;This is will take care of all inner padding to ensure that content of labels and bottom&#xA;chip doesn&apos;t go off the screen (especially with different locales)."
+        errorLine1="    val g = PB(d); val h = g::setResponsiveContentInsetEnabled; h(true)"
+        errorLine2="            ~~">
+        <location
+            file="src/test/R.kt"
+            line="107"
+            column="13"/>
+    </issue>
+
+</issues>

@@ -266,7 +266,7 @@ impl LintCheck for Check {
             b = tree.parent_of(x);
         }
         let Some(binary) = b else { return };
-        let mut cx = Cx { f, names: Vec::new(), full: false };
+        let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
         // A plain `SDK_INT` that is the file's own (lint resolves it to no field).
         let plain = !tree.parent_of(n).is_some_and(|q| matches!(tree.k(q), K::DotQualified | K::SafeQualified) && tree.last_child(q) == Some(n));
         if plain && cx.unqualified_sdk_int(n) != Ok(true) {
@@ -291,13 +291,7 @@ impl LintCheck for Check {
             // lint decodes the full SDK int into a major and minor version; greenlight does not.
             return;
         }
-        let mut c = Vec::new();
-        for (kind, name) in &cx.names {
-            c.push(*kind);
-            c.extend_from_slice(name);
-            c.push(b',');
-        }
-        out.fact(CHECK, binary, f.span(binary).0, &a, f.text(binary), &c, 0);
+        out.fact(CHECK, binary, f.span(binary).0, &a, f.text(binary), &cx.noted(), 0);
     }
 
     fn wants_project(&self) -> bool {
@@ -502,8 +496,8 @@ fn parse_opt_u32(b: &[u8]) -> Option<u32> {
 }
 
 /// Whether the project declares one of the `,`-separated names a fact notes (`f` + a function,
-/// `p` + a property): lint would have looked into that declaration.
-fn unsure_names(p: &Project, names: &[u8]) -> bool {
+/// `c` + a class, `p` + a property): lint would have looked into that declaration.
+pub(super) fn unsure_names(p: &Project, names: &[u8]) -> bool {
     names.split(|&b| b == b',').filter(|s| !s.is_empty()).any(|s| match s[0] {
         b'f' => p.declares_function(&s[1..]),
         _ => p.declares(&s[1..]),
@@ -590,24 +584,35 @@ fn is_sdk_int(f: &KtFile, n: u32) -> bool {
 /// annotations greenlight does not read (`@SdkSuppress`, Robolectric's `@Config`, `@RequiresExtension`,
 /// one on an expression) or a level it cannot evaluate.
 fn target_annotation(cx: &mut Cx, n: u32) -> Result<Option<u32>, ()> {
-    let f = cx.f;
-    let tree = f.tree;
     let mut p = Some(n);
     while let Some(a) = p {
-        if tree.k(a) == K::Annotated && tree.children(a).any(|d| tree.k(d) == K::AnnotationEntry && target_kind(f, d) != Kind::None) {
-            return Err(());
+        if let Some(l) = target_annotation_on(cx, a)? {
+            return Ok(Some(l));
         }
-        for e in f.annotations(a) {
-            if let Some(l) = annotation_level(cx, e)? {
-                return Ok(Some(l));
-            }
-        }
-        p = tree.parent_of(a);
+        p = cx.f.tree.parent_of(a);
     }
-    if let Some(list) = tree.child(0, K::FileAnnotationList) {
-        for e in tree.children(list).filter(|&d| tree.k(d) == K::AnnotationEntry) {
-            if let Some(l) = annotation_level(cx, e)? {
-                return Ok(Some(l));
+    Ok(None)
+}
+
+/// `target_annotation` for one node: what is written on it, and for the file what its
+/// `@file:` annotations say.
+fn target_annotation_on(cx: &mut Cx, a: u32) -> Result<Option<u32>, ()> {
+    let f = cx.f;
+    let tree = f.tree;
+    if tree.k(a) == K::Annotated && tree.children(a).any(|d| tree.k(d) == K::AnnotationEntry && target_kind(f, d) != Kind::None) {
+        return Err(());
+    }
+    for e in f.annotations(a) {
+        if let Some(l) = annotation_level(cx, e)? {
+            return Ok(Some(l));
+        }
+    }
+    if tree.parent_of(a).is_none() {
+        if let Some(list) = tree.child(a, K::FileAnnotationList) {
+            for e in tree.children(list).filter(|&d| tree.k(d) == K::AnnotationEntry) {
+                if let Some(l) = annotation_level(cx, e)? {
+                    return Ok(Some(l));
+                }
             }
         }
     }
@@ -898,12 +903,14 @@ enum Sdk {
 struct Cx<'f, 'a> {
     f: &'f KtFile<'a>,
     /// Names whose declarations elsewhere in the project could change the answer: `f` + a
-    /// function, `p` + a property.
+    /// function, `c` + a class (or function), `p` + a property.
     names: Vec<(u8, Vec<u8>)>,
     /// An API level of 100000 or more was read: lint takes it for a full SDK int (major and minor
     /// version, `ApiLevel.isFullSdkInt`), which greenlight does not decode, so the constraints
     /// built from it are not lint's.
     full: bool,
+    /// The names read as a `Build.VERSION_CODES` constant.
+    codes: Vec<u32>,
 }
 
 impl<'f, 'a> Cx<'f, 'a> {
@@ -911,6 +918,17 @@ impl<'f, 'a> Cx<'f, 'a> {
         if !self.names.iter().any(|(k, n)| *k == kind && n == name) {
             self.names.push((kind, name.to_vec()));
         }
+    }
+
+    /// The names noted, as `unsure_names` reads them from a fact.
+    fn noted(&self) -> Vec<u8> {
+        let mut c = Vec::new();
+        for (kind, name) in &self.names {
+            c.push(*kind);
+            c.extend_from_slice(name);
+            c.push(b',');
+        }
+        c
     }
 
     /// The declaration of this file a simple name means at `at`, if the file has one.
@@ -1041,6 +1059,7 @@ impl<'f, 'a> Cx<'f, 'a> {
                     }
                 }
                 if let Some(l) = api_by_build_code(name) {
+                    self.codes.push(name_node);
                     // Codes past the platform greenlight compiles against may not resolve.
                     return if l > 35 { Err(()) } else { Ok(Some(l)) };
                 }
@@ -1197,6 +1216,8 @@ impl<'f, 'a> Cx<'f, 'a> {
                             }
                             match initializer(f, d) {
                                 Some(i) => self.constraint(deparenthesize(f, i), None, depth + 1),
+                                // An abstract one is its getter to lint, which goes by the name.
+                                None if min_sdk_from_method_name(f.text_str(e)).is_some() => Err(()),
                                 None => Ok(None),
                             }
                         }
@@ -1293,15 +1314,53 @@ impl<'f, 'a> Cx<'f, 'a> {
                 }
                 _ => Ok(None),
             },
-            K::Prefix | K::Binary => {
-                // Constant folding of literals (`!true`, `1 > 2`): not decided.
-                if tree.descendants(e).all(|d| !matches!(tree.k(d), K::NameRef | K::Call)) {
+            K::Prefix | K::Binary | K::If | K::BinaryWithType => {
+                // Constant folding of literals (`!true`, `1 > 2`) and of what holds one (`!on` with
+                // `val on = true`): not decided.
+                if self.may_be_constant(e) {
                     Err(())
                 } else {
                     Ok(None)
                 }
             }
             _ => Ok(None),
+        }
+    }
+
+    /// Whether `ConstantEvaluator` may have a value for an expression: of a variable of this file,
+    /// its initializer's; a name from elsewhere is noted.
+    fn may_be_constant(&mut self, e: u32) -> bool {
+        let f = self.f;
+        let tree = f.tree;
+        let e = deparenthesize(f, e);
+        match tree.k(e) {
+            K::NameRef => match self.resolve(e, f.text(e)) {
+                Some(d) => tree.k(d) != K::ValueParameter || f.own_token(d, T::Eq).is_some(),
+                None => {
+                    self.note(b'p', f.text(e));
+                    false
+                }
+            },
+            K::DotQualified | K::SafeQualified => {
+                let Some((recv, sel)) = qualified_parts(f, e) else { return true };
+                if f.text(sel) == b"SDK_INT" && is_sdk_int(f, sel) {
+                    return false;
+                }
+                if tree.k(sel) == K::NameRef {
+                    self.note(b'p', f.text(sel));
+                }
+                self.may_be_constant(recv)
+            }
+            K::Prefix => tree.last_child(e).is_none_or(|x| self.may_be_constant(x)),
+            K::BinaryWithType => tree.first_child(e).is_none_or(|x| self.may_be_constant(x)),
+            K::Binary => {
+                let (Some(l), Some(r)) = (tree.first_child(e), tree.last_child(e)) else { return true };
+                let (l, r) = (self.may_be_constant(l), self.may_be_constant(r));
+                // One side can decide these.
+                if matches!(f.op_kind(e), T::AndAnd | T::OrOr) { l || r } else { l && r }
+            }
+            K::Call | K::When | K::Try | K::IsExpr | K::Postfix | K::ArrayAccess | K::This | K::Null => false,
+            _ => true,
         }
     }
 
@@ -1340,14 +1399,12 @@ impl<'f, 'a> Cx<'f, 'a> {
             match tree.k(c) {
                 K::Fun | K::PropertyAccessor | K::SecondaryConstructor | K::PrimaryConstructor => {
                     let local = tree.k(c) == K::Fun && is_local_fun(f, c);
-                    let anonymous = tree.parent_of(c).and_then(|b| tree.parent_of(b)).is_some_and(|o| {
-                        tree.k(o) == K::ObjectDeclaration && tree.parent_of(o).is_some_and(|l| tree.k(l) == K::ObjectLiteral)
-                    });
-                    if !local && !anonymous {
+                    let member = if tree.k(c) == K::PropertyAccessor { tree.parent_of(c).unwrap_or(c) } else { c };
+                    if !local && !in_object_literal(f, member) {
                         break;
                     }
                 }
-                K::Property if !is_local(f, c) => break,
+                K::Property if !is_local(f, c) && !in_object_literal(f, c) => break,
                 K::File | K::Script => break,
                 K::Binary if matches!(f.op_kind(c), T::AndAnd | T::OrOr) => {
                     let cc = if f.op_kind(c) == T::AndAnd { self.anded(c, Some(prev), 0)? } else { self.ored(c, Some(prev), 0)? };
@@ -1382,8 +1439,17 @@ impl<'f, 'a> Cx<'f, 'a> {
                     // invocation in the function's body.
                     if from_lambda && matches!(tree.k(prev), K::LambdaArgument | K::ValueArgumentList) {
                         if let Some(name) = callee_name(f, c) {
-                            self.note(b'f', name);
+                            // Or in the constructor's.
+                            self.note(if name[0].is_ascii_uppercase() { b'c' } else { b'f' }, name);
                         }
+                    }
+                }
+                // The same of a constructor called for a superclass, by `this(…)` or for an enum entry.
+                K::SuperTypeCallEntry | K::ConstructorDelegationCall | K::EnumEntry if from_lambda && tree.k(prev) == K::ValueArgumentList => {
+                    let class = tree.child(c, K::TypeReference).map(|t| f.text(t)).filter(|t| t.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_'));
+                    match class {
+                        Some(name) if !imports(f).any(|i| i.alias.is_some() && i.local_name() == name) => self.note(b'c', name),
+                        _ => return Err(()),
                     }
                 }
                 _ => {}
@@ -1498,7 +1564,7 @@ fn has_checks_sdk(f: &KtFile, d: u32) -> bool {
 }
 
 /// A Kotlin integer literal's value (`Int` only: a `Long` literal is no `Int` to lint).
-fn int_literal(t: &[u8]) -> Option<i64> {
+pub(super) fn int_literal(t: &[u8]) -> Option<i64> {
     let s: String = std::str::from_utf8(t).ok()?.chars().filter(|&c| c != '_').collect();
     if s.ends_with(['L', 'l', 'u', 'U']) {
         return None;
@@ -1515,7 +1581,7 @@ fn int_literal(t: &[u8]) -> Option<i64> {
 
 /// `VersionChecks.getMinSdkVersionFromMethodName`: `Some` when a method's name reads as a version
 /// check (`isAtLeastQ`, `isRunningSOrLater`, `hasApi30`).
-fn min_sdk_from_method_name(name: &str) -> Option<i64> {
+pub(super) fn min_sdk_from_method_name(name: &str) -> Option<i64> {
     const PREFIXES: &[&str] = &["isAtLeast", "isRunning", "is", "runningOn", "running", "has"];
     const SUFFIXES: &[&str] = &["OrLater", "OrAbove", "OrHigher", "OrNewer", "Sdk"];
     let prefix = PREFIXES.iter().find(|p| name.starts_with(**p))?;
@@ -1714,19 +1780,44 @@ fn unconditionally_exits(f: &KtFile, node: u32) -> bool {
     }
 }
 
+/// Whether a declaration is a member of an object literal (`UAnonymousClass`): the checks around
+/// the object hold in it.
+fn in_object_literal(f: &KtFile, member: u32) -> bool {
+    f.tree.parent_of(member).and_then(|b| f.tree.parent_of(b)).is_some_and(|o| {
+        f.tree.k(o) == K::ObjectDeclaration && f.tree.parent_of(o).is_some_and(|l| f.tree.k(l) == K::ObjectLiteral)
+    })
+}
+
 /// The expression a `when` entry runs: what follows its conditions.
 fn when_entry_body(f: &KtFile, entry: u32) -> Option<u32> {
     f.tree.last_child(entry).filter(|&b| !matches!(f.tree.k(b), K::WhenConditionExpr | K::WhenConditionInRange | K::WhenConditionIsPattern | K::WhenGuard))
 }
 
-/// `VersionChecks.findPrecedingVersionCheckExitConstraints`: narrows `env` by every version check
-/// before `node` that leaves when it fails (`if (SDK_INT < 26) return`, an `if` whose `else`
-/// leaves, a `when` whose failing cases leave). lint walks up through every expression around
-/// `node` (out of lambdas, local functions and local classes too, to the outermost function or
-/// property) and, at each, looks at every `if` and `when` that ends before `node`, however deep
-/// (`VersionCheckWithExitFinder`). `Err` when one of them cannot be decided.
-fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
-    let f = cx.f;
+/// What a constructor runs before `at`, an `init` block or a secondary constructor come through
+/// from `child`: to UAST its body is the superclass's call, every `init` block and its own block in one.
+fn initialized_before(f: &KtFile, at: u32, child: u32) -> Vec<u32> {
+    let tree = f.tree;
+    let Some(body) = tree.parent_of(at).filter(|&b| tree.k(b) == K::ClassBody) else { return Vec::new() };
+    let Some(class) = tree.parent_of(body) else { return Vec::new() };
+    match tree.k(at) {
+        K::ClassInitializer => {}
+        // The `init` blocks are in the primary constructor, else in each one that calls no other
+        // of the class.
+        K::SecondaryConstructor => {
+            let to_this = tree.child(at, K::ConstructorDelegationCall).is_some_and(|d| f.tok(f.tok_range(d).start).kind == T::This);
+            if to_this || tree.k(child) == K::ConstructorDelegationCall || tree.child(class, K::PrimaryConstructor).is_some() {
+                return Vec::new();
+            }
+        }
+        _ => return Vec::new(),
+    }
+    let supers = tree.child(class, K::SuperTypeList).into_iter().flat_map(|l| tree.children(l)).filter(|&s| tree.k(s) == K::SuperTypeCallEntry);
+    supers.chain(tree.children(body).take_while(|&m| tree.k(at) != K::ClassInitializer || m != at).filter(|&m| tree.k(m) == K::ClassInitializer)).collect()
+}
+
+/// Every `if` and `when` that ends before `node`, however deep, in the outermost function,
+/// accessor, initializer or property around it.
+fn checks_before(f: &KtFile, node: u32) -> Vec<u32> {
     let tree = f.tree;
     // The outermost function, accessor, initializer or property around `node`.
     let mut top = None;
@@ -1737,12 +1828,13 @@ fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
         }
         cur = tree.parent_of(p);
     }
-    let Some(top) = top else { return Ok(()) };
+    let Some(top) = top else { return Vec::new() };
     let mut before: Vec<u32> = Vec::new();
     let mut child = node;
     let mut cur = tree.parent_of(node);
     while let Some(p) = cur {
         let mut earlier: Vec<u32> = tree.children(p).take_while(|&s| s != child).collect();
+        earlier.extend(initialized_before(f, p, child));
         earlier.reverse();
         // Depth first, in source order: every `if` and `when` of what comes before.
         while let Some(n) = earlier.pop() {
@@ -1759,12 +1851,24 @@ fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
         child = p;
         cur = tree.parent_of(p);
     }
+    before
+}
+
+/// `VersionChecks.findPrecedingVersionCheckExitConstraints`: narrows `env` by every version check
+/// before `node` that leaves when it fails (`if (SDK_INT < 26) return`, an `if` whose `else`
+/// leaves, a `when` whose failing cases leave). lint walks up through every expression around
+/// `node` (out of lambdas, local functions and local classes too, to the outermost function or
+/// property) and, at each, looks at every `if` and `when` that ends before `node`, however deep
+/// (`VersionCheckWithExitFinder`). `Err` when one of them cannot be decided.
+fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
+    let f = cx.f;
+    let tree = f.tree;
     let mut narrow = |c: C| {
         if c.sdk == 0 && !c.is_empty() {
             *env = env.and(&c);
         }
     };
-    for n in before {
+    for n in checks_before(f, node) {
         if tree.k(n) == K::If {
             let Some(cond) = tree.child(n, K::Condition).and_then(|c| tree.first_child(c)) else { continue };
             let leaves = |branch: K| tree.child(n, branch).is_some_and(|b| unconditionally_exits(f, b));
@@ -1831,7 +1935,7 @@ fn preceding_exits(cx: &mut Cx, node: u32, env: &mut C) -> Result<(), ()> {
 /// `if`/`when`/`&&`/`||` version checks, early-return `if` guards, and `@RequiresApi`/`@TargetApi`
 /// (independent of module `minSdk`). Returns `None` if an unmodelled guard is present.
 fn effective_bounds_at(f: &KtFile, node: u32) -> Option<(u32, Option<u32>)> {
-    let mut cx = Cx { f, names: Vec::new(), full: false };
+    let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
     let outer = cx.within(node).ok()?;
     let target = target_annotation(&mut cx, node).ok()?;
     if !cx.names.is_empty() || cx.full {
@@ -1867,11 +1971,82 @@ pub(super) fn effective_min_at(f: &KtFile, node: u32, min_sdk: u32) -> Option<u3
     Some(base.max(guard_min))
 }
 
+/// Whether `node` runs only from API level `api` up, as detectors outside lint ask it, each
+/// question by itself: a version check around it (`VersionChecks.isWithinVersionCheckConditional`),
+/// one before it that leaves (`isPrecededByVersionCheckExit`), or a `@RequiresApi` or
+/// `@TargetApi` on any declaration around it, not only the nearest as in `effective_min_at`.
+/// With `api` 0 any version check or annotation will do. The module's `minSdk` is not asked.
+///
+/// `None`: not certain. With `false` come the names (for `unsure_names`) lint would have looked
+/// into had the project declared them, and the nodes read as a constant of `Build.VERSION_CODES` by
+/// their name alone.
+pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u8>, Vec<u32>)> {
+    // lint goes by the name of the variable: a local `SDK_INT` is a version check too, a member not
+    // always.
+    let own = |n: u32| f.tree.k(n) == K::NameRef && f.text(n) == b"SDK_INT" && matches!(super::tile_service_activity::types::resolve_name_scoped(f, n, b"SDK_INT"), (super::tile_service_activity::types::Found::Decl(_), _));
+    let outermost = std::iter::successors(Some(node), |&n| f.tree.parent_of(n)).take_while(|&n| f.tree.parent_of(n).is_some()).last();
+    if outermost.is_some_and(|d| f.tree.descendants(d).any(own)) {
+        return None;
+    }
+    let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
+    let covers = |c: &C| c.is_empty() || c.iv.from_inclusive() >= i64::from(api);
+    let mut guarded = cx.within(node).ok()?.is_some_and(|c| covers(&c));
+    let all = C::at_least(0);
+    let mut env = all.clone();
+    preceding_exits(&mut cx, node, &mut env).ok()?;
+    guarded |= env.iv != all.iv && covers(&env);
+    let mut at = Some(node);
+    while let Some(n) = at {
+        let mut from = target_annotation_on(&mut cx, n).ok()?;
+        // An `init` block and a superclass's arguments are in the constructor to UAST.
+        if matches!(f.tree.k(n), K::ClassInitializer | K::SuperTypeCallEntry) {
+            let class = f.tree.parent_of(n).and_then(|l| f.tree.parent_of(l));
+            if let Some(c) = class.and_then(|c| f.tree.child(c, K::PrimaryConstructor)) {
+                from = from.max(target_annotation_on(&mut cx, c).ok()?);
+            }
+        }
+        guarded |= from.is_some_and(|l| l >= api);
+        at = f.tree.parent_of(n);
+    }
+    if cx.full {
+        return None;
+    }
+    Some((guarded, cx.noted(), cx.codes))
+}
+
+/// The branches of the version checks before `node` that `unconditionally_exits` does not take for
+/// leaving. lint does where one calls a function that returns `Nothing`, which takes types to tell:
+/// a caller of `guarded_at` that has them asks here.
+pub(super) fn staying_branches(f: &KtFile, node: u32) -> Vec<u32> {
+    let tree = f.tree;
+    let on_level = |cond: u32| {
+        let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
+        !matches!(cx.constraint(cond, None, 0), Ok(None)) || !cx.names.is_empty()
+    };
+    let mut out = Vec::new();
+    for n in checks_before(f, node) {
+        if tree.k(n) == K::If {
+            if tree.child(n, K::Condition).and_then(|c| tree.first_child(c)).is_some_and(on_level) {
+                out.extend([K::Then, K::Else].into_iter().filter_map(|b| tree.child(n, b)));
+            }
+            continue;
+        }
+        let entries: Vec<u32> = tree.children(n).filter(|&x| tree.k(x) == K::WhenEntry).collect();
+        let subject = tree.children(n).any(|x| tree.k(x) != K::WhenEntry);
+        let on = |e: u32| tree.children(e).filter(|&c| tree.k(c) == K::WhenConditionExpr).filter_map(|c| tree.first_child(c)).any(on_level);
+        if subject || entries.iter().any(|&e| on(e)) {
+            out.extend(entries.iter().filter_map(|&e| when_entry_body(f, e)));
+        }
+    }
+    out.retain(|&b| !unconditionally_exits(f, b));
+    out
+}
+
 /// Compute the effective inclusive upper-bound API level guaranteed by enclosing `SDK_INT`
 /// version checks around `node` (`VersionChecks.getOuterVersionCheckConstraint`), or `None` if
 /// unbounded or an unmodelled guard is present.
 pub(super) fn outer_max_at(f: &KtFile, node: u32) -> Option<u32> {
-    let mut cx = Cx { f, names: Vec::new(), full: false };
+    let mut cx = Cx { f, names: Vec::new(), full: false, codes: Vec::new() };
     let outer = cx.within(node).ok()?;
     let target = target_annotation(&mut cx, node).ok()?;
     let mut env = C::at_least(1);

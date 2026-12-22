@@ -40,6 +40,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "androidx_lifecycle",
     "androidx_navigation",
     "androidx_navigation_compose",
+    "androidx_protolayout",
     "androidx_recyclerview",
     "androidx_startup",
     "androidx_uiautomator",

@@ -1022,7 +1022,12 @@ fn handle_scope_function_call(cx: &mut Typed, call: u32, h: &mut impl DataFlowHa
         Some(true) => {}
         Some(false) => return false,
         None => {
-            if matches!(tracked_receiver(cx, call, st), TrackedRecv::Tracked(_) | TrackedRecv::Unknown) {
+            let subject = psi::value_args(cx.f, call).next().filter(|_| name == b"with").and_then(|a| psi::arg_expression(cx.f, a));
+            let given = subject.is_some_and(|e| {
+                let e = skip_parens_down(cx.f, e);
+                st.is_tracked_expr(cx, e)
+            });
+            if given || matches!(tracked_receiver(cx, call, st), TrackedRecv::Tracked(_) | TrackedRecv::Unknown) {
                 st.uncertain = true;
             }
             return false;

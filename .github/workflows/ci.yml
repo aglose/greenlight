@@ -152,11 +152,12 @@ jobs:
         if: steps.gradle-home.outputs.cache-hit != 'true'
         run: gradle --stop
 
-  # The required check for the jobs above. `always()`, here and in `linux-arm64`: without it a failed
-  # part would skip this job, and a skipped required check counts as passed.
+  # The required check for the jobs above. The `if`, here and in `linux-arm64`: without it a failed
+  # part would skip this job, and a skipped required check counts as passed. Not `always()`: a run
+  # that a new push cancels would still wait for a runner for this job, and the new run for that.
   test:
     needs: [tests, gradle]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
@@ -240,7 +241,7 @@ jobs:
   # The required check for the arm64 jobs.
   linux-arm64:
     needs: tests-arm64
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:

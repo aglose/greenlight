@@ -17,7 +17,7 @@ pub static NOT_PORTED: &[(Origin, &str, &str, bool, &str)] = &[
 mod tests {
     use super::NOT_PORTED;
     use crate::rules::{detekt, lint, Origin};
-    use std::collections::HashSet;
+    use std::collections::{BTreeSet, HashSet};
     use std::path::{Path, PathBuf};
 
     #[test]
@@ -57,27 +57,41 @@ mod tests {
             }
         }
         let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/rules");
-        // Each family with what every one of its rules' files has, and no other file.
-        for (family, mark) in [
-            ("detekt", "pub const IMPLEMENTED: bool"),
-            ("lint", "pub const IMPLEMENTED: bool"),
-            ("ktlint", "impl KtRule for Rule"),
-            ("own", "pub static REMEDY: Remedy"),
+        // Each family with the macro its list is in, and what every one of its rules' files has, and
+        // no other file.
+        for (family, list, mark) in [
+            ("detekt", "rules!", "pub const IMPLEMENTED: bool"),
+            ("lint", "checks!", "pub const IMPLEMENTED: bool"),
+            ("ktlint", "ported!", "impl KtRule for Rule"),
+            ("own", "own_rules!", "pub static REMEDY: Remedy"),
         ] {
-            let list = std::fs::read_to_string(rules.join(family).join("mod.rs")).unwrap();
-            let listed: HashSet<&str> = list.lines().filter_map(|l| l.trim().strip_suffix(',')).collect();
-            let mut all = Vec::new();
-            files(&rules.join(family), &mut all);
-            let (mut found, mut left_out) = (0, Vec::new());
-            for file in all.iter().filter(|f| std::fs::read_to_string(f).unwrap().contains(mark)) {
-                found += 1;
-                let module = if file.ends_with("mod.rs") { file.parent().unwrap() } else { file };
-                if !listed.contains(module.file_stem().unwrap().to_str().unwrap()) {
-                    left_out.push(file.strip_prefix(&rules).unwrap().display().to_string());
+            let dir = rules.join(family);
+            let text = std::fs::read_to_string(dir.join("mod.rs")).unwrap();
+            let (_, list) = text.split_once(&format!("\n{list} {{\n")).unwrap();
+            let (list, _) = list.split_once("\n}\n").unwrap();
+            let mut listed = BTreeSet::new();
+            // `own` lists its rules by set, which is a directory.
+            let mut set = PathBuf::new();
+            for line in list.lines().map(|l| l.split("//").next().unwrap().trim()) {
+                match line.strip_suffix(" {") {
+                    Some(name) => set = PathBuf::from(name),
+                    None if line == "}" => set = PathBuf::new(),
+                    None => listed.extend(line.split(',').map(str::trim).filter(|n| !n.is_empty()).map(|n| set.join(n))),
                 }
             }
-            assert!(found > 40, "{family}: only {found} rule files found: is {mark:?} still what they have?");
+            let mut all = Vec::new();
+            files(&dir, &mut all);
+            let is_rule = |f: &&PathBuf| std::fs::read_to_string(f).unwrap().contains(mark);
+            let module = |f: &PathBuf| {
+                let f = if f.ends_with("mod.rs") { f.parent().unwrap() } else { f };
+                f.strip_prefix(&dir).unwrap().with_extension("")
+            };
+            let found: BTreeSet<PathBuf> = all.iter().filter(is_rule).map(module).collect();
+            let left_out: Vec<_> = found.difference(&listed).collect();
             assert!(left_out.is_empty(), "not in the list of src/rules/{family}/mod.rs, so never run: {left_out:?}");
+            // Without this the check above could pass by finding no rules.
+            let unmarked: Vec<_> = listed.difference(&found).collect();
+            assert!(unmarked.is_empty(), "src/rules/{family}: the files of these rules do not have {mark:?}: {unmarked:?}");
         }
     }
 }

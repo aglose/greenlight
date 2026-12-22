@@ -32,7 +32,8 @@
 #   and that the archive runs as installed and in clean containers) does not depend on optimization.
 #   A pull request that changes [profile.release], tools/release/build.sh or this file builds in
 #   full. A tag always does, and has no draft unless every leg passed; so does a manual run, which
-#   tries a branch's full build before its tag (`gh workflow run release.yml --ref BRANCH`).
+#   tries a branch's full build, but for PGO, before its tag
+#   (`gh workflow run release.yml --ref BRANCH`).
 # - A new push to a pull request cancels its older run; tag and release runs always finish.
 #
 # Assets: a contract. action.yml, scripts/install.sh, Cargo.toml's binstall metadata and the

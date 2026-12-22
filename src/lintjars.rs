@@ -54,7 +54,9 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "compose_stability",
     "compose_ui",
     "glance_wear_xml",
+    "remote_compose",
     "timber",
+    "wear_remote_material3",
 ];
 
 /// The ids of the issues of `LIBRARY_CHECKS`, cached for the process.

@@ -369,6 +369,49 @@ does not compile). Left to lint:
   non-inline one of navigation-compose. Before 2.7 it reports no `getBackStackEntry` at all: 2.4's
   lint.jar has another message and does not look at the keys. No fixture holds this: the class path
   the fixtures run with has one version of the library.
+## Remote Compose (`remote_compose.rs`, `wear_remote_material3.rs`)
+
+Measured against lint 9.6 with `remote-creation-compose` 1.0.0-alpha26 and Wear's
+`remote-material3` 1.0.0-alpha18, on androidx's own Remote Compose sources and samples, and on
+Compose's with their composables made remote. `RemoteCompositionLocalUsage` and
+`RemoteModifierParameter` reproduce every finding of `composition_local` and `modifier_parameter`.
+Left to lint (`parameter_types`: 38 missed, `imports`: 35, `scopes`: 25, `receivers`: 22,
+`shadows`: 9, `context_parameters`: 3, `counts`: 3):
+
+- **An annotation through a typealias of another file** (`typealias Remote = RemoteComposable`),
+  when the file itself never says `RemoteComposable`.
+- **What does not resolve:** a parameter before the modifier, or a function's inferred result,
+  whose type is unknown; a name in a class with a supertype that is local to a function
+  (`wear_remote_material3/object`: 1 missed); a name in the lambda of a call that does not resolve,
+  as its receiver may have a member called so.
+- **A name that something nearer may hide**, which the resolver does not look at: a context
+  parameter called so, any context receiver, and a class of that name in a superclass (lint lets
+  only one with an object of its own hide a value).
+- **A name that the project also declares inside a class or as an extension**, where an implicit
+  receiver may have it and greenlight cannot tell: a receiver that is cast (`this is A`, a contract,
+  a check of what `with` is given), and a lambda whose place does not say whether it has a receiver
+  (the last of a block, a `fun interface` with one, a cast, a type argument).
+- **A parameter before the modifier, or the modifier, of a nullable or generic value class**, which
+  UAST sees as what the class wraps or as the class, and a type parameter bounded by another.
+- **An import that does not resolve, or brings in a class where only a value will do**, and any
+  import of one name for two classes, which silences the file (it does not compile). For the Wear
+  pair also an object through a typealias (`wear_remote_material3/imports`: 16 missed).
+- **An inferred result** of a call through `invoke`, of an operator a class declares and of a lambda
+  that returns `Unit` early.
+- **The arguments of an annotation.** lint reads those of an annotation that resolves, in some
+  places; a `CompositionLocal` there does not compile.
+- **Files greenlight cannot parse in full**: the context parameters of an anonymous function
+  (`context(a: A) fun() { … }`), an explicit backing field.
+- **How often lint repeats a finding** (a `@JvmStatic` function of a companion is two methods to
+  it): once where a type in the signature is unknown, as a value class there makes it one. Not at
+  all in an accessor whose context parameter's type is unknown.
+- **`LocalContentColorUsage` and `LocalTextStyleUsage` never fire on the published library**, in
+  lint 9.6 as here (`wear_remote_material3/library`, `source`: 0 findings): the detectors ask for an
+  element *named* `LocalContentColor`, and Wear Material's is a property, to lint its getter
+  `getLocalContentColor`. Only an object of that name is reported (`object`), which is what the
+  detectors' own tests declare. lint also reports private properties, locals and parameters called
+  so in a file of the library's own package, and the construction of a class called so; greenlight
+  does not (5 missed).
 
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 

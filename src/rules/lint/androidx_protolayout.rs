@@ -68,7 +68,7 @@ pub static ISSUES: &[&RuleMeta] = &[&MIN_SCHEMA, &PRIMARY_LAYOUT, &EDGE_CONTENT_
 pub static UNPORTED: &[(&str, &str)] = &[];
 
 const SCHEMA: &[&str] = &["androidx.wear.protolayout.expression.RequiresSchemaVersion"];
-const CHECKS_SDK: &[&str] = &["androidx.annotation.ChecksSdkIntAtLeast"];
+const CHECKS_SDK: &str = "androidx.annotation.ChecksSdkIntAtLeast";
 
 const SET_RESPONSIVE: &[u8] = b"setResponsiveContentInsetEnabled";
 
@@ -203,13 +203,46 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
         },
         None => Vec::new(),
     };
-    // A library's function or property that says which level it checks for: lint reads it.
-    let says_level = |n: &[u8]| std::str::from_utf8(&n[1..]).map_or(true, |n| cx.may_be_annotated(n, CHECKS_SDK));
-    if names.split(|&b| b == b',').filter(|n| !n.is_empty()).any(says_level) {
+    if !names.split(|&b| b == b',').filter(|n| !n.is_empty()).all(|n| says_no_level(cx, call, n)) {
         return;
     }
     let msg = format!("This API is not guaranteed to be available on the device (requires schema {}.{}).", schema.major, schema.minor);
     out.fact(NEEDS_SCHEMA, call, call_start(f, call), msg.as_bytes(), b"", &names, times);
+}
+
+/// Whether what a name `guarded_at` notes stands for around `call` is certain not to say, by a
+/// `@ChecksSdkIntAtLeast` on a library's declaration, which level it checks for: lint reads that.
+/// Each use of the name is resolved, whatever `may_be_annotated` says: that depends on whether the
+/// run keeps what it reads of the libraries. The project's declarations are left to `unsure_names`.
+fn says_no_level(cx: &mut Typed, call: u32, noted: &[u8]) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let (kind, name) = (noted[0], &noted[1..]);
+    if name == b"SDK_INT" {
+        return true;
+    }
+    let mut top = call;
+    while let Some(p) = tree.parent_of(top).filter(|&p| tree.k(p) != K::File) {
+        top = p;
+    }
+    let silent = |cx: &mut Typed, sig: &Sig| match sig.decl {
+        Some(_) => Some(()),
+        // The annotation is not for constructors (`Runnable { … }` is one to the resolver).
+        None if sig.kind == SigKind::Ctor => Some(()),
+        None => cx.own_method_anns(sig)?.iter().all(|a| *a.fq != *CHECKS_SDK).then_some(()),
+    };
+    tree.descendants(top).all(|n| match (kind, tree.k(n)) {
+        (b'f', K::Call) if callee_name(f, n) == Some(name) => cx.for_all_callees(n, |cx, c| silent(cx, &c.sig)).is_some(),
+        // Of a library's properties only a Java getter's annotations are read.
+        (b'p', K::NameRef) if f.text(n) == name => match cx.getter(n) {
+            Some(c) => silent(cx, &c.sig).is_some(),
+            None => {
+                let selector = tree.parent_of(n).and_then(|q| qualified_parts(f, q)).is_some_and(|(_, s)| s == n);
+                !selector && matches!(cx.sem.resolve_value(n, name), Val::Local(_))
+            }
+        },
+        _ => true,
+    })
 }
 
 /// What `getAnnotationInHierarchy` and `asSchemaAnnotation` find on a method.

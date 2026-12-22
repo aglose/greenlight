@@ -352,7 +352,8 @@ Measured against lint 9.6 with protolayout 1.4.2's `lint.jar` on the fixtures of
 - **Not reported by `ProtoLayoutMinSchema`**: versions that are not number literals
   (`minor = SCHEMA_300`); a call inside a lambda passed to a project function (lint looks for a
   version check around the lambda's call in that function), or under a check that names a
-  project function, or a parameter beside `||`; a call through an `invoke` that is not
+  project function or reads a property other than `SDK_INT` (but for a library's Java getter), or
+  a parameter beside `||`; a call through an `invoke` that is not
   certain; a call on `super` (`super.render()`), which the resolver does not follow; constructors
   chosen among overloads with as many parameters (`: this(3)`); two early returns that exclude
   the lower levels only together; a condition of a `when` branch joined by `&&` with another,

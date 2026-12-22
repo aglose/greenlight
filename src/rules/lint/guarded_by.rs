@@ -282,6 +282,14 @@ struct Fun {
     guards: Guards,
 }
 
+/// Whether a function may cast something the resolver does not know of.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Casts {
+    None,
+    Unlikely,
+    Some,
+}
+
 /// What of a property an access goes through.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Via {
@@ -735,7 +743,7 @@ struct Guarding<'x, 's, 'a> {
     /// What `is_overridden` found.
     overridden: FxMap<At, bool>,
     /// The functions and accessors that may cast something the resolver does not know of.
-    casts: FxMap<u32, bool>,
+    casts: FxMap<u32, Casts>,
     /// The types a function casts to, and whether it is `this` that it casts.
     cast_types: FxMap<u32, Rc<[(bool, Ty)]>>,
     classes: FxMap<At, Rc<Class>>,
@@ -1550,7 +1558,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 None => self.class_of(&r.ty),
             };
             if class.as_ref().is_none_or(|c| owner.as_ref().is_none_or(|o| self.inherits(c, o) == Some(false))) {
-                may_hide = may_hide || self.has_casts(n);
+                may_hide = may_hide || self.casts_around(n) != Casts::None;
                 continue;
             }
             // A receiver that may be null has no members, and one of a subclass no private ones:
@@ -1706,7 +1714,14 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// its own, or a use of an extension one of a member: the method has a smart cast the resolver
     /// does not follow (of an implicit receiver, by `===` or by a contract).
     fn may_be_cast(&mut self, n: u32, at: At) -> bool {
-        (self.read(at.0, |f| psi::receiver_type(f, at.1).is_some()) || self.is_overridden(at)) && self.has_casts(n) || self.is_hidden_by_cast(n, at)
+        let casts = self.casts_around(n);
+        let ext = casts != Casts::None && self.read(at.0, |f| psi::receiver_type(f, at.1).is_some());
+        let may_be = match casts {
+            Casts::None => false,
+            Casts::Unlikely if ext => self.has_member_like(at),
+            _ => ext || self.is_overridden(at),
+        };
+        may_be || self.is_hidden_by_cast(n, at)
     }
 
     /// Whether a type that the functions around cast something to has another member of the name,
@@ -1767,24 +1782,56 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     }
 
     /// Whether a function around a place has such a cast.
-    fn has_casts(&mut self, n: u32) -> bool {
-        let Some(m) = self.method_around(n) else { return false };
+    fn casts_around(&mut self, n: u32) -> Casts {
+        let Some(m) = self.method_around(n) else { return Casts::None };
         if let Some(&known) = self.casts.get(&m) {
             return known;
         }
         let f = self.f;
         let nodes: Vec<u32> = f.tree.descendants(m).collect();
-        let casts = nodes.into_iter().any(|x| match f.tree.k(x) {
-            K::This => is_cast(f, x),
-            // One that is a statement, as in `single { it === x }`, is no condition.
-            K::Binary => f.op_kind(x) == T::EqEqEq && !f.tree.parent_of(x).is_some_and(|p| f.tree.k(p) == K::Block),
-            K::Call => self.cx.callees_rc(x).is_ok_and(|all| {
-                all.iter().any(|c| c.sig.flags & flag::CONTRACT != 0 && (c.sig.decl.is_some() || !c.sig.owner.starts_with("kotlin") || &*c.sig.owner == "kotlin.test"))
-            }),
-            _ => false,
-        }) || self.has_casts(m);
+        let mut casts = self.casts_around(m);
+        for x in nodes {
+            casts = casts.max(match f.tree.k(x) {
+                K::This if is_cast(f, x) => Casts::Some,
+                // One that is a statement, as in `single { it === x }`, is no condition.
+                K::Binary if f.op_kind(x) == T::EqEqEq && !f.tree.parent_of(x).is_some_and(|p| f.tree.k(p) == K::Block) => Casts::Some,
+                K::Call => self.contract(x),
+                _ => Casts::None,
+            });
+            if casts == Casts::Some {
+                break;
+            }
+        }
         self.casts.insert(m, casts);
         casts
+    }
+
+    /// Whether a contract of what a call calls can make a smart cast.
+    fn contract(&mut self, call: u32) -> Casts {
+        let Ok(all) = self.cx.callees_rc(call) else { return Casts::None };
+        let mut casts = Casts::None;
+        for c in all.iter().filter(|c| c.sig.flags & flag::CONTRACT != 0) {
+            casts = casts.max(match c.sig.decl {
+                Some(id) => {
+                    let implies = self.read(id.0, |f| f.text_str(self.cx.sem.w.decl(id).node).contains("implies"));
+                    if implies { Casts::Some } else { Casts::None }
+                }
+                None if c.sig.owner.starts_with("kotlin") && &*c.sig.owner != "kotlin.test" => Casts::None,
+                // Of a library's contracts nothing else is known. Of a function that takes another
+                // they say how often that one is called.
+                None if c.sig.params.iter().any(|p| ty::fq_of(&p.ty).is_some_and(ty::is_fn_class)) => Casts::Unlikely,
+                None => Casts::Some,
+            });
+        }
+        casts
+    }
+
+    /// Whether a class of the project has a member of a function's or property's name.
+    fn has_member_like(&self, at: At) -> bool {
+        let w = self.cx.sem.w;
+        let Some(id) = self.decl_at(at) else { return true };
+        let name = &w.decl(id).name;
+        w.files.iter().any(|fs| fs.decls.iter().any(|d| d.name == *name && d.receiver.is_none() && d.parent != crate::sem::stub::NONE))
     }
 
     /// Whether a class of the project overrides a member.
@@ -1938,7 +1985,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         Some(false)
     }
 
-    /// What of the property an access goes to in the light classes.
+    /// What of a property an access goes through. goes to in the light classes.
     fn via(v: &Var, written: Option<bool>) -> Via {
         if v.odd || v.owner == Owner::Local {
             return Via::Unknown;

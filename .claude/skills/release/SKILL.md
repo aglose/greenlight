@@ -23,7 +23,8 @@ scripts unless a step fails and its output doesn't explain why.
   `timeout: 7200000`, then call `t3_background_wait` on the task ID, or end the turn and resume on
   the notification. Don't poll.
 - Exit codes: 0 done, 1 failed (output says what), 2 usage, 3 the draft awaits approval, 4 a
-  GitHub/network call failed. A 4 says nothing about the release: rerun the same command once.
+  GitHub/network call failed, or `R wait` ran out of time with the run still going. A 4 says nothing
+  about the release: rerun the same command once.
 
 ## 0. Where things stand
 
@@ -99,7 +100,7 @@ tag's run builds them, and `wait` takes as long as that.
 `tag` refuses when:
 - the tag or release already exists
 - Cargo.toml at the ref isn't X.Y.Z
-- the commit's checks failed or, without `--wait` (120 min, or `--wait MIN`), are still running or don't exist
+- the commit's checks failed or, without `--wait` (110 min, or `--wait MIN`), are still running or don't exist
 - a run of an earlier push of the tag is still going
 
 `--force` overrides the checks (so not together with `--wait`), and only on the user's say-so. `--ref REF` tags something other
@@ -139,7 +140,7 @@ and checks `greenlight --version`. That changes the user's machine, so use it on
 | Symptom | Do |
 |---|---|
 | `tag --wait`: a check failed on main | Nothing is tagged. Read the tails it printed. If it was the runner, run the `gh run rerun …` line it printed, then `R tag X.Y.Z --wait`. Else fix it on a branch, land it on main, and `R tag X.Y.Z --wait`. |
-| a build leg failed on the tag (`wait` exit 1) | Read the tails. No draft exists yet. Either release the next patch, or, if the user agrees, move the tag, in this order: `git push origin :refs/tags/vX.Y.Z` (main builds only a version that has no tag), land the fix on main, `R tag X.Y.Z --wait` (it drops the leftover local tag). |
+| a build leg failed on the tag (`wait` exit 1) | Read the tails. No draft exists yet. If it was the runner (a leg `cancelled` before it started, a network error), keep the tag: run the `gh run rerun …` line it printed, then `R wait X.Y.Z`. Else either release the next patch, or, if the user agrees, move the tag, in this order: `git push origin :refs/tags/vX.Y.Z` (main builds only a version that has no tag), land the fix on main, `R tag X.Y.Z --wait` (it drops the leftover local tag). |
 | `draft`: no archives (`download-artifact` or `test -s` failed) | They expired before the approval. `gh run rerun ID -R aglose/greenlight`, without `--failed`: the run looks for them again, and builds. |
 | `tag`: run of an earlier push still going | That run would draft the old commit's binaries. `gh run cancel ID -R aglose/greenlight`, then tag again. |
 | `draft`: "release exists" | Only with the user's OK: `gh release delete vX.Y.Z -R aglose/greenlight`, then `gh run rerun ID --failed -R aglose/greenlight`. |

@@ -96,10 +96,12 @@ Archive names are a contract, used by `action.yml`, `scripts/install.sh`, Cargo.
 
 - A leg failed on `main`: `release.sh tag --wait` prints the end of its log and the command to re-run
   it, for when it was the runner. Else fix it on `main`, and tag the commit that passed.
-- A leg failed on the tag: there is no draft. Delete the tag first (`git push origin :refs/tags/v1.2.3`),
-  because `main` builds only a version that has no tag. Then fix it on `main` and tag again as in
-  step 2, or go to the next patch version. If the fix landed before the tag was deleted, re-run all of
-  `main`'s `Release` run for that commit (`gh run rerun ID`, without `--failed`).
+- A leg failed on the tag: there is no draft. If it was the runner (a leg cancelled before it started,
+  a network error), keep the tag and re-run the leg: `gh run rerun ID --failed`. Else delete the tag
+  (`git push origin :refs/tags/v1.2.3; git tag -d v1.2.3`) before the fix lands, because `main` builds
+  only a version that has no tag. Then fix it on `main` and tag again as in step 2, or go to the next
+  patch version. If the fix landed before the tag was deleted, re-run all of `main`'s `Release` run
+  for that commit (`gh run rerun ID`, without `--failed`).
 - `draft` found no archives (they expired while it waited for approval): re-run all of the tag's run,
   not only its failed jobs, so that it looks for them again and builds.
 - `draft` failed with "release exists": the tag already has a release. If that release really

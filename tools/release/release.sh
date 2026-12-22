@@ -19,7 +19,8 @@
 # VERSION is X.Y.Z[-pre], with or without the `v`. Long output (build logs, failed job logs) goes
 # to files under $GREENLIGHT_RELEASE_LOGS (default $TMPDIR/greenlight-release); only a tail is
 # printed. Exit codes: 0 done, 1 failed, 2 usage, 3 (`wait`) the draft awaits approval,
-# 4 a GitHub/network call failed (not the release: retry).
+# 4 not known yet: a GitHub/network call failed, or `wait` ran out of time with the run still going
+# (not the release: retry).
 #
 # GREENLIGHT_REPO (aglose/greenlight) and GREENLIGHT_TAP (aglose/homebrew-tap) override the
 # repositories. Needs git and gh (logged in); `local` needs rustup/cargo.
@@ -290,7 +291,7 @@ cmd_tag() {
     case $1 in
       --ref) need "$@"; ref=$2; shift ;;
       --force) force=1 ;;
-      --wait) wait=120; case ${2:-} in ''|*[!0-9]*) ;; *) wait=$2; shift ;; esac ;;
+      --wait) wait=110; case ${2:-} in ''|*[!0-9]*) ;; *) wait=$2; shift ;; esac ;;
       *) usage ;;
     esac
     shift
@@ -314,8 +315,8 @@ cmd_tag() {
     git tag -d "$tag" > /dev/null
   fi
   # The commit's own checks (CI, and the Release run on main that built its archives) must be done
-  # and passed. --wait: until they are done, also after one failed, since GitHub gives the log of a
-  # failed job, and re-runs it, only when its run is over. Just after a merge there may be none yet.
+  # and passed. --wait: until they are done, or a run that failed is over (GitHub gives the log of a
+  # failed job, and re-runs it, only then). Just after a merge there may be none yet.
   local checks failed pending going last='' deadline=$(( $(date +%s) + wait * 60 )) more id
   while :; do
     more=''; [ "$(date +%s)" -ge "$deadline" ] || more=1
@@ -329,17 +330,16 @@ cmd_tag() {
     [ "$checks" = "$last" ] || say "checks on ${sha:0:9}: $checks"
     last=$checks
     [ -n "$more" ] || break
+    [ -z "$failed" ] || [ -z "$(failed_runs "$sha")" ] || break
     case "$pending $checks" in "0 ok=0 pending=0") ;; "0 "*) break ;; esac
     sleep 15
   done
   if [ -z "$force" ]; then
     if [ -n "$failed" ]; then
-      if [ "${pending:-0}" -eq 0 ]; then
-        for id in $(failed_runs "$sha"); do
-          show_failed "$id"
-          say "if that was the runner: gh run rerun $id --failed -R $REPO"
-        done
-      fi
+      for id in $(failed_runs "$sha"); do
+        show_failed "$id"
+        say "if that was the runner: gh run rerun $id --failed -R $REPO"
+      done
       die "not tagging a commit with failed checks (--force to anyway)"
     fi
     [ "${pending:-0}" -eq 0 ] || die "$pending check(s) still running on ${sha:0:9}: tag with --wait, or rerun when they finish (--force to tag now)"
@@ -378,13 +378,19 @@ cmd_wait() {
         say "ok: $tag $which run succeeded"
         [ "$which" = publish ] || say "next: release.sh notes $ver (publish only if that was the chosen stop)"
         return 0 ;;
-      completed/*) show_failed "$id"; die "$tag $which run $line" ;;
+      completed/*)
+        show_failed "$id"
+        say "if that was the runner: gh run rerun $id --failed -R $REPO, then release.sh wait $ver $which"
+        die "$tag $which run $line" ;;
     esac
     if [ "$event" = push ] && [ -n "$(pending_env_ids "$id")" ]; then
       say "waiting: the draft job needs approval of the '$ENVIRONMENT' environment (release.sh approve $ver)"
       exit 3
     fi
-    [ "$(date +%s)" -lt "$deadline" ] || die "still $line after $timeout min: $(run_url "$id")"
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      printf 'release.sh: STILL GOING after %s min, not failed (run wait again): %s: %s\n' "$timeout" "$line" "$(run_url "$id")" >&2
+      exit 4
+    fi
     sleep 30
   done
 }

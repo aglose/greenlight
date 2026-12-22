@@ -44,6 +44,12 @@
 //! - InvalidFragmentVersionForActivityResult (ActivityResultFragmentVersionDetector):
 //!   `registerForActivityResult` calls in a module whose resolved `androidx.fragment:fragment`
 //!   dependency (`.greenlight/model`) or Gradle `api("androidx.fragment:fragment:...")` is `< 1.3.0`.
+//! - FragmentGradleConfiguration (fragment-testing's and fragment-testing-manifest's
+//!   GradleConfigurationDetector): in a build script, a one-argument call (a statement of a lambda)
+//!   or an assignment whose value is a string that starts with `androidx.fragment:fragment-testing`,
+//!   by any other name than `debugImplementation`. Both libraries define the issue, the second for
+//!   `…:fragment-testing-manifest` only, so lint reports such a coordinate once for each of the two
+//!   `lint.jar`s it has loaded (`gradle_library`), and nothing when it has loaded none.
 //! - LaunchDuringComposition (ActivityResultLaunchDetector): calls to `launch` declared in
 //!   package `androidx.activity.compose` (e.g., `ManagedActivityResultLauncher.launch(input, options)`)
 //!   invoked during composition (`composable::in_composition`), including test sources.
@@ -66,6 +72,7 @@
 //! nothing is reported for it.
 
 use super::dataflow::{self, DataFlowHandler, FlowState, ResolvedRef};
+use super::gradle_library::{self, LintJar};
 use super::types::Typed;
 use crate::kotlin::T;
 use crate::rules::lint::bidirectional_text::uast_visits;
@@ -199,6 +206,16 @@ pub static INVALID_FRAGMENT_VERSION_FOR_ACTIVITY_RESULT: RuleMeta = RuleMeta {
     aliases: &[],
 };
 
+pub static FRAGMENT_GRADLE_CONFIGURATION: RuleMeta = RuleMeta {
+    id: "FragmentGradleConfiguration",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Error,
+    default_excludes: &[],
+    aliases: &[],
+};
+
 pub static LAUNCH_DURING_COMPOSITION: RuleMeta = RuleMeta {
     id: "LaunchDuringComposition",
     origin: Origin::Lint,
@@ -222,13 +239,13 @@ pub static ISSUES: &[&RuleMeta] = &[
     &USE_REQUIRE_INSTEAD_OF_GET,
     &DETACH_AND_ATTACH_SAME_FRAGMENT,
     &INVALID_FRAGMENT_VERSION_FOR_ACTIVITY_RESULT,
+    &FRAGMENT_GRADLE_CONFIGURATION,
     &LAUNCH_DURING_COMPOSITION,
 ];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
 pub static UNPORTED: &[(&str, &str)] = &[
     ("ContextCastToActivity", "silent in lint 9.6 with activity-compose 1.13.0, 1.13.1 and 1.14.0-alpha03 (the newest release), measured on the command line and in a Gradle build: their detector wants the receiver of `.current` to resolve to a declaration named `LocalContext`, and lint 9.6 resolves the compiled property to its getter, `getLocalContext` (the same detector does report a `@JvmField LocalContext`). androidx-main accepts the getter's name too: a release that has that will report, and the issue id alone does not tell it from the ones before"),
-    ("FragmentGradleConfiguration", "a build-script check defined twice under this id (fragment-testing and fragment-testing-manifest): how many incidents lint makes depends on which of the two jars the dependency graph loads; Groovy scripts are not parsed"),
 ];
 
 const DIALOG_FRAGMENT: &[u8] = b"DialogFragment";
@@ -264,6 +281,19 @@ const ACT_RESULT_CALL: u16 = 13;
 /// `InvalidFragmentVersionForActivityResult`: a Gradle `api("androidx.fragment:fragment:<ver>")`
 /// call with version < 1.3.0.
 const GRADLE_API_FRAG: u16 = 14;
+/// A build script's statement with a fragment-testing coordinate, outside `debugImplementation`
+/// (`n` 1 for fragment-testing-manifest).
+const TESTING_DEPENDENCY: u16 = 15;
+/// `gradle_library::record_declarations`, in a script with such a statement.
+const TESTING_DECLARATION: u16 = 16;
+
+static FRAGMENT_TESTING_JAR: LintJar = LintJar { artifacts: &["androidx.fragment:fragment-testing"], since: (1, 2, 2), by_platform: false, through: None };
+static FRAGMENT_TESTING_MANIFEST_JAR: LintJar = LintJar {
+    artifacts: &["androidx.fragment:fragment-testing-manifest"],
+    since: (1, 6, 0),
+    by_platform: false,
+    through: Some(("androidx.fragment:fragment-testing", (1, 6, 0))),
+};
 
 #[derive(Default)]
 pub struct Check;
@@ -329,10 +359,16 @@ impl LintCheck for Check {
     }
 
     fn gradle_kinds(&self) -> &'static [K] {
-        &[K::Call]
+        &[K::File, K::Call]
     }
 
     fn gradle_node(&self, f: &KtFile, n: u32, out: &mut Sink) {
+        if f.tree.k(n) == K::File {
+            if out.is_enabled(&FRAGMENT_GRADLE_CONFIGURATION) {
+                fragment_testing_dependencies(f, out);
+            }
+            return;
+        }
         if !out.is_enabled(&INVALID_FRAGMENT_VERSION_FOR_ACTIVITY_RESULT) {
             return;
         }
@@ -397,6 +433,7 @@ impl LintCheck for Check {
         finish_unsafe_repeat(p, out);
         finish_unsafe_fragment_observers(p, out);
         finish_invalid_fragment_version(p, out);
+        finish_fragment_testing_dependencies(p, out);
     }
 }
 
@@ -2047,6 +2084,39 @@ fn record_register_for_activity_result(f: &KtFile, call: u32, out: &mut Sink) {
     }
     let times = uast_visits(f, call) as u64;
     out.fact(ACT_RESULT_CALL, call, call_start(f, call), b"", b"", b"", times);
+}
+
+// --- FragmentGradleConfiguration ----------------------------------------------------------------
+
+/// Both `GradleConfigurationDetector`s' `checkDslPropertyAssignment`, over a build script.
+fn fragment_testing_dependencies(f: &KtFile, out: &mut Sink) {
+    let mut any = false;
+    for (n, property) in gradle_library::properties_starting_with(f, b"androidx.fragment:fragment-testing") {
+        if property.names.name != b"debugImplementation" {
+            let manifest = f.text(property.value).starts_with(b"\"androidx.fragment:fragment-testing-manifest");
+            out.fact(TESTING_DEPENDENCY, n, f.span(n).0, b"", b"", b"", u64::from(manifest));
+            any = true;
+        }
+    }
+    if any {
+        gradle_library::record_declarations(f, TESTING_DECLARATION, out);
+    }
+}
+
+fn finish_fragment_testing_dependencies(p: &Project, out: &mut ProjectSink) {
+    for of_script in p.own(TESTING_DEPENDENCY).chunk_by(|a, b| a.file == b.file) {
+        let script = of_script[0].file;
+        if !gradle_library::analysed(p, script) {
+            continue;
+        }
+        let testing = gradle_library::loaded(p, script, &FRAGMENT_TESTING_JAR, TESTING_DECLARATION);
+        let manifest = gradle_library::loaded(p, script, &FRAGMENT_TESTING_MANIFEST_JAR, TESTING_DECLARATION);
+        for d in of_script {
+            for _ in 0..usize::from(testing) + usize::from(manifest && d.n == 1) {
+                out.report(&FRAGMENT_GRADLE_CONFIGURATION, d, "Replace with debugImplementation.");
+            }
+        }
+    }
 }
 
 fn is_fragment_version_below_1_3_0(coords: &str) -> bool {

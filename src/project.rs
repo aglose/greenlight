@@ -7,6 +7,7 @@
 //! size of the facts, not of the project.
 
 use crate::engine::{FileKind, Finding, SourceFile};
+use crate::rules::lint::gradle_library;
 use crate::rules::{Fact, FactBuf, IdHash, RuleMeta, Severity, Str, CORE};
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -875,19 +876,26 @@ impl Densities {
 
 /// What is named where greenlight does not follow a build: in its Groovy scripts, wherever they are, in
 /// the Kotlin ones the run leaves out (`exclude`), and in the sources of `buildSrc` and of included
-/// builds (what has settings of its own). What is done there, and to which module, is not known.
+/// builds (what has settings of its own, or the root's settings name in an `includeBuild`). What is
+/// done there, and to which module, is not known.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UnreadBuild {
     /// `resourceConfigurations` or `resConfigs`.
     pub res_configs: bool,
     /// `androidResources`.
     pub android_resources: bool,
+    /// What may give a module other libraries than it declares, or have lint analyse another variant
+    /// (`gradle_library::changes_in`): here, in a script other than a project's `build.gradle.kts`, which may
+    /// be applied to any, and, of the projects' own scripts, only one that configures other projects.
+    pub library_changes: u64,
 }
 
 impl UnreadBuild {
     fn read(root: &std::path::Path, files: &[SourceFile]) -> UnreadBuild {
         let scripts: HashSet<&str> = files.iter().map(|f| f.rel.as_str()).filter(|f| f.ends_with(".gradle.kts")).collect();
         let mut found = UnreadBuild::default();
+        let settings = ["settings.gradle.kts", "settings.gradle"].map(|s| std::fs::read_to_string(root.join(s)).unwrap_or_default());
+        let included: Vec<&str> = settings.iter().flat_map(|s| included_builds(s)).collect();
         // (directory, whether it is in `buildSrc` or an included build)
         let mut dirs = vec![(String::new(), false)];
         while let Some((dir, build)) = dirs.pop() {
@@ -896,16 +904,35 @@ impl UnreadBuild {
                 let name = name.to_string_lossy();
                 let rel = join_rel(&dir, &name);
                 if e.file_type().is_ok_and(|t| t.is_dir()) {
-                    let build = build || name == "buildSrc" || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
+                    let build = build || name == "buildSrc" || included.contains(&rel.as_str()) || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
                     if !name.starts_with('.') && !crate::engine::SKIP_DIRS.contains(&&*name) && (build || name != "src") {
                         dirs.push((rel, build));
                     }
-                } else if name.ends_with(".gradle")
+                    continue;
+                }
+                let unread = name.ends_with(".gradle")
                     || name.ends_with(".gradle.kts") && !scripts.contains(rel.as_str())
-                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x))
-                {
-                    let text = std::fs::read(&path).unwrap_or_default();
-                    let text = String::from_utf8_lossy(&text);
+                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x));
+                if !unread && !name.ends_with(".gradle.kts") {
+                    continue;
+                }
+                let text = std::fs::read(&path).unwrap_or_default();
+                let text = String::from_utf8_lossy(&text);
+                let reaches_others = match &*name {
+                    "build.gradle.kts" if !unread => gradle_library::configures_another(&text),
+                    "build.gradle" | "build.gradle.kts" => gradle_library::configures_others(&text),
+                    _ => true,
+                };
+                if build || reaches_others {
+                    // An included build's settings are for its own catalogs.
+                    let own = if build && name.starts_with("settings.gradle") { gradle_library::CATALOG } else { 0 };
+                    found.library_changes |= gradle_library::changes_in(&text) & !own;
+                }
+                // A build script of `buildSrc` or an included build applies to that build alone.
+                if !matches!(&*name, "build.gradle" | "build.gradle.kts") && !(build && name.starts_with("settings.gradle")) {
+                    found.library_changes |= gradle_library::applied_in(&text, None, dir.split('/').filter(|s| !s.is_empty()).count());
+                }
+                if unread {
                     // Java's `getResourceConfigurations()` too.
                     found.res_configs |= ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
                     found.android_resources |= text.contains("ndroidResources");
@@ -914,6 +941,15 @@ impl UnreadBuild {
         }
         found
     }
+}
+
+/// The directories a settings script includes builds from, as `includeBuild("build-logic")` says.
+fn included_builds(settings: &str) -> impl Iterator<Item = &str> {
+    settings.split("includeBuild").skip(1).filter_map(|after| {
+        let quoted = after.trim_start_matches(['(', ' ']);
+        let dir = quoted.strip_prefix(['"', '\''])?.split(['"', '\'']).next()?;
+        Some(dir.trim_start_matches("./").trim_end_matches('/'))
+    })
 }
 
 /// A `resourceConfigurations` value `getApplicableDensities` counts: `Density.getEnum(name)`, by its
@@ -1625,6 +1661,12 @@ mod tests {
         assert_eq!(catalog_plugin(c, "android.application").as_deref(), Some("com.android.application"));
         assert_eq!(catalog_plugin(c, "kotlin.jvm").as_deref(), Some("org.jetbrains.kotlin.jvm"));
         assert_eq!(catalog_entry(c, "[versions]", "android.minSdk"), Some("\"24\""));
+    }
+
+    #[test]
+    fn settings_included_builds() {
+        let kts = "pluginManagement { includeBuild(\"build-logic\") }\nincludeBuild(\"./gradle/plugins/\") { }\nincludeBuild(file(\"x\"))\nincludeBuild 'tools'\n";
+        assert_eq!(included_builds(kts).collect::<Vec<_>>(), ["build-logic", "gradle/plugins", "tools"]);
     }
 
     #[test]

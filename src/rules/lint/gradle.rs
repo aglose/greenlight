@@ -74,6 +74,7 @@ use std::borrow::Cow;
 
 #[path = "gradle_dsl.rs"]
 mod dsl;
+pub(crate) use dsl::{call_names, property as dsl_property, Property};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -624,7 +625,7 @@ pub fn lint_analyses(f: &KtFile, model: Option<&crate::model::Model>) -> bool {
 
 /// Whether `dir` (relative to the root, `/`-separated) is `buildSrc` or lies in it, or it or a
 /// directory above it below the root has a settings script: a build other than the root's.
-fn in_another_build(root: &str, dir: &str) -> bool {
+pub(crate) fn in_another_build(root: &str, dir: &str) -> bool {
     if dir == "buildSrc" || dir.starts_with("buildSrc/") {
         return true;
     }
@@ -942,7 +943,7 @@ fn script_compile_sdk(p: &Project, fact: &Fact) -> Option<u64> {
 /// What a module is to the Android Gradle Plugin, as the build model names it (`app`, `lib`,
 /// `feature`, `test`): from the model, else from the plugins it applies. A JVM module lint runs in
 /// is `jvm`. `None` when greenlight does not know.
-fn module_kind<'a>(p: &'a Project, module: u32) -> Option<&'a str> {
+pub(crate) fn module_kind<'a>(p: &'a Project, module: u32) -> Option<&'a str> {
     let model = p.model.as_deref().and_then(|m| m.find_module(p.modules.get(module as usize)?));
     if let Some(kind) = model.and_then(|m| m.kind.as_deref()) {
         return Some(kind);
@@ -1004,7 +1005,7 @@ fn is_listed_feature(p: &Project, feature: u32) -> bool {
 }
 
 /// The text of a module's build script, in Kotlin or in Groovy (the root project's directory is "").
-fn scripts(p: &Project, dir: &str) -> impl Iterator<Item = Vec<u8>> {
+pub(crate) fn scripts(p: &Project, dir: &str) -> impl Iterator<Item = Vec<u8>> {
     let dir = p.root.join(dir);
     ["build.gradle.kts", "build.gradle"].into_iter().filter_map(move |name| std::fs::read(dir.join(name)).ok())
 }

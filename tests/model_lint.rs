@@ -132,6 +132,95 @@ fn a_library_check_runs_where_a_modules_lint_jar_has_the_issue() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The checks of build scripts that ship in a library run where the model has the library, with its
+/// lint.jar, on the debug classpath, whatever the script declares (recorded with the real lint, one
+/// module each, in `tests/fixtures/lint/androidx_activity_fragment/*gradle_fragment_testing`).
+#[test]
+fn a_librarys_build_script_check_runs_where_the_debug_classpath_has_its_lint_jar() {
+    const FRAGMENT: &str = "FragmentGradleConfiguration";
+    const COMPOSE: &str = "TestManifestGradleConfiguration";
+    const KEEP: &str = "MissingKeepAnnotationPlugin";
+    let dir = temp_dir("library-gradle");
+    let libraries = [
+        ("androidx.fragment:fragment-testing:1.9.2", FRAGMENT),
+        ("androidx.fragment:fragment-testing-manifest:1.9.2", FRAGMENT),
+        ("androidx.compose.ui:ui-test-manifest:1.13.1", COMPOSE),
+        ("androidx.annotation.keep:keep-android:1.0.0-alpha01", KEEP),
+    ];
+    let artifacts = |what: &str| -> Vec<Artifact> {
+        let file = |i: usize, c: &str| Artifact { coordinates: c.into(), path: dir.join(format!("jars/{i}/{what}")) };
+        libraries.iter().enumerate().map(|(i, (c, _))| file(i, c)).collect()
+    };
+    for (i, (_, id)) in libraries.iter().enumerate() {
+        std::fs::write(write_file(&dir, &format!("jars/{i}/lint.jar"), ""), jar(&[("test/FooDetector.class", detector_class(id))])).unwrap();
+        write_file(&dir, &format!("jars/{i}/AndroidManifest.xml"), "<manifest/>\n");
+    }
+    // Every statement the four checks look at, none on the debug classpath by itself.
+    let script = "plugins { id(\"com.android.library\") }\n\
+        dependencies {\n\
+        \x20   androidTestImplementation(\"androidx.fragment:fragment-testing:1.9.2\")\n\
+        \x20   androidTestImplementation(\"androidx.fragment:fragment-testing-manifest:1.9.2\")\n\
+        \x20   androidTestImplementation(\"androidx.compose.ui:ui-test-manifest:1.13.1\")\n\
+        \x20   androidTestImplementation(\"androidx.annotation.keep:keep:1.0.0-alpha01\")\n\
+        }\n";
+    // Per module: the libraries on its debug and release runtime classpaths, `None` when the model
+    // does not say, and lint's findings by line.
+    type Classpaths = Option<(&'static [usize], &'static [usize])>;
+    let modules: [(&str, Classpaths, &[(u32, &str)]); 10] = [
+        ("all", Some((&[0, 1, 2, 3], &[])), &[(3, FRAGMENT), (4, FRAGMENT), (4, FRAGMENT), (5, COMPOSE), (6, KEEP)]),
+        ("testing", Some((&[0], &[0])), &[(3, FRAGMENT), (4, FRAGMENT)]),
+        ("manifest", Some((&[1], &[])), &[(4, FRAGMENT)]),
+        ("keep", Some((&[3], &[])), &[(6, KEEP)]),
+        ("release", Some((&[], &[0, 1, 2, 3])), &[]),
+        // lint may analyse the release variant (`testBuildType`, below).
+        ("other-variant", Some((&[0, 1, 2, 3], &[])), &[]),
+        ("other-variant-too", Some((&[0, 1], &[1])), &[(4, FRAGMENT)]),
+        // So may a plugin greenlight does not know have it.
+        ("plugin", Some((&[0, 1, 2, 3], &[])), &[]),
+        ("nothing", Some((&[], &[])), &[]),
+        ("unsaid", None, &[]),
+    ];
+    let include: String = modules.iter().map(|(m, _, _)| format!("include(\":{m}\")\n")).collect();
+    write_file(&dir, "settings.gradle.kts", &include);
+    for (m, _, _) in &modules {
+        let variant = match *m {
+            "plugin" => "apply(plugin = \"tests\")\n",
+            _ if m.starts_with("other-variant") => "android { testBuildType = \"release\" }\n",
+            _ => "",
+        };
+        write_file(&dir, &format!("{m}/build.gradle.kts"), &format!("{script}{variant}"));
+    }
+    let module = |m: &str, on: &Classpaths| Module {
+        path: format!(":{m}"),
+        dir: m.into(),
+        kind: Some("lib".into()),
+        lint_jars: on.map(|(debug, release)| (0..libraries.len()).filter(|i| debug.contains(i) || release.contains(i)).collect()),
+        manifests: on.map_or(Vec::new(), |(debug, release)| {
+            vec![("debugRuntimeClasspath".to_string(), debug.to_vec()), ("releaseRuntimeClasspath".to_string(), release.to_vec())]
+        }),
+        ..Module::default()
+    };
+    let model = Model {
+        key: key::staleness_key(&dir),
+        lint_jars: artifacts("lint.jar"),
+        lib_manifests: artifacts("AndroidManifest.xml"),
+        modules: modules.iter().map(|(m, on, _)| module(m, on)).collect(),
+        ..Model::default()
+    };
+    let mut cfg = Config::new(dir.clone());
+    cfg.detekt_enabled = false;
+    cfg.only = vec![FRAGMENT.into(), COMPOSE.into(), KEEP.into()];
+    cfg.model = Some(Arc::new(model));
+    let run = Engine::new(cfg).run();
+    for (m, _, expected) in &modules {
+        let script = format!("{m}/build.gradle.kts");
+        let mut got: Vec<(u32, &str)> = run.findings.iter().filter(|f| run.files[f.file as usize].rel == script).map(|f| (f.line, run.metas[f.rule as usize].id)).collect();
+        got.sort();
+        assert_eq!(&got[..], *expected, "{m}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn issue_ids_a_jar_builds_at_run_time_are_read_from_their_stem() {
     // annotation-experimental creates `"UnsafeOptInUsage" + level`: no class holds the ids whole,

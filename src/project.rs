@@ -887,11 +887,18 @@ pub struct UnreadBuild {
     /// A call `project(…)` or `WATCH_LIBRARIES` in the sources of `buildSrc` or an included build: a
     /// module may depend on another, or on such a library, by it.
     pub dependencies: bool,
+    /// One of `VARIANT_CHOICES`, in the same scripts and sources as `watch_libraries`.
+    pub variants: bool,
+    /// A manifest put elsewhere or added, in the sources of `buildSrc` or an included build.
+    pub manifests: bool,
 }
 
 /// The group of the external libraries known to name `android.hardware.type.watch` in their
 /// manifests: most of Horologist's do (0.8.4-alpha), none of `androidx.wear`'s.
 pub const WATCH_LIBRARIES: &str = "com.google.android.horologist";
+
+/// What a build may name to have lint analyse another variant than the debug one.
+pub const VARIANT_CHOICES: &[&str] = &["isDefault", "setDefault", "testBuildType", "beforeVariants", "variantFilter"];
 
 impl UnreadBuild {
     fn read(root: &std::path::Path, files: &[SourceFile]) -> UnreadBuild {
@@ -923,6 +930,8 @@ impl UnreadBuild {
                     found.res_configs |= unread && ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
                     found.android_resources |= unread && text.contains("ndroidResources");
                     found.watch_libraries |= shared && text.contains(WATCH_LIBRARIES);
+                    found.variants |= shared && VARIANT_CHOICES.iter().any(|w| text.contains(w));
+                    found.manifests |= build && ["manifest.srcFile", "StaticManifestFile", "GeneratedManifestFile"].iter().any(|w| text.contains(w));
                     found.dependencies |= build && (text.contains("project(") || text.contains(WATCH_LIBRARIES));
                 }
             }

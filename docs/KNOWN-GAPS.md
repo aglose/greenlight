@@ -829,22 +829,34 @@ calendar set). A newer lint that knows a later requirement needs the constants o
   application or a dynamic feature has on its debug runtime classpath. It is silent where the watch
   feature is named by a product flavor's manifest or dependency (`freeImplementation`), beside another
   merge marker than a lone `tools:node="remove"`, by a dynamic feature of the application, by a module
-  in a configuration written as a string (`"api"(project(":wear"))`, `add("api", …)`), or, with a
-  build model, by an external library's manifest. Without a model it is also silent when some module
-  names the feature and this one may depend on it out of sight: a Groovy script, a plugin that is not
-  Android's, Google's or Kotlin's, a script applied with `apply(from = …)`, or a root project's script
-  that names a project.
+  in a configuration written as a string (`"api"(project(":wear"))`, `add("api", …)`), by one that a
+  script may drop again (`exclude`, a substitution, an `if`), or, with a build model, by an external
+  library's manifest.
+- **A module that may reach a watch module out of sight, without a build model**
+  (`gap-target-sdk-reach`, `gap-target-sdk-logic`, `gap-target-sdk-layout`). Where some module of the
+  build names the feature, greenlight reports on an application only if it reads every module its script
+  depends on. It is silent for a Groovy script on the way, a plugin that is not one of
+  `KNOWN_PLUGINS` (an id under `com.google.` or `androidx.` may be the build's own), anything applied
+  but a known plugin (`apply(from = …)`, `apply<X>()`), a project named otherwise than by a literal or
+  by its accessor (`project(path)`, `findProject(…)`, `rootProject.subprojects`), a root project's
+  script or settings that configure projects, and a `project(…)` in the sources of `buildSrc` or of an
+  included build.
+- **A build whose default variant may not be the debug one**: a script of the module or of the root
+  project, or the sources of `buildSrc` or of an included build, name `isDefault`, `testBuildType`, `beforeVariants` or `variantFilter`. What only the debug
+  or the release variant has is then not known.
 - **An external library that names the watch feature, without a build model** (`gap-target-sdk-libraries`).
   greenlight does not see its manifest. Most of Horologist's libraries name the feature (0.8.4-alpha),
   so greenlight is silent on an application whose build script, the root project's, or that of a module
   it may be merged with names `com.google.android.horologist` or a catalog alias or bundle of it, also
   where lint does report (`compileOnly`, `horologist-datalayer-phone`), and, when a catalog has such a
-  library, on one whose dependencies it cannot read (as above). No library of Google's `androidx.wear`
-  and `com.google.android.wearable` groups names it (read on 2026-12-22). With another library that
-  does, or Horologist's declared only in a convention plugin or an applied script and in no catalog,
-  greenlight takes the application for a phone's.
+  library, or another script of the build names one, on one whose dependencies it cannot read (as
+  above). No library of Google's `androidx.wear` and `com.google.android.wearable` groups names it
+  (read on 2026-12-22). With another library that
+  does, or Horologist's added by a plugin whose source is not in the build, greenlight takes the
+  application for a phone's.
 - **A manifest of a product flavor** (`src/free/AndroidManifest.xml`), or at a place the build script
-  gives (`manifest.srcFile(…)`), without a build model: lint reads the default variant's.
+  gives (`manifest.srcFile(…)`, `addStaticManifestFile(…)`), without a build model: lint reads the
+  default variant's. Which feature such a module's manifest names is not known either.
 - **A codename in a string template** (`targetSdkVersion("$name")`), and an entry of a catalog
   whose `[versions]` greenlight does not read as lint does (a `[versions.x]` table, a dotted key: see
   `SimilarGradleDependency`). The catalogs are read in one project's run, as for that check.

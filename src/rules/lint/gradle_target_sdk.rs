@@ -14,7 +14,7 @@
 //! its merged manifest: see [`Wear`]. Where greenlight cannot tell, it reports nothing.
 
 use super::{dsl, module_kind, MANIFEST_TARGET, SCRIPT_TARGET, WATCH};
-use crate::project::WATCH_LIBRARIES;
+use crate::project::{VARIANT_CHOICES, WATCH_LIBRARIES};
 use crate::rules::prelude::*;
 use std::borrow::Cow;
 
@@ -165,7 +165,7 @@ fn source_set(p: &Project, file: u32) -> Option<Set> {
         // The command line's layout has no variants; in a Gradle build, a file of no module.
         return Some(if p.modules.is_empty() { Set::Main } else { Set::Unsure });
     };
-    if p.module_info(file).is_some_and(|m| m.manifest_moved) {
+    if p.unread_build().manifests || p.module_info(file).is_some_and(|m| m.manifest_moved) {
         return Some(Set::Unsure);
     }
     let inner = rel.strip_prefix(module.as_str()).unwrap_or(rel).trim_start_matches('/');
@@ -196,9 +196,8 @@ fn in_variant(set: Set, debug: bool) -> Option<bool> {
 /// Whether the variant of a module lint analyses is the debug one: AGP's default, unless the build
 /// makes another it (`isDefault`), or leaves the debug one out.
 fn analyses_debug(p: &Project, module: u32) -> bool {
-    const OTHERS: &[&[u8]] = &[b"isDefault", b"setDefault", b"testBuildType", b"beforeVariants", b"variantFilter"];
     let Some(dir) = p.modules.get(module as usize) else { return true };
-    !super::scripts(p, dir).chain(super::scripts(p, "")).any(|text| OTHERS.iter().any(|name| super::contains(&text, name)))
+    !p.unread_build().variants && !super::scripts(p, dir).chain(super::scripts(p, "")).any(|text| VARIANT_CHOICES.iter().any(|name| super::contains(&text, name.as_bytes())))
 }
 
 /// The variants on whose runtime classpath a dependency in this configuration is, whose manifests an
@@ -397,7 +396,7 @@ impl<'a, 'p> Wear<'a, 'p> {
     fn has_moved_manifest(&self, module: u32) -> bool {
         const ADDS: &[&[u8]] = &[b"addStaticManifestFile", b"addGeneratedManifestFile"];
         let dir = self.p.modules.get(module as usize).map_or("", |dir| dir.as_ref());
-        !self.is_modeled(module) && self.p.module_info.get(module as usize).is_some_and(|m| m.manifest_moved)
+        !self.is_modeled(module) && (self.p.unread_build().manifests || self.p.module_info.get(module as usize).is_some_and(|m| m.manifest_moved))
             || super::scripts(self.p, dir).any(|text| ADDS.iter().any(|name| super::contains(&text, name)))
     }
 

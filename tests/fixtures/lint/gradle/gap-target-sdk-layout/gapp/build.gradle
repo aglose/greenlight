@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = "test.gapp"
+    compileSdk = 37
+    defaultConfig {
+        minSdk = 24
+        targetSdk = 36
+    }
+    lint {
+        checkOnly += ["ExpiredTargetSdkVersion", "ExpiringTargetSdkVersion", "OldTargetApi"]
+        abortOnError = false
+        xmlReport = true
+    }
+}
+
+dependencies {
+    implementation project(':wearlib')
+}

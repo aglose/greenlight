@@ -27,6 +27,11 @@
 #   build.rs, src/plugin.rs (the platform loaders), packaging/, scripts/install.sh, scripts/install.ps1.
 #   `release-checks` passes when every job that ran passed, so it can be a required check; a path
 #   filter on the workflow would leave it pending for ever on the pull requests it skips.
+#   Those builds are unoptimized (`quick` below), a fifth of the time of the fat-LTO ones: what the
+#   legs check of a pull request (that each target compiles and links, against which glibc or none,
+#   and that the archive runs as installed and in clean containers) does not depend on optimization.
+#   A pull request that changes [profile.release] or tools/release/build.sh builds in full. A tag
+#   always does, and has no draft unless every leg passed; so does a manual run on any branch.
 # - A new push to a pull request cancels its older run; tag and release runs always finish.
 #
 # Assets: a contract. action.yml, scripts/install.sh, Cargo.toml's binstall metadata and the
@@ -87,6 +92,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       release: ${{ steps.diff.outputs.release }}
+      quick: ${{ steps.diff.outputs.quick }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,13 +103,22 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           release=true
+          quick=false
           if [ "${{ github.event_name }}" = pull_request ]; then
             files=$(git diff --no-renames --name-only "$BASE...$HEAD_SHA")
             pattern='^(\.github/workflows/release\.yml|tools/release/|Cargo\.(toml|lock)$|build\.rs$|src/plugin\.rs$|packaging/|scripts/install\.(sh|ps1)$)'
             printf '%s\n' "$files" | grep -qE "$pattern" || release=false
+            # Unoptimized, unless this pull request changes how a release is optimized.
+            profile() { git show "$1:Cargo.toml" | awk '/^\[/ { on = /^\[profile\.release/ } on'; }
+            before=$(profile "$(git merge-base "$BASE" "$HEAD_SHA")")
+            after=$(profile "$HEAD_SHA")
+            if [ -n "$after" ] && [ "$before" = "$after" ] && ! printf '%s\n' "$files" | grep -qxF tools/release/build.sh; then
+              quick=true
+            fi
           fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
-          echo "release legs: $release"
+          echo "quick=$quick" >> "$GITHUB_OUTPUT"
+          echo "release legs: $release, unoptimized: $quick"
 
   build:
     name: build (${{ matrix.target }})
@@ -156,17 +171,14 @@ jobs:
           rustup target add ${{ matrix.target }}
           if [ -n "$PGO" ]; then rustup component add llvm-tools; fi
           rustc -vV
-      # The crate has no dependencies, so this keeps little more than the build scripts' outputs:
-      # the crate itself is rebuilt each time (fat LTO). Keyed per target, and per commit so a
-      # re-run of the same commit reuses its own.
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            target/${{ matrix.target }}/release/build
-            target/release/build
-          key: release-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
-          restore-keys: release-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
+      - name: Unoptimized build (pull requests)
+        if: github.event_name == 'pull_request' && needs.changes.outputs.quick == 'true'
+        run: |
+          {
+            echo CARGO_PROFILE_RELEASE_OPT_LEVEL=0
+            echo CARGO_PROFILE_RELEASE_LTO=off
+            echo CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          } >> "$GITHUB_ENV"
       - name: Build
         run: tools/release/build.sh "${{ matrix.target }}" ${PGO:+"$PGO"}
       - name: Check the installed copy
@@ -186,7 +198,8 @@ jobs:
           name: greenlight-${{ matrix.target }}
           path: dist/greenlight-${{ matrix.target }}.*
           if-no-files-found: error
-          retention-days: 7
+          # A pull request's are for `containers` alone.
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
 
   # Each Linux archive in fresh containers of the distributions users' CI runs on, natively on
   # the runner of its architecture: `greenlight --version` and the real `check` of

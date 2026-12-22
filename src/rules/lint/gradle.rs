@@ -68,6 +68,9 @@
 //! `SimilarGradleDependency` is `visitTomlDocument`'s, on the version catalogs
 //! (`gradle/*.versions.toml`, which the engine lists as text files): see
 //! `check_similar_gradle_dependency`.
+//!
+//! The target SDK levels (`ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `OldTargetApi`) of
+//! build scripts, version catalogs and manifests are `gradle_target_sdk.rs`'s.
 
 use crate::rules::prelude::*;
 use std::borrow::Cow;
@@ -75,6 +78,8 @@ use std::borrow::Cow;
 #[path = "gradle_dsl.rs"]
 mod dsl;
 pub(crate) use dsl::{call_names, property as dsl_property, Property};
+#[path = "gradle_target_sdk.rs"]
+mod target_sdk;
 
 pub const IMPLEMENTED: bool = true;
 
@@ -142,6 +147,8 @@ pub static ISSUES: &[&RuleMeta] = &[
     &dsl::DATA_BINDING_WITHOUT_KAPT,
     &dsl::DEPRECATED,
     &dsl::DEPRECATED_CONFIGURATION,
+    &dsl::EXPIRED_TARGET_SDK_VERSION,
+    &dsl::EXPIRING_TARGET_SDK_VERSION,
     &dsl::HIGH_APP_VERSION_CODE,
     &dsl::INSTANT_APP_DEPRECATION,
     &dsl::JAVA_PLUGIN_LANGUAGE_LEVEL,
@@ -164,8 +171,6 @@ pub static UNPORTED: &[(&str, &str)] = &[
     ("OutdatedLibrary", "needs the Google Play SDK Index"),
     ("DevModeObsolete", "lint reports it only outside a Gradle run (in the IDE): `./gradlew lint` never does"),
     ("EditedTargetSdkVersion", "needs lint's record of the previous targetSdkVersion"),
-    ("ExpiredTargetSdkVersion", "needs the date and Google Play's current target API requirements"),
-    ("ExpiringTargetSdkVersion", "needs the date and Google Play's current target API requirements"),
     ("GradleGetter", "Groovy scripts only (not parsed by greenlight)"),
     (
         "GradlePluginVersion",
@@ -189,12 +194,12 @@ pub static UNPORTED: &[(&str, &str)] = &[
 
 /// A dependency lint would move to the version catalog, at its value.
 const DEPENDENCY: u16 = 1;
-/// A `targetSdk` in a build script that is not the latest (`OldTargetApi`), unless the module is a
-/// Wear one.
+/// A `targetSdk` in a build script: `a` = the accessor of a `libs.versions.x.get().toInt()` (`x`), or
+/// empty, `n` = the level otherwise (`target_sdk::packed`).
 const SCRIPT_TARGET: u16 = 2;
 /// The same, at a manifest's `android:targetSdkVersion`.
 const MANIFEST_TARGET: u16 = 3;
-/// A manifest declares `uses-feature android.hardware.type.watch`.
+/// A manifest names the feature `android.hardware.type.watch`: `n` = how (`target_sdk::watch_feature`).
 const WATCH: u16 = 4;
 /// A build script that itself applies an Android plugin or configures `android { }`.
 const ANDROID_SCRIPT: u16 = 5;
@@ -224,12 +229,24 @@ const SCRIPT_SDK_UNREAD: u64 = u64::MAX - 1;
 /// (2.1.5 since 2025-02-25).
 const LATEST_DESUGAR_JDK_LIBS: &str = "2.1.5";
 
-#[derive(Default)]
-pub struct Check;
+pub struct Check {
+    /// Today, as a day number (days since 1970-01-01), for the target SDK requirements.
+    today: i64,
+}
+
+impl Default for Check {
+    fn default() -> Check {
+        Check { today: super::network_security_config::today() }
+    }
+}
 
 impl LintCheck for Check {
     fn issues(&self) -> &'static [&'static RuleMeta] {
         ISSUES
+    }
+
+    fn configure(&mut self, cfg: &RuleConfig) {
+        self.today = cfg.today.unwrap_or(self.today);
     }
 
     fn gradle_kinds(&self) -> &'static [K] {
@@ -249,15 +266,16 @@ impl LintCheck for Check {
     }
 
     fn element(&self, f: &XmlFile, e: u32, out: &mut Sink) {
-        if f.android(e, b"name").is_some_and(|a| &*f.value(a) == b"android.hardware.type.watch") {
-            out.fact(WATCH, e, f.elem(e).start, b"", b"", b"", 0);
-        }
+        target_sdk::watch_feature(f, e, out);
     }
 
     // `visitAttribute`: Integer.parseInt of the value.
     fn attribute(&self, f: &XmlFile, e: u32, a: &Attr, out: &mut Sink) {
-        if f.is_android(a) && std::str::from_utf8(&f.value(a)).ok().and_then(|v| v.parse::<i32>().ok()).is_some_and(dsl::not_latest_target) {
-            out.fact(MANIFEST_TARGET, e, a.name_start, b"", b"", b"", 0);
+        if f.attr_ns_uri(e, a) != Some(ANDROID_URI) {
+            return;
+        }
+        if let Some(version) = std::str::from_utf8(&f.value(a)).ok().and_then(|v| v.parse::<i32>().ok()) {
+            out.fact(MANIFEST_TARGET, e, a.name_start, b"", b"", b"", target_sdk::packed(version, false));
         }
     }
 
@@ -344,34 +362,6 @@ impl LintCheck for Check {
     }
 
     fn finish(&self, p: &Project, out: &mut ProjectSink) {
-        // lint asks the module's merged manifest whether it is a Wear app: its own manifests and
-        // those of the modules it depends on.
-        let watch: Vec<u32> = p.own(WATCH).iter().filter(|f| !p.in_test_sources(f.file)).map(|f| p.module(f.file)).collect();
-        let is_wear = |module: u32| {
-            if watch.is_empty() {
-                return false;
-            }
-            let mut seen = vec![module];
-            let mut next = 0;
-            while next < seen.len() {
-                let m = seen[next];
-                next += 1;
-                if watch.contains(&m) {
-                    return true;
-                }
-                for &d in p.module_info.get(m as usize).map_or(&[][..], |i| &i.dependencies) {
-                    if !seen.contains(&d) {
-                        seen.push(d);
-                    }
-                }
-            }
-            false
-        };
-        for fact in p.own(SCRIPT_TARGET).iter().chain(p.own(MANIFEST_TARGET).iter().filter(|f| !p.in_test_sources(f.file))) {
-            if !is_wear(p.module(fact.file)) {
-                out.report(&dsl::TARGET_NEWER, fact, dsl::NOT_LATEST_MESSAGE);
-            }
-        }
         // Not the root's script or a JVM module's, which lint does not analyse. The engine drops
         // those when some module names an Android plugin; with convention plugins only, none does.
         let android_scripts: Vec<u32> = p.own(ANDROID_SCRIPT).iter().map(|f| f.file).collect();
@@ -430,20 +420,21 @@ impl LintCheck for Check {
                 out.report(&dsl::DEPRECATED_CONFIGURATION, fact, message);
             }
         }
+        target_sdk::check(p, out, self.today, runs_lint);
         check_kapt_usage(p, out, &is_android_script);
         check_model_dependencies(p, out, &is_android_script);
-        if out.is_enabled(&SIMILAR_GRADLE_DEPENDENCY) && catalogs_are_read(p) {
+        if out.is_enabled(&SIMILAR_GRADLE_DEPENDENCY) && catalogs_reader(p).is_some() {
             check_similar_gradle_dependency(p, out);
         }
     }
 }
 
-/// Whether lint reads the version catalogs in this build: in one project's run only, the one
-/// `isDesignatedGradleRootHolder` picks (`project::catalog_holder`), and greenlight reports
-/// only when that is an Android module that runs lint (an application, library or dynamic
-/// feature). A project lint does not run in, one that is no project, or one greenlight cannot
-/// name, and the catalogs are nobody's.
-fn catalogs_are_read(p: &Project) -> bool {
+/// The module whose lint run reads the version catalogs in this build (an index into `p.modules`):
+/// lint reads them in one project's run only, the one `isDesignatedGradleRootHolder` picks
+/// (`project::catalog_holder`), and greenlight reports only when that is an Android module that
+/// runs lint (an application, library or dynamic feature). A project lint does not run in, one
+/// that is no project, or one greenlight cannot name, and the catalogs are nobody's.
+fn catalogs_reader(p: &Project) -> Option<u32> {
     use crate::project::{CatalogHolder, ModuleKind};
     const PLUGINS: &[&str] = &["com.android.application", "com.android.library", "com.android.dynamic-feature"];
     let android = |dir: &str, app: bool| {
@@ -459,13 +450,21 @@ fn catalogs_are_read(p: &Project) -> bool {
             info.plugins.iter().any(|id| PLUGINS.contains(&id.as_str()))
         }
     };
-    match crate::project::catalog_holder(&p.root, p.model.as_deref()) {
-        CatalogHolder::Dir(dir) => android(&dir, false),
+    let dir = match crate::project::catalog_holder(&p.root, p.model.as_deref()) {
+        CatalogHolder::Dir(dir) => Some(dir).filter(|dir| android(dir, false)),
         // Each application project's run reads them; greenlight answers for the root's only (its
         // options are the ones `lintopts` gives the catalogs).
-        CatalogHolder::Apps => android("", true),
-        CatalogHolder::Unknown => false,
-    }
+        CatalogHolder::Apps => Some(String::new()).filter(|dir| android(dir, true)),
+        CatalogHolder::Unknown => None,
+    }?;
+    Some(p.modules.binary_search_by(|m| m.as_str().cmp(&dir)).map_or(u32::MAX, |i| i as u32))
+}
+
+/// The index in `p.files` of a version catalog, if greenlight reads the file as text and whole.
+fn catalog_file(p: &Project, catalog: &crate::catalog::Catalog) -> Option<u32> {
+    // `p.files` is sorted by path, one entry per path.
+    let file = p.files.binary_search_by(|sf| sf.rel.as_str().cmp(&catalog.path)).ok()?;
+    (catalog.plain && p.files[file].kind == FileKind::Text).then_some(file as u32)
 }
 
 /// `SimilarGradleDependency`: `GradleDetector.visitTomlDocument`'s `checkDuplication`, on each
@@ -477,15 +476,7 @@ fn catalogs_are_read(p: &Project) -> bool {
 /// `[libraries.x]` table, a dotted key) or a file greenlight did not read whole is left alone.
 fn check_similar_gradle_dependency(p: &Project, out: &mut ProjectSink) {
     for catalog in p.version_catalogs() {
-        if !catalog.plain {
-            continue;
-        }
-        // `p.files` is sorted by path, one entry per path.
-        let Ok(file) = p.files.binary_search_by(|sf| sf.rel.as_str().cmp(&catalog.path)) else { continue };
-        if p.files[file].kind != FileKind::Text {
-            continue;
-        }
-        let file = file as u32;
+        let Some(file) = catalog_file(p, catalog) else { continue };
         if out.ignored_at_file(&SIMILAR_GRADLE_DEPENDENCY, file) {
             continue;
         }
@@ -1528,10 +1519,10 @@ val x = listOf(1).map { implementation(libs.example.lambda) }
     /// The `DECLARED_DEP` facts the built-in check records walking the same script, as
     /// (offset, configuration, group:artifact, accessor).
     fn declared_facts(f: &KtFile) -> Vec<(u32, Vec<u8>, Vec<u8>, Vec<u8>)> {
-        let mut out = Sink::new();
+        let (check, mut out) = (Check::default(), Sink::new());
         for n in 0..f.tree.len() {
-            if Check.gradle_kinds().contains(&f.tree.k(n)) {
-                Check.gradle_node(f, n, &mut out);
+            if check.gradle_kinds().contains(&f.tree.k(n)) {
+                check.gradle_node(f, n, &mut out);
             }
         }
         let s = |x: crate::rules::Str| out.facts.bytes[x.start as usize..(x.start + x.len) as usize].to_vec();

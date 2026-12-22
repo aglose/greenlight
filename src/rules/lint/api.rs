@@ -1619,7 +1619,7 @@ pub(super) fn min_sdk_from_method_name(name: &str) -> Option<i64> {
 }
 
 /// `SdkVersionInfo.getApiByPreviewName(name, false)`.
-fn api_by_preview_name(name: &str) -> Option<i64> {
+pub(super) fn api_by_preview_name(name: &str) -> Option<i64> {
     const CODE_NAMES: &[(u32, &str)] = &[
         (3, "Cupcake"), (4, "Donut"), (5, "Eclair"), (6, "Eclair"), (7, "Eclair"), (8, "Froyo"), (9, "Gingerbread"), (10, "Gingerbread"),
         (11, "Honeycomb"), (12, "Honeycomb"), (13, "Honeycomb"), (14, "IceCreamSandwich"), (15, "IceCreamSandwich"), (16, "Jelly Bean"),

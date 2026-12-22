@@ -1,0 +1,16 @@
+[versions]
+a-targetSdk = "29"
+b-targetSdk = "30"
+c-targetSdk = "31"
+d-targetSdk = "32"
+e-targetSdk = "33"
+tgt = "32"
+# The other issue's name silences the expired one, but not the other way round.
+#noinspection ExpiringTargetSdkVersion
+f-targetSdk = "30"
+#noinspection ExpiringTargetSdkVersion
+g-targetSdk = "31"
+#noinspection ExpiredTargetSdkVersion
+h-targetSdk = "31"
+#noinspection ExpiredTargetSdkVersion
+i-targetSdk = "30"

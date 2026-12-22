@@ -169,6 +169,9 @@ pub struct Config {
     pub lint_found: crate::lintopts::Found,
     /// Whether the build scripts are read for lint's options.
     pub lint_gradle: bool,
+    /// `[lint] today = "2023-06-01"`: the date lint's checks that ask for today's go by, as a day
+    /// number (days since 1970-01-01), for a fixture recorded on another day; `None`: the clock's.
+    pub lint_today: Option<i64>,
     /// `[lint] app-modules` / `--app-modules`: scope lint findings to these app modules and their
     /// transitive project dependencies (`"*"` = every app module). Empty checks all modules.
     pub lint_app_modules: Vec<String>,
@@ -303,6 +306,7 @@ impl Config {
             lint_opts: Default::default(),
             lint_found: Default::default(),
             lint_gradle: true,
+            lint_today: None,
             lint_app_modules: Vec::new(),
             lint_modules: Vec::new(),
             import_detekt: Vec::new(),
@@ -522,6 +526,10 @@ impl Config {
                 ("lint", "check-test-sources") => cfg.lint_check_tests = value == "true",
                 ("lint", "gradle") => cfg.lint_gradle = value != "false",
                 ("lint", "app-modules") => cfg.lint_app_modules = toml_list(value),
+                ("lint", "today") => {
+                    let day = crate::rules::lint::network_security_config::parse_iso_local_date(toml_str(value).as_bytes());
+                    cfg.lint_today = Some(day.ok_or_else(|| format!("{}:{}: [lint] today must be a date (such as \"2023-06-01\")", path.display(), n + 1))?);
+                }
                 ("lint", k) if cfg.set_lint_option(k, value) => {}
                 ("import", "detekt") => cfg.import_detekt = toml_list(value).iter().map(|p| cfg.root.join(p)).collect(),
                 ("import", "lint") => cfg.import_lint = toml_list(value).iter().map(|p| cfg.root.join(p)).collect(),
@@ -1141,6 +1149,7 @@ impl Config {
             min_sdk: self.min_sdk,
             min_sdk_known: self.min_sdk_known,
             target_sdk: self.target_sdk,
+            today: self.lint_today,
             classpath: &self.classpath,
             lib_cache: self.lib_cache.as_deref(),
             id: meta.id,
@@ -1397,6 +1406,8 @@ pub struct RuleConfig<'a> {
     pub min_sdk_known: bool,
     /// The targetSdkVersion as stated, if it is; `target_sdk()` applies lint's fallback.
     pub target_sdk: Option<u32>,
+    /// The day a lint check takes for today, if not the clock's (`Config::lint_today`).
+    pub today: Option<i64>,
     /// The classpath entries for checks that need the SDK's API database in the first pass.
     pub classpath: &'a [PathBuf],
     /// The library cache directory, if enabled.
@@ -1428,6 +1439,7 @@ impl<'a> RuleConfig<'a> {
             min_sdk: 1,
             min_sdk_known: false,
             target_sdk: None,
+            today: None,
             classpath: &[],
             lib_cache: None,
             id: "",
@@ -1649,6 +1661,19 @@ mod tests {
         // A literal string's backslash is not an escape; a basic string's `\\` is one.
         assert_eq!(toml_list(r#"['a\', 'x/**']"#), ["a\\", "x/**"]);
         assert_eq!(toml_list(r#"["C:\\libs\\", "b"]"#).len(), 2);
+    }
+
+    #[test]
+    fn todays_date_for_lint() {
+        let dir = std::env::temp_dir().join(format!("greenlight-config-today-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let load = |date: &str| {
+            std::fs::write(dir.join("greenlight.toml"), format!("[lint]\ntoday = \"{date}\"\n")).unwrap();
+            Config::load(dir.clone(), &dir.join("greenlight.toml")).map(|c| c.lint_today)
+        };
+        assert_eq!(load("2023-08-31"), Ok(Some(19_600)));
+        assert!(load("31/08/2023").is_err_and(|e| e.ends_with(":2: [lint] today must be a date (such as \"2023-06-01\")")));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

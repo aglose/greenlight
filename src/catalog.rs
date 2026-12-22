@@ -96,6 +96,10 @@ pub struct VersionEntry {
     pub alias: String,
     pub at: Pos,
     pub version: Version,
+    /// For an entry that is a string, that string as written, and the byte offset of its opening
+    /// quote, where lint places it. `None` where lint may read the section otherwise than Gradle
+    /// does (see `LintEntry`).
+    pub lint: Option<(usize, String)>,
 }
 
 /// How a library or plugin states its version.
@@ -211,6 +215,7 @@ impl Catalog {
             let value_at = e.value_at?;
             Some(LintEntry { value_at, coordinate: lint_coordinate(e, plugin, lint_versions.as_ref()) })
         };
+        let plain_versions = c.plain && regular("versions");
         for e in &entries {
             match e.section.as_str() {
                 "versions" => {
@@ -219,8 +224,12 @@ impl Catalog {
                         Some((Value::Str(s), p)) => Some(version_string(s, *p)),
                         _ => rich_version(e, ""),
                     };
+                    let lint = match e.field("") {
+                        Some((Value::Str(s), _)) if plain_versions => e.value_at.map(|at| (at, s.clone())),
+                        _ => None,
+                    };
                     if let Some(version) = version {
-                        c.versions.push(VersionEntry { alias: e.alias.clone(), at, version });
+                        c.versions.push(VersionEntry { alias: e.alias.clone(), at, version, lint });
                     }
                 }
                 "libraries" => {
@@ -885,6 +894,9 @@ d = { module = \"g:d\" }\ne = { module = \"g:e\", version.ref = \"x\" }\nf = { m
         let plugin = |a: &str| c.plugin(a).unwrap().lint.as_ref().and_then(|l| l.coordinate.clone());
         assert_eq!(plugin("p").as_deref(), Some("com.p:1"));
         assert_eq!(plugin("q").as_deref(), Some("com.q:1.0"));
+        let version = |a: &str| c.version(a).unwrap().lint.as_ref().map(|(at, s)| (&text[*at..], s.as_str()));
+        assert!(version("v").is_some_and(|(rest, s)| rest.starts_with("\"1.0\"\n") && s == "1.0"));
+        assert_eq!(version("r"), None);
     }
 
     #[test]
@@ -895,6 +907,7 @@ d = { module = \"g:d\" }\ne = { module = \"g:e\", version.ref = \"x\" }\nf = { m
         assert!(c.library("b").unwrap().lint.is_none());
         let c = Catalog::parse("versions.v = \"1\"\n[libraries]\na = \"g:a:1\"\na = \"g:a:2\"\n");
         assert_eq!(c.irregular, ["versions", "libraries"]);
+        assert!(c.version("v").unwrap().lint.is_none());
         assert!(!Catalog::parse("[[libraries]]\na = 1\n").plain);
         assert!(!Catalog::parse("[libraries]\na =\n  \"g:a:1\"\n").plain);
         // lint reads a key that starts like a number as one, as far as its characters go: `1a`

@@ -18,6 +18,7 @@
             line="17"
             column="1"/>
     </issue>
+
     <issue
         id="HighAppVersionCode"
         severity="Error"
@@ -35,6 +36,7 @@
             line="19"
             column="5"/>
     </issue>
+
     <issue
         id="OldTargetApi"
         severity="Warning"
@@ -52,6 +54,7 @@
             line="16"
             column="1"/>
     </issue>
+
     <issue
         id="OldTargetApi"
         severity="Warning"
@@ -69,6 +72,7 @@
             line="23"
             column="23"/>
     </issue>
+
     <issue
         id="GradlePath"
         severity="Warning"
@@ -84,6 +88,7 @@
             line="30"
             column="13"/>
     </issue>
+
     <issue
         id="MinSdkTooLow"
         severity="Warning"
@@ -99,6 +104,7 @@
             line="15"
             column="1"/>
     </issue>
+
     <issue
         id="MinSdkTooLow"
         severity="Warning"
@@ -114,6 +120,28 @@
             line="20"
             column="5"/>
     </issue>
+
+
+
+    <issue
+        id="ExpiredTargetSdkVersion"
+        severity="Fatal"
+        message="Google Play requires that apps target API level 33 or higher."
+        category="Compliance"
+        priority="8"
+        summary="TargetSdkVersion No Longer Supported"
+        explanation="Configuring your app or sdk to target a recent API level ensures that users benefit from significant security and performance improvements, while still allowing your app to run on older Android versions (down to the `minSdkVersion`).&#xA;&#xA;To update your `targetSdkVersion`, follow the steps from &quot;Meeting Google Play requirements for target API level&quot;, https://developer.android.com/distribute/best-practices/develop/target-sdk.html"
+        url="https://support.google.com/googleplay/android-developer/answer/113469#targetsdk"
+        urls="https://support.google.com/googleplay/android-developer/answer/113469#targetsdk,https://developer.android.com/distribute/best-practices/develop/target-sdk.html"
+        errorLine1="    &lt;uses-sdk android:targetSdkVersion=&quot;32&quot; />"
+        errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="man32/src/main/AndroidManifest.xml"
+            line="2"
+            column="15"/>
+    </issue>
+
+
     <issue
         id="OldTargetApi"
         severity="Warning"
@@ -131,6 +159,7 @@
             line="2"
             column="15"/>
     </issue>
+
     <issue
         id="OldTargetApi"
         severity="Warning"
@@ -148,6 +177,9 @@
             line="3"
             column="9"/>
     </issue>
+
+
+
     <issue
         id="HighAppVersionCode"
         severity="Error"
@@ -165,6 +197,7 @@
             line="164"
             column="9"/>
     </issue>
+
     <issue
         id="JcenterRepositoryObsolete"
         severity="Warning"
@@ -182,6 +215,7 @@
             line="162"
             column="13"/>
     </issue>
+
     <issue
         id="StringShouldBeInt"
         severity="Error"
@@ -197,6 +231,7 @@
             line="171"
             column="13"/>
     </issue>
+
     <issue
         id="StringShouldBeInt"
         severity="Error"
@@ -212,6 +247,7 @@
             line="172"
             column="24"/>
     </issue>
+
     <issue
         id="StringShouldBeInt"
         severity="Error"
@@ -227,6 +263,7 @@
             line="176"
             column="13"/>
     </issue>
+
     <issue
         id="GradleDeprecated"
         severity="Warning"
@@ -242,6 +279,7 @@
             line="157"
             column="79"/>
     </issue>
+
     <issue
         id="OldTargetApi"
         severity="Warning"
@@ -259,6 +297,7 @@
             line="165"
             column="33"/>
     </issue>
+
     <issue
         id="InstantAppDeprecation"
         severity="Warning"
@@ -274,6 +313,7 @@
             line="156"
             column="9"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -289,6 +329,7 @@
             line="91"
             column="11"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -304,6 +345,7 @@
             line="100"
             column="11"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -319,6 +361,7 @@
             line="109"
             column="11"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -334,6 +377,7 @@
             line="122"
             column="11"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -349,6 +393,7 @@
             line="135"
             column="24"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -364,6 +409,7 @@
             line="140"
             column="28"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -379,6 +425,7 @@
             line="144"
             column="24"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -394,6 +441,7 @@
             line="147"
             column="24"/>
     </issue>
+
     <issue
         id="GradleDynamicVersion"
         severity="Warning"
@@ -409,6 +457,7 @@
             line="151"
             column="28"/>
     </issue>
+
     <issue
         id="GradlePath"
         severity="Warning"
@@ -424,6 +473,7 @@
             line="136"
             column="24"/>
     </issue>
+
     <issue
         id="AnnotationProcessorOnCompilePath"
         severity="Warning"
@@ -439,6 +489,9 @@
             line="112"
             column="5"/>
     </issue>
+
+
+
     <issue
         id="HighAppVersionCode"
         severity="Error"
@@ -456,5 +509,8 @@
             line="11"
             column="9"/>
     </issue>
+
+
+
 
 </issues>

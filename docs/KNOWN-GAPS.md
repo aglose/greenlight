@@ -1073,6 +1073,85 @@ to lint:
   not say whether they are, so `MipmapIcons` says nothing in a library when a part of the build that
   is not followed names `androidResources`.
 
+## `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `OldTargetApi` (`gradle_target_sdk.rs`)
+
+Ported against lint 9.6 (`tests/fixtures/lint/gradle/target-sdk*`, exact), for a module's
+`build.gradle.kts`, the version catalogs and manifests. Lint 9.6 looks nothing up: it knows Google
+Play's requirement of 2023 (API 33, 30 for a Wear app, from 2023-08-31), so a level below it is
+expired on any later day, and `ExpiringTargetSdkVersion` is never reported by a machine whose clock
+is right. greenlight reports it where `[lint] today` in `greenlight.toml` names an earlier day (the
+cases `target-sdk-before-deadline`, `before-deadline*` and `deadline-day`, recorded with lint's own
+calendar set). A newer lint that knows a later requirement needs the constants of
+`gradle_target_sdk.rs` updated. What it leaves to lint (`gap-target-sdk*`):
+
+- **Whether a module is a Wear app, where greenlight cannot tell.** The required level is another
+  then, so it reports none of the three. lint asks the merged manifest of the variant it analyses.
+  greenlight reads the module's `main` and `debug` manifests and those of the project modules an
+  application or a dynamic feature has on its debug runtime classpath. It is silent where the watch
+  feature is named by a product flavor's manifest or dependency (`freeImplementation`), beside another
+  merge marker than a lone `tools:node="remove"`, by a dynamic feature of the application, by a module
+  in a configuration written as a string (`"api"(project(":wear"))`, `add("api", …)`), by one that a
+  script may drop again (`exclude`, a substitution, an `if`), or, with a build model, by an external
+  library's manifest.
+- **A module that may reach a watch module out of sight, without a build model**
+  (`gap-target-sdk-reach`, `gap-target-sdk-logic`, `gap-target-sdk-layout`). Where some module of
+  the build names the feature, greenlight reports on an application only if it reads every module
+  its script depends on. It is silent for a Groovy script on the way, a plugin that is not one of
+  `KNOWN_PLUGINS` (an id under `com.google.` or `androidx.` may be the build's own), anything
+  applied but a known plugin (`apply(from = …)`, `apply<X>()`), a project named otherwise than by a
+  literal or by its accessor (`project(path)`, `findProject(…)`, `rootProject.subprojects`) or that
+  may be one by a coordinate or a file (`mavenLocal()`, `includeBuild(".")`, a script that says
+  `.aar`), a root project's script or settings that configure projects, a project in the sources of
+  `buildSrc` or of an included build, and settings that compute a module's directory. A library's
+  test fixtures count as the library (`target-sdk-parts`), and where the build has a configuration
+  extend another (`extendsFrom`), any configuration may be on the runtime classpath, with a model
+  too.
+- **A build with a part out of sight, without a build model** (`gap-target-sdk-outside`): greenlight
+  reports none of the three on any application of a build whose settings name something outside the root
+  (`includeBuild("../x")`, `includeFlat`, a `projectDir` there) or apply another script, that has the
+  watch feature in a manifest of an included build or of an `.aar` file in the tree, or of which the run
+  has one directory only (`greenlight check app`, where `app` is not the root of its build).
+- **A merged manifest the build changes** (`SingleArtifact.MERGED_MANIFEST` in a module's or the root
+  project's script, or transformed in the sources of the build).
+- **A build whose default variant may not be the debug one**: a script of the module or of the root
+  project, or the sources of `buildSrc` or of an included build, name `isDefault`, `testBuildType`,
+  `beforeVariants` or `variantFilter`. What only the debug or the release variant has is then not
+  known.
+- **An external library that names the watch feature, without a build model** or with one that does not
+  know the application's libraries (`--no-manifests`, a classpath Gradle could not resolve, files that
+  are gone) (`gap-target-sdk-libraries`, `target-sdk-aliases`, `gap-target-sdk-watch-libraries`).
+  greenlight does not see its manifest and goes by its name. Most of Horologist's libraries name the
+  feature (0.8.4-alpha), and so do others for watches (`co.tryterra:terra-wearos`,
+  `org.jraf:android-wear-color-picker`, `com.github.fleker:hourglass-wear`,
+  `fr.nicolaspomepuy.androidwearcrashreport:crashreport-wear`), so greenlight is silent on an
+  application whose build script, the root project's, or that of a module it may be merged with has a
+  coordinate or another string with `horologist`, `wear` or `watch` in it, or every part of a catalog
+  alias or bundle of such a library, also where lint does report (`compileOnly`,
+  `horologist-datalayer-phone`), and, when a catalog has such a library, or another script of the build,
+  a `gradle.properties` or a catalog outside `gradle/` names one, on one whose dependencies it cannot
+  read (as above; `findLibrary(…)` too). Not for a project's path, a `namespace` or `applicationId`, nor
+  for `androidx.`, `com.google.android.wearable`, Play services and LeakCanary, which do not name the
+  feature. It is silent too where such a script takes a library file from outside the root, from `src`,
+  `build` or a hidden directory, or from a path it computes. None of 1,091 `.aar` files of Maven Central
+  drawn at random names the feature (2026-12-22); with a library that does and says so nowhere in its
+  coordinate, or one added by a plugin whose source is not in the build, greenlight takes the application
+  for a phone's.
+- **A dynamic feature with a watch library**: its merged manifest has no library its application has
+  too, or that only another feature has. greenlight reports only where it can read all the modules, and
+  not where the application has the library in any configuration (`compileOnly`).
+- **A manifest that only mentions the feature** (in a comment, in a `uses-permission`): greenlight
+  also reads the manifests as text, for those a run leaves out, and then says nothing of the module.
+- **A manifest of a product flavor** (`src/free/AndroidManifest.xml`), or at a place the build script
+  gives (`manifest.srcFile(…)`, `addStaticManifestFile(…)`), without a build model: lint reads the
+  default variant's. Which feature such a module's manifest names is not known either.
+- **A codename in a string template** (`targetSdkVersion("$name")`), and an entry of a catalog
+  whose `[versions]` greenlight does not read as lint does (a `[versions.x]` table, a dotted key: see
+  `SimilarGradleDependency`). The catalogs are read in one project's run, as for that check.
+- **A Kotlin script a module applies** (`apply(from = "common.gradle.kts")`): lint reports the levels
+  there too.
+- **A module whose convention plugin makes it an Android module**, without a build model, as for
+  every check of build scripts.
+
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 
 detekt reports the first `DEPRECATION` warning the compiler puts on each element. greenlight

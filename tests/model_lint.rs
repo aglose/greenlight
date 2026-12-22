@@ -10,7 +10,7 @@
 
 use greenlight::config::Config;
 use greenlight::engine::Engine;
-use greenlight::model::{key, Artifact, Model, Module, MODEL_FILE};
+use greenlight::model::{key, Artifact, Model, Module, SourceDir, MODEL_FILE};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -474,6 +474,200 @@ fn credential_dependency_uses_model_and_library_manifests() {
             "This app supports Android 13 and depends on `androidx.credentials:credentials`, and so should also depend on `androidx.credentials:credentials-play-services-auth`".into(),
         )]
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The target SDK checks take a module's kind from the build model, and say nothing of an
+/// application with a library that may make it a Wear app, which has another required level.
+#[test]
+fn target_sdk_asks_the_model_for_wear_libraries() {
+    let dir = temp_dir("target-sdk");
+    write_file(&dir, "settings.gradle.kts", "include(\":phone\", \":wear\", \":lib\", \":watch\")\n");
+    let script = |plugin: &str| format!("plugins {{ id(\"{plugin}\") }}\nandroid {{ defaultConfig {{ targetSdk = 29 }} }}\n");
+    for m in ["phone", "wear", "lib"] {
+        write_file(&dir, &format!("{m}/build.gradle.kts"), &script("com.example.convention"));
+    }
+    write_file(&dir, "watch/build.gradle.kts", "plugins { id(\"com.example.convention\") }\nandroid { }\n");
+    let manifest = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
+    write_file(&dir, "watch/src/main/AndroidManifest.xml", manifest);
+    let watch = write_file(&dir, "aar-cache/watch/AndroidManifest.xml", manifest);
+    let module = |name: &str, kind: &str, manifests: Vec<usize>| Module {
+        path: format!(":{name}"),
+        dir: name.into(),
+        kind: Some(kind.into()),
+        manifests: vec![("debugRuntimeClasspath".into(), manifests)],
+        ..Module::default()
+    };
+    let new_model = || Model {
+        key: key::staleness_key(&dir),
+        lib_manifests: vec![Artifact { coordinates: "com.example:watch:1.0".into(), path: watch.clone() }],
+        modules: vec![module("phone", "app", vec![]), module("wear", "app", vec![0]), module("lib", "lib", vec![0]), module("watch", "lib", vec![])],
+        ..Model::default()
+    };
+    let model = Arc::new(new_model());
+    let run = |model: Option<&Arc<Model>>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["ExpiredTargetSdkVersion".into()];
+        cfg.model = model.cloned();
+        let r = Engine::new(cfg).run();
+        r.findings.iter().map(|f| format!("{}:{}:{} {}", r.files[f.file as usize].rel, f.line, f.col, f.msg)).collect::<Vec<_>>()
+    };
+    // A library's own manifest is not merged with those of its dependencies.
+    let expired = |m: &str| format!("{m}/build.gradle.kts:2:27 Google Play requires that apps target API level 33 or higher.");
+    assert_eq!(run(Some(&model)), [expired("lib"), expired("phone")]);
+    // One that does not know the libraries is as good as none: not resolved, not asked for, or gone.
+    let without = |change: &dyn Fn(&mut Model)| {
+        let mut model = new_model();
+        change(&mut model);
+        run(Some(&Arc::new(model)))
+    };
+    assert_eq!(without(&|_| ()), [expired("lib"), expired("phone")]);
+    assert_eq!(without(&|m| m.failed.push((":phone debugRuntimeClasspath".into(), "x".into()))), [expired("lib")]);
+    assert_eq!(without(&|m| m.modules[0].manifests.clear()), [expired("lib")]);
+    assert_eq!(without(&|m| { m.modules[0].manifests[0].1.push(0); m.lib_manifests[0].path = dir.join("gone.xml") }), [expired("lib")]);
+    // Without it, the convention plugin may have them depend on `:watch`, or a script may.
+    assert_eq!(run(None), [] as [&str; 0]);
+    write_file(&dir, "phone/build.gradle.kts", &script("com.android.application"));
+    assert_eq!(run(None), [expired("phone")]);
+    write_file(&dir, "build.gradle.kts", "subprojects { apply(from = rootProject.file(\"wear.gradle\")) }\n");
+    assert_eq!(run(None), [] as [&str; 0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A manifest two modules share is each one's: an application that depends on the second is a Wear
+/// app as well.
+#[test]
+fn target_sdk_counts_a_shared_manifest_for_each_module() {
+    let dir = temp_dir("target-sdk-shared");
+    write_file(&dir, "settings.gradle.kts", "include(\":first\", \":app\", \":watch\")\n");
+    for m in ["first", "app"] {
+        write_file(&dir, &format!("{m}/build.gradle.kts"), "plugins { id(\"com.example.convention\") }\nandroid { defaultConfig { targetSdk = 31 } }\n");
+    }
+    write_file(&dir, "watch/build.gradle.kts", "plugins { id(\"com.example.convention\") }\nandroid { }\n");
+    let manifest = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
+    write_file(&dir, "watch/src/main/AndroidManifest.xml", manifest);
+    let source = || SourceDir { set: "main".into(), kind: "manifest".into(), path: "watch/src/main/AndroidManifest.xml".into() };
+    let module = |name: &str, kind: &str| Module { path: format!(":{name}"), dir: name.into(), kind: Some(kind.into()), manifests: vec![("debugRuntimeClasspath".into(), vec![])], ..Module::default() };
+    let run = |project_deps: Vec<String>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["ExpiredTargetSdkVersion".into()];
+        cfg.model = Some(Arc::new(Model {
+            key: key::staleness_key(&dir),
+            modules: vec![
+                Module { source_dirs: vec![source()], ..module("first", "app") },
+                Module { project_deps, ..module("app", "app") },
+                Module { source_dirs: vec![source()], ..module("watch", "lib") },
+            ],
+            ..Model::default()
+        }));
+        let r = Engine::new(cfg).run();
+        r.findings.iter().map(|f| r.files[f.file as usize].rel.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(run(vec![":watch".into()]), [] as [&str; 0]);
+    assert_eq!(run(vec![]), ["app/build.gradle.kts"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Without a build model, an application is a phone's only where no part of the build that is out of
+/// sight may name the watch feature: one of these at a time (real lint takes each for a Wear app; most
+/// of them together are the case `gap-target-sdk-outside`).
+#[test]
+fn target_sdk_is_silent_where_the_build_reaches_out_of_sight() {
+    let dir = temp_dir("target-sdk-outside");
+    let watch = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
+    let horologist = "com.google.android.horologist:horologist-compose-layout:0.8.4-alpha";
+    let run = |name: &str, root: &str, settings: &str, dependency: &str, files: &[(&str, &str)]| {
+        let dir = dir.join(name);
+        write_file(&dir, "settings.gradle.kts", &format!("include(\":app\", \":lib\")\n{settings}\n"));
+        write_file(&dir, "app/build.gradle.kts", &format!("plugins {{ id(\"com.android.application\") }}\nandroid {{ defaultConfig {{ targetSdk = 31 }} }}\ndependencies {{ {dependency} }}\n"));
+        write_file(&dir, "lib/build.gradle.kts", "plugins { id(\"com.android.library\") }\nandroid { }\n");
+        for (path, text) in files {
+            write_file(&dir, path, text);
+        }
+        let mut cfg = Config::new(dir.join(root));
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["ExpiredTargetSdkVersion".into()];
+        Engine::new(cfg).run().findings.len()
+    };
+    let lib = "implementation(project(\":lib\"))";
+    let watched: &[(&str, &str)] = &[("lib/src/main/AndroidManifest.xml", watch)];
+    // What is in sight and names it nowhere, and a watch module the application does not have.
+    assert_eq!(run("phone", "", "", lib, &[]), 1);
+    assert_eq!(run("beside", "", "", "", watched), 1);
+    assert_eq!(run("logic", "", "pluginManagement { includeBuild(\"build-logic\") }", lib, &[("build-logic/settings.gradle.kts", ""), ("build-logic/src/main/kotlin/A.kt", "fun Project.a() = project(\":lib\")")]), 1);
+    // Libraries none of whose manifests names it, files in sight and jars, a namespace.
+    for (n, d) in ["\"androidx.wear:wear:1.3.0\"", "\"com.google.android.gms:play-services-wearable:19.0.0\"", "fileTree(mapOf(\"dir\" to \"libs\", \"include\" to listOf(\"*.jar\")))", "files(\"../../x.jar\")"].iter().enumerate() {
+        assert_eq!(run(&format!("known-{n}"), "", "", &format!("implementation({d}) }}\nandroid {{ namespace = \"test.wear\""), &[]), 1, "{d}");
+    }
+    let outer = format!("[libraries]\nround = \"{horologist}\"\n");
+    let shapes: &[(&str, &str, &str, &str, &[(&str, &str)])] = &[
+        ("part", "app", "", lib, watched),
+        ("included", "", "includeBuild(\"other\")", "implementation(\"test:wear:1.0\")", &[("other/settings.gradle.kts", ""), ("other/src/main/AndroidManifest.xml", watch)]),
+        ("included-outside", "", "includeBuild(\"../other\")", "implementation(\"test:wear:1.0\")", &[]),
+        ("flat", "", "includeFlat(\"wear\")", "implementation(project(\":wear\"))", &[]),
+        ("moved", "", "include(\":wear\")\nproject(\":wear\").projectDir = file(\"../wear\")", "implementation(project(\":wear\"))", &[]),
+        ("aar", "", "", "implementation(files(\"libs/wear.aar\"))", &[("app/libs/wear.aar", "")]),
+        ("function", "", "", "implementation(wear())", &[watched[0], ("buildSrc/src/main/kotlin/Deps.kt", "fun Project.wear() = findProject(\":lib\")!!")]),
+        ("hook", "", "gradle.rootProject { subprojects { dependencies.add(\"implementation\", project(\":lib\")) } }", "", watched),
+        ("applied", "", "apply(from = \"more.settings.gradle.kts\")", "", &[watched[0], ("more.settings.gradle.kts", "gradle.beforeProject { dependencies.add(\"implementation\", project(\":lib\")) }")]),
+        ("catalog", "", "", "implementation(outer.round)", &[("catalogs/outer.versions.toml", &outer)]),
+        ("computed", "", "include(\":wear\")\nlistOf(\"wear\").forEach { project(\":$it\").projectDir = file(\"x-$it\") }", "implementation(project(\":wear\"))", &[("x-wear/build.gradle.kts", "plugins { id(\"com.android.library\") }"), ("x-wear/src/main/AndroidManifest.xml", watch), ("wear/build.gradle.kts", "plugins { id(\"com.android.library\") }")]),
+        ("output", "", "", "implementation(files(\"../lib/build/outputs/aar/lib-debug.aar\"))", watched),
+        ("properties", "", "", "implementation(providers.gradleProperty(\"round\").get())", &[("gradle.properties", &format!("round={horologist}\n"))]),
+        ("library", "", "", "implementation(\"co.tryterra:terra-wearos:0.0.6\")", &[]),
+        ("library-parts", "", "", "implementation(group = \"org.jraf\", name = \"android-wear-color-picker\", version = \"3.0.0\")", &[]),
+        ("library-alias", "", "", "implementation(libs.gauge)", &[("gradle/libs.versions.toml", "[libraries]\ngauge = { group = \"org.jraf\", name = \"android-wear-color-picker\", version = \"3.0.0\" }\n")]),
+        ("library-constant", "", "", "implementation(Deps.KIT)", &[("buildSrc/src/main/kotlin/Deps.kt", "object Deps { const val KIT = \"co.tryterra:terra-wearos:0.0.6\" }")]),
+        ("library-settings", "", "dependencyResolutionManagement { versionCatalogs { create(\"more\") { library(\"gauge\", \"co.tryterra\", \"terra-wearos\").version(\"0.0.6\") } } }", "implementation(more.gauge)", &[]),
+        ("file-outside", "", "", "implementation(files(\"../../kit.aar\"))", &[]),
+        ("tree-outside", "", "", "implementation(fileTree(\"../../libs\"))", &[]),
+        ("file-in-sources", "", "", "implementation(files(\"src/main/libs/kit.aar\"))", &[]),
+        ("file-by-name", "", "", "implementation(files(kit))", &[]),
+        ("manifest", "", "", "}\napply(from = \"wear.gradle\")\nrun {", &[("app/wear.gradle", "android.sourceSets.main.manifest { srcFile \"Wear.xml\" }")]),
+    ];
+    let reported: Vec<&str> = shapes.iter().filter(|(name, root, settings, dependency, files)| run(name, root, settings, dependency, files) != 0).map(|s| s.0).collect();
+    assert_eq!(reported, [] as [&str; 0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The model lists an included build's projects, and `gradle lint` runs none of theirs. A manifest
+/// the run leaves out still makes a Wear app of the application that depends on it.
+#[test]
+fn target_sdk_leaves_out_included_builds_and_reads_excluded_manifests() {
+    let dir = temp_dir("target-sdk-included");
+    write_file(&dir, "settings.gradle.kts", "include(\":app\", \":watch\")\nincludeBuild(\"other\")\n");
+    write_file(&dir, "other/settings.gradle.kts", "include(\":app\")\n");
+    for m in ["app", "other/app"] {
+        write_file(&dir, &format!("{m}/build.gradle.kts"), "plugins { id(\"com.android.application\") }\nandroid { defaultConfig { minSdk = 24 } }\n");
+        write_file(&dir, &format!("{m}/src/main/AndroidManifest.xml"), "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <application android:targetSdkVersion=\"31\" />\n</manifest>\n");
+    }
+    write_file(&dir, "watch/build.gradle.kts", "plugins { id(\"com.android.library\") }\nandroid { }\n");
+    let watch = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
+    write_file(&dir, "watch/src/main/AndroidManifest.xml", watch);
+    let module = |path: &str, dir: &str, kind: &str| Module {
+        path: path.into(),
+        dir: dir.into(),
+        kind: Some(kind.into()),
+        source_dirs: vec![SourceDir { set: "main".into(), kind: "manifest".into(), path: format!("{dir}/src/main/AndroidManifest.xml") }],
+        ..Module::default()
+    };
+    let run = |project_deps: Vec<String>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["ExpiredTargetSdkVersion".into()];
+        cfg.exclude = vec!["watch/**".into()];
+        cfg.model = Some(Arc::new(Model {
+            key: key::staleness_key(&dir),
+            modules: vec![Module { project_deps, ..module(":app", "app", "app") }, module(":other:app", "other/app", "app"), module(":watch", "watch", "lib")],
+            ..Model::default()
+        }));
+        let r = Engine::new(cfg).run();
+        r.findings.iter().map(|f| r.files[f.file as usize].rel.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(run(vec![]), ["app/src/main/AndroidManifest.xml"]);
+    assert_eq!(run(vec![":watch".into()]), [] as [&str; 0]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

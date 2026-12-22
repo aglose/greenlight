@@ -873,6 +873,8 @@ calendar set). A newer lint that knows a later requirement needs the constants o
 - **A codename in a string template** (`targetSdkVersion("$name")`), and an entry of a catalog
   whose `[versions]` greenlight does not read as lint does (a `[versions.x]` table, a dotted key: see
   `SimilarGradleDependency`). The catalogs are read in one project's run, as for that check.
+- **A Kotlin script a module applies** (`apply(from = "common.gradle.kts")`): lint reports the levels
+  there too.
 - **A module whose convention plugin makes it an Android module**, without a build model, as for
   every check of build scripts.
 

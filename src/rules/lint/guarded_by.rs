@@ -1390,6 +1390,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let known = match tree.k(e) {
             K::Lambda | K::ObjectLiteral | K::Fun => true,
             K::NameRef if self.qualified(e).is_none() => match self.cx.sem.resolve_value(e, f.text(e)) {
+                Val::Local(Local::Var(d)) if tree.k(d) == K::Property && self.is_reassigned(d) => false,
                 Val::Local(Local::Var(d)) if tree.child(d, K::TypeReference).is_some() => true,
                 Val::Local(Local::Var(d)) => match tree.ancestor(d, &[K::Lambda, K::For, K::DestructuringDeclaration]) {
                     _ if tree.k(d) == K::Property => psi::initializer(f, d).is_none_or(|i| self.is_sound(i)),
@@ -1415,6 +1416,30 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         };
         self.sound.insert(e, known);
         known
+    }
+
+    /// Whether a local variable is given a value of another class than its own somewhere: from
+    /// there on it is one of that class, which the resolver does not follow.
+    fn is_reassigned(&mut self, d: u32) -> bool {
+        let f = self.f;
+        let tree = f.tree;
+        let (Some(name), Some(scope)) = (f.name(d), tree.parent_of(d)) else { return false };
+        let name = String::from_utf8_lossy(name);
+        let values: Vec<u32> = tree
+            .descendants(scope)
+            .filter(|&x| tree.k(x) == K::Binary && f.op_kind(x) == T::Eq)
+            .filter(|&x| tree.first_child(x).is_some_and(|l| name_of(f, psi::deparenthesize(f, l)) == name))
+            .filter_map(|x| tree.last_child(x))
+            .filter(|&v| f.text(v) != b"null")
+            .collect();
+        if values.is_empty() {
+            return false;
+        }
+        let own = match tree.child(d, K::TypeReference) {
+            Some(t) => self.cx.sem.type_of_ref(t),
+            None => psi::initializer(f, d).map_or(Ty::Unknown, |i| self.cx.sem.type_of(i)),
+        };
+        values.into_iter().any(|v| ty::fq_of(&own).is_none() || ty::fq_of(&self.cx.sem.type_of(v)) != ty::fq_of(&own) || !self.is_sound(v))
     }
 
     fn is_name_sound(&mut self, n: u32) -> bool {
@@ -1618,7 +1643,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         if let Some(at) = sig.decl.map(|id| self.at_decl(id)) {
             let through_value = self.f.tree.first_child(call).is_some_and(|c| *sig.name != *name_of(self.f, c)) && &*sig.name == "invoke";
-            if !self.is_visible(call, at) || !through_value && !self.is_there(call, at) {
+            let there = if through_value { self.f.tree.first_child(call).is_none_or(|c| self.is_sound(c)) } else { self.is_there(call, at) };
+            if !self.is_visible(call, at) || !there {
                 return None;
             }
         }
@@ -1659,10 +1685,10 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     }
 
     /// Whether a use of a member can be one of a subclass's override instead, which has guards of
-    /// its own: there is one, and the method has a smart cast the resolver does not follow (of an
-    /// implicit receiver, by `===` or by a contract).
+    /// its own, or a use of an extension one of a member: the method has a smart cast the resolver
+    /// does not follow (of an implicit receiver, by `===` or by a contract).
     fn may_be_cast(&mut self, n: u32, at: At) -> bool {
-        self.is_overridden(at) && self.has_casts(n) || self.is_hidden_by_cast(n, at)
+        (self.read(at.0, |f| psi::receiver_type(f, at.1).is_some()) || self.is_overridden(at)) && self.has_casts(n) || self.is_hidden_by_cast(n, at)
     }
 
     /// Whether a type that the functions around cast something to has another member of the name,

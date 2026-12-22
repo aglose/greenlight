@@ -476,9 +476,10 @@ impl<'a, 'p> Wear<'a, 'p> {
     /// not follow (`project(path)`, `rootProject.subprojects`).
     fn is_read(&self, module: u32) -> bool {
         // In the settings: what configures every project, or a catalog written there.
-        const HOOKS: &[&[u8]] = &[b"beforeProject", b"afterProject", b"allprojects", b"projectsLoaded", b"projectsEvaluated", b"gradle.rootProject", b"Listener", WATCH_LIBRARIES.as_bytes()];
-        // In a script: what finds a dependency by its alias.
-        const UNFOLLOWED: &[&[u8]] = &[b"findLibrary", b"findBundle"];
+        const HOOKS: &[&[u8]] = &[b"beforeProject", b"afterProject", b"allprojects", b"projectsLoaded", b"projectsEvaluated", b"gradle.rootProject", b"Listener", b"mavenLocal", b"includeBuild(\".\")", WATCH_LIBRARIES.as_bytes()];
+        // In a script: what finds a dependency by its alias, or may be a module by another name (its
+        // published coordinate, its output).
+        const UNFOLLOWED: &[&[u8]] = &[b"findLibrary", b"findBundle", b"mavenLocal", b".aar"];
         let p = self.p;
         if self.is_modeled(module) {
             return true;

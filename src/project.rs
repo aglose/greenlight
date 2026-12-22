@@ -883,10 +883,10 @@ pub struct UnreadBuild {
     /// `androidResources`.
     pub android_resources: bool,
     /// `WATCH_LIBRARIES`, in any script but a module's own, which only that module goes by, or in a
-    /// version catalog outside `gradle/`.
+    /// version catalog outside `gradle/` or a `gradle.properties`.
     pub watch_libraries: bool,
     /// A project or `WATCH_LIBRARIES` in the sources of `buildSrc` or an included build, or in such a
-    /// catalog: a module may depend on another, or on such a library, by it.
+    /// file: a module may depend on another, or on such a library, by it.
     pub dependencies: bool,
     /// `android.hardware.type.watch` in a manifest of an included build, or of an `.aar` file: a
     /// module may have either by a coordinate, or the file.
@@ -931,7 +931,7 @@ impl UnreadBuild {
                     found.watch_manifests |= std::fs::read(&path).is_ok_and(|text| names_watch(&text));
                 } else if name.ends_with(".aar") {
                     found.watch_manifests |= aar_manifest(&path).is_none_or(|text| names_watch(&text));
-                } else if name.ends_with(".toml") && !(dir == "gradle" && name.ends_with(".versions.toml")) {
+                } else if name == "gradle.properties" || name.ends_with(".toml") && !(dir == "gradle" && name.ends_with(".versions.toml")) {
                     let names = std::fs::read_to_string(&path).is_ok_and(|text| text.contains(WATCH_LIBRARIES));
                     found.watch_libraries |= names;
                     found.dependencies |= names;

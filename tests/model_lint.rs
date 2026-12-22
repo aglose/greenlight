@@ -510,6 +510,8 @@ fn target_sdk_is_silent_where_the_build_reaches_out_of_sight() {
         ("applied", "", "apply(from = \"more.settings.gradle.kts\")", "", &[watched[0], ("more.settings.gradle.kts", "gradle.beforeProject { dependencies.add(\"implementation\", project(\":lib\")) }")]),
         ("catalog", "", "", "implementation(outer.round)", &[("catalogs/outer.versions.toml", &outer)]),
         ("computed", "", "include(\":wear\")\nlistOf(\"wear\").forEach { project(\":$it\").projectDir = file(\"x-$it\") }", "implementation(project(\":wear\"))", &[("x-wear/build.gradle.kts", "plugins { id(\"com.android.library\") }"), ("x-wear/src/main/AndroidManifest.xml", watch), ("wear/build.gradle.kts", "plugins { id(\"com.android.library\") }")]),
+        ("output", "", "", "implementation(files(\"../lib/build/outputs/aar/lib-debug.aar\"))", watched),
+        ("properties", "", "", "implementation(providers.gradleProperty(\"round\").get())", &[("gradle.properties", &format!("round={horologist}\n"))]),
         ("manifest", "", "", "}\napply(from = \"wear.gradle\")\nrun {", &[("app/wear.gradle", "android.sourceSets.main.manifest { srcFile \"Wear.xml\" }")]),
     ];
     let reported: Vec<&str> = shapes.iter().filter(|(name, root, settings, dependency, files)| run(name, root, settings, dependency, files) != 0).map(|s| s.0).collect();

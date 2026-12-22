@@ -833,16 +833,18 @@ calendar set). A newer lint that knows a later requirement needs the constants o
   script may drop again (`exclude`, a substitution, an `if`), or, with a build model, by an external
   library's manifest.
 - **A module that may reach a watch module out of sight, without a build model**
-  (`gap-target-sdk-reach`, `gap-target-sdk-logic`, `gap-target-sdk-layout`). Where some module of the
-  build names the feature, greenlight reports on an application only if it reads every module its script
-  depends on. It is silent for a Groovy script on the way, a plugin that is not one of
-  `KNOWN_PLUGINS` (an id under `com.google.` or `androidx.` may be the build's own), anything applied
-  but a known plugin (`apply(from = …)`, `apply<X>()`), a project named otherwise than by a literal or
-  by its accessor (`project(path)`, `findProject(…)`, `rootProject.subprojects`), a root project's
-  script or settings that configure projects, a project in the sources of `buildSrc` or of an included
-  build, and settings that compute a module's directory. A library's test fixtures count as the
-  library, and where the build has a configuration extend another (`extendsFrom`), any configuration
-  may be on the runtime classpath, with a model too.
+  (`gap-target-sdk-reach`, `gap-target-sdk-logic`, `gap-target-sdk-layout`). Where some module of
+  the build names the feature, greenlight reports on an application only if it reads every module
+  its script depends on. It is silent for a Groovy script on the way, a plugin that is not one of
+  `KNOWN_PLUGINS` (an id under `com.google.` or `androidx.` may be the build's own), anything
+  applied but a known plugin (`apply(from = …)`, `apply<X>()`), a project named otherwise than by a
+  literal or by its accessor (`project(path)`, `findProject(…)`, `rootProject.subprojects`) or that
+  may be one by a coordinate or a file (`mavenLocal()`, `includeBuild(".")`, a script that says
+  `.aar`), a root project's script or settings that configure projects, a project in the sources of
+  `buildSrc` or of an included build, and settings that compute a module's directory. A library's
+  test fixtures count as the library (`target-sdk-parts`), and where the build has a configuration
+  extend another (`extendsFrom`), any configuration may be on the runtime classpath, with a model
+  too.
 - **A build with a part out of sight, without a build model** (`gap-target-sdk-outside`): greenlight
   reports none of the three on any application of a build whose settings name something outside the root
   (`includeBuild("../x")`, `includeFlat`, a `projectDir` there) or apply another script, that has the
@@ -855,7 +857,7 @@ calendar set). A newer lint that knows a later requirement needs the constants o
   `beforeVariants` or `variantFilter`. What only the debug or the release variant has is then not
   known.
 - **An external library that names the watch feature, without a build model**
-  (`gap-target-sdk-libraries`, `gap-target-sdk-aliases`). greenlight does not see its manifest. Most
+  (`gap-target-sdk-libraries`, `target-sdk-aliases`). greenlight does not see its manifest. Most
   of Horologist's libraries name the feature (0.8.4-alpha), so greenlight is silent on an
   application whose build script, the root project's, or that of a module it may be merged with has
   the word `horologist`, or every part of a catalog alias or bundle of one of them, also where lint

@@ -612,7 +612,7 @@ a later one in the `lint.jar` of `androidx.annotation.keep:keep-android` (measur
 annotations of that library, and report nothing where the class path does not have them. The name
 of the class in the message is worked out from constants, casts, assignments and types, so
 greenlight reports only where it comes to the same name. On the fixtures, most of them written to
-break it, it finds 2629 of the 3345 findings of lint's own and 1269 of the library's 1537
+break it, it finds 2661 of the 3382 findings of lint's own and 1301 of the library's 1574
 (`missed.txt`), with no extra. In a Gradle build the model says which modules have the library. What
 it leaves to lint:
 
@@ -652,7 +652,13 @@ it leaves to lint:
 - **Where a looked-up member goes:** the finding is at the `invoke`, `get` or `newInstance` of the
   member if there is one, so where one may be and greenlight cannot follow the value to it
   (`runCatching { … }.getOrNull()`, `synchronized { … }`, a call it does not resolve), it reports
-  nothing.
+  nothing. So it does for a member on which the project's own `inline` function is called whose
+  receiver or result names a type parameter (lint reads a `reified` one in another way), a function
+  with a context or one `@Deprecated` at level `HIDDEN`. Any other function on a type parameter or an
+  array (`fun <T : AccessibleObject> T.open(): T`) loses the value for lint, and both report the
+  lookup (`passed_on`).
+- **`Class.forName` with a named argument** is followed only as `forName(className = "…")`. Kotlin does
+  not compile any of them.
 - **Classes lint's own version writes with type arguments** (`recv.Gen<java.lang.String>`), and a
   `Class` of a type parameter on an implicit receiver or in a list (`Class<T>.f() { getMethod(…) }`).
   A `Class<T>` property of `class C<T>` is followed only by its bare name, in `C` itself and not in

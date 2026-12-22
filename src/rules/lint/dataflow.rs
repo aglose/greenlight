@@ -819,7 +819,14 @@ fn add_assignment_references(cx: &mut Typed, lhs: u32, rhs: u32, h: &mut impl Da
             ResolvedRef::Unknown => st.uncertain = true,
             ResolvedRef::Other => {}
         },
-        K::DotQualified | K::SafeQualified => h.field(cx, rhs),
+        K::DotQualified | K::SafeQualified => {
+            // In an `init`, lint takes `this.m` for the constructor's parameter `m`.
+            let sel = qualified_selector(cx.f, lhs);
+            if sel.is_some_and(|sel| matches!(resolve_ref(cx, sel), ResolvedRef::Local(_))) {
+                st.uncertain = true;
+            }
+            h.field(cx, rhs);
+        }
         _ => {}
     }
 }
@@ -1473,6 +1480,8 @@ pub fn resolve_ref(cx: &mut Typed, node: u32) -> ResolvedRef {
     let f = cx.f;
     match f.tree.k(node) {
         K::NameRef => match cx.sem.resolve_value(node, f.text(node)) {
+            // The `m` of `this.m` is no local variable, though one may have that name.
+            Val::Local(Local::Var(_) | Local::It(_)) if is_qualified_selector(f, node) => ResolvedRef::Other,
             Val::Local(Local::Var(d) | Local::CtorParam(d)) => ResolvedRef::Local(VarId::Node(d)),
             Val::Local(Local::It(lam)) => ResolvedRef::Local(VarId::It(lam)),
             Val::Local(Local::Field) | Val::Member(_) | Val::NodeMember(_) | Val::Top(_) => ResolvedRef::Field,
@@ -1512,6 +1521,10 @@ pub fn resolve_ref(cx: &mut Typed, node: u32) -> ResolvedRef {
 }
 
 // --- Small syntax helpers -----------------------------------------------------------------------
+
+fn is_qualified_selector(f: &KtFile, n: u32) -> bool {
+    f.tree.parent_of(n).is_some_and(|p| matches!(f.tree.k(p), K::DotQualified | K::SafeQualified) && qualified_selector(f, p) == Some(n))
+}
 
 fn unquote(b: &[u8]) -> &[u8] {
     if b.len() >= 2 && b[0] == b'`' && b[b.len() - 1] == b'`' {

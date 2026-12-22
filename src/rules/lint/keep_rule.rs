@@ -135,6 +135,13 @@ struct Use {
     returns: Returns,
 }
 
+impl Use {
+    /// A method looked up as `<init>` is a constructor to the detector.
+    fn kind(&self) -> Kind {
+        if self.kind == Kind::Method && self.member == INIT { Kind::Construct } else { self.kind }
+    }
+}
+
 /// Whether the file's module has the library's annotation `name`. The class path is every module's:
 /// where there is a model, it says which of them the library is for.
 pub(super) fn has_annotation(cx: &mut Typed, name: &str) -> bool {
@@ -628,6 +635,15 @@ impl Checker<'_, '_, '_> {
 
     /// The class every function a call can mean is a member of.
     fn owner_of(&mut self, call: u32) -> Option<String> {
+        let f = self.cx.f;
+        // Which `forName` a named argument means depends on its name: this is the one with one parameter.
+        if callee_name(f, call) == Some(b"forName") {
+            let args: Vec<u32> = value_args(f, call).collect();
+            let named = args.first().and_then(|&a| f.tree.child(a, K::ValueArgumentName)).map(|n| f.text(n));
+            if named.is_some_and(|n| n != b"className" || args.len() > 1) {
+                return None;
+            }
+        }
         self.cx.for_all_callees(call, |_, c| Some(c.sig.owner.to_string()))
     }
 
@@ -840,8 +856,8 @@ impl Checker<'_, '_, '_> {
                 let first = arg_expression(f, value_args(f, call).next()?)?;
                 match string(self.cx, first) {
                     Str::No if self.library() && is_name_of_literal(f, first) => None,
-                    // It is read as a type then.
-                    Str::Is(s) if is_type_name(&s) => Some(Some(s)),
+                    // It is read as a type then, with what every Java file imports.
+                    Str::Is(s) if is_type_name(&s) => (!self.is_implicitly_imported(&s)?).then_some(Some(s)),
                     Str::Is(_) => {
                         *self.failed = true;
                         None
@@ -852,6 +868,18 @@ impl Checker<'_, '_, '_> {
             }
             _ => self.class_of_type(e)?.known(),
         }
+    }
+
+    /// Whether lint reads a name as another class's: `String` is `java.lang.String`, and `var` none.
+    fn is_implicitly_imported(&mut self, name: &str) -> Option<bool> {
+        if name == "var" {
+            return Some(true);
+        }
+        let first = name.split('.').next().unwrap_or(name);
+        if !first.starts_with(|c: char| c.is_ascii_uppercase()) {
+            return Some(false);
+        }
+        Some(self.cx.api()?.class(&format!("java/lang/{first}")).is_some())
     }
 
     /// Kotlin's `javaClass`, on an implicit receiver.
@@ -1495,7 +1523,7 @@ impl Checker<'_, '_, '_> {
             if in_method(f, found.node) { "method" } else { "code" },
             if field { "references" } else { "calls" },
             if member.is_some() && !field { "()" } else { "" },
-            found.kind.annotation(),
+            found.kind().annotation(),
         );
         self.found.push((found.node, f.span(found.at).0, message));
         Some(())
@@ -2224,9 +2252,48 @@ fn enters_with_late(f: &KtFile, flow: u32, state: &FlowState, seed: Option<u32>)
     })
 }
 
-/// A constructor's `newInstance()` is of a type nothing says: it is no constructor.
+/// Whether lint takes what a call returns for the value it is called on. A constructor's
+/// `newInstance()` is of a type nothing says: it is no constructor.
 fn returns_self(cx: &mut Typed, call: u32, state: &mut FlowState) -> bool {
+    let Ok(cands) = cx.sem.call_cands(call) else { return dataflow::default_returns_self(cx, call, true, state) };
+    if cands.iter().any(|c| returns_other(&c.sig)) {
+        state.uncertain |= !cands.iter().all(|c| returns_other(&c.sig));
+        return false;
+    }
+    // What lint makes of the signature of a function with a `reified` parameter, or a context, is
+    // not known: the resolver has no more than that the first is `inline`. No call is one of a
+    // hidden function.
+    let is_unsure = |s: &Sig| s.flags & (flag::CONTEXT | flag::HIDDEN) != 0 || s.flags & flag::INLINE != 0 && s.decl.is_some() && s.recv.iter().chain([&s.ret]).any(names_param);
+    if cands.iter().any(|c| is_unsure(&c.sig)) {
+        state.uncertain = true;
+        return false;
+    }
     !matches!(called(cx, call), Some(Called::Invoke | Called::Get | Called::NewInstance)) && dataflow::default_returns_self(cx, call, true, state)
+}
+
+/// A function on a type parameter (`fun <T : AccessibleObject> T.open(): T`) or on an array
+/// (`reversedArray`) returns something else to lint, whatever it does.
+fn returns_other(sig: &Sig) -> bool {
+    let is_array = |fq: &str| fq.starts_with("kotlin.") && fq.ends_with("Array");
+    match &sig.recv {
+        Some(Ty::Param { .. }) => !is_scope_function(sig),
+        Some(Ty::Class { fq, .. }) => is_array(fq) && matches!(&sig.ret, Ty::Class { fq, .. } if is_array(fq)),
+        _ => false,
+    }
+}
+
+/// The functions of Kotlin's that return what they are called on, as lint knows.
+fn is_scope_function(sig: &Sig) -> bool {
+    &*sig.owner == "kotlin" && sig.decl.is_none() && matches!(&*sig.name, "apply" | "also" | "takeIf" | "takeUnless")
+}
+
+/// Whether a type names a type parameter.
+fn names_param(t: &Ty) -> bool {
+    match t {
+        Ty::Param { .. } => true,
+        Ty::Class { args, .. } => args.iter().any(|a| names_param(&a.ty)),
+        Ty::Unknown => false,
+    }
 }
 
 struct LookedUp<'m> {

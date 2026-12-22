@@ -68,10 +68,11 @@
 //!
 //! The densities a Gradle build keeps (`resourceConfigurations`, lint's `getApplicableDensities`)
 //! are the only ones asked for; `IconDensities` and `IconMissingDensityFolder` say nothing for a
-//! module where they depend on the variant or are not literals (`ModuleInfo::densities`).
-//! What greenlight does not know: such a restriction made by a convention plugin (without a model;
-//! taken to be none) and which source sets lint's variant has (every `res` directory of a module
-//! that is not a test source set counts). A Watch Face Format project (no `IconLocation`) is
+//! module where they depend on the variant or are not literals (`ModuleInfo::densities`), nor,
+//! without a model, where a Groovy script or a plugin of the build sets them (`res_configs_unread`).
+//! What greenlight does not know: such a restriction made by a plugin from a repository (without a
+//! model; taken to be none) and which source sets lint's variant has (every `res` directory of a
+//! module that is not a test source set counts). A Watch Face Format project (no `IconLocation`) is
 //! recognised by the module's own manifests and `res/raw*` files; lint reads the merged
 //! manifest, which also holds the libraries'. `NotificationIconCompatibility` knows notification
 //! icons by their `ic_stat_` name only: lint also takes the drawables passed to `setSmallIcon`
@@ -422,6 +423,8 @@ impl LintCheck for Check {
         let names = Names::new(p);
         let images = if on.any() { read_images(p, &on, &names, &dirs) } else { HashMap::new() };
 
+        // `res_configs_unread`, once a module asks.
+        let mut unread: Option<bool> = None;
         let mut d = 0;
         while d < dirs.len() {
             let module = dirs[d].0;
@@ -466,7 +469,9 @@ impl LintCheck for Check {
                     check_duplicates(p, out, &sizes);
                 }
                 if check_folders && !density.is_empty() {
-                    let required = required_densities(p.module_info(*any).map(|m| &m.densities), ldpi);
+                    let modelled = p.modules.get(module as usize).is_none_or(|m| p.model.as_deref().is_some_and(|model| model.find_module(m).is_some()));
+                    let known = modelled || !*unread.get_or_insert_with(|| res_configs_unread(p));
+                    let required = required_densities(p.module_info(*any).map(|m| &m.densities), ldpi).filter(|_| known);
                     check_densities(p, out, res, &density, &other, required.as_deref());
                 }
                 if on.webp {
@@ -559,6 +564,53 @@ fn required_densities(kept: Option<&Densities>, ldpi: bool) -> Option<Vec<String
         Some(d) if !d.every.is_empty() => Some(d.every.iter().map(|d| folder(d)).collect()),
         _ => Some(WITH_LDPI[usize::from(!ldpi)..].iter().map(|d| folder(d)).collect()),
     }
+}
+
+/// Whether `resourceConfigurations` (`resConfigs`) is named where greenlight does not read a build:
+/// in a Groovy script (beside a build script, or in a directory of the root: `gradle/android.gradle`),
+/// or in the sources of `buildSrc` or an included build. What it does there, and to which module, is
+/// not followed.
+fn res_configs_unread(p: &Project) -> bool {
+    use std::path::{Path, PathBuf};
+    // (path, whether it is a directory)
+    let listing = |dir: &Path| -> Vec<(PathBuf, bool)> {
+        std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| (e.path(), e.file_type().is_ok_and(|t| t.is_dir()))).collect()
+    };
+    let named = |file: &Path, kinds: &[&str]| {
+        file.extension().and_then(|e| e.to_str()).is_some_and(|e| kinds.contains(&e))
+            && std::fs::read(file).is_ok_and(|text| {
+                let text = String::from_utf8_lossy(&text);
+                text.contains("resConfig") || text.contains("resourceConfigurations")
+            })
+    };
+    let mut dirs: Vec<PathBuf> = p.modules.iter().map(|m| p.root.join(m)).collect();
+    dirs.extend(listing(&p.root).into_iter().filter(|(_, dir)| *dir).map(|(d, _)| d));
+    dirs.push(p.root.clone());
+    dirs.sort_unstable();
+    dirs.dedup();
+    if dirs.iter().any(|d| listing(d).iter().any(|(f, _)| named(f, &["gradle"]))) {
+        return true;
+    }
+    // An included build has settings of its own.
+    let mut builds = vec![p.root.join("buildSrc")];
+    for m in p.modules {
+        let above = m.match_indices('/').map(|(i, _)| &m[..i]).chain([m.as_str()]).filter(|d| !d.is_empty()).map(|d| p.root.join(d));
+        builds.extend(above.filter(|d| ["settings.gradle.kts", "settings.gradle"].iter().any(|s| d.join(s).is_file())));
+    }
+    builds.sort_unstable();
+    builds.dedup();
+    while let Some(dir) = builds.pop() {
+        for (path, is_dir) in listing(&dir) {
+            if is_dir {
+                if !path.file_name().is_some_and(|n| n == "build" || n.to_string_lossy().starts_with('.')) {
+                    builds.push(path);
+                }
+            } else if named(&path, &["kt", "kts", "java", "groovy", "gradle"]) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// `isNoDpiFolder`.

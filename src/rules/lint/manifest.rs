@@ -42,9 +42,9 @@
 //! - *Which densities does the build keep?* `MipmapIcons` is only for a project whose variant's
 //!   `resourceConfigurations` name one (`Project.getApplicableDensities`), so never outside
 //!   Gradle. greenlight has them from the module's `build.gradle.kts` or the model
-//!   (`ModuleInfo::densities`) and reports where every variant keeps one, in the manifests every
-//!   debug variant is made of (`main`'s and `debug`'s; lint reads no other build type's, and a
-//!   flavor's only when its variant has it).
+//!   (`ModuleInfo::densities`) and reports where every variant keeps one, in the manifest every
+//!   variant is made of (`main`'s). lint reads `debug`'s, another build type's or a flavor's only when
+//!   the variant it takes has it, and `isDefault`, `testBuildType` and `beforeVariants` choose that.
 //! - *minSdkVersion and targetSdkVersion.* Outside Gradle lint reads them from the manifest's
 //!   `<uses-sdk>` (greenlight's `min-sdk` / `target-sdk`, else the root manifest); an unknown minimum
 //!   is -1 (and shows as such in a message). In a Gradle module the build's literal levels.
@@ -620,19 +620,18 @@ fn drawable_icon(f: &XmlFile, e: u32, out: &mut Sink) {
     }
 }
 
-/// Whether every debug variant of the module is made of this manifest: it is the `main` or the
-/// `debug` source set's, as the model has it, else by its place.
-fn in_every_debug_variant(p: &Project, file: u32) -> bool {
+/// Whether every variant of the module is made of this manifest: it is the `main` source set's, as
+/// the model has it, else by its place (if the build script moves none).
+fn in_every_variant(p: &Project, file: u32) -> bool {
     let path = p.path(file);
     let Some(module) = p.modules.get(p.module(file) as usize) else { return false };
     if let Some(mm) = p.model.as_deref().and_then(|m| m.find_module(module)) {
         let mut manifests = mm.source_dirs.iter().filter(|d| d.kind == "manifest").peekable();
         if manifests.peek().is_some() {
-            return manifests.any(|d| d.path == path && matches!(d.set.as_str(), "main" | "debug"));
+            return manifests.any(|d| d.path == path && d.set == "main");
         }
     }
-    let inner = path.strip_prefix(module.as_str()).unwrap_or(path).trim_start_matches('/');
-    matches!(inner, "src/main/AndroidManifest.xml" | "src/debug/AndroidManifest.xml")
+    !p.module_info(file).is_some_and(|mi| mi.manifest_moved) && path.strip_prefix(module.as_str()).unwrap_or(path).trim_start_matches('/') == "src/main/AndroidManifest.xml"
 }
 
 /// Gradle- and model-backed manifest checks: `AppIndexingService`, `GradleOverrides`,
@@ -676,7 +675,7 @@ fn gradle_manifest_checks(p: &Project, out: &mut ProjectSink) {
         for fact in p.own(DRAWABLE_ICON) {
             // A `com.android.test` module has no lint task: its kind is unknown here.
             let restricted = |mi: &ModuleInfo| mi.kind != ModuleKind::Unknown && !mi.densities.every.is_empty();
-            if p.module_info(fact.file).is_some_and(restricted) && in_every_debug_variant(p, fact.file) {
+            if p.module_info(fact.file).is_some_and(restricted) && in_every_variant(p, fact.file) {
                 out.report(&MIPMAP_ICONS, fact, "Should use `@mipmap` instead of `@drawable` for launcher icons");
             }
         }

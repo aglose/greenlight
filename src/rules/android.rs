@@ -696,8 +696,8 @@ pub fn java_trim(mut t: &[u8]) -> &[u8] {
 /// What a Gradle build script says about its module, as `GRADLE_*` facts: the plugins it applies
 /// (`id("…")`, `alias(libs.plugins.…)`, `kotlin("…")` inside `plugins { }`), the modules it
 /// depends on (`project(":x")`, `projects.x.y`), literal SDK levels (`minSdk = 24`,
-/// `minSdkVersion(24)`, `targetSdk`, `compileSdk`), and the `resourceConfigurations`, read from the
-/// syntax tree.
+/// `minSdkVersion(24)`, `targetSdk`, `compileSdk`), the `resourceConfigurations`, and whether it
+/// moves a manifest, read from the syntax tree.
 pub(crate) fn collect_gradle(f: &KtFile, out: &mut Sink) {
     let tree = f.tree;
     let in_block = |n: u32, name: &[u8]| -> bool {
@@ -800,6 +800,11 @@ pub(crate) fn collect_gradle(f: &KtFile, out: &mut Sink) {
                 }
             }
             K::NameRef if f.text(n) == b"resourceConfigurations" => res_configs(f, n, false, out),
+            K::NameRef if matches!(f.text(n), b"srcFile" | b"setRoot") => out.fact_as(CORE, core::GRADLE_MANIFEST_MOVED, n, f.span(n).0, b"", b"", b"", 0),
+            // A declaration of the script's own by that name: what a use of it means is not followed.
+            K::Name if matches!(f.text(n), b"resourceConfigurations" | b"resConfigs" | b"resConfig") => {
+                out.fact_as(CORE, core::GRADLE_RES_CONFIG, n, f.span(n).0, b"", b"", b"", core::RES_CONFIG_TAKES);
+            }
             K::DotQualified => {
                 // implementation(projects.core.ui): the type-safe project accessor.
                 if tree.parent_of(n).map(|p| tree.k(p)) == Some(K::DotQualified) {
@@ -914,12 +919,14 @@ fn res_configs<'a>(f: &KtFile<'a>, n: u32, call: bool, out: &mut Sink) {
             K::Block | K::FunctionLiteral | K::Lambda | K::LambdaArgument | K::ScriptInitializer | K::Script | K::File => {}
             K::Call => {
                 path.push(callee_name(f, p).unwrap_or(b""));
+                // `if (…) return@android` ahead of it.
+                certain &= !(p..n).any(|x| tree.k(x) == K::Return);
                 at = receivers(p, &mut path);
             }
             _ => certain = false,
         }
     }
-    if takes && !own_receiver && path.contains(&b"productFlavors".as_slice()) {
+    if takes && !own_receiver && path.contains(&b"productFlavors".as_slice()) && !path.contains(&b"defaultConfig".as_slice()) {
         // The flavor's own set, not the one every variant has.
         return;
     }

@@ -3042,6 +3042,50 @@ fn densities_the_build_keeps_from_the_model() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Without a model, the icon checks say nothing where `resourceConfigurations` is named in a part of
+/// the build greenlight does not follow: each such place alone.
+#[test]
+fn icon_densities_where_the_build_is_not_followed() {
+    let kotlin = "fun ApplicationExtension.keep() { defaultConfig { resourceConfigurations += \"xhdpi\" } }\n";
+    let groovy = "android { defaultConfig { resConfigs 'en', 'xhdpi' } }\n";
+    let places = [
+        ("", "", true),
+        ("app/notes.txt", kotlin, true),
+        ("app/src/main/java/Notes.kt", kotlin, true),
+        ("build.gradle.kts", "subprojects { extensions.configure<ApplicationExtension> { defaultConfig { resConfigs(\"xhdpi\") } } }\n", false),
+        ("gradle/android.gradle", groovy, false),
+        ("app/android.gradle", groovy, false),
+        ("android.gradle", groovy, false),
+        ("buildSrc/src/main/kotlin/Keep.kt", kotlin, false),
+        ("build-logic/convention/src/main/kotlin/acme.keep.gradle.kts", "android { defaultConfig { resourceConfigurations += \"xhdpi\" } }\n", false),
+    ];
+    for (i, (place, text, reported)) in places.into_iter().enumerate() {
+        let dir = temp_dir(&format!("densities_elsewhere_{i}"));
+        write_file(&dir, "settings.gradle.kts", "includeBuild(\"build-logic\")\ninclude(\":app\")\n");
+        write_file(&dir, "build-logic/settings.gradle.kts", "include(\":convention\")\n");
+        write_file(&dir, "build-logic/convention/build.gradle.kts", "plugins { `kotlin-dsl` }\n");
+        write_file(&dir, "app/build.gradle.kts", "plugins { id(\"com.android.application\") }\nandroid { defaultConfig { minSdk = 24 } }\n");
+        write_file(&dir, "app/src/main/AndroidManifest.xml", "<manifest />\n");
+        write_file(&dir, "app/src/main/res/drawable-xhdpi/a.png", "");
+        if !place.is_empty() {
+            write_file(&dir, place, text);
+        }
+        let found = |model: Option<Arc<Model>>| {
+            let mut cfg = Config::new(dir.clone());
+            cfg.detekt_enabled = false;
+            cfg.only = vec!["IconMissingDensityFolder".into()];
+            cfg.model = model;
+            Engine::new(cfg).run().findings.len()
+        };
+        assert_eq!(found(None), usize::from(reported), "{place}");
+        let app = Module { path: ":app".into(), dir: "app".into(), kind: Some("app".into()), ..Module::default() };
+        let model = Model { key: key::staleness_key(&dir), modules: vec![app], ..Model::default() };
+        // The model is the build's own word, but for a script that says otherwise (`Densities::of_model`).
+        assert_eq!(found(Some(Arc::new(model))), usize::from(place != "build.gradle.kts"), "{place} with a model");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[test]
 fn merged_manifest_placeholders_res_configs_and_app_modules() {
     use greenlight::model::Placeholder;

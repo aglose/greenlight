@@ -28,9 +28,9 @@ tools, run off the pull request path) still catches.
 - **`com.android.test` modules.** The Android Gradle plugin (measured with 9.6.0-alpha02) gives such
   a module no lint task, so lint reports nothing in it; greenlight's lint checks do run there
   (`MipmapIcons` does not).
-- **Densities a convention plugin sets.** Without a model, `IconDensities` and
-  `IconMissingDensityFolder` ask a module for every usual density folder, though its convention
-  plugin's `resourceConfigurations` keep only some ("The densities a build keeps", below).
+- **Densities a published plugin sets.** Without a model, `IconDensities` and
+  `IconMissingDensityFolder` ask a module for every usual density folder, though a plugin the build
+  takes from a repository may keep only some ("The densities a build keeps", below).
 - **`<uses-sdk>` values with spaces.** `" 34"` is trimmed by greenlight and not by lint.
 - **`SimilarGradleDependency` and the module that reads the catalogs.** lint reads
   `gradle/*.versions.toml` in one project's run (`isDesignatedGradleRootHolder`: the first
@@ -450,13 +450,20 @@ to lint:
   such a module (`gap-mipmap_flavors`). The model lists the flavors' values with the
   `defaultConfig`'s: for a module with flavors only what the script says of the `defaultConfig`
   counts.
-- **A flavor's own manifest** (`src/free/AndroidManifest.xml`), for the same reason: `MipmapIcons`
-  looks at `main`'s and `debug`'s.
-- **What is no literal** (a variable, a value set under an `if`), and everything set in the
-  `defaultConfig` before a `clear()`, a `-=` or another use greenlight does not follow.
-- **A convention plugin's or a Groovy script's values, without a model**, and a module whose Android
-  plugin a convention plugin applies. `MipmapIcons` is then silent. The icon checks take the build
-  to keep every density, and can report folders lint does not ask for: run `greenlight model`.
+- **The manifest of a build type or a flavor** (`src/debug/AndroidManifest.xml`), for the same reason:
+  `isDefault`, `testBuildType` and a `beforeVariants` filter choose the variant too
+  (`mipmap_script`). `MipmapIcons` looks at `main`'s only, and without a model at none where the
+  script moves one (`manifest.srcFile(…)`, `setRoot(…)`).
+- **What is no literal** (a variable, a value set under an `if` or after a `return@…`).
+- **A script that may take values away**, anywhere: `clear()`, `-=`, or another use of
+  `resourceConfigurations` greenlight does not follow (a script's `finalizeDsl { }` runs last,
+  wherever it is written), or a declaration of the script's own by that name.
+- **What another script or a plugin sets, without a model.** `MipmapIcons` does not see a convention
+  plugin's or a Groovy script's values, nor a module whose Android plugin a convention plugin
+  applies. The icon checks say nothing for a module without a model as soon as a Groovy script, the
+  root's build script, or the sources of `buildSrc` or an included build name
+  `resourceConfigurations` (`gap-densities_elsewhere`). They cannot know of a published plugin's,
+  and can then report folders lint does not ask for: run `greenlight model`.
 
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 

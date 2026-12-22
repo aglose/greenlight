@@ -47,11 +47,15 @@ pub mod core {
     /// literal value it adds; `a` is `default` when that is surely done to the module's
     /// `defaultConfig { }`, else empty (a product flavor's, a conditional one); `n` is
     /// `RES_CONFIG_ADDS`, or `RES_CONFIG_UNREAD` (it adds what is no literal) or
-    /// `RES_CONFIG_TAKES` (it may take values away), both without a value.
+    /// `RES_CONFIG_TAKES` (it may take values away, or the name is another declaration's), both
+    /// without a value.
     pub const GRADLE_RES_CONFIG: u16 = 9;
     pub const RES_CONFIG_ADDS: u64 = 0;
     pub const RES_CONFIG_UNREAD: u64 = 1;
     pub const RES_CONFIG_TAKES: u64 = 2;
+    /// A Gradle build script moves a source set's manifest: `srcFile(…)` (`sourceSets { … manifest }`)
+    /// or the source set's `setRoot(…)`.
+    pub const GRADLE_MANIFEST_MOVED: u16 = 10;
 }
 
 /// Salt of `FactBuf::declared` entries for functions (`Project::declares_function`).
@@ -326,18 +330,29 @@ impl<'a> Project<'a> {
                 mi.proguard_files.push(path);
             }
         }
-        for f in self.core(core::GRADLE_RES_CONFIG) {
+        // What takes values away counts last: when it runs (in `finalizeDsl { }`, in a function of the
+        // script) is not known.
+        let (takes, adds): (Vec<&Fact>, Vec<&Fact>) = self.core(core::GRADLE_RES_CONFIG).iter().partition(|f| f.n == core::RES_CONFIG_TAKES);
+        for f in adds.into_iter().chain(takes) {
             let m = self.module(f.file);
-            if m == u32::MAX {
-                continue;
+            let sure = self.str(f.a) == "default";
+            let path = self.path(f.file);
+            // A module's own script is about that module; another one (the root's `subprojects { }`, a
+            // script others apply) may be about any.
+            let own = m != u32::MAX && path.rsplit('/').next() == Some("build.gradle.kts") && (sure || path.contains('/'));
+            let about = if own { m as usize..m as usize + 1 } else { 0..info.len() };
+            for d in info[about].iter_mut().map(|mi| &mut mi.densities) {
+                match f.n {
+                    core::RES_CONFIG_ADDS if own && sure => d.keep(self.str(f.b)),
+                    core::RES_CONFIG_ADDS => d.open |= is_applicable_density(self.str(f.b)),
+                    core::RES_CONFIG_UNREAD => d.open = true,
+                    _ => *d = Densities { every: Vec::new(), open: true },
+                }
             }
-            let own = self.str(f.a) == "default" && self.path(f.file).ends_with("build.gradle.kts");
-            let d = &mut info[m as usize].densities;
-            match f.n {
-                core::RES_CONFIG_ADDS if own => d.keep(self.str(f.b)),
-                core::RES_CONFIG_ADDS => d.open |= is_applicable_density(self.str(f.b)),
-                core::RES_CONFIG_UNREAD => d.open = true,
-                _ => *d = Densities { every: Vec::new(), open: true },
+        }
+        for f in self.core(core::GRADLE_MANIFEST_MOVED) {
+            if let Some(mi) = info.get_mut(self.module(f.file) as usize) {
+                mi.manifest_moved = true;
             }
         }
         if let Some(model) = self.model.as_deref() {
@@ -754,6 +769,9 @@ pub struct ModuleInfo {
     pub res_configs: Vec<String>,
     /// The densities among them, from the script or the model.
     pub densities: Densities,
+    /// Its build script moves a source set's manifest, so `src/main/AndroidManifest.xml` may be
+    /// none of the module's (the model says where they are).
+    pub manifest_moved: bool,
 }
 
 /// lint's `Project.getApplicableDensities()`: the densities the build keeps, those its variant's
@@ -764,7 +782,7 @@ pub struct Densities {
     /// build restricts no density (lint's `null`).
     pub every: Vec<String>,
     /// Whether a variant may keep others, which greenlight cannot tell: a product flavor names one,
-    /// or the script computes them.
+    /// the script computes them, or a script that is not the module's own names one.
     pub open: bool,
 }
 

@@ -199,6 +199,9 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
     if cx.is_test_source() {
         return;
     }
+    if is_unvisited(f, call) {
+        return;
+    }
     let Some(callers) = callers(cx, call) else { return };
     let mut times = 0;
     for entries in callers {
@@ -265,6 +268,13 @@ fn leaves(cx: &mut Typed, e: u32) -> Option<bool> {
         K::DotQualified | K::SafeQualified => any(cx, Box::new(tree.children(e))),
         _ => Some(false),
     }
+}
+
+/// Whether `node` is in what a call calls, where that is no name: `f()` in `f()()`, the lambda in
+/// `{ f() }()`. UAST visits only the arguments of such a call.
+fn is_unvisited(f: &KtFile, node: u32) -> bool {
+    let tree = f.tree;
+    std::iter::successors(Some(node), |&n| tree.parent_of(n)).any(|n| tree.parent_of(n).is_some_and(|p| tree.k(p) == K::Call && tree.first_child(p) == Some(n)))
 }
 
 /// Whether the primary constructor silences `issue` in an `init` block or a superclass's arguments
@@ -406,7 +416,8 @@ fn on_method(cx: &mut Typed, call: u32, sig: &Sig, depth: u32) -> Option<OnMetho
 
 /// Whether the method `sig` is certain to override `of` to Java too, as lint asks it. It does not
 /// (measured) where a class gives a type parameter a type Java writes in two ways: `Int`, a function
-/// type, `List<Int>` (`List<? extends Integer>` as a parameter, `List<Integer>` as an argument).
+/// type, `List<Int>` (`List<? extends Integer>` as a parameter, `List<Integer>` as an argument). The
+/// result of a `suspend` function is a parameter too, of its `Continuation`.
 fn overrides_in_java(sig: &Sig, of: &Sig) -> bool {
     fn names_param(t: &Ty, own: &[Box<str>]) -> bool {
         match t {
@@ -415,7 +426,7 @@ fn overrides_in_java(sig: &Sig, of: &Sig) -> bool {
             Ty::Unknown => true,
         }
     }
-    let types = |s: &Sig| s.recv.iter().chain(s.params.iter().map(|p| &p.ty)).cloned().collect::<Vec<Ty>>();
+    let types = |s: &Sig| s.recv.iter().chain(s.params.iter().map(|p| &p.ty)).chain((s.flags & flag::SUSPEND != 0).then_some(&s.ret)).cloned().collect::<Vec<Ty>>();
     let (here, there) = (types(sig), types(of));
     here.len() == there.len()
         && here.iter().zip(&there).all(|(h, t)| {
@@ -586,6 +597,8 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
                 }
                 break (Some(own(p)), tree.parent_of(p));
             }
+            // Not all of it is there in a value class.
+            K::SecondaryConstructor if class_of(p).is_none_or(|c| is_value_class(f, c)) => return None,
             K::SecondaryConstructor => break (Some(own(p)), tree.parent_of(p)),
             K::PropertyAccessor => {
                 let prop = tree.parent_of(p)?;
@@ -790,6 +803,9 @@ fn responsive(cx: &mut Typed, call: u32, out: &mut Sink) {
     if !out.is_enabled(issue) {
         return;
     }
+    if is_unvisited(f, call) {
+        return;
+    }
     let Some(scope) = flow_scope(f, call) else { return };
     let sets = f.tree.descendants(scope).any(|n| f.tree.k(n) == K::Call && callee_name(f, n) == Some(SET_RESPONSIVE));
     if sets {
@@ -842,7 +858,7 @@ struct Responsive {
 impl DataFlowHandler for Responsive {
     fn receiver(&mut self, cx: &mut Typed, call: u32) {
         let f = cx.f;
-        if callee_name(f, call) != Some(SET_RESPONSIVE) || call_arg_count(f, call) != 1 {
+        if callee_name(f, call) != Some(SET_RESPONSIVE) || call_arg_count(f, call) != 1 || is_unvisited(f, call) {
             return;
         }
         match first_arg(f, call).map_or(ANY, |e| outcomes(cx, e, 0)) {

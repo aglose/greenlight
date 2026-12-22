@@ -1340,6 +1340,9 @@ impl<'f, 'a> Cx<'f, 'a> {
             },
             K::DotQualified | K::SafeQualified => {
                 let Some((recv, sel)) = qualified_parts(f, e) else { return true };
+                if f.text(sel) == b"SDK_INT" && is_sdk_int(f, sel) {
+                    return false;
+                }
                 if tree.k(sel) == K::NameRef {
                     self.note(b'p', f.text(sel));
                 }

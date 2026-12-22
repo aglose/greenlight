@@ -362,7 +362,19 @@ Measured against lint 9.6 with protolayout 1.4.2's `lint.jar` on the fixtures of
   default value beside a constructor with `@RequiresApi`; a property with a getter and
   `@RequiresApi` on the property alone; a function whose name a local variable or a property of an
   anonymous object shadows; a member that overrides two with different versions; a call beside a
-  variable of the file named `SDK_INT`; calls in test sources.
+  variable of the file named `SDK_INT`; calls in test sources. A lambda or object given to a project
+  class's constructor counts as one given to a project function.
+- **Conditions `ProtoLayoutMinSchema` leaves to lint**: a function called by an import's alias, since
+  lint goes by its own name (`isAtLeastT as newer`); a property without an initializer whose name
+  states a version (an abstract `isAtLeastT`); `||` or `&&` beside what may be a constant, directly
+  or through a local variable or an `if` (lint evaluates it).
+- **Overrides**: lint matches a function to the one it overrides as Java would, so it does not find
+  the annotation where a class gives a type parameter in the function's parameters (or in the result
+  of a `suspend` function) a primitive, a function type or `List<Int>`. greenlight matches only types
+  without arguments there, and leaves `List<CharSequence>`, `Array<String>` or `Class<*>`, which lint
+  does match, unreported.
+- **An `invoke` on the result of a call** (`h(1)(2)`, `H()(1)`) is left to lint. What is called there
+  (`f()` in `f()()`, the lambda in `{ f() }()`) lint does not visit, and greenlight does not report.
 - **`ProtoLayoutMinSchema` with an older protolayout**: which schema version comes with which API
   level is in the library's `lint.jar`, up to 1.300 in protolayout 1.1, 1.400 in 1.2, 1.500 in 1.3
   and 1.600 in 1.4; past them any version check will do. greenlight tells 1.3 and 1.4 by a class of

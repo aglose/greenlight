@@ -470,6 +470,53 @@ fn target_sdk_counts_a_shared_manifest_for_each_module() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Without a build model, an application is a phone's only where no part of the build that is out of
+/// sight may name the watch feature: one of these at a time (real lint takes each for a Wear app; most
+/// of them together are the case `gap-target-sdk-outside`).
+#[test]
+fn target_sdk_is_silent_where_the_build_reaches_out_of_sight() {
+    let dir = temp_dir("target-sdk-outside");
+    let watch = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
+    let horologist = "com.google.android.horologist:horologist-compose-layout:0.8.4-alpha";
+    let run = |name: &str, root: &str, settings: &str, dependency: &str, files: &[(&str, &str)]| {
+        let dir = dir.join(name);
+        write_file(&dir, "settings.gradle.kts", &format!("include(\":app\", \":lib\")\n{settings}\n"));
+        write_file(&dir, "app/build.gradle.kts", &format!("plugins {{ id(\"com.android.application\") }}\nandroid {{ defaultConfig {{ targetSdk = 31 }} }}\ndependencies {{ {dependency} }}\n"));
+        write_file(&dir, "lib/build.gradle.kts", "plugins { id(\"com.android.library\") }\nandroid { }\n");
+        for (path, text) in files {
+            write_file(&dir, path, text);
+        }
+        let mut cfg = Config::new(dir.join(root));
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["ExpiredTargetSdkVersion".into()];
+        Engine::new(cfg).run().findings.len()
+    };
+    let lib = "implementation(project(\":lib\"))";
+    let watched: &[(&str, &str)] = &[("lib/src/main/AndroidManifest.xml", watch)];
+    // What is in sight and names it nowhere, and a watch module the application does not have.
+    assert_eq!(run("phone", "", "", lib, &[]), 1);
+    assert_eq!(run("beside", "", "", "", watched), 1);
+    assert_eq!(run("logic", "", "pluginManagement { includeBuild(\"build-logic\") }", lib, &[("build-logic/settings.gradle.kts", ""), ("build-logic/src/main/kotlin/A.kt", "fun Project.a() = project(\":lib\")")]), 1);
+    let outer = format!("[libraries]\nround = \"{horologist}\"\n");
+    let shapes: &[(&str, &str, &str, &str, &[(&str, &str)])] = &[
+        ("part", "app", "", lib, watched),
+        ("included", "", "includeBuild(\"other\")", "implementation(\"test:wear:1.0\")", &[("other/settings.gradle.kts", ""), ("other/src/main/AndroidManifest.xml", watch)]),
+        ("included-outside", "", "includeBuild(\"../other\")", "implementation(\"test:wear:1.0\")", &[]),
+        ("flat", "", "includeFlat(\"wear\")", "implementation(project(\":wear\"))", &[]),
+        ("moved", "", "include(\":wear\")\nproject(\":wear\").projectDir = file(\"../wear\")", "implementation(project(\":wear\"))", &[]),
+        ("aar", "", "", "implementation(files(\"libs/wear.aar\"))", &[("app/libs/wear.aar", "")]),
+        ("function", "", "", "implementation(wear())", &[watched[0], ("buildSrc/src/main/kotlin/Deps.kt", "fun Project.wear() = findProject(\":lib\")!!")]),
+        ("hook", "", "gradle.rootProject { subprojects { dependencies.add(\"implementation\", project(\":lib\")) } }", "", watched),
+        ("applied", "", "apply(from = \"more.settings.gradle.kts\")", "", &[watched[0], ("more.settings.gradle.kts", "gradle.beforeProject { dependencies.add(\"implementation\", project(\":lib\")) }")]),
+        ("catalog", "", "", "implementation(outer.round)", &[("catalogs/outer.versions.toml", &outer)]),
+        ("computed", "", "include(\":wear\")\nlistOf(\"wear\").forEach { project(\":$it\").projectDir = file(\"x-$it\") }", "implementation(project(\":wear\"))", &[("x-wear/build.gradle.kts", "plugins { id(\"com.android.library\") }"), ("x-wear/src/main/AndroidManifest.xml", watch), ("wear/build.gradle.kts", "plugins { id(\"com.android.library\") }")]),
+        ("manifest", "", "", "}\napply(from = \"wear.gradle\")\nrun {", &[("app/wear.gradle", "android.sourceSets.main.manifest { srcFile \"Wear.xml\" }")]),
+    ];
+    let reported: Vec<&str> = shapes.iter().filter(|(name, root, settings, dependency, files)| run(name, root, settings, dependency, files) != 0).map(|s| s.0).collect();
+    assert_eq!(reported, [] as [&str; 0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The model lists an included build's projects, and `gradle lint` runs none of theirs. A manifest
 /// the run leaves out still makes a Wear app of the application that depends on it.
 #[test]

@@ -14,7 +14,7 @@
 //! its merged manifest: see [`Wear`]. Where greenlight cannot tell, it reports nothing.
 
 use super::{dsl, module_kind, MANIFEST_TARGET, SCRIPT_TARGET, WATCH};
-use crate::project::{VARIANT_CHOICES, WATCH_LIBRARIES};
+use crate::project::{VARIANT_CHOICES, WATCH_FEATURE, WATCH_LIBRARIES};
 use crate::rules::prelude::*;
 use std::borrow::Cow;
 
@@ -272,9 +272,15 @@ fn may_apply_another(script: &[u8]) -> bool {
 }
 
 /// How often a script says `project(…)`, `findProject(…)`, or names several (`projects.x`,
-/// `subprojects`).
+/// `subprojects`), or `evaluationDependsOn(…)`, which returns one.
 fn mentions_projects(script: &[u8]) -> usize {
-    words(script, b"roject").filter(|&at| script.get(at) == Some(&b's') || script[at..].trim_ascii_start().starts_with(b"(")).count()
+    words(script, b"roject").filter(|&at| script.get(at) == Some(&b's') || script[at..].trim_ascii_start().starts_with(b"(")).count() + words(script, b"evaluationDependsOn").count()
+}
+
+/// Whether the settings may have a module, an included build or a catalog outside the root, where
+/// greenlight does not look, or are in part another script's.
+fn reaches_outside(settings: &[u8]) -> bool {
+    [&b"includeFlat"[..], b"../", b"/..\"", b"\"..\"", b".parent", b"getParent"].iter().any(|name| super::contains(settings, name)) || may_apply_another(settings)
 }
 
 /// Where each occurrence of `word` in a script ends.
@@ -282,11 +288,9 @@ fn words<'s>(script: &'s [u8], word: &'s [u8]) -> impl Iterator<Item = usize> + 
     script.windows(word.len()).enumerate().filter(move |(_, w)| *w == word).map(move |(at, _)| at + word.len())
 }
 
-const WATCH_FEATURE: &[u8] = b"android.hardware.type.watch";
-
 /// How a manifest names the watch feature (`WATCH`'s `n`).
 const DECLARES: u64 = 0;
-/// `tools:node="remove"`.
+/// `tools:node="remove"`, whatever library it is of.
 const REMOVES: u64 = 1;
 /// Any other `tools:node`.
 const UNSURE: u64 = 2;
@@ -304,7 +308,7 @@ pub(super) fn watch_feature(f: &XmlFile, e: u32, out: &mut Sink) {
     let node = f.tools_attr(e, b"node").map(|a| f.value(a));
     let how = match node.as_deref() {
         None if &*name == WATCH_FEATURE => DECLARES,
-        Some(b"remove") if &*name == WATCH_FEATURE => REMOVES,
+        Some(b"remove") if &*name == WATCH_FEATURE && f.tools_attr(e, b"selector").is_none() => REMOVES,
         Some(_) if &*name == WATCH_FEATURE => UNSURE,
         _ if node.as_deref() == Some(b"removeAll") || super::contains(&name, b"${") => MERGES,
         _ => return,
@@ -320,9 +324,12 @@ struct Wear<'a, 'p> {
     p: &'a Project<'p>,
     /// The manifests that name the feature: the module, the source set, and how the manifest names it.
     named: Vec<(u32, Set, u64)>,
-    /// What a script names [`WATCH_LIBRARIES`] in a version catalog and the bundles with one by: the
-    /// accessor, and the alias as a string (`findLibrary("…")`).
-    watch_accessors: Vec<String>,
+    /// The aliases of [`WATCH_LIBRARIES`] in the version catalogs, and of the bundles with one, in
+    /// lower case.
+    watch_aliases: Vec<String>,
+    /// Whether the build has a part greenlight does not see that may name the feature: outside the
+    /// root, or known to name it and not known to be whose.
+    is_open: bool,
 }
 
 impl<'a, 'p> Wear<'a, 'p> {
@@ -339,23 +346,31 @@ impl<'a, 'p> Wear<'a, 'p> {
                 }
             }
         }
-        // A manifest the run leaves out (`exclude`): lint reads it all the same.
+        // A manifest the run leaves out (`exclude`), or of test fixtures: lint reads it all the same.
         for (m, dir) in (0u32..).zip(p.modules) {
-            for (name, set) in [("main", Set::Main), ("debug", Set::Debug), ("release", Set::Release)] {
-                let quoted = |text: &[u8]| [&b"android.hardware.type.watch\""[..], b"android.hardware.type.watch'"].iter().any(|name| super::contains(text, name));
-                if !named.iter().any(|n| n.0 == m && n.1 == set) && std::fs::read(p.root.join(dir).join("src").join(name).join("AndroidManifest.xml")).is_ok_and(|text| quoted(&text)) {
+            let src = p.root.join(dir).join("src");
+            for name in std::fs::read_dir(&src).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()) {
+                let set = named_set(&name);
+                let test = (name.starts_with("test") || name.starts_with("androidTest")) && !name.starts_with("testFixtures");
+                let quoted = |text: &[u8]| [b'"', b'\''].iter().any(|&quote| super::contains(text, &[WATCH_FEATURE, &[quote]].concat()));
+                if !test && !named.iter().any(|n| n.0 == m && n.1 == set) && std::fs::read(src.join(&name).join("AndroidManifest.xml")).is_ok_and(|text| quoted(&text)) {
                     named.push((m, set, UNSURE));
                 }
             }
         }
-        let accessor = |alias: &str| alias.replace(['-', '_'], ".");
-        let accessors = p.version_catalogs().iter().flat_map(|c| {
+        let aliases = p.version_catalogs().iter().flat_map(|c| {
             let is_watch = |alias: &str| c.library(alias).is_some_and(|l| l.group == WATCH_LIBRARIES);
-            let libraries = c.libraries.iter().filter(|l| l.group == WATCH_LIBRARIES).flat_map(move |l| [format!("{}.{}", c.name, accessor(&l.alias)), format!("\"{}\"", l.alias)]);
-            let bundles = c.bundles.iter().filter(move |b| b.libraries.iter().any(|l| is_watch(l)));
-            libraries.chain(bundles.flat_map(move |b| [format!("{}.bundles.{}", c.name, accessor(&b.alias)), format!("\"{}\"", b.alias)]))
+            let libraries = c.libraries.iter().filter(|l| l.group == WATCH_LIBRARIES).map(|l| &l.alias);
+            libraries.chain(c.bundles.iter().filter(move |b| b.libraries.iter().any(|l| is_watch(l))).map(|b| &b.alias))
         });
-        Wear { p, named, watch_accessors: accessors.collect() }
+        let watch_aliases = aliases.map(|alias| alias.to_ascii_lowercase()).collect();
+        // The settings of the build: the root's, or, for a run on a part of the build, above it.
+        let settings = |dir: &std::path::Path| ["settings.gradle.kts", "settings.gradle"].iter().find_map(|name| std::fs::read(dir.join(name)).ok());
+        let outside = match settings(&p.root) {
+            Some(text) => reaches_outside(&text),
+            None => std::path::absolute(&p.root).is_ok_and(|root| root.ancestors().skip(1).any(|dir| settings(dir).is_some())),
+        };
+        Wear { p, named, watch_aliases, is_open: outside || p.unread_build().watch_manifests }
     }
 
     /// `None` when greenlight cannot tell.
@@ -405,7 +420,7 @@ impl<'a, 'p> Wear<'a, 'p> {
             }
             // Unless one on the way may depend on another greenlight does not see.
             let moved = p.module_info.iter().any(|m| m.manifest_moved);
-            let elsewhere = moved || !self.named.is_empty() || !self.watch_accessors.is_empty() || p.unread_build().watch_libraries;
+            let elsewhere = moved || self.is_open || !self.named.is_empty() || !self.watch_aliases.is_empty() || p.unread_build().watch_libraries;
             return (!elsewhere || merged.iter().all(|&m| self.is_read(m))).then_some(false);
         }
         // `if (wear) implementation(…)`, `exclude(…)`: one of them may not be there after all.
@@ -418,13 +433,13 @@ impl<'a, 'p> Wear<'a, 'p> {
         (matches!(kind, Some("app" | "feature")) && plain && self.dependencies(module, debug, true).iter().any(names)).then_some(true)
     }
 
-    /// Whether the build script moves a manifest of the module, which may then be any file. The
-    /// model says which.
+    /// Whether the build script moves a manifest of the module, which may then be any file, or adds
+    /// or changes one. The model says which it moves.
     fn has_moved_manifest(&self, module: u32) -> bool {
-        const ADDS: &[&[u8]] = &[b"addStaticManifestFile", b"addGeneratedManifestFile"];
+        const ADDS: &[&[u8]] = &[b"addStaticManifestFile", b"addGeneratedManifestFile", b"MERGED_MANIFEST"];
         let dir = self.p.modules.get(module as usize).map_or("", |dir| dir.as_ref());
         !self.is_modeled(module) && (self.p.unread_build().manifests || self.p.module_info.get(module as usize).is_some_and(|m| m.manifest_moved))
-            || super::scripts(self.p, dir).any(|text| ADDS.iter().any(|name| super::contains(&text, name)))
+            || super::scripts(self.p, dir).chain(super::scripts(self.p, "")).any(|text| ADDS.iter().any(|name| super::contains(&text, name)))
     }
 
     /// The module and those its manifest is merged with in the variant lint analyses (`debug`: see
@@ -458,18 +473,24 @@ impl<'a, 'p> Wear<'a, 'p> {
     /// not follow (`project(path)`, `rootProject.subprojects`).
     fn is_read(&self, module: u32) -> bool {
         // In the settings: what configures every project, or a catalog written there.
-        const HOOKS: &[&[u8]] = &[b"beforeProject", b"afterProject", b"allprojects", b"projectsLoaded", b"projectsEvaluated", WATCH_LIBRARIES.as_bytes()];
+        const HOOKS: &[&[u8]] = &[b"beforeProject", b"afterProject", b"allprojects", b"projectsLoaded", b"projectsEvaluated", b"gradle.rootProject", b"Listener", WATCH_LIBRARIES.as_bytes()];
+        // In a script: what gives a configuration another's dependencies, or finds one by its alias.
+        const UNFOLLOWED: &[&[u8]] = &[b"extendsFrom", b"findLibrary", b"findBundle"];
         let p = self.p;
         if self.is_modeled(module) {
             return true;
         }
         let (Some(dir), Some(info)) = (p.modules.get(module as usize), p.module_info.get(module as usize)) else { return false };
-        let hooks = || ["settings.gradle.kts", "settings.gradle"].iter().filter_map(|name| std::fs::read(p.root.join(name)).ok()).any(|text| HOOKS.iter().any(|name| super::contains(&text, name)));
+        // A module's directory that the settings compute is not found by its path.
+        let moves = |text: &[u8]| super::contains(text, b"projectDir") && crate::project::settings_project_dirs(&String::from_utf8_lossy(text)).is_none();
+        let hooks = || ["settings.gradle.kts", "settings.gradle"].iter().filter_map(|name| std::fs::read(p.root.join(name)).ok()).any(|text| moves(&text) || HOOKS.iter().any(|name| super::contains(&text, name)));
         // Its dynamic features are among the modules that depend on it, if greenlight reads theirs.
         let has_features_read = |text: &[u8]| !super::contains(text, b"dynamicFeatures") || (0..p.modules.len() as u32).all(|m| m == module || module_kind(p, m).is_some());
-        info.plugins.iter().all(|id| is_known_plugin(id))
-            && std::fs::read(p.root.join(dir).join("build.gradle.kts")).is_ok_and(|text| !may_apply_another(&text) && mentions_projects(&text) == info.script_dependencies.len() && has_features_read(&text))
-            && (dir.is_empty() || !super::scripts(p, "").any(|text| may_apply_another(&text) || super::contains(&text, b"roject(") || super::contains(&text, b"projects.")))
+        let unfollowed = |text: &[u8]| may_apply_another(text) || UNFOLLOWED.iter().any(|name| super::contains(text, name));
+        !self.is_open
+            && info.plugins.iter().all(|id| is_known_plugin(id))
+            && std::fs::read(p.root.join(dir).join("build.gradle.kts")).is_ok_and(|text| !unfollowed(&text) && mentions_projects(&text) == info.script_dependencies.len() && has_features_read(&text))
+            && (dir.is_empty() || !super::scripts(p, "").any(|text| unfollowed(&text) || super::contains(&text, b"roject(") || super::contains(&text, b"projects.")))
             && !hooks()
             && !p.unread_build().dependencies
     }
@@ -480,12 +501,16 @@ impl<'a, 'p> Wear<'a, 'p> {
         dir.is_some_and(|dir| !self.p.stale_modules.contains(dir) && self.p.model.as_deref().is_some_and(|m| m.find_module(dir).is_some()))
     }
 
-    /// Whether the module's build script, or the root project's, names one of [`WATCH_LIBRARIES`]
-    /// or its accessor, in whatever configuration.
+    /// Whether the module's build script, or the root project's, may name one of [`WATCH_LIBRARIES`],
+    /// in whatever configuration: by its group's name, or by every part of its alias, however the
+    /// script puts them (`with(libs) { implementation(wear.layout) }`).
     fn declares_watch_library(&self, module: u32) -> bool {
         let p = self.p;
         let dir = p.modules.get(module as usize).map_or("", |dir| dir.as_ref());
-        let names = |text: Vec<u8>| super::contains(&text, WATCH_LIBRARIES.as_bytes()) || self.watch_accessors.iter().any(|a| super::contains(&text, a.as_bytes()));
+        let names = |text: Vec<u8>| {
+            let text = text.to_ascii_lowercase();
+            super::contains(&text, b"horologist") || self.watch_aliases.iter().any(|a| a.split(['-', '_', '.']).all(|part| super::contains(&text, part.as_bytes())))
+        };
         super::scripts(p, dir).chain(super::scripts(p, "")).any(names)
     }
 

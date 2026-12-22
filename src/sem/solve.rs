@@ -1512,7 +1512,7 @@ impl<'a> Sem<'a> {
     }
 
     /// Whether the argument `e` can certainly be passed to a parameter of type `pt`.
-    fn surely_passes(&mut self, e: u32, pt: &Ty) -> bool {
+    pub(super) fn surely_passes(&mut self, e: u32, pt: &Ty) -> bool {
         let f = self.f;
         let e = psi::deparenthesize(f, e);
         if mentions_param(pt) {

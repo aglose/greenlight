@@ -1,37 +1,59 @@
 //! Coil3 lint (coil3.lint.CoilIssueRegistry): the checks that ship inside the library's AAR (its `lint.jar`).
 //!
-//! Source: https://github.com/coil-kt/coil/tree/3.6.3/coil-lint (`ErrorFunctionDetector.kt`),
-//! the detector in coil-core's `lint.jar` (3.3.0 to 3.6.3 ship the same jar).
-//! Issues: none ported. CoilErrorFunction is in `UNPORTED` (Coil 3 AAR is not in CI's pinned
-//! lint classpath, so no real-tool oracle fixture can run against it without adding new Maven
-//! dependencies).
+//! Source: `coil3.lint.ErrorFunctionDetector` in the `lint.jar` of `coil-core-android` 3.7.0 (3.4.0 is
+//! the first release with one; 3.6.3's does the same).
+//! Issues:
+//! - CoilErrorFunction: Kotlin stdlib `error()` used inside ImageRequest.Builder
 //!
-//! The detector visits calls named `error` that resolve to Kotlin's `kotlin.error()` (a member of
-//! `kotlin.PreconditionsKt`, or a `kotlin.` function returning `Nothing`) and reports them when an
-//! enclosing lambda (any of them, not only the nearest) is the argument of a call whose receiver
-//! type contains `ImageView` (for `load`) or `ImageRequest.Builder`, or whose resolved callee
-//! returns or takes an `ImageRequest.Builder`.
+//! The detector visits calls of a function called `error` (whatever the file calls it) that resolve to
+//! `kotlin.error`, and reports the ones inside a lambda (any around it, not only the nearest) whose
+//! UAST parent is a call
+//! - whose receiver's type has `ImageRequest.Builder` in its text, type arguments included, or
+//!   `ImageView` when the function is called `load`; or
+//! - of a function that has `ImageRequest.Builder` in the text of its result's or a parameter's type.
 //!
-//! Both halves are resolution. Whether `error(x)` is `kotlin.error` is overload resolution: inside
-//! an `ImageRequest.Builder` receiver the builder's members `error(Image?)` and
-//! `error((ImageRequest) -> Image?)`, the imported extensions `coil3.request.error(Int)` /
-//! `error(Drawable?)`, and the members of every enclosing implicit receiver (inherited ones
-//! included) come before `kotlin.error(Any)`, chosen by the argument's type. And the lambda is
-//! recognized by its call's receiver type (`binding.image.load(url) { … }`) or by the parameter and
-//! return types of the callee it resolves to. Reporting from names alone would flag calls that
-//! resolve to Coil's own `error`, which is exactly what the check must not do.
+//! Both halves are answered only where they are certain.
+//!
+//! Which `error` it is: in a builder's lambda its members `error(Image?)` and
+//! `error((ImageRequest) -> Image?)`, the extensions `coil3.request.error` where they are imported, and
+//! whatever an enclosing receiver calls so come before `kotlin.error`. The compiler goes past them when
+//! none takes the argument, and so does `Sem::past_inapplicable`.
+//!
+//! Which call it is: the receiver's type is the one of the value, not the one the extension declares
+//! (`fun View.load` on an `ImageView`), smart casts applied for an extension, but not for a member that
+//! the declared type has too (`is_builder_call`). A labeled or parenthesized lambda has no call for a
+//! parent, the argument of a functional interface's constructor has no function to resolve, and a class
+//! that is constructed is no result.
 
+use super::chrome_os_source::call_start;
+use super::types::Typed;
 use crate::rules::prelude::*;
+use crate::sem::infer::{Cand, Qual};
+use crate::sem::stub::flag;
+use crate::sem::ty::{self, Ty};
+use crate::sem::{Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
 
-pub static ISSUES: &[&RuleMeta] = &[];
+pub static COIL_ERROR_FUNCTION: RuleMeta = RuleMeta {
+    id: "CoilErrorFunction",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Warning,
+    default_excludes: &[],
+    aliases: &[],
+};
+
+pub static ISSUES: &[&RuleMeta] = &[&COIL_ERROR_FUNCTION];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[(
-    "CoilErrorFunction",
-    "needs resolved calls: whether error(…) is kotlin.error is overload resolution against ImageRequest.Builder's members, imported coil3.request.error extensions and inherited members of enclosing receivers by the argument's type, and the enclosing lambda is recognized by its call's receiver type (ImageView, ImageRequest.Builder) or the resolved callee's parameter and return types",
-)];
+pub static UNPORTED: &[(&str, &str)] = &[];
+
+const MESSAGE: &str = "Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil's `error()` extension function to set an error image? If yes, import `coil3.request.error` instead.";
+
+const BUILDER: &str = "ImageRequest.Builder";
+const IMAGE_VIEW: &str = "ImageView";
 
 #[derive(Default)]
 pub struct Check;
@@ -39,5 +61,144 @@ pub struct Check;
 impl LintCheck for Check {
     fn issues(&self) -> &'static [&'static RuleMeta] {
         ISSUES
+    }
+
+    fn sem_kinds(&self) -> &'static [K] {
+        &[K::Call]
+    }
+
+    fn sem_node(&self, cx: &mut Typed, call: u32, out: &mut Sink) {
+        let f = cx.f;
+        let Some(name) = callee_name(f, call) else { return };
+        let name = name.strip_prefix(b"`").and_then(|n| n.strip_suffix(b"`")).unwrap_or(name);
+        // `import kotlin.error as fail`: lint visits `fail(…)` too.
+        if name != b"error" && !cx.imports().iter().any(|i| i.path == b"kotlin.error" && i.alias == Some(name)) {
+            return;
+        }
+        // The check comes with Coil 3.
+        if cx.sem.class("coil3.request.ImageRequest").is_none() {
+            return;
+        }
+        if in_builder_lambda(cx, call) && is_kotlin_error(cx, call) {
+            out.report(&COIL_ERROR_FUNCTION, call, call_start(f, call), MESSAGE);
+        }
+    }
+}
+
+/// Whether a call certainly calls `kotlin.error`.
+fn is_kotlin_error(cx: &mut Typed, call: u32) -> bool {
+    let stdlib = |s: &Sig| s.kind == SigKind::Fun && !s.member && &*s.owner == "kotlin" && &*s.name == "error";
+    // `kotlin.error(…)`; a receiver of any other kind has a function of its own.
+    if cx.sem.call_receiver(call).is_some() {
+        return cx.sem.lambdas_are_certain(call) && cx.sem.callees(call).is_some_and(|cands| cands.iter().all(|c| stdlib(&c.sig)));
+    }
+    let given = generated_resource(cx, call);
+    cx.sem.past_inapplicable(call, given).is_some_and(|s| stdlib(&s))
+}
+
+/// The type of an argument `R.drawable.x` whose `R` nothing declares: an Android build generates
+/// it, and lint has the class. (Its command line has not, and the argument no type.)
+fn generated_resource(cx: &mut Typed, call: u32) -> Option<Ty> {
+    if !cx.gradle() {
+        return None;
+    }
+    let f = cx.f;
+    let e = deparenthesize(f, value_args(f, call).next().and_then(|a| arg_expression(f, a))?);
+    let parts = |n: u32| qualified_parts(f, n).filter(|_| f.tree.k(n) == K::DotQualified);
+    let (group, _) = parts(e).filter(|&(_, s)| f.tree.k(s) == K::NameRef)?;
+    let (r, ty) = parts(group)?;
+    // `R.styleable.X` is an array.
+    if !matches!(f.text(ty), b"drawable" | b"mipmap" | b"string" | b"color" | b"dimen" | b"layout" | b"id" | b"raw" | b"attr" | b"style") {
+        return None;
+    }
+    let generated = match parts(r) {
+        Some((package, last)) => f.text(last) == b"R" && matches!(cx.sem.qualifier(package), Qual::Package(_)) && !matches!(cx.sem.qualifier(r), Qual::Class(_)),
+        None => (f.text(r) == b"R" || cx.imports().iter().any(|i| i.path.ends_with(b".R") && i.alias == Some(f.text(r)))) && matches!(cx.sem.qualifier(r), Qual::Unknown(_)),
+    };
+    generated.then(|| ty::cls("kotlin.Int"))
+}
+
+/// Whether a lambda around `node` is certainly an argument of a call the detector knows.
+fn in_builder_lambda(cx: &mut Typed, node: u32) -> bool {
+    let f = cx.f;
+    let mut n = node;
+    while let Some(p) = f.tree.parent_of(n) {
+        // An anonymous function is a lambda to UAST.
+        if (f.tree.k(p) == K::Lambda || (f.tree.k(p) == K::Fun && f.name(p).is_none())) && call_of(f, p).is_some_and(|call| is_builder_call(cx, call)) {
+            return true;
+        }
+        n = p;
+    }
+    false
+}
+
+/// The call that is the UAST parent of a lambda: the one it is an argument of, written as it is or
+/// annotated.
+fn call_of(f: &KtFile, lambda: u32) -> Option<u32> {
+    let mut p = f.tree.parent_of(lambda)?;
+    if f.tree.k(p) == K::Annotated {
+        p = f.tree.parent_of(p)?;
+    }
+    let call = match f.tree.k(p) {
+        K::LambdaArgument => f.tree.parent_of(p)?,
+        K::ValueArgument => f.tree.parent_of(p).and_then(|list| f.tree.parent_of(list))?,
+        _ => return None,
+    };
+    (f.tree.k(call) == K::Call).then_some(call)
+}
+
+/// Whether every function a call can mean makes it one the detector knows.
+fn is_builder_call(cx: &mut Typed, call: u32) -> bool {
+    let Some(cands) = cx.sem.callees(call) else { return false };
+    let receiver = cx.sem.call_receiver(call);
+    cands.iter().all(|c| {
+        by_signature(cx, &c.sig)
+            || match receiver {
+                Some(r) => by_receiver(cx, r, c),
+                None => c.recv.as_ref().is_some_and(|t| of_receiver(&c.sig, t)) && !cx.sem.may_be_smart_cast(call, b"this"),
+            }
+    })
+}
+
+/// By the types the function declares.
+fn by_signature(cx: &mut Typed, s: &Sig) -> bool {
+    if s.kind == SigKind::Ctor {
+        return !cx.sem.is_interface(&s.owner) && s.params.iter().any(|p| mentions(&p.ty, BUILDER));
+    }
+    s.params.iter().any(|p| mentions(&p.ty, BUILDER)) || mentions(&s.ret, BUILDER) || s.recv.as_ref().is_some_and(|t| mentions(t, BUILDER))
+}
+
+/// Whether a function on a receiver of type `t` is one the detector knows.
+fn of_receiver(s: &Sig, t: &Ty) -> bool {
+    mentions(t, BUILDER) || (&*s.name == "load" && s.flags & flag::FN_INVOKE == 0 && mentions(t, IMAGE_VIEW))
+}
+
+/// By the type of the receiver `r` as it is written before the call.
+fn by_receiver(cx: &mut Typed, r: u32, c: &Cand) -> bool {
+    let Some(t) = &c.recv else { return false };
+    if cx.sem.rests_on_a_guess(r) {
+        return false;
+    }
+    let f = cx.f;
+    let e = deparenthesize(f, r);
+    // Only a name, `this` or a chain of them is smart cast.
+    let stable = match f.tree.k(e) {
+        K::NameRef | K::This => true,
+        K::DotQualified | K::SafeQualified => qualified_parts(f, e).is_none_or(|(_, s)| f.tree.k(s) == K::NameRef),
+        _ => false,
+    };
+    if !stable || matches!(cx.sem.qualifier(r), Qual::Class(_)) {
+        return of_receiver(&c.sig, t);
+    }
+    // A member is called on the type the value is declared with where that has it.
+    let narrowed = cx.sem.flow_type(e).ty;
+    of_receiver(&c.sig, &narrowed) && (c.sig.recv.is_some() || of_receiver(&c.sig, &cx.sem.plain_type(e)))
+}
+
+/// Whether the canonical text of a type has `name` in it (in one of the classes it names).
+fn mentions(t: &Ty, name: &str) -> bool {
+    match t {
+        Ty::Class { fq, args, .. } => fq.contains(name) || args.iter().any(|a| mentions(&a.ty, name)),
+        _ => false,
     }
 }

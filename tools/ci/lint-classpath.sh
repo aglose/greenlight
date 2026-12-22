@@ -126,6 +126,29 @@ fetch "$gmaven" androidx.media3 media3-container 1.11.0 aar
 fetch "$gmaven" androidx.media3 media3-decoder 1.11.0 aar
 fetch "$gmaven" androidx.media3 media3-datasource 1.11.0 aar
 fetch "$gmaven" androidx.media3 media3-database 1.11.0 aar
+# The libraries whose own lint.jar checks the lint-types fixtures of navigation-compose,
+# constraintlayout-compose, protolayout, credentials, lifecycle-runtime-testing, annotation-keep,
+# glance-wear and remote-compose were recorded with, and what their API is made of.
+fetch "$gmaven" androidx.navigation navigation-compose-android 2.10.2 aar
+fetch "$gmaven" androidx.constraintlayout constraintlayout-compose-android 1.1.2 aar
+fetch "$gmaven" androidx.constraintlayout constraintlayout-core 1.1.2
+fetch "$gmaven" androidx.wear.protolayout protolayout-expression 1.4.2 aar
+fetch "$gmaven" androidx.wear.protolayout protolayout 1.4.2 aar
+fetch "$gmaven" androidx.wear.protolayout protolayout-material 1.4.2 aar
+fetch "$gmaven" androidx.wear.protolayout protolayout-material3 1.4.2 aar
+fetch "$gmaven" androidx.credentials credentials 1.7.0-alpha03 aar
+fetch "$gmaven" androidx.lifecycle lifecycle-runtime-testing-android 2.11.1 aar
+fetch "$gmaven" androidx.annotation.keep keep-android 1.0.0-alpha01 aar
+fetch "$gmaven" androidx.glance.wear wear-core 1.0.0-alpha25 aar
+fetch "$gmaven" androidx.glance.wear wear 1.0.0-alpha25 aar
+fetch "$gmaven" androidx.compose.remote remote-creation-compose-android 1.0.0-alpha26 aar
+fetch "$gmaven" androidx.compose.remote remote-creation-android 1.0.0-alpha26 aar
+fetch "$gmaven" androidx.compose.remote remote-creation-core 1.0.0-alpha26
+fetch "$gmaven" androidx.compose.remote remote-core 1.0.0-alpha26
+fetch "$gmaven" androidx.wear.compose.remote remote-material3 1.0.0-alpha18 aar
+fetch "$gmaven" androidx.wear.compose compose-material3 1.5.5 aar
+fetch "$gmaven" androidx.compose.ui ui-util-android 1.13.0 aar
+fetch "$gmaven" com.google.android.gms play-services-instantapps 18.2.0 aar
 # UAST and the IntelliJ core lint-api 32.6.0-alpha02 compiles against: what UElementAsPsi checks.
 fetch "$gmaven" com.android.tools.external.org-jetbrains uast 32.6.0-alpha02
 fetch "$gmaven" com.android.tools.external.com-intellij intellij-core 32.6.0-alpha02
@@ -197,6 +220,26 @@ mkdir -p "$(dirname "$list")"
   echo "$dir/media3-decoder-1.11.0.aar"
   echo "$dir/media3-datasource-1.11.0.aar"
   echo "$dir/media3-database-1.11.0.aar"
+  echo "$dir/navigation-compose-android-2.10.2.aar"
+  echo "$dir/constraintlayout-compose-android-1.1.2.aar"
+  echo "$dir/constraintlayout-core-1.1.2.jar"
+  echo "$dir/protolayout-expression-1.4.2.aar"
+  echo "$dir/protolayout-1.4.2.aar"
+  echo "$dir/protolayout-material-1.4.2.aar"
+  echo "$dir/protolayout-material3-1.4.2.aar"
+  echo "$dir/credentials-1.7.0-alpha03.aar"
+  echo "$dir/lifecycle-runtime-testing-android-2.11.1.aar"
+  echo "$dir/keep-android-1.0.0-alpha01.aar"
+  echo "$dir/wear-core-1.0.0-alpha25.aar"
+  echo "$dir/wear-1.0.0-alpha25.aar"
+  echo "$dir/remote-creation-compose-android-1.0.0-alpha26.aar"
+  echo "$dir/remote-creation-android-1.0.0-alpha26.aar"
+  echo "$dir/remote-creation-core-1.0.0-alpha26.jar"
+  echo "$dir/remote-core-1.0.0-alpha26.jar"
+  echo "$dir/remote-material3-1.0.0-alpha18.aar"
+  echo "$dir/compose-material3-1.5.5.aar"
+  echo "$dir/ui-util-android-1.13.0.aar"
+  echo "$dir/play-services-instantapps-18.2.0.aar"
   echo "$dir/uast-32.6.0-alpha02.jar"
   echo "$dir/intellij-core-32.6.0-alpha02.jar"
 } > "$list"

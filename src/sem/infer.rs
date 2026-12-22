@@ -197,14 +197,24 @@ impl<'a> Sem<'a> {
         let on_super = qualified.is_some_and(|q| f.tree.k(q) == K::Super);
         // A companion's members are seen in the class it belongs to.
         let companion_of = ty::fq_of(&r.ty).and_then(|fq| self.companion_owner(fq));
+        // The ones left out, which hide what they override: that is no member of `r` either.
+        let mut hidden: Vec<Arc<Sig>> = Vec::new();
         mems.retain(|m| {
-            if private(&m.sig) {
+            let seen = if private(&m.sig) {
+                // Not inherited: a subclass's instance does not have it, in the class itself either.
                 let class = self.companion_owner(&m.sig.owner);
-                return around.iter().any(|&c| self.class_fq_of_node_str(c) == Some(class.unwrap_or(&m.sig.owner)));
+                ty::fq_of(&r.ty).is_none_or(|t| t == &*m.sig.owner) && around.iter().any(|&c| self.class_fq_of_node_str(c) == Some(class.unwrap_or(&m.sig.owner)))
+            } else {
+                // A Java class's package sees them too, and its protected field may have a public getter
+                // that makes a property of the name (`URLConnection.url`).
+                !protected(&m.sig) || m.sig.decl.is_none() && self.is_java(&m.sig.owner) || around.iter().any(|&c| companion_of.is_some_and(|class| self.node_inherits(c, class)) || self.sees_protected(c, &m.sig.owner, r, on_super))
+            };
+            let overridden = |h: &Arc<Sig>| h.owner != m.sig.owner && h.kind == m.sig.kind && h.recv == m.sig.recv && h.params.len() == m.sig.params.len() && h.params.iter().zip(&m.sig.params).all(|(x, y)| x.ty == y.ty);
+            if !seen {
+                hidden.push(m.sig.clone());
+                return false;
             }
-            // A Java class's package sees them too, and its protected field may have a public getter
-            // that makes a property of the name (`URLConnection.url`).
-            !protected(&m.sig) || m.sig.decl.is_none() && self.is_java(&m.sig.owner) || around.iter().any(|&c| companion_of.is_some_and(|class| self.node_inherits(c, class)) || self.sees_protected(c, &m.sig.owner, r, on_super))
+            !hidden.iter().any(overridden)
         });
     }
 

@@ -454,7 +454,7 @@ is not known:
   type than the parameter's) is not judged.
 ## Glance Wear's Kotlin checks (`glance_wear.rs`)
 
-Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (1675 of
+Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (1674 of
 lint's 1839 findings, no extra). What they leave to lint:
 
 - **GlanceWearWidgetAnnotationMissing** on a class with an annotation greenlight cannot resolve: it may be
@@ -785,7 +785,7 @@ a later one in the `lint.jar` of `androidx.annotation.keep:keep-android` (measur
 annotations of that library, and report nothing where the class path does not have them. The name
 of the class in the message is worked out from constants, casts, assignments and types, so
 greenlight reports only where it comes to the same name. On the fixtures, most of them written to
-break it, it finds 2714 of the 3449 findings of lint's own and 1329 of the library's 1642
+break it, it finds 2706 of the 3449 findings of lint's own and 1329 of the library's 1642
 (`missed.txt`), with no extra. In a Gradle build the model says which modules have the library. What
 it leaves to lint:
 

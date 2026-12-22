@@ -774,6 +774,38 @@ lint:
 - **A BOM in a string of several dollars** (`$$"androidx.compose:compose-bom:1.0"`), and a finding
   under `@SuppressLint`: lint ignores the annotation in a build script, greenlight honours it.
 
+## `MissingPurpose` and `InvalidPurposeString` (`purpose_declaration.rs`)
+
+lint reads which permissions require a purpose from the compile SDK platform's
+`data/permission-versions.xml`, and greenlight reads the same file beside `android.jar`. No platform up
+to 38.0-beta2 ships it, so on those neither tool reports anything. The fixtures
+(`tests/fixtures/lint-platform/purpose_declaration/`) were recorded on a platform with such a file
+added (`tools/lint/oracle-platform.sh`), in the shape lint's own tests give it. When a platform
+ships one, record them again on it.
+
+In lint's command-line layout greenlight leaves to lint:
+
+- **A manifest whose merge fails and where lint then finds the wrong element** (`lost_first_child`,
+  `lost_plain_name`): one with no white space before its first element, or a permission with an
+  attribute `name` or `id` without a prefix. So is a duplicate permission in a manifest with
+  something whose effect on the merge was not measured.
+- **A `targetSdkVersion` that is a codename** (`target_codename`): lint takes it for a level.
+- **Libraries named in `project.properties`** (`library_reference`), whose manifests are merged.
+
+In a Gradle build it needs an up-to-date project model, and decides for application modules only,
+for a permission of `src/main/AndroidManifest.xml` that is asked for once and with nothing else in the
+merge to change it (`gradle-modules`: 8 of lint's 20 findings, no extra). Left to lint:
+
+- **A library module's own report**, whose target level is its `lint { targetSdk }`.
+- **A permission from another module's or an AAR's manifest**: lint reports it in a file of the build
+  directory.
+- **A permission that another manifest of the module or an AAR's asks for too, or a module it depends on
+  in other words**, one asked for twice, one with instructions to the merger (`tools:node`) or a
+  placeholder, and one of `src/debug` or a flavor.
+- **A module with flavors or build types that set SDK levels of their own.**
+- **A purpose string that `src/main/res` does not define**, or defines once wrongly while another source
+  set, another module, a `resValue` or an AAR may define it too: the message names two of them.
+
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 
 lint's `Project.getApplicableDensities()` is the densities (`ldpi` … `xxxhdpi`) its variant's

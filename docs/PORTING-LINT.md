@@ -499,6 +499,12 @@ recorded on a copy of its lint module, the paths of its `expected.xml` then give
 directory; a case's files outside `src/main/kotlin` and `src/test/kotlin` (`source_roots`) are
 ones the descriptor leaves out, as a Gradle lint run does.
 
+A check that reads platform data no published platform ships (`data/permission-versions.xml`) has its
+cases in `tests/fixtures/lint-platform/<module>/<case>/`, each with that data in `platform/data/`.
+`tools/lint/oracle-platform.sh DIR ISSUES` records one on a copy of the platform with those files
+added; a unit test beside the module compares them, its classpath the case's `platform/android.jar`
+(only its place matters).
+
 Write the fixture before the check: lint's answer on forty shapes of a statement tells more
 than its source does. (CheckResult: a `when` branch's block is not a block to UAST, so only its
 last expression counts; a lambda passed to `Thread { }` is unused but one passed to

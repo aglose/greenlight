@@ -16,7 +16,8 @@
 //! `checkMergedProject`: when the main project targets 38 or more, each `<uses-permission>` and
 //! `<uses-permission-sdk-23>` child of the merged manifest's root is compared with the table.
 //!
-//! - lint's command-line layout: the merged manifest is the root one. Two elements with one key
+//! - lint's command-line layout: the merged manifest is the root one (a project whose
+//!   `project.properties` names libraries is not decided). Two elements with one key
 //!   both stay in it; where the merger keeps its records (`manifest::merge_state`) both are reported
 //!   at the first, and a finding about the `purposeString` is at its value. Where they are lost,
 //!   each is reported at itself (`matchXmlElement` goes by its place among its like), and a
@@ -298,6 +299,10 @@ impl LintCheck for Check {
 
 /// lint's command-line layout: the root manifest, merged by lint itself.
 fn command_line(p: &Project, facts: &[Fact], out: &mut ProjectSink) {
+    // The manifests and strings of the libraries it names are lint's too.
+    if std::fs::read(p.root.join("project.properties")).is_ok_and(|text| contains(&text, b"android.library.reference")) {
+        return;
+    }
     let Some(target) = target_of(p, CLI).map(i64::from).filter(|&t| t >= FIRST_TARGET) else { return };
     let Some(jar) = android_jar(&p.classpath) else { return };
     let table = table(jar);
@@ -590,4 +595,104 @@ fn values(bytes: &[u8], name: &[u8]) -> Option<Vec<Vec<u8>>> {
 
 fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::engine::Engine;
+    use crate::oracle;
+
+    fn fixtures() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-platform/purpose_declaration")
+    }
+
+    /// What a run of a fixture finds, and lint's report of it: found by both, missed, and how the rest
+    /// differs. `platform` holds the platform's `data/`.
+    fn compare(case: &Path, platform: &Path, with: impl FnOnce(&mut Config)) -> (u32, u32, String) {
+        let mut cfg = Config::new(case.to_path_buf());
+        cfg.only = ISSUES.iter().map(|i| i.id.to_string()).collect();
+        cfg.exclude.extend(["expected.xml", "missed.txt", "platform"].map(String::from));
+        cfg.classpath = vec![platform.join("android.jar")];
+        with(&mut cfg);
+        let engine = Engine::new(cfg);
+        let expected = oracle::read_lint(&case.join("expected.xml"), case, Some("")).unwrap();
+        let (mut both, mut missed, mut differ) = (0, 0, String::new());
+        for (rule, r) in &oracle::compare(&engine.run(), &expected, &|_| true, false) {
+            both += r.both;
+            missed += r.missed;
+            if r.extra != 0 || r.same_col != r.both || r.same_msg != r.both || r.same_sev != r.both {
+                differ.push_str(&format!("{rule}: {:?}\n", [&r.extra_examples, &r.msg_examples, &r.sev_examples]));
+            }
+        }
+        (both, missed, differ)
+    }
+
+    /// The level a manifest states, if it is a number.
+    fn level(manifest: &str, name: &str) -> Option<u32> {
+        manifest.split_once(name)?.1.strip_prefix("=\"")?.split('"').next()?.parse().ok()
+    }
+
+    /// The reports lint wrote for lint's command-line layout (`tools/lint/oracle-platform.sh`).
+    #[test]
+    fn the_command_line_cases_are_as_lint_reports_them() {
+        let (mut ran, mut all) = (0, 0);
+        for case in std::fs::read_dir(fixtures()).unwrap().map(|e| e.unwrap().path()) {
+            let Ok(manifest) = std::fs::read_to_string(case.join("AndroidManifest.xml")) else { continue };
+            let (both, missed, differ) = compare(&case, &case.join("platform"), |cfg| {
+                if let Some(min) = level(&manifest, "minSdkVersion") {
+                    (cfg.min_sdk, cfg.min_sdk_known) = (min, true);
+                }
+                cfg.target_sdk = level(&manifest, "targetSdkVersion");
+            });
+            let left: u32 = std::fs::read_to_string(case.join("missed.txt")).map_or(0, |s| s.trim().parse().unwrap());
+            assert_eq!((missed, differ.as_str()), (left, ""), "{}", case.display());
+            ran += 1;
+            all += both;
+        }
+        assert!(ran > 50 && all > 100, "{ran} cases, {all} findings");
+    }
+
+    /// A Gradle build (`gradle lint`): what the application's own `main` manifest settles, by the
+    /// project model.
+    #[test]
+    fn a_gradle_build_is_judged_where_the_model_settles_it() {
+        let case = fixtures().join("gradle-modules");
+        let work = std::env::temp_dir().join(format!("greenlight-purpose-{}", std::process::id()));
+        std::fs::create_dir_all(&work).unwrap();
+        let model = |libraries: &str, app: &str| {
+            let manifests = if libraries.is_empty() { "" } else { "0" };
+            let boot = case.join("platform/android.jar");
+            format!(
+                "greenlight-model\t2\nkey\t0\n{libraries}module\t:app\tapp\nkind\tapp\nsdk\t30\t41\t37\nboot\t{}\nproject-deps\t:lib\nmanifest-set\tdebugRuntimeClasspath\t{manifests}\n{app}module\t:lib\tlib\nkind\tlib\nsdk\t30\t\t37\nboot\t{}\nmanifest-set\tdebugRuntimeClasspath\t\n",
+                boot.display(),
+                boot.display()
+            )
+        };
+        let found = |model: Option<String>| {
+            let (both, missed, differ) = compare(&case, &case.join("platform"), |cfg| cfg.model = model.map(|m| std::sync::Arc::new(crate::model::Model::parse(&m).unwrap())));
+            assert_eq!(differ, "");
+            assert_eq!(both + missed, 20);
+            both
+        };
+        assert_eq!(found(Some(model("", ""))), 8);
+        // Nothing says what the merged manifest is made of, or which levels lint's variant has.
+        assert_eq!(found(None), 0);
+        assert_eq!(found(Some(model("", "variant-sdk\tflavor:free\t\t38\n"))), 0);
+        assert_eq!(found(Some(model("", "failed\t:app debugRuntimeClasspath\tno\n"))), 0);
+        // A library that asks for APP_ONLY may give it a purpose. One whose resources are not known
+        // may define the string of STRING_APP, and so may one that says it has a string of the name.
+        let library = work.join("AndroidManifest.xml");
+        let libraries = format!("lib-manifest\tg:a:1\t{}\n", library.display());
+        std::fs::write(&library, "<manifest/>").unwrap();
+        assert_eq!(found(Some(model(&libraries, ""))), 7);
+        std::fs::write(work.join("R.txt"), "int string app 0x7f010001\n").unwrap();
+        assert_eq!(found(Some(model(&libraries, ""))), 7);
+        std::fs::write(work.join("R.txt"), "int string application 0x7f010001\n").unwrap();
+        assert_eq!(found(Some(model(&libraries, ""))), 8);
+        std::fs::write(&library, "<manifest><uses-permission android:name=\"APP_ONLY\"/></manifest>").unwrap();
+        assert_eq!(found(Some(model(&libraries, ""))), 7);
+        let _ = std::fs::remove_dir_all(&work);
+    }
 }

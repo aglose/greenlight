@@ -143,7 +143,10 @@ impl<'a> Sem<'a> {
     pub fn recv_members(&mut self, r: &Recv, name: &[u8]) -> (Vec<Mem>, Vec<u32>, bool) {
         let n = name_str(name);
         if let Ty::Class { .. } = &r.ty {
-            let (m, complete) = self.members(&r.ty, n);
+            let (mut m, complete) = self.members(&r.ty, n);
+            if r.outer {
+                m.retain(|m| m.sig.flags & flag::STATIC != 0);
+            }
             return (m, Vec::new(), complete);
         }
         let Some(node) = r.node else { return (Vec::new(), Vec::new(), false) };
@@ -249,6 +252,9 @@ impl<'a> Sem<'a> {
     /// `ext_applies` for an implicit receiver. A local or anonymous class's `this` has no type
     /// here, but its supertypes do: an extension applies when it applies to one of them.
     fn recv_ext_applies(&mut self, sig: &Sig, r: &Recv) -> Tri<Env> {
+        if r.outer {
+            return Tri::No;
+        }
         let (Ty::Unknown, Some(node)) = (&r.ty, r.node) else { return self.ext_applies(sig, &r.ty) };
         match &sig.recv {
             Some(Ty::Param { name, .. }) if sig.tparams.iter().any(|t| **t == **name) => return Tri::Yes(Env::new()),
@@ -349,15 +355,16 @@ impl<'a> Sem<'a> {
                 Level::Unknown(w) => return Val::Unknown(w),
                 Level::Recv(r) => {
                     let (mems, nodes, complete) = self.recv_members(&r, name);
-                    // Which receiver it is, for `flow`: the class itself (its stage is not over)
-                    // or its companion.
-                    let companion = cur.stage == 0 && matches!(self.f.tree.k(cur.n), K::Class | K::ObjectDeclaration | K::EnumEntry);
+                    // Which receiver it is, for `flow`: the class itself or its companion (which
+                    // comes after it); `flow` knows none of a superclass's companion.
+                    let companion = cur.stage == 3;
+                    let owner = (cur.supers == 0).then_some((cur.n, companion));
                     if let Some(&nd) = nodes.iter().find(|&&c| self.f.tree.k(c) != K::Fun) {
-                        self.last_owner = Some((cur.n, companion));
+                        self.last_owner = owner;
                         return Val::NodeMember(nd);
                     }
                     if let Some(m) = mems.iter().find(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none()) {
-                        self.last_owner = Some((cur.n, companion));
+                        self.last_owner = owner;
                         return Val::Member(m.clone());
                     }
                     if mems.iter().any(|m| m.sig.kind == SigKind::Prop) {
@@ -1134,6 +1141,7 @@ impl<'a> Sem<'a> {
                     }
                 }
                 Level::Unknown(_) | Level::File => return None,
+                Level::Recv(r) if r.outer => {}
                 Level::Recv(r) => {
                     let (mems, nodes, complete) = self.recv_members(&r, &name);
                     if !mems.is_empty() || !nodes.is_empty() || !complete {
@@ -2297,7 +2305,7 @@ impl<'a> Sem<'a> {
                     }
                 }
                 Level::Recv(r) => {
-                    let cast = also.iter().map(|t| Recv { ty: t.clone(), node: None });
+                    let cast = also.iter().map(|t| Recv { ty: t.clone(), node: None, outer: false });
                     if !std::iter::once(r).chain(cast).all(|r| self.receiver_cannot_take(&r, name, &arg, casts)) {
                         return None;
                     }
@@ -2372,6 +2380,8 @@ impl<'a> Sem<'a> {
         let value = match given {
             Some(t) => Value::Ty(t),
             None if function || self.rests_on_a_guess(e) => Value::Unknown,
+            // `x!!` where the code before it says that `x` is null.
+            None if ty::is_class(&self.flow_type(e).ty, "kotlin.Nothing") => Value::Unknown,
             None => self.value_of(e),
         };
         let not_null = match &value {
@@ -2390,6 +2400,39 @@ impl<'a> Sem<'a> {
         Arg { e, pos, function, value, not_null, exact }
     }
 
+    /// Whether the declaration `s`, a member of a receiver of type `of` where one is written, may be
+    /// one that cannot be used at `at`: the compiler goes past it.
+    fn may_be_hidden(&mut self, s: &Sig, at: u32, of: Option<&Ty>) -> bool {
+        if s.flags & flag::INTERNAL != 0 && s.decl.is_none() {
+            return true;
+        }
+        if !(s.member || s.kind == SigKind::Ctor) || s.flags & (flag::PRIVATE | flag::PROTECTED) == 0 {
+            return false;
+        }
+        let f = self.f;
+        let mut n = at;
+        while let Some(p) = f.tree.parent_of(n) {
+            n = p;
+            if !matches!(f.tree.k(p), K::Class | K::ObjectDeclaration | K::EnumEntry) {
+                continue;
+            }
+            let around = self.class_recv(p).ty;
+            let seen = match ty::fq_of(&around) {
+                Some(class) if class == &*s.owner => true,
+                Some(class) => {
+                    let class: Box<str> = class.into();
+                    s.flags & flag::PRIVATE == 0 && matches!(self.as_super(&around, &s.owner), Ok(Some(_))) && of.is_none_or(|t| matches!(self.as_super(t, &class), Ok(Some(_))))
+                }
+                // (A local class: its superclasses are all there is to ask.)
+                None => s.flags & flag::PRIVATE == 0 && of.is_none() && self.node_supers(p).0.iter().any(|t| matches!(self.as_super(t, &s.owner), Ok(Some(_)))),
+            };
+            if seen {
+                return false;
+            }
+        }
+        true
+    }
+
     /// The functions a call certainly means one of. Without a receiver, `call_cands` gives those of
     /// the nearest scope that has any with the call's argument count, where the compiler goes on to
     /// the next while none takes the arguments: so they surely do, or no other scope has one.
@@ -2404,6 +2447,11 @@ impl<'a> Sem<'a> {
         let mut cands = self.call_cands_rc(call).ok()?.to_vec();
         // The compiler goes past a hidden one, and past one whose context parameters nothing gives.
         if cands.iter().any(|c| c.sig.flags & (flag::HIDDEN | flag::CONTEXT) != 0) {
+            return None;
+        }
+        // Nor does it take one that is private elsewhere.
+        let of = self.call_receiver(call).map(|r| self.type_of(r)).filter(|t| *t != Ty::Unknown);
+        if cands.iter().any(|c| self.may_be_hidden(&c.sig, call, of.as_ref())) {
             return None;
         }
         let shape = self.arg_shape(call);
@@ -2517,11 +2565,24 @@ impl<'a> Sem<'a> {
                 K::StringTemplate | K::Lambda | K::Fun | K::ObjectLiteral | K::ValueArgumentList | K::LambdaArgument => continue,
                 // A local variable without a type has its initializer's.
                 K::NameRef => {
-                    if let Val::Local(Local::Var(v)) = self.resolve_value(n, f.text(n)) {
-                        if f.tree.k(v) == K::Property && super::stub::receiver_and_type(f, v).1.is_none() && !seen.contains(&v) {
-                            seen.push(v);
-                            todo.extend(psi::initializer(f, v));
+                    let of = f.tree.parent_of(n).filter(|&p| matches!(f.tree.k(p), K::DotQualified | K::SafeQualified)).and_then(|p| f.tree.first_child(p)).filter(|&r| r != n);
+                    if let Some(of) = of {
+                        let t = self.type_of(of);
+                        if t != Ty::Unknown && self.members(&t, name_str(f.text(n))).0.iter().any(|m| self.may_be_hidden(&m.sig, n, Some(&t))) {
+                            return true;
                         }
+                        continue;
+                    }
+                    match self.resolve_value(n, f.text(n)) {
+                        Val::Local(Local::Var(v)) => {
+                            if f.tree.k(v) == K::Property && super::stub::receiver_and_type(f, v).1.is_none() && !seen.contains(&v) {
+                                seen.push(v);
+                                todo.extend(psi::initializer(f, v));
+                            }
+                        }
+                        Val::Member(m) if self.may_be_hidden(&m.sig, n, None) => return true,
+                        Val::Top(sigs) if sigs.iter().any(|s| self.may_be_hidden(s, n, None)) => return true,
+                        _ => {}
                     }
                 }
                 // Of a `Box<in T>`, the resolver gives a `T` for what is any value at all.
@@ -2607,7 +2668,7 @@ impl<'a> Sem<'a> {
     }
 
     /// Whether nothing an implicit receiver brings under a name takes the argument: its members
-    /// (extensions among them, whatever they extend), those of its superclasses' companions, and
+    /// (extensions among them, whatever they extend) and
     /// the extensions in scope that may apply to it.
     fn receiver_cannot_take(&mut self, r: &Recv, name: &[u8], a: &Given, casts: &[(Ty, Ty)]) -> bool {
         let n = name_str(name);
@@ -2621,7 +2682,7 @@ impl<'a> Sem<'a> {
                 return false;
             }
         }
-        // The class's scope: what its superclasses' companions have, and nested classes.
+        // The class's scope: nested classes.
         if let Some(node) = r.node {
             let direct = match &r.ty {
                 Ty::Class { .. } => vec![r.ty.clone()],
@@ -2632,15 +2693,6 @@ impl<'a> Sem<'a> {
                 let lin = self.lin(fq);
                 for item in lin.items.iter().filter_map(ty::fq_of) {
                     if self.static_value(item, n).is_some() {
-                        return false;
-                    }
-                    // (An interface's companion is not in the scope of what implements it.)
-                    let companion = self.object_type(item);
-                    if companion == Ty::Unknown || ty::is_class(&companion, item) || self.is_interface(item) {
-                        continue;
-                    }
-                    let (mems, complete) = self.members(&companion, n);
-                    if !complete || !mems.iter().all(|m| self.member_cannot_take(m, n, a, casts)) {
                         return false;
                     }
                 }

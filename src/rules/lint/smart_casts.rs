@@ -177,6 +177,7 @@ pub fn implicit_receivers(cx: &mut Typed, at: u32) -> Vec<Ty> {
     let mut cursor = cx.sem.recv_cursor(at);
     while let Some(level) = cx.sem.next_level(&mut cursor, b"this") {
         match level {
+            Level::Recv(r) if r.outer => {}
             Level::Recv(r) => out.push(r.ty),
             Level::Unknown(_) => out.push(Ty::Unknown),
             Level::File => break,

@@ -695,8 +695,9 @@ pub fn java_trim(mut t: &[u8]) -> &[u8] {
 
 /// What a Gradle build script says about its module, as `GRADLE_*` facts: the plugins it applies
 /// (`id("…")`, `alias(libs.plugins.…)`, `kotlin("…")` inside `plugins { }`), the modules it
-/// depends on (`project(":x")`, `projects.x.y`), and literal SDK levels (`minSdk = 24`,
-/// `minSdkVersion(24)`, `targetSdk`, `compileSdk`), read from the syntax tree.
+/// depends on (`project(":x")`, `projects.x.y`), literal SDK levels (`minSdk = 24`,
+/// `minSdkVersion(24)`, `targetSdk`, `compileSdk`), and the `resourceConfigurations`, read from the
+/// syntax tree.
 pub(crate) fn collect_gradle(f: &KtFile, out: &mut Sink) {
     let tree = f.tree;
     let in_block = |n: u32, name: &[u8]| -> bool {
@@ -770,6 +771,7 @@ pub(crate) fn collect_gradle(f: &KtFile, out: &mut Sink) {
                         let conf = enclosing_call_name(f, n).unwrap_or(b"");
                         out.fact_as(CORE, core::GRADLE_DEPENDENCY, n, f.span(n).0, conf, path, b"", 0);
                     }
+                    b"resConfig" | b"resConfigs" => res_configs(f, n, true, out),
                     _ => {
                         if let Some(&(_, key)) = SDKS.iter().find(|(k, _)| *k == name) {
                             if let Some(arg) = crate::rules::psi::value_args(f, n).next() {
@@ -797,6 +799,7 @@ pub(crate) fn collect_gradle(f: &KtFile, out: &mut Sink) {
                     }
                 }
             }
+            K::NameRef if f.text(n) == b"resourceConfigurations" => res_configs(f, n, false, out),
             K::DotQualified => {
                 // implementation(projects.core.ui): the type-safe project accessor.
                 if tree.parent_of(n).map(|p| tree.k(p)) == Some(K::DotQualified) {
@@ -849,6 +852,104 @@ fn in_debug_variant(f: &KtFile, call: u32) -> bool {
         p = tree.parent_of(a);
     }
     false
+}
+
+/// `resourceConfigurations`, wherever a build script names it, or a call of `resConfigs(…)` /
+/// `resConfig(…)` (`call`): what it does to the set, as `GRADLE_RES_CONFIG` facts.
+fn res_configs<'a>(f: &KtFile<'a>, n: u32, call: bool, out: &mut Sink) {
+    use crate::rules::psi::{arg_expression, callee_name, value_args};
+    let tree = f.tree;
+    // `a.b.resourceConfigurations`: with its receiver.
+    let receiver = |n: u32| tree.parent_of(n).filter(|&p| tree.k(p) == K::DotQualified && tree.last_child(p) == Some(n));
+    let named = receiver(n).unwrap_or(n);
+    let mut values: Vec<&'a [u8]> = Vec::new();
+    let mut unread = false;
+    let mut takes = false;
+    let parent = tree.parent_of(named);
+    let added = |call: u32, values: &mut Vec<_>| value_args(f, call).filter_map(|a| arg_expression(f, a)).fold(true, |all, e| res_config_values(f, e, values) && all);
+    if call {
+        unread = !added(n, &mut values);
+    } else if let Some(p) = parent.filter(|&p| tree.k(p) == K::Binary && tree.first_child(p) == Some(named) && f.op_kind(p) == T::PlusEq) {
+        unread = !tree.last_child(p).is_some_and(|e| res_config_values(f, e, &mut values));
+    } else if let Some(c) = parent
+        .filter(|&p| tree.k(p) == K::DotQualified && tree.first_child(p) == Some(named))
+        .and_then(|p| tree.last_child(p))
+        .filter(|&c| tree.k(c) == K::Call && matches!(callee_name(f, c), Some(b"add" | b"addAll")))
+    {
+        unread = !added(c, &mut values);
+    } else {
+        // `-=`, `clear()`, …, or a use that is not followed.
+        takes = true;
+    }
+
+    // Whose it is: the receiver and the blocks around it, innermost first.
+    let mut path: Vec<&'a [u8]> = Vec::new();
+    let mut certain = true;
+    let receivers = |of: u32, path: &mut Vec<&'a [u8]>| -> u32 {
+        let Some(q) = receiver(of) else { return of };
+        let mut r = tree.first_child(q);
+        while let Some(x) = r {
+            match tree.k(x) {
+                K::DotQualified => {
+                    path.extend(tree.last_child(x).map(|l| f.text(l)));
+                    r = tree.first_child(x);
+                    continue;
+                }
+                K::NameRef => path.push(f.text(x)),
+                K::This if path.is_empty() => {}
+                _ => path.push(b""),
+            }
+            break;
+        }
+        q
+    };
+    let mut at = receivers(n, &mut path);
+    let own_receiver = !path.is_empty();
+    if tree.parent_of(at).is_some_and(|p| matches!(tree.k(p), K::Binary | K::DotQualified)) && !call {
+        at = tree.parent_of(at).unwrap_or(at);
+    }
+    while let Some(p) = tree.parent_of(at) {
+        at = p;
+        match tree.k(p) {
+            K::Block | K::FunctionLiteral | K::Lambda | K::LambdaArgument | K::ScriptInitializer | K::Script | K::File => {}
+            K::Call => {
+                path.push(callee_name(f, p).unwrap_or(b""));
+                at = receivers(p, &mut path);
+            }
+            _ => certain = false,
+        }
+    }
+    if takes && !own_receiver && path.contains(&b"productFlavors".as_slice()) {
+        // The flavor's own set, not the one every variant has.
+        return;
+    }
+    let scope: &[u8] = if certain && path == [b"defaultConfig".as_slice(), b"android"] { b"default" } else { b"" };
+    let off = f.span(n).0;
+    for v in values {
+        out.fact_as(CORE, core::GRADLE_RES_CONFIG, n, off, scope, v, b"", core::RES_CONFIG_ADDS);
+    }
+    if unread || takes {
+        out.fact_as(CORE, core::GRADLE_RES_CONFIG, n, off, scope, b"", b"", if takes { core::RES_CONFIG_TAKES } else { core::RES_CONFIG_UNREAD });
+    }
+}
+
+/// The literal strings of a value added to `resourceConfigurations` (`"hdpi"`, `listOf("en",
+/// "hdpi")`), and whether they are all there is to it.
+fn res_config_values<'a>(f: &KtFile<'a>, e: u32, out: &mut Vec<&'a [u8]>) -> bool {
+    use crate::rules::psi::{arg_expression, callee_name, deparenthesize, plain_string, value_args};
+    let e = deparenthesize(f, e);
+    if let Some(s) = plain_string(f, e) {
+        out.push(s);
+        return true;
+    }
+    if f.tree.k(e) != K::Call || !matches!(callee_name(f, e), Some(b"listOf" | b"setOf" | b"arrayOf" | b"mutableListOf" | b"mutableSetOf")) {
+        return false;
+    }
+    let mut all = true;
+    for x in value_args(f, e).filter_map(|a| arg_expression(f, a)) {
+        all &= res_config_values(f, x, out);
+    }
+    all
 }
 
 /// The literal paths an argument of `proguardFiles(…)` names: `"x.pro"`, `file("x.pro")`, and

@@ -66,8 +66,11 @@
 //!   draw Java2D's oval pixel for pixel: it knows which pixels are surely inside and surely
 //!   outside it, and decides only when the uncertain ones cannot change the answer.
 //!
-//! What greenlight does not know: a Gradle build's density splits (`getApplicableDensities`; taken
-//! to be none) and which source sets lint's variant has (every `res` directory of a module
+//! The densities a Gradle build keeps (`resourceConfigurations`, lint's `getApplicableDensities`)
+//! are the only ones asked for; `IconDensities` and `IconMissingDensityFolder` say nothing for a
+//! module where they depend on the variant or are not literals (`ModuleInfo::densities`).
+//! What greenlight does not know: such a restriction made by a convention plugin (without a model;
+//! taken to be none) and which source sets lint's variant has (every `res` directory of a module
 //! that is not a test source set counts). A Watch Face Format project (no `IconLocation`) is
 //! recognised by the module's own manifests and `res/raw*` files; lint reads the merged
 //! manifest, which also holds the libraries'. `NotificationIconCompatibility` knows notification
@@ -463,7 +466,8 @@ impl LintCheck for Check {
                     check_duplicates(p, out, &sizes);
                 }
                 if check_folders && !density.is_empty() {
-                    check_densities(p, out, res, &density, &other, ldpi);
+                    let required = required_densities(p.module_info(*any).map(|m| &m.densities), ldpi);
+                    check_densities(p, out, res, &density, &other, required.as_deref());
                 }
                 if on.webp {
                     check_convert_to_webp(p, out, &sizes, min_sdk_known);
@@ -545,13 +549,15 @@ fn is_density_folder(name: &str, ldpi: bool) -> bool {
     }
 }
 
-/// `getRequiredDensityFolders` (no density splits known).
-fn required_densities(ldpi: bool) -> &'static [&'static str] {
-    const WITH_LDPI: [&str; 5] = ["drawable-ldpi", "drawable-mdpi", "drawable-hdpi", "drawable-xhdpi", "drawable-xxhdpi"];
-    if ldpi {
-        &WITH_LDPI
-    } else {
-        &WITH_LDPI[1..]
+/// `getRequiredDensityFolders`: those of the densities the build keeps, else lint's own list;
+/// `None` when greenlight cannot tell which the build keeps.
+fn required_densities(kept: Option<&Densities>, ldpi: bool) -> Option<Vec<String>> {
+    const WITH_LDPI: [&str; 5] = ["ldpi", "mdpi", "hdpi", "xhdpi", "xxhdpi"];
+    let folder = |d: &str| format!("drawable-{d}");
+    match kept {
+        Some(d) if d.open => None,
+        Some(d) if !d.every.is_empty() => Some(d.every.iter().map(|d| folder(d)).collect()),
+        _ => Some(WITH_LDPI[usize::from(!ldpi)..].iter().map(|d| folder(d)).collect()),
     }
 }
 
@@ -560,11 +566,10 @@ fn is_no_dpi(name: &str) -> bool {
     name.contains("-nodpi")
 }
 
-/// `checkDensities`.
-fn check_densities(p: &Project, out: &mut ProjectSink, res: &str, density: &[(&Folder, Vec<&str>)], other: &[(&Folder, Vec<&str>)], ldpi: bool) {
-    let required = required_densities(ldpi);
-    if out.is_enabled(&ICON_MISSING_DENSITY_FOLDER) {
-        let mut missing: Vec<&str> = required.iter().copied().filter(|r| !density.iter().any(|(f, _)| f.name == *r)).collect();
+/// `checkDensities`; `required` is `getRequiredDensityFolders`, if known.
+fn check_densities(p: &Project, out: &mut ProjectSink, res: &str, density: &[(&Folder, Vec<&str>)], other: &[(&Folder, Vec<&str>)], required: Option<&[String]>) {
+    if let Some(required) = required.filter(|_| out.is_enabled(&ICON_MISSING_DENSITY_FOLDER)) {
+        let mut missing: Vec<&str> = required.iter().map(String::as_str).filter(|r| !density.iter().any(|(f, _)| f.name == *r)).collect();
         let found_some = missing.len() < required.len();
         if !missing.is_empty() && found_some {
             // `Location.create(res)`: the `res` directory itself.
@@ -618,7 +623,7 @@ fn check_densities(p: &Project, out: &mut ProjectSink, res: &str, density: &[(&F
         check_xml_and_png(p, out, res, density, other);
     }
 
-    if out.is_enabled(&ICON_DENSITIES) {
+    if let Some(required) = required.filter(|_| out.is_enabled(&ICON_DENSITIES)) {
         let mut all: Vec<&str> = density.iter().filter(|(f, _)| !is_no_dpi(f.name)).flat_map(|(_, n)| n.iter().copied()).collect();
         all.sort_unstable();
         all.dedup();
@@ -639,7 +644,7 @@ fn check_densities(p: &Project, out: &mut ProjectSink, res: &str, density: &[(&F
                     found_in = format!(" (found in {})", format_list(&defined, 5));
                 }
             }
-            if !required.contains(&folder.name) {
+            if !required.iter().any(|r| r == folder.name) {
                 continue;
             }
             // `Location.create(file)` for the density folder.

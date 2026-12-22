@@ -2978,6 +2978,70 @@ fn model_detekt_prefers_enabled_variant_task_and_excludes_ignored_build_types() 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `Project.getApplicableDensities` from the model, whose `res_configs` are the `defaultConfig`'s and
+/// every flavor's together: `MipmapIcons` where every variant keeps a density, and the folders
+/// `IconMissingDensityFolder` asks for.
+#[test]
+fn densities_the_build_keeps_from_the_model() {
+    let dir = temp_dir("densities");
+    let manifest = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <application android:icon=\"@drawable/a\" />\n</manifest>\n";
+    let app = "plugins { id(\"com.android.application\") }\n";
+    let convention = "plugins { id(\"acme.app\") }\n";
+    let own = "plugins { id(\"com.android.application\") }\nandroid { defaultConfig { resourceConfigurations += \"hdpi\" } }\n";
+    let debug = |ids| vec![("debugCompileClasspath".to_string(), ids)];
+    let flavored = |ids| vec![("freeDebugCompileClasspath".to_string(), ids)];
+    let configs = |c: &[&str]| -> Vec<String> { c.iter().map(|s| s.to_string()).collect() };
+    let sources = |set: &str, path: &str| greenlight::model::SourceDir { set: set.into(), kind: "manifest".into(), path: path.into() };
+    let mut modules = Vec::new();
+    let mut module = |name: &str, script: &str, classpaths, res_configs, source_dirs| {
+        write_file(&dir, &format!("{name}/build.gradle.kts"), script);
+        write_file(&dir, &format!("{name}/src/main/AndroidManifest.xml"), manifest);
+        write_file(&dir, &format!("{name}/src/main/res/drawable-xhdpi/a.png"), "");
+        modules.push(Module { path: format!(":{name}"), dir: name.into(), kind: Some("app".into()), classpaths, res_configs, source_dirs, ..Module::default() });
+    };
+    // A convention plugin's density: the module has no flavors, so it is every variant's.
+    module("convention", convention, debug(vec![]), configs(&["en", "xhdpi"]), vec![]);
+    module("locales", convention, debug(vec![]), configs(&["en", "nodpi"]), vec![]);
+    // With flavors, the model does not say whose it is; the script may.
+    module("flavored", convention, flavored(vec![]), configs(&["hdpi"]), vec![]);
+    module("own", own, flavored(vec![]), configs(&["hdpi"]), vec![]);
+    module("own_and_flavor", own, flavored(vec![]), configs(&["hdpi", "xhdpi"]), vec![]);
+    // The model and the script disagree (a model written before it had them, another plugin).
+    module("unsaid", own, debug(vec![]), vec![], vec![]);
+    // The manifest at its usual place is not the module's.
+    module("moved", app, debug(vec![]), configs(&["hdpi"]), vec![sources("main", "moved/Manifest/AndroidManifest.xml")]);
+    write_file(&dir, "moved/Manifest/AndroidManifest.xml", manifest);
+    write_file(&dir, "settings.gradle.kts", "include(\":convention\", \":locales\", \":flavored\", \":own\", \":own_and_flavor\", \":unsaid\", \":moved\")\n");
+    let model = Arc::new(Model { key: key::staleness_key(&dir), modules, ..Model::default() });
+
+    let found = |id: &str, model: Option<&Arc<Model>>| -> Vec<(String, String)> {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec![id.into()];
+        cfg.model = model.cloned();
+        let run = Engine::new(cfg).run();
+        let mut v: Vec<_> = run.findings.iter().map(|f| (run.files[f.file as usize].rel.clone(), f.msg.clone())).collect();
+        v.sort();
+        v
+    };
+    let files = |v: Vec<(String, String)>| -> Vec<String> { v.into_iter().map(|(f, _)| f).collect() };
+    assert_eq!(
+        files(found("MipmapIcons", Some(&model))),
+        ["convention/src/main/AndroidManifest.xml", "moved/Manifest/AndroidManifest.xml", "own/src/main/AndroidManifest.xml", "own_and_flavor/src/main/AndroidManifest.xml"]
+    );
+    assert_eq!(
+        files(found("MipmapIcons", None)),
+        ["own/src/main/AndroidManifest.xml", "own_and_flavor/src/main/AndroidManifest.xml", "unsaid/src/main/AndroidManifest.xml"]
+    );
+    // `locales` keeps every density; the others keep `xhdpi`, which is there, or `hdpi`, whose
+    // folder is not (lint asks for a missing one only beside another it wants), or are undecided.
+    let folders = found("IconMissingDensityFolder", Some(&model));
+    assert_eq!(folders.len(), 1, "{folders:?}");
+    assert_eq!(folders[0].0, "locales/src/main/res");
+    assert!(folders[0].1.ends_with(": drawable-hdpi, drawable-mdpi, drawable-xxhdpi"), "{folders:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn merged_manifest_placeholders_res_configs_and_app_modules() {
     use greenlight::model::Placeholder;

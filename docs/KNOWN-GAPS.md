@@ -25,6 +25,12 @@ tools, run off the pull request path) still catches.
   file("…")` (or `File("…")`) with double quotes, every directory with a build script counts as a
   project, so a left-over module the settings leave out is still checked. A `src/` folder of a
   directory that is no project is left out either way.
+- **`com.android.test` modules.** The Android Gradle plugin (measured with 9.6.0-alpha02) gives such
+  a module no lint task, so lint reports nothing in it; greenlight's lint checks do run there
+  (`MipmapIcons` does not).
+- **Densities a convention plugin sets.** Without a model, `IconDensities` and
+  `IconMissingDensityFolder` ask a module for every usual density folder, though its convention
+  plugin's `resourceConfigurations` keep only some ("The densities a build keeps", below).
 - **`<uses-sdk>` values with spaces.** `" 34"` is trimmed by greenlight and not by lint.
 - **`SimilarGradleDependency` and the module that reads the catalogs.** lint reads
   `gradle/*.versions.toml` in one project's run (`isDesignatedGradleRootHolder`: the first
@@ -426,6 +432,31 @@ repository (online, or its cached index; lint is silent when it has neither). gr
 `LATEST_DESUGAR_JDK_LIBS` (`src/rules/lint/gradle.rs`, 2.1.5): when Google publishes a newer one,
 the message differs until that constant is updated from
 `https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
+
+## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
+
+lint's `Project.getApplicableDensities()` is the densities (`ldpi` … `xxxhdpi`) its variant's
+`resourceConfigurations` (`resConfigs`) name: the `defaultConfig`'s and those of the variant's product
+flavors. `MipmapIcons` reports only when there is one; the two icon checks then ask for those
+folders in place of `mdpi` to `xxhdpi`. Measured with lint 9.6 run by `./gradlew lint`
+(`tests/fixtures/lint/manifest/gradle`, `tests/fixtures/lint/icon/gradle`). greenlight reads them
+(`ModuleInfo::densities`) from the model, or without one from what the module's
+`build.gradle.kts` says of `android { defaultConfig { } }`: `+=`, `add` and `addAll` of string
+literals and `listOf(…)` / `setOf(…)` of them, `resConfigs(…)` and `resConfig(…)`. What it leaves
+to lint:
+
+- **A density of a product flavor only.** Which flavors lint's variant has depends on the task
+  (`lint` takes the default variant, `lintPaidDebug` another), so the three checks say nothing for
+  such a module (`gap-mipmap_flavors`). The model lists the flavors' values with the
+  `defaultConfig`'s: for a module with flavors only what the script says of the `defaultConfig`
+  counts.
+- **A flavor's own manifest** (`src/free/AndroidManifest.xml`), for the same reason: `MipmapIcons`
+  looks at `main`'s and `debug`'s.
+- **What is no literal** (a variable, a value set under an `if`), and everything set in the
+  `defaultConfig` before a `clear()`, a `-=` or another use greenlight does not follow.
+- **A convention plugin's or a Groovy script's values, without a model**, and a module whose Android
+  plugin a convention plugin applies. `MipmapIcons` is then silent. The icon checks take the build
+  to keep every density, and can report folders lint does not ask for: run `greenlight model`.
 
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 

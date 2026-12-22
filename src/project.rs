@@ -43,6 +43,15 @@ pub mod core {
     /// (debug): in `defaultConfig { }` or the `debug` build type. `a` the path as written
     /// (relative to the module), `b` `consumer` for `consumerProguardFiles`, else empty.
     pub const GRADLE_PROGUARD: u16 = 8;
+    /// A Gradle build script changes `resourceConfigurations` (or calls `resConfigs`): `b` the
+    /// literal value it adds; `a` is `default` when that is surely done to the module's
+    /// `defaultConfig { }`, else empty (a product flavor's, a conditional one); `n` is
+    /// `RES_CONFIG_ADDS`, or `RES_CONFIG_UNREAD` (it adds what is no literal) or
+    /// `RES_CONFIG_TAKES` (it may take values away), both without a value.
+    pub const GRADLE_RES_CONFIG: u16 = 9;
+    pub const RES_CONFIG_ADDS: u64 = 0;
+    pub const RES_CONFIG_UNREAD: u64 = 1;
+    pub const RES_CONFIG_TAKES: u64 = 2;
 }
 
 /// Salt of `FactBuf::declared` entries for functions (`Project::declares_function`).
@@ -317,10 +326,25 @@ impl<'a> Project<'a> {
                 mi.proguard_files.push(path);
             }
         }
+        for f in self.core(core::GRADLE_RES_CONFIG) {
+            let m = self.module(f.file);
+            if m == u32::MAX {
+                continue;
+            }
+            let own = self.str(f.a) == "default" && self.path(f.file).ends_with("build.gradle.kts");
+            let d = &mut info[m as usize].densities;
+            match f.n {
+                core::RES_CONFIG_ADDS if own => d.keep(self.str(f.b)),
+                core::RES_CONFIG_ADDS => d.open |= is_applicable_density(self.str(f.b)),
+                core::RES_CONFIG_UNREAD => d.open = true,
+                _ => *d = Densities { every: Vec::new(), open: true },
+            }
+        }
         if let Some(model) = self.model.as_deref() {
             for (idx, m_dir) in self.modules.iter().enumerate() {
                 let Some(mm) = model.find_module(m_dir) else { continue };
                 let mi = &mut info[idx];
+                mi.densities = Densities::of_model(mm, &mi.densities);
                 if let Some(k) = mm.kind.as_deref() {
                     match k {
                         "app" => {
@@ -728,6 +752,56 @@ pub struct ModuleInfo {
     pub vector_support_lib: Option<bool>,
     /// `defaultConfig.resourceConfigurations` (`resConfigs`) from `.greenlight/model`.
     pub res_configs: Vec<String>,
+    /// The densities among them, from the script or the model.
+    pub densities: Densities,
+}
+
+/// lint's `Project.getApplicableDensities()`: the densities the build keeps, those its variant's
+/// `resourceConfigurations` name (`defaultConfig`'s and the product flavors' together).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Densities {
+    /// Those every variant of the module keeps (`hdpi`), sorted. None, with `open` false: the
+    /// build restricts no density (lint's `null`).
+    pub every: Vec<String>,
+    /// Whether a variant may keep others, which greenlight cannot tell: a product flavor names one,
+    /// or the script computes them.
+    pub open: bool,
+}
+
+impl Densities {
+    fn keep(&mut self, name: &str) {
+        if is_applicable_density(name) {
+            if let Err(at) = self.every.binary_search_by(|d| d.as_str().cmp(name)) {
+                self.every.insert(at, name.to_string());
+            }
+        }
+    }
+
+    /// What the model says, which has the values of the `defaultConfig` and of every flavor in
+    /// one list: `script` (what the build script says) tells them apart for a module with flavors.
+    fn of_model(module: &crate::model::Module, script: &Densities) -> Densities {
+        let mut all = Densities::default();
+        module.res_configs.iter().for_each(|c| all.keep(c));
+        if all.every.is_empty() {
+            // Nothing, or a model written before it had them.
+            all.open = script.open || !script.every.is_empty();
+            return all;
+        }
+        // AGP names a configuration by its variant: `debugCompileClasspath` is that of a module
+        // without flavors, `freeDebugCompileClasspath` of one with them.
+        let names = module.classpaths.iter().chain(&module.manifests).map(|(name, _)| name.as_str());
+        if names.into_iter().any(|n| matches!(n, "debugCompileClasspath" | "debugRuntimeClasspath" | "releaseCompileClasspath" | "releaseRuntimeClasspath")) {
+            return all;
+        }
+        let every: Vec<String> = all.every.iter().filter(|d| script.every.contains(d)).cloned().collect();
+        Densities { open: every.len() != all.every.len(), every }
+    }
+}
+
+/// A `resourceConfigurations` value `getApplicableDensities` counts: `Density.getEnum(name)`, by its
+/// exact name, `isRecommended()` (not `tvdpi`) and neither `nodpi` nor `anydpi`.
+fn is_applicable_density(name: &str) -> bool {
+    matches!(name, "ldpi" | "mdpi" | "hdpi" | "xhdpi" | "xxhdpi" | "xxxhdpi")
 }
 
 /// The project and external AAR manifests that form a main module's merged manifest.

@@ -544,11 +544,14 @@ Left to lint:
 - **Smart casts of an implicit receiver, by `===` or by a contract** (`if (this is Dog) bark()`):
   the uses in such a function of a member that a class of the project overrides, or of what a
   receiver further in could hide, and those where what `this` is cast to has a member of the name.
-  So are uses where `a.b` or an object is cast to a type with a member of the name.
+  So are uses where `a.b` or an object is cast to a type with a member of the name, and, with `===`
+  or a contract in the function, uses of an extension.
+- **Local variables given a value of another class than their own** (`var a: Dog = make()`, then
+  `a = Puppy()`), and what is taken from them: from there on they are of that class (`assigned`).
 - **Extensions on an implicit receiver that may be null**, also where a check for null is before
   them.
-- **References to one of several overloads, and `forEach` with a function reference**, when a type
-  they take is not found.
+- **References to one of several overloads**, and `forEach` with a function reference when a type it
+  takes is not found.
 - **Calls of guarded functions with arguments the resolver does not type**, when another function
   of the name takes as many: an overload, an extension, a top-level function or a member of a
   receiver further out.
@@ -563,6 +566,16 @@ Left to lint:
   extensions declared as members with a receiver that is a literal (`1.extension`).
 - **Value classes:** the default accessors of a guarded property of such a type, and uses whose
   guard is a function or getter that leaves such a type to be inferred.
+- **Accessors with a name of their own** (`accessors`): a property with one renamed (`@get:JvmName`)
+  where it is of a value class, is locked on, or is used through its other accessor, and one with an
+  accessor that `@Deprecated(level = HIDDEN)` hides. A guard that names an `@JvmOverloads` function
+  with a value class among its parameters.
+- **Properties called `field`** with a guard on an accessor, a `field` in the accessors of an
+  interface's companion object, and guards there that name one of its constants: it is in both
+  classes.
+- **Enum entries with a body:** the members with a value class in their signature.
+- **Files that lint fails on** (`failing`): one of a companion object's members has two guards, of
+  which one ends in `this`. lint reports some of the file's uses, and then the failure.
 - **Members Java does not see:** `@JvmSynthetic` and `@Deprecated(level = HIDDEN)` properties and
   functions, as what is guarded or as a guard, and `expect`, `actual` and `external` ones and the
   members of an `expect` class or of an `actual` one with the `expect` one beside it, and uses whose

@@ -1671,7 +1671,12 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         if let Some(at) = sig.decl.map(|id| self.at_decl(id)) {
             let through_value = self.f.tree.first_child(call).is_some_and(|c| *sig.name != *name_of(self.f, c)) && &*sig.name == "invoke";
-            let there = if through_value { self.f.tree.first_child(call).is_none_or(|c| self.is_sound(c)) } else { self.is_there(call, at) };
+            // The resolver has the `invoke` of the type a value is declared with.
+            let there = if through_value {
+                self.f.tree.first_child(call).is_none_or(|c| self.is_sound(c) && !self.cx.sem.may_be_smart_cast(call, name_of(self.f, c).as_bytes()))
+            } else {
+                self.is_there(call, at)
+            };
             if !self.is_visible(call, at) || !there {
                 return None;
             }
@@ -1762,14 +1767,18 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = f.tree;
         let of = if tree.k(cast) == K::WhenConditionIsPattern { tree.ancestor(cast, &[K::When]).unwrap_or(cast) } else { cast };
         let mut of = tree.first_child(of);
-        let mut alias = false;
+        // Nor does it take an `as?` that gives a value for a test of what is cast.
+        let mut alias = tree.k(cast) == K::BinaryWithType && f.op_kind(cast) != T::As;
         while let Some(x) = of {
             of = match tree.k(x) {
                 K::This => return Some(true),
                 // What a call returns is no stable value.
                 K::DotQualified | K::SafeQualified => return tree.last_child(x).is_some_and(|l| tree.k(l) == K::NameRef).then_some(false),
                 K::Parenthesized | K::Labeled | K::Annotated => tree.last_child(x),
-                K::Property => psi::initializer(f, x),
+                K::Property => {
+                    alias = true;
+                    psi::initializer(f, x)
+                }
                 K::NameRef => match self.cx.sem.resolve_value(x, f.text(x)) {
                     Val::Local(Local::Var(d)) if tree.k(d) == K::Property && d < x => {
                         alias = true;

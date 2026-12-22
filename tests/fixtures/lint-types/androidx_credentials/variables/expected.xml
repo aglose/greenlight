@@ -1,0 +1,880 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;variables&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="variables"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun typedRaw(a: Activity) { val c: Context = a; manager.getCredential(c, r) }"
+        errorLine2="                                                                                  ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="29"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun typedFunction(a: Activity) { val c: Context = wrap(a); manager.getCredential(c, r) }"
+        errorLine2="                                                                                             ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="30"
+            column="94"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun inferred(a: Activity) { val c = a; manager.getCredential(c, r) }"
+        errorLine2="                                                                         ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="33"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun chained(a: Activity) { val w: Context = MutableContextWrapper(a); val c: Context = w; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                                            ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="35"
+            column="125"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun chainedUntyped(a: Activity) { val w: Context = MutableContextWrapper(a); val c = w; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                                          ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="36"
+            column="123"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun reassignedWrapper(a: Activity) { var c: Context = a; c = MutableContextWrapper(a); manager.getCredential(c, r) }"
+        errorLine2="                                                                                                                         ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="38"
+            column="122"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun lateRaw(a: Activity) { val c: Context; c = a; manager.getCredential(c, r) }"
+        errorLine2="                                                                                    ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="40"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun nullFirst(a: Activity) { var c: Context? = null; c = a; manager.getCredential(c, r) }"
+        errorLine2="                                                                                              ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="42"
+            column="95"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun nullFirstAsserted(a: Activity) { var c: Context? = null; c = a; manager.getCredential(c!!, r) }"
+        errorLine2="                                                                                                      ~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="43"
+            column="103"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun parenthesized(a: Activity) { val c: Context = MutableContextWrapper(a); manager.getCredential((c), r) }"
+        errorLine2="                                                                                                              ~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="45"
+            column="111"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun asserted(a: Activity) { val c: Context? = MutableContextWrapper(a); manager.getCredential(c!!, r) }"
+        errorLine2="                                                                                                          ~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="47"
+            column="107"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun delegatedRaw(a: Activity) { val c by lazy { a }; manager.getCredential(c, r) }"
+        errorLine2="                                                                                       ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="49"
+            column="88"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun conditional(a: Activity, b: Boolean) { val c: Context = if (b) MutableContextWrapper(a) else a; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                                                      ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="50"
+            column="135"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun conditionalWrapper(a: Activity, b: Boolean) { val c: Context = if (b) MutableContextWrapper(a) else wrapped(a); manager.getCredential(c, r) }"
+        errorLine2="                                                                                                                                                      ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="51"
+            column="151"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun conditionalBlock(a: Activity, b: Boolean) { val c: Context = if (b) { println(); wrapped(a) } else { wrapped(a) }; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                                                                         ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="52"
+            column="154"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun whenValue(a: Activity, b: Int) { val c: Context = when (b) { 1 -> wrapped(a) else -> a }; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                                                ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="53"
+            column="129"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `ContextWrapper` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun elvis(a: Activity, w: MutableContextWrapper?) { val c: Context = w ?: a; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                               ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="54"
+            column="112"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun castUp(a: Activity) { val c = MutableContextWrapper(a) as Context; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                         ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="58"
+            column="106"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun castDown(a: Context) { val c: Context = a as Activity; manager.getCredential(c, r) }"
+        errorLine2="                                                                                             ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="59"
+            column="94"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `null` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun anonymous(a: Activity) { val c: Context = object : ContextWrapper(a) {}; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                               ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="60"
+            column="112"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `null` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun anonymousUntyped(a: Activity) { val c = object : ContextWrapper(a) {}; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                             ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="61"
+            column="110"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `App` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun singleton() { val c: Context = App; manager.getCredential(c, r) }"
+        errorLine2="                                                                          ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="63"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun smartInitializer(a: Context) { if (a is Activity) { val c: Context = a; manager.getCredential(c, r) } }"
+        errorLine2="                                                                                                              ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="64"
+            column="111"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun loop(l: List&lt;Context>) { for (c in l) manager.getCredential(c, r) }"
+        errorLine2="                                                                            ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="66"
+            column="77"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun destructured(p: Pair&lt;Activity, MutableContextWrapper>) { val (a, w) = p; manager.getCredential(a, r); manager.getCredential(w, r) }"
+        errorLine2="                                                                                                               ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="68"
+            column="112"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `App` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun parameterDefaultRaw(c: Context = App) { manager.getCredential(c, r) }"
+        errorLine2="                                                                              ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="70"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun parameterDefaultNull(c: Context? = null) { manager.getCredential(c!!, r) }"
+        errorLine2="                                                                                 ~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="71"
+            column="82"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `String` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun wrongInitializer() { val c: Context = &quot;x&quot;; manager.getCredential(c, r) }"
+        errorLine2="                                                                                 ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="72"
+            column="82"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun unresolvedInitializer() { val c: Context = nowhere(); manager.getCredential(c, r) }"
+        errorLine2="                                                                                            ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="73"
+            column="93"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun triedInitializer(a: Activity) { val c: Context = try { wrapped(a) } catch (e: Exception) { a }; manager.getCredential(c, r) }"
+        errorLine2="                                                                                                                                      ~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="77"
+            column="135"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun topLevel() { manager.getCredential(top, r) }"
+        errorLine2="                                                   ~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="82"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun topLevelRaw() { manager.getCredential(topRaw, r) }"
+        errorLine2="                                                      ~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="84"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun objectProperty() { manager.getCredential(App.property, r) }"
+        errorLine2="                                                         ~~~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="87"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun objectRaw() { manager.getCredential(App.raw, r) }"
+        errorLine2="                                                    ~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="88"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun objectNone() { manager.getCredential(App.none!!, r) }"
+        errorLine2="                                                     ~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="89"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun ctor() { manager.getCredential(ctor, r) }"
+        errorLine2="                                               ~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="112"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun ctorPublic() { manager.getCredential(ctorPublic, r) }"
+        errorLine2="                                                     ~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="113"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun property() { manager.getCredential(property, r) }"
+        errorLine2="                                                   ~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="117"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun propertyThis() { manager.getCredential(this.property, r) }"
+        errorLine2="                                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="118"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun propertyRaw() { manager.getCredential(propertyRaw, r) }"
+        errorLine2="                                                      ~~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="119"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun fieldRaw() { manager.getCredential(fieldRaw, r) }"
+        errorLine2="                                                   ~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="120"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun late() { manager.getCredential(late, r) }"
+        errorLine2="                                               ~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="121"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun none() { manager.getCredential(none!!, r) }"
+        errorLine2="                                               ~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="122"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun noneSmart() { if (none != null) manager.getCredential(none, r) }"
+        errorLine2="                                                                      ~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="123"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun lazily() { manager.getCredential(lazily, r) }"
+        errorLine2="                                                 ~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="124"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun lazilyPublic() { manager.getCredential(lazilyPublic, r) }"
+        errorLine2="                                                       ~~~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="125"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun lazilyRaw() { manager.getCredential(lazilyRaw, r) }"
+        errorLine2="                                                    ~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="126"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun computed() { manager.getCredential(computed, r) }"
+        errorLine2="                                                   ~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="127"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun setter() { manager.getCredential(setter, r) }"
+        errorLine2="                                                 ~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="128"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun getter() { manager.getCredential(getter, r) }"
+        errorLine2="                                                 ~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="129"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun initialized() { manager.getCredential(initialized, r) }"
+        errorLine2="                                                      ~~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="132"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun other(o: Properties) { manager.getCredential(o.exposed, r); manager.getCredential(o.field, r); manager.getCredential(o.property, r) }"
+        errorLine2="                                                                                                                                     ~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="133"
+            column="134"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    suspend fun safe(o: Properties?) { manager.getCredential(o?.exposed!!, r) }"
+        errorLine2="                                                             ~~~~~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="134"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="        suspend fun instance(manager: CredentialManager, r: GetCredentialRequest) { manager.getCredential(instance, r) }"
+        errorLine2="                                                                                                          ~~~~~~~~">
+        <location
+            file="src/com/example/Variables.kt"
+            line="140"
+            column="107"/>
+    </issue>
+
+</issues>

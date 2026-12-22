@@ -138,6 +138,7 @@ fetch "$gmaven" androidx.wear.protolayout protolayout-material 1.4.2 aar
 fetch "$gmaven" androidx.wear.protolayout protolayout-material3 1.4.2 aar
 fetch "$gmaven" androidx.credentials credentials 1.7.0-alpha03 aar
 fetch "$gmaven" androidx.lifecycle lifecycle-runtime-testing-android 2.11.1 aar
+fetch "$mcentral" org.jetbrains.kotlinx kotlinx-coroutines-test-jvm 1.9.0
 fetch "$gmaven" androidx.annotation.keep keep-android 1.0.0-alpha01 aar
 fetch "$gmaven" androidx.glance.wear wear-core 1.0.0-alpha25 aar
 fetch "$gmaven" androidx.glance.wear wear 1.0.0-alpha25 aar
@@ -231,6 +232,7 @@ mkdir -p "$(dirname "$list")"
   echo "$dir/protolayout-material3-1.4.2.aar"
   echo "$dir/credentials-1.7.0-alpha03.aar"
   echo "$dir/lifecycle-runtime-testing-android-2.11.1.aar"
+  echo "$dir/kotlinx-coroutines-test-jvm-1.9.0.jar"
   echo "$dir/keep-android-1.0.0-alpha01.aar"
   echo "$dir/wear-core-1.0.0-alpha25.aar"
   echo "$dir/wear-1.0.0-alpha25.aar"

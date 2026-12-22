@@ -114,7 +114,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "BASE $base_label = $base_sha, HEAD $head_label = $head_sha"
 
-      # A release build (fat LTO, one codegen unit) takes minutes and reuses nothing from an
+      # A release build (fat LTO) takes minutes and reuses nothing from an
       # earlier build of other sources, so what is cached is the binary itself, per commit: the
       # nightly's BASE (a release tag) and a PR's merge base are built once.
       - name: Cached BASE binary

@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a greenlight release end to end — version bump, local build/tarball check, tag, wait for the Release workflow's build legs and container checks, approve the draft, publish, then verify the Homebrew tap cask, the v0 action tag, the installers and the assets. Use when asked to release, ship, tag, publish or cut a version (e.g. "release 0.3.0", "ship a patch"), to finish or check on a release in progress, or to fix a release whose tap/action-tag/verify step failed.
+description: Cut a greenlight release end to end — version bump, local build/tarball check, wait for the Release workflow's build legs on main, tag, approve the draft, publish, then verify the Homebrew tap cask, the v0 action tag, the installers and the assets. Use when asked to release, ship, tag, publish or cut a version (e.g. "release 0.3.0", "ship a patch"), to finish or check on a release in progress, or to fix a release whose tap/action-tag/verify step failed.
 argument-hint: "[VERSION | patch | minor | major] [draft | approve | publish]"
 ---
 
@@ -16,14 +16,15 @@ scripts unless a step fails and its output doesn't explain why.
 - One `R` call per step. Its output is the state, so don't double-check it with `gh run view`,
   `gh release view` or `git log`. Ignore its `next:` hints when they go past the stop point the
   user chose.
-- Never `gh run watch`, and never print a whole log. When a run fails, `R wait` prints each failed
-  job's last 25 lines and the path of the full log. To dig further, `grep -nE 'FAILED|panicked|error'`
+- Never `gh run watch`, and never print a whole log. When a run fails, `R wait` (the tag's run) and
+  `R tag --wait` (main's) print each failed job's last 25 lines and the path of the full log. To dig further, `grep -nE 'FAILED|panicked|error'`
   that file.
-- `R wait`, `R verify` and `R local` take minutes. Run them with `run_in_background: true` and
+- `R tag --wait`, `R wait`, `R verify` and `R local` take minutes. Run them with `run_in_background: true` and
   `timeout: 7200000`, then call `t3_background_wait` on the task ID, or end the turn and resume on
   the notification. Don't poll.
 - Exit codes: 0 done, 1 failed (output says what), 2 usage, 3 the draft awaits approval, 4 a
-  GitHub/network call failed. A 4 says nothing about the release: rerun the same command once.
+  GitHub/network call failed, or `R wait` ran out of time with the run still going. A 4 says nothing
+  about the release: rerun the same command once.
 
 ## 0. Where things stand
 
@@ -83,25 +84,29 @@ Homebrew cask through `ruby -c`. `--pgo` builds with PGO. `--full` runs all of `
 first, which is long.
 
 Run it when the release changes tools/release/, packaging/, build.rs, Cargo.toml or
-scripts/install.sh, or when asked. Otherwise skip it: the tag run builds and checks all 6 targets anyway.
+scripts/install.sh, or when asked. Otherwise skip it: main builds and checks all 6 targets before the tag anyway.
 
 ## 3. Tag and wait
 
 ```bash
-tools/release/release.sh tag X.Y.Z    # tags origin/main and pushes the tag
-tools/release/release.sh wait X.Y.Z   # background; ~25-30 min
+tools/release/release.sh tag X.Y.Z --wait   # background: waits for main's checks, then tags origin/main
+tools/release/release.sh wait X.Y.Z         # background; ~2 min
 ```
+
+Merging the bump starts the builds: main's `Release` run makes the archives, and the tag's run drafts
+from them. So start `tag --wait` right after the merge. If main has no archives of the commit, the
+tag's run builds them, and `wait` takes as long as that.
 
 `tag` refuses when:
 - the tag or release already exists
 - Cargo.toml at the ref isn't X.Y.Z
-- the commit's checks failed, are still running (rerun it when they finish), or don't exist
+- the commit's checks failed or, without `--wait` (110 min, or `--wait MIN`), are still running or don't exist
 - a run of an earlier push of the tag is still going
 
-`--force` overrides the checks, and only on the user's say-so. `--ref REF` tags something other
+`--force` overrides the checks (so not together with `--wait`), and only on the user's say-so. `--ref REF` tags something other
 than origin/main.
 
-`wait` exits 3 when every leg and container check has passed and `draft` is waiting for approval.
+`wait` exits 3 when the archives are ready and `draft` is waiting for approval.
 Then, as step 0 chose: stop and tell the user, or `R approve X.Y.Z` and `R wait X.Y.Z` again (the
 draft takes about a minute).
 
@@ -134,7 +139,9 @@ and checks `greenlight --version`. That changes the user's machine, so use it on
 
 | Symptom | Do |
 |---|---|
-| a build or containers leg failed (`wait` exit 1) | Read the tails. Fix it on a branch, then land it on main. Then either release the next patch, or, if the user agrees, move the tag: `git push origin :refs/tags/vX.Y.Z`, then `R tag X.Y.Z` (it drops the leftover local tag). No draft exists yet. |
+| `tag --wait`: a check failed on main | Nothing is tagged. Read the tails it printed. If it was the runner, run the `gh run rerun …` line it printed, then `R tag X.Y.Z --wait`. Else fix it on a branch, land it on main, and `R tag X.Y.Z --wait`. |
+| a build leg failed on the tag (`wait` exit 1) | Read the tails. No draft exists yet. If it was the runner (a leg `cancelled` before it started, a network error), keep the tag: run the `gh run rerun …` line it printed, then `R wait X.Y.Z`. Else either release the next patch, or, if the user agrees, move the tag, in this order: `git push origin :refs/tags/vX.Y.Z` (main builds only a version that has no tag), land the fix on main, `R tag X.Y.Z --wait` (it drops the leftover local tag). |
+| `draft`: no archives (`download-artifact` or `test -s` failed) | They expired before the approval. `gh run rerun ID -R aglose/greenlight`, without `--failed`: the run looks for them again, and builds. |
 | `tag`: run of an earlier push still going | That run would draft the old commit's binaries. `gh run cancel ID -R aglose/greenlight`, then tag again. |
 | `draft`: "release exists" | Only with the user's OK: `gh release delete vX.Y.Z -R aglose/greenlight`, then `gh run rerun ID --failed -R aglose/greenlight`. |
 | the draft is wrong | With the user's OK: `gh release delete vX.Y.Z --cleanup-tag -R aglose/greenlight`, fix it, tag again. |

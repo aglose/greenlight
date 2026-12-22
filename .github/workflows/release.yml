@@ -89,7 +89,7 @@ jobs:
   # build everything). If the diff fails, the output is empty and everything runs.
   changes:
     if: github.event_name != 'release'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       release: ${{ steps.diff.outputs.release }}
@@ -240,7 +240,7 @@ jobs:
   release-checks:
     needs: [changes, build, containers]
     if: ${{ !cancelled() && github.event_name != 'release' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Every release check that ran passed

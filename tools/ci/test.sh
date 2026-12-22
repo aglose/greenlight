@@ -2,12 +2,14 @@
 # Everything CI runs, in one command: .github/workflows/ci.yml calls this script, so the two
 # cannot drift.
 #
-#   tools/ci/test.sh [--part PART]... [-- extra arguments for the test binaries]
+#   tools/ci/test.sh [--no-run] [--part PART]... [-- extra arguments for the test binaries]
 #
 # With no --part it runs every part, one after the other. CI runs them in jobs side by side:
 #   unit    the library's unit tests
-#   suite   every integration test but model_gradle, the binary's own tests and the doc tests
+#   lint    the integration tests named lint_*
 #   gradle  tests/model_gradle.rs, `greenlight model` against a real Gradle
+#   suite   every other integration test, the binary's own tests and the doc tests
+# With --no-run it only builds what those run (all but the doc tests, which are built as they run).
 #
 # It makes the library list the type fixtures need (tools/ci/classpath.sh: fetches two jars on
 # first use, then keeps them), then builds with warnings as errors and runs the tests without
@@ -26,18 +28,20 @@ cd "$(dirname "$0")/../.."
 
 parts=
 asked=
+no_run=
 while [ $# -gt 0 ]; do
   case $1 in
     --part)
       case ${2:-} in
-        unit|suite|gradle) parts="$parts $2"; asked=1; shift 2 ;;
-        *) echo "test.sh: --part is unit, suite or gradle, not '${2:-}'" >&2; exit 2 ;;
+        unit|lint|gradle|suite) parts="$parts $2"; asked=1; shift 2 ;;
+        *) echo "test.sh: --part is unit, lint, gradle or suite, not '${2:-}'" >&2; exit 2 ;;
       esac ;;
+    --no-run) no_run=1; shift ;;
     --) shift; break ;;
-    *) echo "usage: $0 [--part unit|suite|gradle]... [-- arguments for the test binaries]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--no-run] [--part unit|lint|gradle|suite]... [-- arguments for the test binaries]" >&2; exit 2 ;;
   esac
 done
-[ -n "$parts" ] || parts="unit suite gradle"
+[ -n "$parts" ] || parts="unit lint gradle suite"
 
 # `cargo test` builds the library, the binary, the example plugin and every test: all of it with this.
 RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-D warnings"
@@ -96,8 +100,8 @@ if command -v cygpath >/dev/null 2>&1; then
   GREENLIGHT_CACHE_DIR=$(cygpath -m "$GREENLIGHT_CACHE_DIR")
 fi
 
-# The tests of `suite` and `gradle` run the analysis itself, over thousands of fixtures: optimized,
-# they take a fifth of the time. Debug assertions and overflow checks stay on. The other two
+# The integration tests run the analysis itself, over thousands of fixtures: optimized, they take a
+# fifth of the time. Debug assertions and overflow checks stay on. The other two
 # settings are for rebuilding after an edit (CI restores main's incremental state): without LTO
 # between codegen units, and with more units than the crate has modules, so that rustc does not
 # merge them, an edit to a module rebuilds that module's code and not half of the crate.
@@ -109,31 +113,42 @@ optimized() {
     "$@"
 }
 
-# From the directory, so a new test is in `suite` without being named here: Cargo makes one of
-# each tests/NAME.rs and tests/NAME/main.rs.
+# The integration tests of part $1. From the directory, so a new one is in a part without being named
+# here: Cargo makes one of each tests/NAME.rs and tests/NAME/main.rs.
 integration_tests() {
   for t in tests/*.rs tests/*/main.rs; do
     [ -f "$t" ] || continue
     t=${t#tests/} t=${t%/main.rs} t=${t%.rs}
-    [ "$t" = model_gradle ] || printf -- '--test %s ' "$t"
+    case $t in
+      model_gradle) in=gradle ;;
+      lint_*) in=lint ;;
+      *) in=suite ;;
+    esac
+    [ "$in" != "$1" ] || printf -- '--test %s ' "$t"
   done
 }
 
 failed=
 for part in $parts; do
-  echo "== $part: build with warnings as errors, then test"
+  step="build with warnings as errors"
+  [ -n "$no_run" ] || step="$step, then test"
+  echo "== $part: $step"
   case $part in
     unit)
-      cargo test --locked --no-fail-fast --lib -- --nocapture "$@" || failed="$failed $part" ;;
-    suite)
+      cargo test --locked --no-fail-fast ${no_run:+--no-run} --lib -- --nocapture "$@" || failed="$failed $part" ;;
+    gradle)
+      optimized cargo test --locked --no-fail-fast ${no_run:+--no-run} --test model_gradle -- --nocapture "$@" || failed="$failed $part" ;;
+    lint|suite)
       # The plugins tests/plugin.rs and tests/lint_tests_export.rs load: naming the tests to run,
       # as the next command does, leaves the examples out.
       optimized cargo build --locked --examples || failed="$failed examples"
+      bins=
+      [ "$part" = lint ] || bins=--bins
       # shellcheck disable=SC2046 # a list of flags
-      optimized cargo test --locked --no-fail-fast --bins $(integration_tests) -- --nocapture "$@" || failed="$failed $part"
-      optimized cargo test --locked --no-fail-fast --doc -- --nocapture "$@" || failed="$failed doc-tests" ;;
-    gradle)
-      optimized cargo test --locked --no-fail-fast --test model_gradle -- --nocapture "$@" || failed="$failed $part" ;;
+      optimized cargo test --locked --no-fail-fast ${no_run:+--no-run} $bins $(integration_tests "$part") -- --nocapture "$@" || failed="$failed $part"
+      if [ "$part" = suite ] && [ -z "$no_run" ]; then
+        optimized cargo test --locked --no-fail-fast --doc -- --nocapture "$@" || failed="$failed doc-tests"
+      fi ;;
   esac
 done
 

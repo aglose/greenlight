@@ -4594,9 +4594,9 @@ fn the_contents_of_libraries_are_judged_as_agp_lint_does() {
     // evaluated, and those after it; what may be in a catalog's one finding.
     for (case, missed) in [
         ("declarations", vec![("forms/build.gradle.kts", 23), ("gaps/build.gradle.kts", 21), ("gaps/build.gradle.kts", 23), ("gaps/build.gradle.kts", 24)]),
-        //WAIT ("two-catalogs", vec![]),
-        //WAIT ("unread-entry", vec![]),
-        //WAIT ("catalog-order", vec![]),
+        ("two-catalogs", vec![("gradle/libs.versions.toml", 2), ("gradle/more.versions.toml", 2)]),
+        ("unread-entry", vec![("gradle/libs.versions.toml", 4), ("lib/build.gradle.kts", 21)]),
+        ("catalog-order", vec![]),
     ] {
         let fixture = fixtures.join(case);
         let dir = base.join(case);

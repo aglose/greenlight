@@ -766,6 +766,28 @@ the build model (`.greenlight/model`), whose AAR directories they read. What the
 - **Dynamic features, Groovy build scripts, a module whose dependencies the model does not have**, and
   a model of another machine (`greenlight model --bundle` has the AARs' manifests only).
 
+## `InvalidPackage`, `TrulyRandom` (not ported)
+
+Both read compiled classes, so lint's command line on sources reports neither. Measured with
+`./gradlew lint` (lint 9.6):
+
+- **`InvalidPackage`** (off by default) is reported at a jar, without a line. One of a repository, and
+  one in another module of the project, are at an absolute path (the Gradle cache). One of
+  `files("libs/foo.jar")` is at that file, but the message names it with the machine's path
+  (`Invalid package reference in __local_aars__:/home/…/app/libs/foo.jar; …`). Each package is
+  reported once, for the first jar on the runtime classpath that uses it: with a jar of a repository
+  and a local one that both use `java.awt`, only the local one was reported.
+- **`TrulyRandom`** is reported in the source, at a line of the class's debug information
+  (`KeyGenerator.getInstance(…)`, `SecureRandom()`, `Cipher.init(Cipher.ENCRYPT_MODE, …)`), but
+  only in a module whose `minSdk` is 18 or less or not set, and once: for the first such call in the
+  order of the compiled classes and their methods. In a class with two functions and a property that
+  each make a `SecureRandom`, it is the property's, the last in the file. A Java class comes in that
+  order too, a call in an inline function is reported in the file that calls it without a line, a
+  call the compiler drops is not reported, and a suppressed first call or a
+  `Class.forName("org.apache.harmony.xnet.provider.jsse.NativeCrypto")` anywhere silences the module.
+  A module with one such call could be judged from its source; that is not done, for a check that says
+  nothing of an app for Android 4.4 and later.
+
 ## `BomWithoutPlatform`, `GradleDeprecatedConfiguration` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom`,

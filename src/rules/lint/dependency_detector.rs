@@ -204,8 +204,10 @@ fn report_in_catalog(p: &Project, out: &mut ProjectSink, issue: &'static RuleMet
         report_at(p, out, issue, catalog, *at, message);
         return vec![library.clone()];
     }
-    if found.is_empty() && plain {
-        return Vec::new();
+    if plain {
+        // The first one that has a problem, and then any after it.
+        let from = |(catalog, (_, _, first)): &(&crate::catalog::Catalog, (_, _, String))| entries(catalog).map(|(_, l)| l).skip_while(|l| l != first).collect::<Vec<_>>();
+        return found.iter().flat_map(from).collect();
     }
     p.version_catalogs().iter().flat_map(|c| &c.libraries).map(|l| format!("{}:{}", l.group, l.name)).collect()
 }

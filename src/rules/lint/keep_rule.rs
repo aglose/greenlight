@@ -1069,12 +1069,28 @@ impl Checker<'_, '_, '_> {
         if arg.variance == Variance::Star {
             return Some(FromType::Open);
         }
+        // `if (b) k else k` of a `Class<in X>` is a `Class<*>`: only what is written is known.
+        if arg.variance == Variance::In && !self.has_declared_type(e) {
+            return None;
+        }
         match &arg.ty {
             // `Class<Gen<*>>`: lint's own version goes one argument too deep.
             Ty::Class { args, .. } if !self.library() && args.len() == 1 && args[0].variance == Variance::Star && arg.variance == Variance::Inv => {
                 Some(FromType::Class(Some("?".to_string())))
             }
             t => self.class_of_value(e, t, arg.variance).map(FromType::Class),
+        }
+    }
+
+    /// Whether an expression is a name declared with a type, or a cast to one.
+    fn has_declared_type(&mut self, e: u32) -> bool {
+        let f = self.cx.f;
+        match f.tree.k(e) {
+            K::NameRef => match self.source(e) {
+                Some(Source::Local(d) | Source::Property(d)) => declared_type(f, d).is_some(),
+                _ => false,
+            },
+            k => k == K::BinaryWithType,
         }
     }
 

@@ -612,7 +612,7 @@ a later one in the `lint.jar` of `androidx.annotation.keep:keep-android` (measur
 annotations of that library, and report nothing where the class path does not have them. The name
 of the class in the message is worked out from constants, casts, assignments and types, so
 greenlight reports only where it comes to the same name. On the fixtures, most of them written to
-break it, it finds 2610 of the 3257 findings of lint's own and 1239 of the library's 1447
+break it, it finds 2629 of the 3345 findings of lint's own and 1269 of the library's 1537
 (`missed.txt`), with no extra. In a Gradle build the model says which modules have the library. What
 it leaves to lint:
 
@@ -625,6 +625,13 @@ it leaves to lint:
   whether there is such a value. It reports where the property has a getter of its own, a delegate
   or is abstract. A type with a class in it that is not on the class path is an error type to both,
   so `Class<out Handler<Missing>>` is not reported either.
+- **Smart casts of a class:** where a `Class` was compared (`if (c == X::class.java)`, `when (c)`), cast
+  (`c as Class<X>`), given another value or found to be null before, and where the `o` of
+  `o.javaClass` was, lint names what the compiler then knows. The resolver follows only `is` and `as`,
+  so greenlight reports nothing of that name, nor of one it was assigned to or from, in the rest of
+  the member (`smart_casts`).
+- **`val c: Class<*> = x!!`**, a `Class<in X>` no declaration writes, and `with(m!!) { invoke(null) }`:
+  the first two have another type to lint, and it does not follow a member into the third.
 - **Constructors' code outside `init`:** defaults of the primary constructor's parameters,
   arguments of the super type's constructor and of enum entries, class delegation. lint sees that
   code more than once, and reports it so.

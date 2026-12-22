@@ -33,7 +33,9 @@ path = "src/main.rs"
 [profile.release]
 opt-level = 3
 lto = "fat"
-codegen-units = 1
+# Compiled in parallel, then optimized as one by fat LTO. One unit takes half as long again to build
+# for a binary about 1% faster (bench/synth); thin LTO halves the build, but costs 4 to 5%.
+codegen-units = 16
 panic = "abort"
 debug = false
 strip = true

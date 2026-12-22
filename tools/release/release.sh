@@ -8,7 +8,7 @@
 #   release.sh next    patch|minor|major  the next version after the newest tag
 #   release.sh bump    VERSION            set VERSION in Cargo.toml and Cargo.lock (no commit)
 #   release.sh local   [--pgo] [--full]   build this checkout for the host: tarball, installed check, cask
-#   release.sh tag     VERSION [--ref REF] [--force]   tag REF (default origin/main), push the tag
+#   release.sh tag     VERSION [--ref REF] [--wait [MIN]] [--force]   tag REF (default origin/main), push the tag
 #   release.sh wait    VERSION [draft|publish] [--timeout MIN]
 #   release.sh approve VERSION            approve the `release` environment for the `draft` job
 #   release.sh notes   VERSION [--edit FILE]
@@ -126,7 +126,7 @@ run_id() {
 run_line() {
   # shellcheck disable=SC2016 # jq's own \( ) interpolation
   gh run view "$1" -R "$REPO" --json status,conclusion,jobs --jq '
-    def short: sub("^build \\((?<t>.*)\\)$"; "build:\(.t)") | sub("^containers \\((?<t>.*)\\)$"; "containers:\(.t)");
+    def short: sub("^build \\((?<t>.*)\\)$"; "build:\(.t)");
     def names(f): [.jobs[] | select(f) | .name | short] | join(",");
     "\(.status)/\(if (.conclusion // "") == "" then "-" else .conclusion end)"
     + " ok=\([.jobs[] | select(.conclusion == "success")] | length)"
@@ -203,6 +203,13 @@ commit_checks_line() {
     || gh_die "cannot read the checks of $1"
 }
 
+# How many workflow runs of a commit have not finished: a run's later jobs have no check run until
+# the jobs before them are done, so the check runs alone can all be complete in between.
+runs_going() {
+  gh api "repos/$REPO/actions/runs?head_sha=$1&per_page=100" --jq '[.workflow_runs[] | select(.status != "completed")] | length' 2>/dev/null \
+    || gh_die "cannot read the workflow runs of $1"
+}
+
 cmd_next() {
   [ $# -eq 1 ] || usage
   local latest; latest=$(latest_tag)
@@ -272,9 +279,14 @@ cmd_local() {
 cmd_tag() {
   [ $# -ge 1 ] || usage
   parse_version "$1"; shift
-  local ref=origin/main force=''
+  local ref=origin/main force='' wait=0
   while [ $# -gt 0 ]; do
-    case $1 in --ref) need "$@"; ref=$2; shift ;; --force) force=1 ;; *) usage ;; esac
+    case $1 in
+      --ref) need "$@"; ref=$2; shift ;;
+      --force) force=1 ;;
+      --wait) wait=45; case ${2:-} in ''|*[!0-9]*) ;; *) wait=$2; shift ;; esac ;;
+      *) usage ;;
+    esac
     shift
   done
   fetch
@@ -294,21 +306,33 @@ cmd_tag() {
     say "note: replacing the local leftover $tag ($(git rev-parse --short "$tag^{commit}"))"
     git tag -d "$tag" > /dev/null
   fi
-  # The commit's own checks (CI, release-checks) must be done and passed.
-  local checks failed pending
-  checks=$(commit_checks_line "$sha")
-  failed=$(printf '%s\n' "$checks" | sed -n 's/.* failed=//p')
-  pending=$(printf '%s\n' "$checks" | sed -n 's/.* pending=\([0-9]*\).*/\1/p')
-  say "checks on ${sha:0:9}: $checks"
+  # The commit's own checks (CI, and the Release run on main that built its archives) must be done
+  # and passed. --wait: until they are, or one failed. Just after a merge there may be none yet.
+  local checks failed pending going last='' deadline=$(( $(date +%s) + wait * 60 )) more
+  while :; do
+    more=''; [ -n "$force" ] || [ "$(date +%s)" -ge "$deadline" ] || more=1
+    if ! { going=$(runs_going "$sha") && checks=$(commit_checks_line "$sha"); }; then
+      [ -n "$more" ] || exit 4
+      sleep 15; continue
+    fi
+    failed=$(printf '%s\n' "$checks" | sed -n 's/.* failed=//p')
+    pending=$(printf '%s\n' "$checks" | sed -n 's/.* pending=\([0-9]*\).*/\1/p')
+    [ "${pending:-0}" -ge "$going" ] || pending=$going
+    [ "$checks" = "$last" ] || say "checks on ${sha:0:9}: $checks"
+    last=$checks
+    if [ -z "$more" ] || [ -n "$failed" ]; then break; fi
+    case "$pending $checks" in "0 ok=0 "*) ;; "0 "*) break ;; esac
+    sleep 15
+  done
   if [ -z "$force" ]; then
     [ -z "$failed" ] || die "not tagging a commit with failed checks (--force to anyway)"
-    [ "${pending:-0}" -eq 0 ] || die "$pending check(s) still running on ${sha:0:9}: rerun when they finish (--force to tag now)"
+    [ "${pending:-0}" -eq 0 ] || die "$pending check(s) still running on ${sha:0:9}: tag with --wait, or rerun when they finish (--force to tag now)"
     case $checks in ok=0\ *) die "no checks on ${sha:0:9} (--force to tag anyway)" ;; esac
   fi
   git tag "$tag" "$sha"
   git push -q origin "refs/tags/$tag" || { git tag -d "$tag" > /dev/null; die "push of $tag failed"; }
   say "pushed $tag at ${sha:0:9} ($(git log -1 --format=%s "$sha" | cut -c1-80))"
-  say "next: release.sh wait $ver   (7 build legs, containers, then the draft: ~25-30 min)"
+  say "next: release.sh wait $ver   (~2 min: the draft takes the archives main's Release run built; ~10 min if it has none)"
 }
 
 # Polls the tag's run for the event until it finishes or (push) waits for approval.
@@ -358,7 +382,7 @@ cmd_approve() {
   local args=() e
   for e in $envs; do args+=(-F "environment_ids[]=$e"); done
   gh api -X POST "repos/$REPO/actions/runs/$id/pending_deployments" "${args[@]}" \
-    -f state=approved -f comment="greenlight $ver: every build leg and container check passed" > /dev/null || gh_die "approval of run $id failed"
+    -f state=approved -f comment="greenlight $ver: every build leg passed" > /dev/null || gh_die "approval of run $id failed"
   say "approved '$ENVIRONMENT' for run $id; next: release.sh wait $ver"
 }
 

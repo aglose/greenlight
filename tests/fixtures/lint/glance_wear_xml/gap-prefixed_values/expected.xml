@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;@string/plain&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;@string/plain&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/widget.xml"
+            line="5"
+            column="16"/>
+        <location
+            file="res/xml/widget.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;2&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;2&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="res/xml/widget.xml"
+            line="6"
+            column="16"/>
+        <location
+            file="res/xml/widget.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;@integer/in_styleable&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;@integer/in_styleable&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/widget.xml"
+            line="7"
+            column="16"/>
+        <location
+            file="res/xml/widget.xml"
+            line="4"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="    &lt;container type=&quot;@integer/number&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/widget.xml"
+            line="3"
+            column="16"/>
+    </issue>
+
+</issues>

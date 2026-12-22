@@ -53,6 +53,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "compose_saveable",
     "compose_stability",
     "compose_ui",
+    "glance_wear_xml",
     "timber",
 ];
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE manifest [
+    <!ENTITY config "com.google.android.clockwork.tiles.category.PROVIDER_CONFIG">
+]>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.pkg">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    <application>
+        <activity android:name=".Config" android:exported="true">
+            <intent-filter><action android:name="test.SATISFIED" /></intent-filter>
+            <intent-filter><action android:name="test.SATISFIED" /><category android:name="&config;" /></intent-filter>
+            <intent-filter><action android:name="test.CONFIG" /></intent-filter>
+        </activity>
+    </application>
+</manifest>

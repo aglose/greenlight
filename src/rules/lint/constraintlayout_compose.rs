@@ -28,7 +28,7 @@ use crate::rules::prelude::*;
 use crate::sem::infer::Val;
 use crate::sem::stub::flag;
 use crate::sem::ty;
-use crate::sem::SigKind;
+use crate::sem::{Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -184,7 +184,13 @@ fn unquote(name: &[u8]) -> &[u8] {
 /// Whether `UCallExpression.getMethodName()` is `name`, for a call written with it. It has none
 /// where none of the overloads takes the arguments, which looks here like not to know which does.
 fn is_call_of(cx: &mut Typed, call: u32, name: &str) -> bool {
-    callee_name(cx.f, call) == Some(name.as_bytes()) && cx.callees_rc(call).is_ok_and(|c| c.len() == 1 && c[0].sig.kind == SigKind::Fun && &*c[0].sig.name == name)
+    callee_name(cx.f, call) == Some(name.as_bytes()) && cx.callees_rc(call).is_ok_and(|c| c.len() == 1 && is_function(&c[0].sig, name))
+}
+
+/// Whether a callee is a function of this name; a parameter or variable that is a function is
+/// none: its method is `invoke`.
+fn is_function(sig: &Sig, name: &str) -> bool {
+    sig.kind == SigKind::Fun && sig.flags & flag::FN_INVOKE == 0 && &*sig.name == name
 }
 
 /// Whether a `this` around `at` may have another type than its declared one: the code around asks
@@ -225,9 +231,48 @@ fn this_may_be_cast(cx: &mut Typed, at: u32) -> bool {
     false
 }
 
-/// Whether an argument is a `String` by its type where it stands. `false`: not known, too.
+/// Whether the receivers of the lambdas around `at` are of the classes they are taken for, from
+/// the innermost to the first of class `owner`. In `with(any) { … }` the receiver is what `any` is
+/// smart cast to, and its members come before those of a receiver further out.
+fn receivers_are_certain(cx: &mut Typed, at: u32, owner: &str) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut cur = at;
+    while let Some(lambda) = strict_parent(f, cur, K::Lambda) {
+        cur = lambda;
+        let sig = cx.sem.lambda_sig(lambda);
+        let Some(receiver) = &sig.recv else { continue };
+        let mut given = lambda;
+        while let Some(p) = tree.parent_of(given).filter(|&p| matches!(tree.k(p), K::Parenthesized | K::Labeled | K::Annotated | K::LambdaArgument | K::ValueArgument | K::ValueArgumentList)) {
+            given = p;
+        }
+        // A function without type parameters states the receiver itself.
+        if let Some(call) = tree.parent_of(given).filter(|&c| tree.k(c) == K::Call && !cx.callees_rc(c).is_ok_and(|c| c.iter().all(|c| c.sig.tparams.is_empty()))) {
+            let values: Vec<u32> = cx.sem.call_receiver(call).into_iter().chain(arguments(f, call)).filter(|&e| !matches!(tree.k(deparenthesize(f, e)), K::Lambda | K::Fun | K::CallableRef)).collect();
+            if !values.into_iter().all(|e| is_type_certain(cx, e)) {
+                return false;
+            }
+        }
+        if ty::is_class(receiver, owner) {
+            break;
+        }
+    }
+    true
+}
+
+/// Whether an expression has the class where it stands that it is declared with.
+fn is_type_certain(cx: &mut Typed, e: u32) -> bool {
+    let (declared, here) = (cx.sem.type_of(e), cx.sem.flow_type(e).ty);
+    ty::fq_of(&declared).is_some_and(|c| ty::fq_of(&here) == Some(c))
+}
+
+/// Whether an argument is a `String` by its type where it stands (`s!!` of what is known to be
+/// `null` is a `Nothing`). `false`: not known, too.
 fn is_string(cx: &mut Typed, e: u32) -> bool {
-    ty::is_class(&cx.sem.type_of(e), "kotlin.String") || ty::is_class(&cx.sem.flow_type(e).ty, "kotlin.String")
+    match ty::fq_of(&cx.sem.flow_type(e).ty) {
+        Some(class) => class == "kotlin.String",
+        None => ty::is_class(&cx.sem.type_of(e), "kotlin.String"),
+    }
 }
 
 /// `isOfLayoutReferenceType()`, with the class. `None`: not known.
@@ -279,8 +324,9 @@ fn references(cx: &mut Typed, call: u32, out: &mut Sink) {
     if value_args(f, call).any(|a| f.own_token(a, T::Mul).is_some()) || !given.iter().all(|&e| is_string(cx, e)) {
         return;
     }
-    let library = cx.for_all_callees(call, |_, c| Some(c.sig.member && c.sig.kind == SigKind::Fun && matches!(&*c.sig.owner, CONSTRAINT_SET_SCOPE | MOTION_SCENE_SCOPE)));
-    if library != Some(true) || this_may_be_cast(cx, call) {
+    let library = cx.for_all_callees(call, |_, c| [CONSTRAINT_SET_SCOPE, MOTION_SCENE_SCOPE].into_iter().find(|o| c.sig.member && c.sig.kind == SigKind::Fun && *c.sig.owner == **o));
+    let Some(owner) = library else { return };
+    if this_may_be_cast(cx, call) || cx.sem.call_receiver(call).is_none() && !receivers_are_certain(cx, call, owner) {
         return;
     }
     let message = format!("Arguments of `createRefsFor` ({}) do not match assigned variables ({variables})", given.len());
@@ -307,7 +353,7 @@ fn match_parent(cx: &mut Typed, n: u32, out: &mut Sink) {
     }
     let Some((_, expressions)) = containing_block(f, n) else { return };
     let own = |cx: &mut Typed| matches!(cx.sem.resolve_value(left, f.text(left)), Val::Member(m) if m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && &*m.sig.owner == CONSTRAIN_SCOPE);
-    if !expressions.into_iter().any(|e| constrains_to_another(cx, e, anchors, center)) || !own(cx) || this_may_be_cast(cx, n) {
+    if !expressions.into_iter().any(|e| constrains_to_another(cx, e, anchors, center)) || !own(cx) || this_may_be_cast(cx, n) || !receivers_are_certain(cx, n, CONSTRAIN_SCOPE) {
         return;
     }
     let message = format!("`Dimension.matchParent` will override constraints to an equivalent of `{center}(parent)`.\nUse `Dimension.percent(1f)` to respect constraints.");
@@ -455,7 +501,7 @@ fn links_with_margin(cx: &mut Typed, constrain: u32, nodes: &[ChainNode], i: usi
             break;
         }
     }
-    if !found || cx.for_all_callees(constrain, |_, c| Some(c.sig.kind == SigKind::Fun && &*c.sig.name == "constrain")) != Some(true) {
+    if !found || cx.for_all_callees(constrain, |_, c| Some(is_function(&c.sig, "constrain"))) != Some(true) {
         return false;
     }
     // One reference is what two of the library's overloads take; for anything else, not to know

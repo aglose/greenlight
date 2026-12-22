@@ -1265,7 +1265,7 @@ fn version_variable(value: &[u8]) -> bool {
     std::str::from_utf8(name).is_ok_and(|n| n.chars().all(|c| c.is_alphabetic()))
 }
 
-pub(super) fn contains(hay: &[u8], needle: &[u8]) -> bool {
+fn contains(hay: &[u8], needle: &[u8]) -> bool {
     needle.is_empty() || hay.windows(needle.len()).any(|w| w == needle)
 }
 

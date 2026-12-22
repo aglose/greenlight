@@ -1,0 +1,46 @@
+# `greenlight model` on the project, the writer's directories left out and the key blanked (the
+# test sets it for its copy of the project).
+greenlight-model	2
+key	-
+jdk	$JAVA_HOME/jmods/java.base.jmod
+jdk-release	21.0.13.1
+artifact	com.acme:cat-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/75db80492febb0f4a1fa0b52f26c244e/transformed/cat-so-1.0-api.jar
+artifact	com.acme:f-compile-only:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/7bf8ec002d55191a40f2f955cd7febde/transformed/f-compile-only-1.0-api.jar
+artifact	com.acme:f-plain:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/88068f9eb124540858e04a3840ed4354/transformed/f-plain-1.0-api.jar
+artifact	com.acme:f-twice:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/7f531e3d57896b1ecc328575fe322ea3/transformed/f-twice-1.0-api.jar
+artifact	org.jetbrains.kotlin:kotlin-stdlib:2.2.10	$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.2.10/30de6faa127a4a012db8e71bf1b9c0a99b1402b2/kotlin-stdlib-2.2.10.jar
+artifact	org.jetbrains:annotations:13.0	$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.jetbrains/annotations/13.0/919f0dfe192fb4e063e7dacadee7f8bb9a2672a9/annotations-13.0.jar
+lib-manifest	com.acme:cat-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/a34e4aaa2b19d39766c14c569991fcdf/transformed/cat-so-1.0/AndroidManifest.xml
+lib-manifest	com.acme:f-plain:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/07e919cc6bb8302acb44af618003eedd/transformed/f-plain-1.0/AndroidManifest.xml
+lib-manifest	com.acme:f-runtime-only:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/5dddcb770927f4b050f5461f5ee27f60/transformed/f-runtime-only-1.0/AndroidManifest.xml
+lib-manifest	com.acme:f-twice:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/9eb62baffcd6b2d03588f5ab777226cf/transformed/f-twice-1.0/AndroidManifest.xml
+module	:lib	lib
+kind	lib
+agp	9.6.0-alpha02
+sdk	24		37
+boot	$ANDROID_HOME/platforms/android-37.0/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugCompileClasspath	4 1 3 0 2 5
+classpath	releaseCompileClasspath	4 1 3 0 2 5
+classpath-projects	debugCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	test.lib
+codegen	
+manifest-set	debugRuntimeClasspath	3 0-2
+manifest-set	releaseRuntimeClasspath	3 0-2
+lint-jar-set	
+lint-flag	ignoreTestSources	true
+lint-flag	abortOnError	false
+lint-list	checkOnly	Aligned16KB GlobalOptionInConsumerRules
+vector-support	false
+desugar	false
+src-dir	debug	java	lib/src/debug/java
+src-dir	debug	kotlin	lib/src/debug/java
+src-dir	debug	kotlin	lib/src/debug/kotlin
+src-dir	main	java	lib/src/main/java
+src-dir	main	kotlin	lib/src/main/java
+src-dir	main	kotlin	lib/src/main/kotlin
+src-dir	main	manifest	lib/src/main/AndroidManifest.xml
+src-dir	release	java	lib/src/release/java
+src-dir	release	kotlin	lib/src/release/java
+src-dir	release	kotlin	lib/src/release/kotlin

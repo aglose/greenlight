@@ -219,9 +219,7 @@ fn report_at(p: &Project, out: &mut ProjectSink, issue: &'static RuleMeta, catal
     if p.files[file].kind != FileKind::Text || at >= text.len() || out.ignored_at_file(issue, file as u32) {
         return;
     }
-    if super::gradle::contains(text, b"noinspection ") && crate::engine::text_comment_suppressed(text, at, issue) {
-        return;
-    }
+    // lint reports it without an element, so a `# noinspection` comment does nothing here.
     let (line, col) = super::proguard::LineStarts::new(text).line_col(text, at);
     out.report_at(issue, file as u32, line, col, message.to_string());
 }

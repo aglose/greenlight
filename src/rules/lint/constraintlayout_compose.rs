@@ -23,6 +23,7 @@
 //! Where an argument's type is not known, nothing is reported; nor where a `this` may have another
 //! type by a smart cast, by which the call may be of another function.
 
+use super::androidx_navigation_compose::takes;
 use super::intent_null_action::{self, is_annotated, is_hidden};
 use super::types::Typed;
 use crate::rules::prelude::*;
@@ -188,7 +189,12 @@ fn unquote(name: &[u8]) -> &[u8] {
 /// Whether `UCallExpression.getMethodName()` is `name`, for a call written with it. It has none
 /// where none of the overloads takes the arguments, which looks here like not to know which does.
 fn is_call_of(cx: &mut Typed, call: u32, name: &str) -> bool {
-    callee_name(cx.f, call) == Some(name.as_bytes()) && cx.callees_rc(call).is_ok_and(|c| c.len() == 1 && is_function(&c[0].sig, name))
+    callee_name(cx.f, call) == Some(name.as_bytes()) && cx.callees_rc(call).is_ok_and(|c| c.len() == 1 && is_function(&c[0].sig, name) && takes(cx, call, &c[0]) != Some(false))
+}
+
+/// Whether a call may resolve: one of its overloads may take the arguments.
+fn may_resolve(cx: &mut Typed, call: u32) -> bool {
+    cx.callees_rc(call).is_ok_and(|callees| callees.iter().any(|c| takes(cx, call, c) != Some(false)))
 }
 
 /// Whether a callee is a function of this name; a parameter or variable that is a function is
@@ -250,8 +256,12 @@ fn receivers_are_certain(cx: &mut Typed, at: u32, owner: &str) -> bool {
         while let Some(p) = tree.parent_of(given).filter(|&p| matches!(tree.k(p), K::Parenthesized | K::Labeled | K::Annotated | K::LambdaArgument | K::ValueArgument | K::ValueArgumentList)) {
             given = p;
         }
+        let call = tree.parent_of(given).filter(|&c| tree.k(c) == K::Call);
+        if call.is_some_and(|c| !may_resolve(cx, c)) {
+            return false;
+        }
         // A function without type parameters states the receiver itself.
-        if let Some(call) = tree.parent_of(given).filter(|&c| tree.k(c) == K::Call && !cx.callees_rc(c).is_ok_and(|c| c.iter().all(|c| c.sig.tparams.is_empty()))) {
+        if let Some(call) = call.filter(|&c| !cx.callees_rc(c).is_ok_and(|c| c.iter().all(|c| c.sig.tparams.is_empty()))) {
             let values: Vec<u32> = cx.sem.call_receiver(call).into_iter().chain(arguments(f, call)).filter(|&e| !matches!(tree.k(deparenthesize(f, e)), K::Lambda | K::Fun | K::CallableRef)).collect();
             if !values.into_iter().all(|e| is_type_certain(cx, e)) {
                 return false;
@@ -505,7 +515,7 @@ fn links_with_margin(cx: &mut Typed, constrain: u32, nodes: &[ChainNode], i: usi
             break;
         }
     }
-    if !found || cx.for_all_callees(constrain, |_, c| Some(is_function(&c.sig, "constrain"))) != Some(true) {
+    if !found || cx.for_all_callees(constrain, |_, c| Some(is_function(&c.sig, "constrain"))) != Some(true) || !may_resolve(cx, constrain) {
         return false;
     }
     // One reference is what two of the library's overloads take; for anything else, not to know

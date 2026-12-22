@@ -1,0 +1,832 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;usual&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="usual"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    /* 😀 */ createHorizontalChain(a, b)"
+        errorLine2="                                   ~">
+        <location
+            file="src/test/pkg/Crlf.kt"
+            line="8"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        a,"
+        errorLine2="        ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="21"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        /* the second */ b /* after */,"
+        errorLine2="                         ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="22"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    /* é */ createVerticalChain(/* 😀 */ a, /* é */ b)"
+        errorLine2="                                         ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="52"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    /* é */ createVerticalChain(/* 😀 */ a, /* é */ b)"
+        errorLine2="                                                    ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="52"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="59"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a, b, c)"
+        errorLine2="                             ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="68"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a, b)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="93"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a, b)"
+        errorLine2="                             ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="93"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a, b)"
+        errorLine2="                             ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="107"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    val chain = createHorizontalChain(a, b)"
+        errorLine2="                                         ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="113"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    val chain = createHorizontalChain(a, b)"
+        errorLine2="                                      ~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="123"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="            createHorizontalChain(title, body, footer)"
+        errorLine2="                                         ~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="82"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="                    createHorizontalChain(x, y)"
+        errorLine2="                                          ~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="127"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a, b, c)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="155"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a, b, c)"
+        errorLine2="                             ~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="155"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        /* é */ width = Dimension.matchParent"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Crlf.kt"
+            line="10"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = /* x */ Dimension.matchParent // y"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="34"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="    constrain(a) { bottom.linkTo(b.top, 8.dp); /* 😀 */ height = Dimension.matchParent; centerVerticallyTo(b); Unit }"
+        errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="53"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="38"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="                    width = Dimension.matchParent"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="43"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="                height = Dimension.matchParent"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="49"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="                width = Dimension.matchParent"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="65"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="                height = Dimension.matchParent"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="66"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="                height = Dimension.matchParent"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="100"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="                width = Dimension.matchParent"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="114"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="    width = Dimension.matchParent"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="145"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="                width = Dimension.matchParent"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="187"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        @Suppress(&quot;IncorrectMatchParentUsage&quot;) width = Dimension.matchParent"
+        errorLine2="                                                       ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Suppressed.kt"
+            line="26"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Suppressed.kt"
+            line="27"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    /* é€😀 */ val (c, d) = createRefsFor(&quot;é&quot;)"
+        errorLine2="                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Crlf.kt"
+            line="7"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (3) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            . createRefsFor ("
+        errorLine2="              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="13"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (3) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val (e, f,) = createRefsFor(&quot;a&quot;, &quot;b&quot;, &quot;c&quot;,)"
+        errorLine2="                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="16"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val(g,h)=createRefsFor(&quot;a&quot;);val(i,j)=createRefsFor(&quot;b&quot;)"
+        errorLine2="             ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="17"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val(g,h)=createRefsFor(&quot;a&quot;);val(i,j)=createRefsFor(&quot;b&quot;)"
+        errorLine2="                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="17"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1=" val (k, l) = createRefsFor(&quot;tab&quot;)"
+        errorLine2="              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Odd.kt"
+            line="18"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (2) do not match assigned variables (3)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (title, body, footer) = createRefsFor(Ids.TITLE, Ids.BODY)"
+        errorLine2="                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="76"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (3) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (a, b) = createRefsFor(Ids.OTHER, Ids.computed, Ids.make(1))"
+        errorLine2="                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="77"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (2) do not match assigned variables (1)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (c) = createRefsFor(Slot.A.id, Slot.B.id)"
+        errorLine2="                      ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="78"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (2) do not match assigned variables (3)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (j, k, l) = createRefsFor(Slot.valueOf(&quot;A&quot;).id, Slot.B.name)"
+        errorLine2="                            ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="81"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    ConstraintLayout(constraintSet = ConstraintSet { val (x, y) = createRefsFor(&quot;x&quot;) }) {}"
+        errorLine2="                                                                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="109"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (x, y) = createRefsFor(&quot;x&quot;)"
+        errorLine2="                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="112"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (2) do not match assigned variables (1)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        end = ConstraintSet { val (x) = createRefsFor(&quot;x&quot;, &quot;y&quot;) },"
+        errorLine2="                                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="119"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (x, y) = createRefsFor(&quot;x&quot;)"
+        errorLine2="                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="124"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="                    val (p, q) = this@MotionScene.createRefsFor(&quot;x&quot;)"
+        errorLine2="                                                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="136"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (r, s) = createRefsFor(id)"
+        errorLine2="                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="180"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (t, u) = createRefsFor(id.ref)"
+        errorLine2="                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="181"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (v, w) = createRefsFor(id.uppercase())"
+        errorLine2="                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="182"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (7) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (x, y) = createRefsFor(&quot;$id-1&quot;, id + 2, id.plus(3), id.substring(1), id.repeat(2), id.toString(), &quot;&quot;.format())"
+        errorLine2="                         ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="183"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (5) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="            val (z, zz) = createRefsFor(id.length.toString(), 1.toString(), &apos;c&apos;.toString(), listOf(&quot;a&quot;).joinToString(), &quot;%s&quot;.format(1))"
+        errorLine2="                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Real.kt"
+            line="184"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    val (m, n) = createRefsFor(&quot;a&quot;) //noinspection IncorrectReferencesDeclaration"
+        errorLine2="                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Suppressed.kt"
+            line="20"
+            column="18"/>
+    </issue>
+
+</issues>

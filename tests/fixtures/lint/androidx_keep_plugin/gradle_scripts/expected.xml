@@ -53,23 +53,6 @@
     </issue>
 
 
-    <issue
-        id="MissingKeepAnnotationPlugin"
-        severity="Error"
-        message="The `androidx.annotation.keep:keep` dependency requires the `androidx.annotation.keep` plugin to be applied in this build file"
-        category="Correctness"
-        priority="6"
-        summary="Missing Keep Annotation Gradle Plugin"
-        explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
-        errorLine1="    implementation(&quot;androidx.annotation.keep:keep:1.0.0-alpha01&quot;)"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="apply-other/build.gradle.kts"
-            line="24"
-            column="5"/>
-    </issue>
-
-
 
     <issue
         id="MissingKeepAnnotationPlugin"
@@ -603,23 +586,6 @@
     </issue>
 
 
-
-
-    <issue
-        id="MissingKeepAnnotationPlugin"
-        severity="Error"
-        message="The `androidx.annotation.keep:keep` dependency requires the `androidx.annotation.keep` plugin to be applied in this build file"
-        category="Correctness"
-        priority="6"
-        summary="Missing Keep Annotation Gradle Plugin"
-        explanation="When including the `androidx.annotation.keep:keep` dependency, the corresponding `androidx.annotation.keep` Gradle plugin must also be applied in the module&apos;s build file to process annotations like `@UsesReflectionToConstruct`, and generate `-keep` rules from&#xA;them."
-        errorLine1="    implementation(&quot;androidx.annotation.keep:keep:1.0.0-alpha01&quot;)"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="pre-applied/build.gradle.kts"
-            line="24"
-            column="5"/>
-    </issue>
 
 
     <issue

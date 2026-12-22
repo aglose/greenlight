@@ -16,9 +16,9 @@ android {
     }
 }
 
-val androidx = "androidx"
+val vendor = "androidx"
 
-configurations.all { exclude(group = "$androidx.fragment") }
+configurations.all { exclude(group = "$vendor.fragment") }
 
 dependencies {
     debugImplementation("androidx.fragment:fragment-testing:1.9.2")

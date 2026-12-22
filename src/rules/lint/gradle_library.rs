@@ -69,8 +69,8 @@ pub const CATALOG: u64 = 32;
 const ANYTHING: u64 = VARIANT | VERSION | REMOVED | ALONE | NO_BOM | CATALOG;
 
 /// The plugins that leave a module's debug libraries and the variant lint analyses alone, by id or, with
-/// a `.` at the end, by the start of it (measured, but for Gradle's own and Android's:
-/// `androidx_activity_fragment/gradle_plugins`).
+/// a `.` at the end, by the start of it: Android's and Kotlin's, and others each measured with a
+/// real `gradle lint` (most of them in `androidx_activity_fragment/gradle_plugins`).
 const PLUGINS: &[&str] = &[
     "androidx.baselineprofile",
     "androidx.navigation.safeargs",
@@ -522,14 +522,19 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
         let Some(library) = catalog.library(alias) else { return false };
         let version = match &library.version {
             None => None,
-            // What a version only prefers or rejects, others decide.
-            Some(decl) => match catalog.resolve(decl).filter(|v| v.prefer.is_none() && v.reject.is_empty() && !v.reject_all).and_then(|v| v.named()) {
+            Some(decl) => match catalog.resolve(decl).filter(|v| is_settled(v)).and_then(|v| v.named()) {
                 Some(v) => Some(v),
                 None => return false,
             },
         };
         (bom || version.is_some()) && brings(&format!("{}:{}", library.group, library.name), version, alone, jar)
     })
+}
+
+/// Whether the version a catalog names is the least the build takes: not one it only prefers, or may
+/// reject.
+fn is_settled(v: &crate::catalog::Version) -> bool {
+    v.prefer.is_none() && !v.reject_all && v.reject.iter().all(|r| version_number(r).is_some() && v.named() != Some(r))
 }
 
 /// Whether a dependency on this artifact, in this version, puts the jar on the classpath; `alone`

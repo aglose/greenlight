@@ -789,8 +789,8 @@ Ported against lint 9.6 run by `./gradlew lint`
 `androidx_keep_plugin/gradle_scripts`, exact). greenlight reports only where it knows that the jar is
 loaded: from the build model (`.greenlight/model`), the debug variants' runtime classpaths; without
 one, a declaration of the module's own script, in a top-level `dependencies { }`, in a configuration
-the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside them: 28 of lint's
-34 findings missed):
+the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside them: 38 of lint's
+44 findings missed):
 
 - **A library greenlight does not see on the classpath.** Without a model: one that another module or
   library brings, or whose version it cannot read (a variable, a range, a catalog version that is no
@@ -814,14 +814,14 @@ the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside t
   `dependencies { }` before the library.
 - **A plugin greenlight does not know**, the project's own convention plugins among them: it may do any
   of this and the next. The ones it knows (`PLUGINS` in `gradle_library.rs`) are Android's, Kotlin's,
-  a few of Gradle's and some thirty others, measured to change nothing (`gradle_plugins`). It
-  counts in the module's script and in those of the directories above it, in the settings script, and
+  a few of Gradle's and some thirty others, measured to change nothing (most in `gradle_plugins`).
+  It counts in the module's script and in those of the directories above it, in the settings script, and
   in an `apply` in a script or in build logic, which counts for every module. An `apply(from = …)` of
   anything but a `.gradle` or `.gradle.kts` file of the project is the same (`gap-gradle_applied`,
   `gap-gradle_included_build`). With a model only the variant is in doubt (next).
 - **A catalog `libs` that is not `gradle/libs.versions.toml` alone**: a library through it, where the
   settings (or build logic) create or change `libs` or name `defaultLibrariesExtensionName`, or the
-  script has a `libs` of its own. A catalog version with a `prefer` or a `reject`.
+  script has a `libs` of its own. A catalog version with a `prefer`, or a `reject` of a range.
 - **A build whose lint may analyse another variant than the debug one**: `testBuildType`, `isDefault`,
   `beforeVariants` or `variantFilter` in the same places, the plugin `androidx.benchmark`, which has
   lint analyse the release variant, or a plugin greenlight does not know. A library in a `debug…`

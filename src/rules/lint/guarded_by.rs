@@ -720,8 +720,8 @@ struct Guarding<'x, 's, 'a> {
     overridden: FxMap<At, bool>,
     /// The functions and accessors that may cast something the resolver does not know of.
     casts: FxMap<u32, bool>,
-    /// The types a function casts to.
-    cast_types: FxMap<u32, Rc<[Ty]>>,
+    /// The types a function casts to, and whether it is `this` that it casts.
+    cast_types: FxMap<u32, Rc<[(bool, Ty)]>>,
     classes: FxMap<At, Rc<Class>>,
     vars: FxMap<At, Rc<Var>>,
     funs: FxMap<At, Rc<Fun>>,
@@ -1315,6 +1315,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
 
     /// Whether what a member is taken from is what the resolver says it is.
     fn is_there(&mut self, n: u32, at: At) -> bool {
+        if self.is_hidden_by_cast(n, at) {
+            return false;
+        }
         match self.qualified(n) {
             // What a member extension is called on is not what has it.
             Some((_, recv)) if self.read(at.0, |f| psi::receiver_type(f, at.1).is_some()) => self.is_sound(recv) && self.is_in_reach(n, at),
@@ -1485,11 +1488,18 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             Owner::Class(o) => Some(C::Src((at.0, o))),
             _ => None,
         };
+        // An extension is not called on a receiver that may be null: the compiler goes on to what
+        // else has the name.
+        let of = self.decl_at(at).and_then(|id| self.cx.sem.proj_sig(id).recv.clone());
+        let not_null = of.is_some_and(|t| !matches!(t, Ty::Class { null: Null::Nullable, .. }));
         // A receiver further in may be cast to a class that has a member of the name.
         let mut may_hide = false;
         let mut cur = self.cx.sem.recv_cursor(n);
         while let Some(l) = self.cx.sem.next_level(&mut cur, b"\0this") {
             let Level::Recv(r) = l else { break };
+            if not_null && self.qualified(n).is_none() && r.node.is_none() && self.may_be_null(n, &r.ty) {
+                return false;
+            }
             let class = match r.node {
                 Some(node) => Some(C::Src((self.cur, node))),
                 None => self.class_of(&r.ty),
@@ -1653,51 +1663,61 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         self.is_overridden(at) && self.has_casts(n) || self.is_hidden_by_cast(n, at)
     }
 
-    /// Whether a type that the functions around cast `this` to, or a variable that is `this`, has
-    /// another member of the name, which is then meant.
+    /// Whether a type that the functions around cast something to has another member of the name,
+    /// which is then meant: `this` or a variable that is `this`, and for any receiver what the
+    /// resolver follows no smart cast of (`a.b`, an object).
     fn is_hidden_by_cast(&mut self, n: u32, at: At) -> bool {
-        if self.qualified(n).is_some_and(|(_, r)| self.f.tree.k(r) != K::This) {
-            return false;
-        }
+        let on_this = self.qualified(n).is_none_or(|(_, r)| self.f.tree.k(r) == K::This);
         let Some(m) = self.method_around(n) else { return false };
         let types = match self.cast_types.get(&m) {
             Some(known) => known.clone(),
             None => {
                 let tree = self.f.tree;
                 let casts: Vec<u32> = tree.descendants(m).filter(|&x| matches!(tree.k(x), K::IsExpr | K::BinaryWithType | K::WhenConditionIsPattern)).collect();
-                let refs: Vec<u32> = casts.into_iter().filter(|&x| self.casts_this(x)).filter_map(|x| tree.child(x, K::TypeReference)).collect();
-                let types: Rc<[Ty]> = refs.into_iter().map(|t| self.cx.sem.type_of_ref(t)).collect();
+                let mut types = Vec::new();
+                for x in casts {
+                    if let (Some(this), Some(t)) = (self.casts_unseen(x), tree.child(x, K::TypeReference)) {
+                        types.push((this, self.cx.sem.type_of_ref(t)));
+                    }
+                }
+                let types: Rc<[(bool, Ty)]> = types.into();
                 self.cast_types.insert(m, types.clone());
                 types
             }
         };
         let name = self.read(at.0, |f| f.name(at.1).map(|s| String::from_utf8_lossy(s).into_owned())).unwrap_or_default();
         let own = self.decl_at(at);
-        types.iter().any(|t| {
+        types.iter().filter(|t| on_this || !t.0).any(|(_, t)| {
             let (all, complete) = self.cx.sem.members(t, &name);
             !complete || all.iter().any(|m| m.sig.decl.is_none() || m.sig.decl != own)
         }) || self.is_hidden_by_cast(m, at)
     }
 
-    /// Whether what a cast or type test is of is `this`.
-    fn casts_this(&mut self, cast: u32) -> bool {
+    /// Whether what a cast or type test is of is `this`, when the resolver does not follow it.
+    fn casts_unseen(&mut self, cast: u32) -> Option<bool> {
         let f = self.f;
         let tree = f.tree;
         let of = if tree.k(cast) == K::WhenConditionIsPattern { tree.ancestor(cast, &[K::When]).unwrap_or(cast) } else { cast };
         let mut of = tree.first_child(of);
+        let mut alias = false;
         while let Some(x) = of {
             of = match tree.k(x) {
-                K::This => return true,
+                K::This => return Some(true),
+                // What a call returns is no stable value.
+                K::DotQualified | K::SafeQualified => return tree.last_child(x).is_some_and(|l| tree.k(l) == K::NameRef).then_some(false),
                 K::Parenthesized | K::Labeled | K::Annotated => tree.last_child(x),
                 K::Property => psi::initializer(f, x),
                 K::NameRef => match self.cx.sem.resolve_value(x, f.text(x)) {
-                    Val::Local(Local::Var(d)) if tree.k(d) == K::Property && d < x => psi::initializer(f, d),
-                    _ => return false,
+                    Val::Local(Local::Var(d)) if tree.k(d) == K::Property && d < x => {
+                        alias = true;
+                        psi::initializer(f, d)
+                    }
+                    _ => return (alias || matches!(self.cx.sem.qualifier(x), Qual::Class(_))).then_some(false),
                 },
-                _ => return false,
+                _ => return None,
             };
         }
-        false
+        None
     }
 
     /// Whether a function around a place has such a cast.

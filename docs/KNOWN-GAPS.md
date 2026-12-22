@@ -509,8 +509,8 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 
 Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
 compiles to, resolves the text of each guard as lint does, and walks the methods that use something
-guarded with the locks held on the way. On its fixtures it finds 3,178 of lint's 3,688
-(`tests/fixtures/lint-types/guarded_by/`, 510 in the cases' `missed.txt`), with no extra. A lock it
+guarded with the locks held on the way. On its fixtures it finds 3,204 of lint's 3,755
+(`tests/fixtures/lint-types/guarded_by/`, 551 in the cases' `missed.txt`), with no extra. A lock it
 cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
 Left to lint:
 
@@ -544,6 +544,9 @@ Left to lint:
 - **Smart casts of an implicit receiver, by `===` or by a contract** (`if (this is Dog) bark()`):
   the uses in such a function of a member that a class of the project overrides, or of what a
   receiver further in could hide, and those where what `this` is cast to has a member of the name.
+  So are uses where `a.b` or an object is cast to a type with a member of the name.
+- **Extensions on an implicit receiver that may be null**, also where a check for null is before
+  them.
 - **References to one of several overloads, and `forEach` with a function reference**, when a type
   they take is not found.
 - **Calls of guarded functions with arguments the resolver does not type**, when another function

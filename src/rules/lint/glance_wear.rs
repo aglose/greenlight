@@ -23,7 +23,7 @@
 //! all. Every finding is made as many times as UAST meets the call ([`visits`]). `RemoteTextStyle` is
 //! final, so its constructor is looked for in calls only, not in superclass lists.
 
-use super::bidirectional_text::{has_no_arg_twin, uast_times};
+use super::bidirectional_text::{ends_when_branch, has_no_arg_twin, uast_times};
 use super::compose_retain::known_class;
 use super::compose_stability::{accessor_is, jvm_static_in_companion, names, own_entries, target};
 use super::types::{Callee, Typed};
@@ -106,6 +106,7 @@ fn service(cx: &mut Typed, class: u32, out: &mut Sink) {
         || [Soft::Abstract, Soft::Sealed, Soft::Expect].iter().any(|&m| f.has_modifier(class, m))
         || !cx.class_node_is_subclass_of(class, SERVICE)
         || in_enum_entry_body(f, class)
+        || ends_when_branch(f, class)
         || visits(cx, class) == 0
         || may_be_associated(cx, class)
     {

@@ -353,8 +353,8 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 
 ## Glance Wear's Kotlin checks (`glance_wear.rs`)
 
-Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (1559 of
-lint's 1714 findings, no extra). What they leave to lint:
+Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (1572 of
+lint's 1727 findings, no extra). What they leave to lint:
 
 - **GlanceWearWidgetAnnotationMissing** on a class with an annotation greenlight cannot resolve: it may be
   a typealias of `@AssociateWithGlanceWearWidget`, which counts for lint.

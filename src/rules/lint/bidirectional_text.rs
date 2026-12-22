@@ -309,7 +309,8 @@ fn use_site(f: &KtFile, ann: u32) -> Option<Soft> {
 /// - the superclass constructor call of an object literal.
 ///
 /// And some not at all: the guard of a `when` branch, and what a call has for a callee where that is
-/// not a name (`of(a)(b)`, `{ … }()`), with the receiver in front of it.
+/// not a name (`of(a)(b)`, `{ … }()`), with the receiver in front of it, and a class that is the last
+/// statement of a `when` branch's block.
 ///
 /// Every finding of a check that walks UAST is made as many times.
 pub(super) fn uast_visits(f: &KtFile, n: u32) -> u32 {
@@ -347,6 +348,7 @@ pub(super) fn uast_visits(f: &KtFile, n: u32) -> u32 {
                 }
             }
             K::WhenGuard => return 0,
+            K::Class if ends_when_branch(f, a) => return 0,
             K::Call if f.tree.first_child(a) == Some(child) && f.tree.k(child) != K::NameRef => return 0,
             K::DotQualified | K::SafeQualified if f.tree.first_child(a) == Some(child) => {
                 let selector = f.tree.last_child(a).filter(|&s| s != child && f.tree.k(s) == K::Call);
@@ -360,6 +362,13 @@ pub(super) fn uast_visits(f: &KtFile, n: u32) -> u32 {
         p = f.tree.parent_of(a);
     }
     times
+}
+
+/// Whether a declaration is the last statement of the block of a `when` branch. UAST has a `yield` of
+/// that statement's value there, and nothing for a class.
+pub(super) fn ends_when_branch(f: &KtFile, decl: u32) -> bool {
+    let block = f.tree.parent_of(decl).filter(|&b| f.tree.k(b) == K::Block && f.tree.last_child(b) == Some(decl));
+    block.and_then(|b| f.tree.parent_of(b)).is_some_and(|e| f.tree.k(e) == K::WhenEntry)
 }
 
 /// Whether the JVM class has a parameterless constructor beside the primary one, made because

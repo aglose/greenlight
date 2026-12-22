@@ -43,6 +43,23 @@ pub mod core {
     /// (debug): in `defaultConfig { }` or the `debug` build type. `a` the path as written
     /// (relative to the module), `b` `consumer` for `consumerProguardFiles`, else empty.
     pub const GRADLE_PROGUARD: u16 = 8;
+    /// A Gradle build script changes `resourceConfigurations` (or calls `resConfigs`): `b` the
+    /// literal value it adds; `a` is `default` when that is surely done to the module's
+    /// `defaultConfig { }`, `others` when it may be done to other modules (`subprojects { }`),
+    /// else empty (a product flavor's, a conditional one); `n` is
+    /// `RES_CONFIG_ADDS`, or `RES_CONFIG_UNREAD` (it adds what is no literal) or
+    /// `RES_CONFIG_TAKES` (it may take values away, or the name is another declaration's), both
+    /// without a value.
+    pub const GRADLE_RES_CONFIG: u16 = 9;
+    pub const RES_CONFIG_ADDS: u64 = 0;
+    pub const RES_CONFIG_UNREAD: u64 = 1;
+    pub const RES_CONFIG_TAKES: u64 = 2;
+    /// A Gradle build script moves a source set's manifest: `srcFile(…)` (`sourceSets { … manifest }`)
+    /// or the source set's `setRoot(…)`; `a` is `others` when it may do so in other modules.
+    pub const GRADLE_MANIFEST_MOVED: u16 = 10;
+    /// A Gradle build script says whether a library has resources (`androidResources { enable =
+    /// false }`): `n` is 1 for a literal `true`, else 0; `a` as for `GRADLE_MANIFEST_MOVED`.
+    pub const GRADLE_ANDROID_RESOURCES: u16 = 11;
 }
 
 /// Salt of `FactBuf::declared` entries for functions (`Project::declares_function`).
@@ -83,6 +100,8 @@ pub struct Project<'a> {
     pub has_version_catalog: bool,
     /// `version_catalogs`, once asked for.
     catalogs: std::sync::OnceLock<Vec<crate::catalog::Catalog>>,
+    /// `unread_build`, once asked for.
+    unread_build: std::sync::OnceLock<UnreadBuild>,
     /// Per module (index as in `modules`), the project modules on its compile classpath as the
     /// lint checks that look resources up across modules read them from the model
     /// (`rules::lint::resource_scope`), each worked out once a check asks for it.
@@ -102,6 +121,8 @@ pub struct Project<'a> {
     pub lint_covers: Vec<Vec<u32>>,
     /// The parsed project model (`.greenlight/model`), when available.
     pub model: Option<std::sync::Arc<crate::model::Model>>,
+    /// The directories of the modules whose part of the model is out of date (`Config::stale_modules`).
+    pub stale_modules: Vec<String>,
     /// The run's library classpath, when available.
     pub classpath: Vec<std::path::PathBuf>,
     /// Why the run did not read every file of the project (`Config::narrows_walk`), if it did not:
@@ -209,6 +230,7 @@ impl<'a> Project<'a> {
             modules,
             has_version_catalog,
             catalogs: std::sync::OnceLock::new(),
+            unread_build: std::sync::OnceLock::new(),
             compile_projects: std::sync::OnceLock::new(),
             min_sdk,
             min_sdk_known: false,
@@ -217,6 +239,7 @@ impl<'a> Project<'a> {
             android_library: false,
             lint_covers: Vec::new(),
             model: None,
+            stale_modules: Vec::new(),
             classpath: Vec::new(),
             narrowed: None,
             lint_options: None,
@@ -317,10 +340,37 @@ impl<'a> Project<'a> {
                 mi.proguard_files.push(path);
             }
         }
+        // What takes values away counts last: when it runs (in `finalizeDsl { }`, in a function of the
+        // script) is not known.
+        let (takes, adds): (Vec<&Fact>, Vec<&Fact>) = self.core(core::GRADLE_RES_CONFIG).iter().partition(|f| f.n == core::RES_CONFIG_TAKES);
+        for f in adds.into_iter().chain(takes) {
+            let sure = self.str(f.a) == "default";
+            let own = self.module_of_script(f);
+            for d in info[own.map_or(0..self.modules.len(), |m| m..m + 1)].iter_mut().map(|mi| &mut mi.densities) {
+                match f.n {
+                    core::RES_CONFIG_ADDS if own.is_some() && sure => d.keep(self.str(f.b)),
+                    core::RES_CONFIG_ADDS => d.open |= is_applicable_density(self.str(f.b)),
+                    core::RES_CONFIG_UNREAD => d.open = true,
+                    _ => *d = Densities::unknown(),
+                }
+            }
+        }
+        for f in self.core(core::GRADLE_MANIFEST_MOVED) {
+            let about = self.module_of_script(f).map_or(0..self.modules.len(), |m| m..m + 1);
+            info[about].iter_mut().for_each(|mi| mi.manifest_moved = true);
+        }
+        for (mi, m) in info.iter_mut().zip(self.modules) {
+            // Gradle takes the Groovy script of the two.
+            if !mi.densities.every.is_empty() && root.join(m).join("build.gradle").is_file() {
+                mi.densities = Densities::unknown();
+            }
+        }
         if let Some(model) = self.model.as_deref() {
             for (idx, m_dir) in self.modules.iter().enumerate() {
                 let Some(mm) = model.find_module(m_dir) else { continue };
                 let mi = &mut info[idx];
+                // Of a module whose part of the model is out of date, neither says.
+                mi.densities = if self.stale_modules.contains(m_dir) { Densities::unknown() } else { Densities::of_model(mm, &mi.densities) };
                 if let Some(k) = mm.kind.as_deref() {
                     match k {
                         "app" => {
@@ -368,6 +418,22 @@ impl<'a> Project<'a> {
                 }
             }
         }
+        // A library without resources (`LibraryAndroidResources.enable`, on by default).
+        let default_off = std::fs::read(root.join("gradle.properties"))
+            .is_ok_and(|text| crate::model::key::properties(&text).iter().any(|(k, v)| k == "android.library.defaults.buildfeatures.androidresources" && !v.trim().eq_ignore_ascii_case("true")));
+        let mut own_word: Vec<Option<bool>> = vec![None; info.len()];
+        let mut others_off = default_off;
+        for f in self.core(core::GRADLE_ANDROID_RESOURCES) {
+            let on = f.n == 1;
+            match self.module_of_script(f) {
+                Some(m) => own_word[m] = Some(own_word[m].unwrap_or(true) && on),
+                None => others_off |= !on,
+            }
+        }
+        for (mi, own) in info.iter_mut().zip(own_word) {
+            let library = mi.kind != ModuleKind::Application && !mi.plugins.iter().any(|p| p == "com.android.dynamic-feature");
+            mi.no_resources = library && !own.unwrap_or(!others_off);
+        }
         // `[[lint.modules]]`: the levels greenlight.toml gives a module, where nothing else does.
         for (idx, m_dir) in self.modules.iter().enumerate() {
             let Some(lm) = self.lint_modules.iter().find(|lm| lm.names(m_dir)) else { continue };
@@ -403,6 +469,27 @@ impl<'a> Project<'a> {
                 l.strip_prefix("android.library").map(|r| r.trim_start().strip_prefix('=').map(|v| v.trim() == "true")) == Some(Some(true))
             });
         }
+    }
+
+    /// The module a build script's fact is about: the script's own, unless it configures others (`a` is
+    /// `others`). `None`: it may be about any (the root's `subprojects { }`, a script others apply).
+    fn module_of_script(&self, f: &Fact) -> Option<usize> {
+        let (m, path) = (self.module(f.file) as usize, self.path(f.file));
+        let own = path.rsplit('/').next() == Some("build.gradle.kts") && (path.contains('/') || self.str(f.a) == "default");
+        (own && m < self.modules.len() && self.str(f.a) != "others").then_some(m)
+    }
+
+    /// The densities the build keeps for the module of `file`, as the model or the build scripts
+    /// say; `None` where a part of the build greenlight does not read may say otherwise, or for
+    /// a file of no module.
+    pub fn densities(&self, file: u32) -> Option<&Densities> {
+        self.module_info(file).map(|mi| &mi.densities).filter(|d| d.modelled || !self.unread_build().res_configs)
+    }
+
+    /// What the parts of the build greenlight does not follow name: see `UnreadBuild`. Read the first
+    /// time a check asks.
+    pub fn unread_build(&self) -> &UnreadBuild {
+        self.unread_build.get_or_init(|| UnreadBuild::read(&self.root, self.files))
     }
 
     /// Whether a file is in a test source set (`src/test/`, `src/androidTest/`, …), which lint
@@ -728,6 +815,111 @@ pub struct ModuleInfo {
     pub vector_support_lib: Option<bool>,
     /// `defaultConfig.resourceConfigurations` (`resConfigs`) from `.greenlight/model`.
     pub res_configs: Vec<String>,
+    /// The densities among them, from the script or the model.
+    pub densities: Densities,
+    /// Its build script moves a source set's manifest, so `src/main/AndroidManifest.xml` may be
+    /// none of the module's (the model says where they are).
+    pub manifest_moved: bool,
+    /// A library whose build turns its resources off (`androidResources { enable = false }`): lint
+    /// then has neither its `res` directories nor its `resourceConfigurations`.
+    pub no_resources: bool,
+}
+
+/// lint's `Project.getApplicableDensities()`: the densities the build keeps, those its variant's
+/// `resourceConfigurations` name (`defaultConfig`'s and the product flavors' together).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Densities {
+    /// Those every variant of the module keeps (`hdpi`), sorted. None, with `open` false: the
+    /// build restricts no density (lint's `null`).
+    pub every: Vec<String>,
+    /// Whether a variant may keep others, which greenlight cannot tell: a product flavor names one,
+    /// the script computes them, or a script that is not the module's own names one.
+    pub open: bool,
+    /// The model says so, whatever the scripts do.
+    pub modelled: bool,
+}
+
+impl Densities {
+    fn unknown() -> Densities {
+        Densities { open: true, ..Densities::default() }
+    }
+
+    fn keep(&mut self, name: &str) {
+        if is_applicable_density(name) {
+            if let Err(at) = self.every.binary_search_by(|d| d.as_str().cmp(name)) {
+                self.every.insert(at, name.to_string());
+            }
+        }
+    }
+
+    /// What the model says, which has the values of the `defaultConfig` and of every flavor in
+    /// one list: `script` (what the build script says) tells them apart for a module with flavors.
+    fn of_model(module: &crate::model::Module, script: &Densities) -> Densities {
+        let mut all = Densities { modelled: true, ..Densities::default() };
+        module.res_configs.iter().for_each(|c| all.keep(c));
+        if all.every.is_empty() {
+            // Nothing, or a model written before it had them.
+            all.open = script.open || !script.every.is_empty();
+            return all;
+        }
+        // AGP names a configuration by its variant: `debugCompileClasspath` is that of a module
+        // without flavors, `freeDebugCompileClasspath` of one with them.
+        let names = module.classpaths.iter().chain(&module.manifests).map(|(name, _)| name.as_str());
+        if names.into_iter().any(|n| matches!(n, "debugCompileClasspath" | "debugRuntimeClasspath" | "releaseCompileClasspath" | "releaseRuntimeClasspath")) {
+            return all;
+        }
+        let every: Vec<String> = all.every.iter().filter(|d| script.every.contains(d)).cloned().collect();
+        Densities { open: every.len() != all.every.len(), every, modelled: false }
+    }
+}
+
+/// What is named where greenlight does not follow a build: in its Groovy scripts, wherever they are, in
+/// the Kotlin ones the run leaves out (`exclude`), and in the sources of `buildSrc` and of included
+/// builds (what has settings of its own). What is done there, and to which module, is not known.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct UnreadBuild {
+    /// `resourceConfigurations` or `resConfigs`.
+    pub res_configs: bool,
+    /// `androidResources`.
+    pub android_resources: bool,
+}
+
+impl UnreadBuild {
+    fn read(root: &std::path::Path, files: &[SourceFile]) -> UnreadBuild {
+        let scripts: HashSet<&str> = files.iter().map(|f| f.rel.as_str()).filter(|f| f.ends_with(".gradle.kts")).collect();
+        let mut found = UnreadBuild::default();
+        // (directory, whether it is in `buildSrc` or an included build)
+        let mut dirs = vec![(String::new(), false)];
+        while let Some((dir, build)) = dirs.pop() {
+            for e in std::fs::read_dir(root.join(&dir)).into_iter().flatten().flatten() {
+                let (path, name) = (e.path(), e.file_name());
+                let name = name.to_string_lossy();
+                let rel = join_rel(&dir, &name);
+                if e.file_type().is_ok_and(|t| t.is_dir()) {
+                    let build = build || name == "buildSrc" || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
+                    if !name.starts_with('.') && !crate::engine::SKIP_DIRS.contains(&&*name) && (build || name != "src") {
+                        dirs.push((rel, build));
+                    }
+                } else if name.ends_with(".gradle")
+                    || name.ends_with(".gradle.kts") && !scripts.contains(rel.as_str())
+                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x))
+                {
+                    let text = std::fs::read(&path).unwrap_or_default();
+                    let text = String::from_utf8_lossy(&text);
+                    // Java's `getResourceConfigurations()` too.
+                    found.res_configs |= ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
+                    found.android_resources |= text.contains("ndroidResources");
+                }
+            }
+        }
+        found
+    }
+}
+
+/// A `resourceConfigurations` value `getApplicableDensities` counts: `Density.getEnum(name)`, by its
+/// exact name, `isRecommended()` (not `tvdpi`) and neither `nodpi` nor `anydpi`.
+fn is_applicable_density(name: &str) -> bool {
+    matches!(name, "ldpi" | "mdpi" | "hdpi" | "xhdpi" | "xxhdpi" | "xxxhdpi")
 }
 
 /// The project and external AAR manifests that form a main module's merged manifest.

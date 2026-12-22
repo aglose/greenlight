@@ -876,7 +876,8 @@ impl Densities {
 
 /// What is named where greenlight does not follow a build: in its Groovy scripts, wherever they are, in
 /// the Kotlin ones the run leaves out (`exclude`), and in the sources of `buildSrc` and of included
-/// builds (what has settings of its own). What is done there, and to which module, is not known.
+/// builds (what has settings of its own, or the root's settings name in an `includeBuild`). What is
+/// done there, and to which module, is not known.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UnreadBuild {
     /// `resourceConfigurations` or `resConfigs`.
@@ -893,6 +894,8 @@ impl UnreadBuild {
     fn read(root: &std::path::Path, files: &[SourceFile]) -> UnreadBuild {
         let scripts: HashSet<&str> = files.iter().map(|f| f.rel.as_str()).filter(|f| f.ends_with(".gradle.kts")).collect();
         let mut found = UnreadBuild::default();
+        let settings = ["settings.gradle.kts", "settings.gradle"].map(|s| std::fs::read_to_string(root.join(s)).unwrap_or_default());
+        let included: Vec<&str> = settings.iter().flat_map(|s| included_builds(s)).collect();
         // (directory, whether it is in `buildSrc` or an included build)
         let mut dirs = vec![(String::new(), false)];
         while let Some((dir, build)) = dirs.pop() {
@@ -901,7 +904,7 @@ impl UnreadBuild {
                 let name = name.to_string_lossy();
                 let rel = join_rel(&dir, &name);
                 if e.file_type().is_ok_and(|t| t.is_dir()) {
-                    let build = build || name == "buildSrc" || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
+                    let build = build || name == "buildSrc" || included.contains(&rel.as_str()) || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
                     if !name.starts_with('.') && !crate::engine::SKIP_DIRS.contains(&&*name) && (build || name != "src") {
                         dirs.push((rel, build));
                     }
@@ -934,6 +937,15 @@ impl UnreadBuild {
         }
         found
     }
+}
+
+/// The directories a settings script includes builds from, as `includeBuild("build-logic")` says.
+fn included_builds(settings: &str) -> impl Iterator<Item = &str> {
+    settings.split("includeBuild").skip(1).filter_map(|after| {
+        let quoted = after.trim_start_matches(['(', ' ']);
+        let dir = quoted.strip_prefix(['"', '\''])?.split(['"', '\'']).next()?;
+        Some(dir.trim_start_matches("./").trim_end_matches('/'))
+    })
 }
 
 /// A `resourceConfigurations` value `getApplicableDensities` counts: `Density.getEnum(name)`, by its
@@ -1645,6 +1657,12 @@ mod tests {
         assert_eq!(catalog_plugin(c, "android.application").as_deref(), Some("com.android.application"));
         assert_eq!(catalog_plugin(c, "kotlin.jvm").as_deref(), Some("org.jetbrains.kotlin.jvm"));
         assert_eq!(catalog_entry(c, "[versions]", "android.minSdk"), Some("\"24\""));
+    }
+
+    #[test]
+    fn settings_included_builds() {
+        let kts = "pluginManagement { includeBuild(\"build-logic\") }\nincludeBuild(\"./gradle/plugins/\") { }\nincludeBuild(file(\"x\"))\nincludeBuild 'tools'\n";
+        assert_eq!(included_builds(kts).collect::<Vec<_>>(), ["build-logic", "gradle/plugins", "tools"]);
     }
 
     #[test]

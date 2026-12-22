@@ -801,12 +801,12 @@ the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside t
   it since its first, 1.6.0-alpha04). A prerelease of 1.6.0 and of 1.2.0 is left alone too.
 - **A build that may give the module other libraries than it declares**, without a model:
   `resolutionStrategy` (not for the keep library, whose only release has the jar),
-  `dependencySubstitution`, `eachDependency`, `withDependencies`, `withModule`, `replacedBy`, a component
-  metadata rule, a strict version (`strictly`, `!!`), `enforcedPlatform`, Spring's
-  `dependencyManagement`, `dependencies.remove…`, or an `exclude` of a configuration that may name one of
-  the libraries. They count in the module's script, in one above it that configures other projects
-  (`subprojects { }`), in one that names another project (`project(":a") { }`), in a script other than
-  a `build.gradle(.kts)`, and in the sources of `buildSrc` and of included builds
+  `dependencySubstitution`, `eachDependency`, `withDependencies`, `withModule`, `replacedBy`, a
+  component metadata rule, `enforcedPlatform`, Spring's `dependencyManagement`,
+  `dependencies.remove…`, or an `exclude` of a configuration that may name one of the libraries. They
+  count in the module's script, in one above it that configures other projects (`subprojects { }`), in
+  one that names another project (`project(":a") { }`), in a script other than a
+  `build.gradle(.kts)`, and in the sources of `buildSrc` and of included builds
   (`Project::unread_build`): for every module, since greenlight does not know which they reach
   (`gap-gradle_build_changes`, `gap-gradle_sibling`). So does a script's own function named
   `dependencies` or as a configuration, in that script.

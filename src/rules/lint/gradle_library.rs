@@ -20,7 +20,6 @@
 //! configure it, and says nothing where they are.
 
 use super::gradle::{call_names, dependency_notation, dsl_property, in_another_build, is_module_build_script, module_kind, scripts, Notation, Property};
-use crate::catalog::Catalog;
 use crate::model::{Model, Module};
 use crate::rules::prelude::*;
 
@@ -64,7 +63,8 @@ const NO_BOM: u64 = 16;
 /// the catalog `libs` is not what `gradle/libs.versions.toml` says.
 pub const CATALOG: u64 = 32;
 
-/// The names that do so, as a build script or a plugin's Kotlin, Java or Groovy has them.
+/// The names that do so (not `strictly`: an older strict version of a library the script declares
+/// fails the build), as a build script or a plugin's Kotlin, Java or Groovy has them.
 const CHANGES: &[(&str, u64)] = &[
     ("testBuildType", VARIANT),
     ("setTestBuildType", VARIANT),
@@ -72,7 +72,6 @@ const CHANGES: &[(&str, u64)] = &[
     ("setDefault", VARIANT),
     ("beforeVariants", VARIANT),
     ("variantFilter", VARIANT),
-    ("strictly", VERSION),
     ("enforcedPlatform", VERSION),
     // The plugin `io.spring.dependency-management`.
     ("dependencyManagement", VERSION),
@@ -91,9 +90,6 @@ const CHANGES: &[(&str, u64)] = &[
 
 /// The texts that do so, whatever is around them.
 const TEXTS: &[(&str, u64)] = &[
-    // `"g:n:1.2.0!!"`, a strict version.
-    ("!!\"", VERSION),
-    ("!!'", VERSION),
     // `configurations[…].dependencies.removeIf { … }`.
     ("dependencies.remove", REMOVED),
     ("dependencies.clear", REMOVED),
@@ -265,9 +261,6 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
             return on_debug_classpath(model, module, jars, jar, changes & VARIANT != 0);
         }
     }
-    if p.version_catalogs().iter().any(|c| has_strict_older(c, jar)) {
-        changes |= VERSION;
-    }
     // Any version of a library whose every release has the jar will do.
     if changes & REMOVED != 0 || changes & VERSION != 0 && jar.since != (0, 0, 0) {
         return false;
@@ -295,16 +288,6 @@ pub fn loaded(p: &Project, script: u32, jar: &LintJar, declarations: u16) -> boo
             },
         };
         (bom || version.is_some()) && brings(&format!("{}:{}", library.group, library.name), version, alone, jar)
-    })
-}
-
-/// Whether a catalog has the jar's library in a strict version not known to have the jar, which
-/// wins over the one another library asks for.
-fn has_strict_older(catalog: &Catalog, jar: &LintJar) -> bool {
-    catalog.libraries.iter().any(|l| {
-        let artifact = format!("{}:{}", l.group, l.name);
-        let version = l.version.as_ref().and_then(|v| catalog.resolve(v)).filter(|v| v.strictly.is_some());
-        jar.artifacts.contains(&artifact.as_str()) && version.is_some_and(|v| !v.named().is_some_and(|v| brings(&artifact, Some(v), false, jar)))
     })
 }
 
@@ -403,8 +386,6 @@ mod tests {
             ("all { exclude(group = group, module = name) }", REMOVED),
             ("all*.exclude group: 'androidx.fragment'\n", REMOVED),
             ("all { exclude(group = \"org.jetbrains\", module = \"annotations\") }", 0),
-            ("implementation(\"g:n\") { version { strictly(\"1.2.0\") } }", VERSION),
-            ("implementation(\"g:n:1.2.0!!\")\nval x = \"${y!!}\"", VERSION),
             ("implementation(enforcedPlatform(project(\":bom\")))", VERSION),
             ("modules { module(\"g:n\") { replacedBy(\"g:m\") } }", REMOVED),
             ("configurations[\"api\"].dependencies.removeIf { true }", REMOVED),

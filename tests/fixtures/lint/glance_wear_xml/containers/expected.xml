@@ -1,0 +1,1392 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="The element type &quot;container&quot; must be terminated by the matching end-tag &quot;&lt;/container>&quot;."
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="res/xml/malformed.xml"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;SMALL&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;&amp;#x53;MALL&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/case_folding.xml"
+            line="3"
+            column="16"/>
+        <location
+            file="res/xml/case_folding.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;TİLE_COMPAT&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;TİLE_COMPAT&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/case_folding.xml"
+            line="5"
+            column="16"/>
+        <location
+            file="res/xml/case_folding.xml"
+            line="4"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;1&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="  type=&quot;1&quot; />"
+        errorLine2="  ~~~~~~~~">
+        <location
+            file="res/xml/crlf.xml"
+            line="6"
+            column="3"/>
+        <location
+            file="res/xml/crlf.xml"
+            line="3"
+            column="13"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;1&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container xmlns=&quot;&quot; type=&quot;1&quot; previewImage=&quot;a&quot; />"
+        errorLine2="                        ~~~~~~~~">
+        <location
+            file="res/xml/default_namespace.xml"
+            line="3"
+            column="25"/>
+        <location
+            file="res/xml/default_namespace.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;2&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;2&quot; previewImage=&quot;@drawable/b&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="res/xml/duplicates.xml"
+            line="3"
+            column="16"/>
+        <location
+            file="res/xml/duplicates.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;small&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;small&quot; previewImage=&quot;@drawable/c&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="res/xml/duplicates.xml"
+            line="4"
+            column="16"/>
+        <location
+            file="res/xml/duplicates.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;SmAlL&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container previewImage=&quot;@drawable/d&quot; type=&quot;SmAlL&quot; />"
+        errorLine2="                                          ~~~~~~~~~~~~">
+        <location
+            file="res/xml/duplicates.xml"
+            line="5"
+            column="43"/>
+        <location
+            file="res/xml/duplicates.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;large&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="        type=&quot;large&quot; />"
+        errorLine2="        ~~~~~~~~~~~~">
+        <location
+            file="res/xml/duplicates.xml"
+            line="9"
+            column="9"/>
+        <location
+            file="res/xml/duplicates.xml"
+            line="6"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;Large&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;Large&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="res/xml/duplicates.xml"
+            line="10"
+            column="16"/>
+        <location
+            file="res/xml/duplicates.xml"
+            line="6"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;LARGE&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;LARGE&quot; w:previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="res/xml/prefixes.xml"
+            line="4"
+            column="16"/>
+        <location
+            file="res/xml/prefixes.xml"
+            line="3"
+            column="18"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;x&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="        &lt;container type=&quot;x&quot; previewImage=&quot;a&quot; />"
+        errorLine2="                   ~~~~~~~~">
+        <location
+            file="res/xml/suppressed.xml"
+            line="9"
+            column="20"/>
+        <location
+            file="res/xml/suppressed.xml"
+            line="5"
+            column="20"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;tile_compat&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="        &lt;container type=&quot;tile_compat&quot; previewImage=&quot;a&quot; />"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/suppressed.xml"
+            line="11"
+            column="20"/>
+        <location
+            file="res/xml/suppressed.xml"
+            line="10"
+            column="20"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;0&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;0&quot; previewImage=&quot;@drawable/b&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="res/xml/tile_compat.xml"
+            line="3"
+            column="16"/>
+        <location
+            file="res/xml/tile_compat.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;tile_Compat&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="        type=&quot;tile_Compat&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/tile_compat.xml"
+            line="5"
+            column="9"/>
+        <location
+            file="res/xml/tile_compat.xml"
+            line="2"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;custom&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;custom&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="6"
+            column="16"/>
+        <location
+            file="res/xml/unrecognized.xml"
+            line="4"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;&quot; previewImage=&quot;b&quot; />"
+        errorLine2="               ~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="27"
+            column="16"/>
+        <location
+            file="res/xml/unrecognized.xml"
+            line="3"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="    &lt;wearwidget-provider android:layout_width=&quot;1dp&quot; android:layout_height=&quot;1dp&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/main.xml"
+            line="4"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="    &lt;wearwidget-provider"
+        errorLine2="    ^">
+        <location
+            file="res/xml/nested_container.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="            &lt;wearwidget-provider />"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/nested_container.xml"
+            line="8"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="&lt;wearwidget-provider>"
+        errorLine2="^">
+        <location
+            file="res/xml/no_container.xml"
+            line="2"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="&lt;wearwidget-provider>&lt;!-- &lt;container type=&quot;1&quot; /> -->&lt;containers/>&lt;Container type=&quot;1&quot;/>container&lt;/wearwidget-provider>"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/no_container_inline.xml"
+            line="1"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="&lt;x:wearwidget-provider xmlns:x=&quot;urn:x&quot; />"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/prefixed_empty.xml"
+            line="1"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="    &lt;wearwidget-provider ignore=&quot;WearWidgetMissingContainer&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/suppressed.xml"
+            line="16"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="&lt;wearwidget-provider>"
+        errorLine2="^">
+        <location
+            file="res/xml-w225dp/valid.xml"
+            line="2"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="&lt;wearwidget-provider>"
+        errorLine2="^">
+        <location
+            file="res/drawable/widget.xml"
+            line="2"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainer"
+        severity="Error"
+        message="Wear widget provider info must include at least one &lt;container> tag"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget provider info must include at least one &lt;container> tag"
+        explanation="A &lt;wearwidget-provider> configuration file must include at least one &lt;container> tag to allow system discovery."
+        errorLine1="&lt;wearwidget-provider>"
+        errorLine2="^">
+        <location
+            file="res/raw/widget.xml"
+            line="2"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainerType"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;type&apos; attribute"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget container must specify type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the type attribute."
+        errorLine1="    &lt;container />"
+        errorLine2="    ~~~~~~~~~~~~~">
+        <location
+            file="res/xml/missing.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainerType"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;type&apos; attribute"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget container must specify type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the type attribute."
+        errorLine1="    &lt;container"
+        errorLine2="    ^">
+        <location
+            file="res/xml/missing.xml"
+            line="4"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainerType"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;type&apos; attribute"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget container must specify type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the type attribute."
+        errorLine1="    &lt;container>&lt;/container>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/missing.xml"
+            line="6"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainerType"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;type&apos; attribute"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget container must specify type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the type attribute."
+        errorLine1="    &lt;container  type = &quot;9&quot;  />&lt;container previewImage=&quot;b&quot;/>"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/missing.xml"
+            line="7"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingContainerType"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;type&apos; attribute"
+        category="Correctness"
+        priority="6"
+        summary="Wear widget container must specify type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the type attribute."
+        errorLine1="    &lt;w:container w:type=&quot;1&quot; android:previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/prefixes.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="&lt;wearwidget-provider>&lt;container type=&quot;0&quot;/>&lt;/wearwidget-provider>"
+        errorLine2="                                ~~~~~~~~">
+        <location
+            file="res/xml/bom.xml"
+            line="1"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="    &lt;container type=&quot;tıle_compat&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/case_folding.xml"
+            line="4"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="    &lt;container type=&quot;TİLE_COMPAT&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/case_folding.xml"
+            line="5"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="        &lt;container type=&quot;tile_compat&quot; previewImage=&quot;a&quot; />"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/suppressed.xml"
+            line="11"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="    &lt;container type=&quot;TILE_COMPAT&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/tile_compat.xml"
+            line="2"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="    &lt;container type=&quot;0&quot; previewImage=&quot;@drawable/b&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="res/xml/tile_compat.xml"
+            line="3"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnsupportedContainerType"
+        severity="Error"
+        message="Tile compat container type is not supported in widget&apos;s metadata."
+        category="Correctness"
+        priority="6"
+        summary="Tile compat container type is not supported in widget&apos;s metadata"
+        explanation="Tile compat container type is not supported for widget&apos;s metadata.&#xA;While Tile compat is supported, it should be configured via the BIND_TILE_PROVIDER action instead."
+        errorLine1="        type=&quot;tile_Compat&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/tile_compat.xml"
+            line="5"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="&lt;wearwidget-provider>&lt;container type=&quot;0&quot;/>&lt;/wearwidget-provider>"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/bom.xml"
+            line="1"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;container type=&quot;1&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/default_namespace.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;container type=&quot;Large&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/duplicates.xml"
+            line="10"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;container />"
+        errorLine2="    ~~~~~~~~~~~~~">
+        <location
+            file="res/xml/missing.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;container type=&quot;1&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/missing.xml"
+            line="3"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;container>&lt;/container>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/missing.xml"
+            line="6"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;container  type = &quot;9&quot;  />&lt;container previewImage=&quot;b&quot;/>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/missing.xml"
+            line="7"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="        &lt;container type=&quot;1&quot;>"
+        errorLine2="        ^">
+        <location
+            file="res/xml/nested_container.xml"
+            line="7"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;w:container w:type=&quot;1&quot; android:previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/prefixes.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;container type=&quot;LARGE&quot; w:previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/prefixes.xml"
+            line="4"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="        &lt;container />"
+        errorLine2="        ~~~~~~~~~~~~~">
+        <location
+            file="res/xml/suppressed.xml"
+            line="4"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingPreviewImage"
+        severity="Error"
+        message="This &lt;container> tag is missing the &apos;previewImage&apos; attribute"
+        category="Correctness"
+        priority="5"
+        summary="Wear widget container must specify previewImage"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must explicitly define the previewImage attribute to provide a preview of the widget."
+        errorLine1="    &lt;wearwidget-provider>&lt;container type=&quot;5&quot; />&lt;/wearwidget-provider>"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/values.xml"
+            line="2"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;ＬＡＲＧＥ&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;ＬＡＲＧＥ&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="res/xml/case_folding.xml"
+            line="6"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;large &apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;large&amp;#x20;&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/case_folding.xml"
+            line="7"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;9&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container  type = &quot;9&quot;  />&lt;container previewImage=&quot;b&quot;/>"
+        errorLine2="                ~~~~~~~~~~">
+        <location
+            file="res/xml/missing.xml"
+            line="7"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;x&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="        &lt;container type=&quot;x&quot; previewImage=&quot;a&quot; tools:ignore=&quot;WearWidgetDuplicateContainerType&quot; />"
+        errorLine2="                   ~~~~~~~~">
+        <location
+            file="res/xml/suppressed.xml"
+            line="7"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;tile-compat&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;tile-compat&quot; previewImage=&quot;@drawable/d&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/tile_compat.xml"
+            line="6"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="3"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;custom&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;custom&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="4"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;CUSTOM&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;CUSTOM&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="5"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;custom&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;custom&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="6"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos; 1 &apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot; 1 &quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="7"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos; small &apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot; small &quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="8"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;3&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;3&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="9"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;01&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;01&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="10"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;+1&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;+1&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="11"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;@null&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;@null&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="12"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;@&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;@&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="13"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;?&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;?&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="14"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;@dimen/large&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;@dimen/large&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="15"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;?attr/large&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;?attr/large&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="16"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;?large&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;?large&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="17"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;@integer/&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;@integer/&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="18"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;integer/large&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;integer/large&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="19"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;@foo/large&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;@foo/large&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="20"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;a &amp; &apos;b&apos; &lt;c> &quot;d&quot;&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;a &amp;amp; &apos;b&apos; &amp;lt;c&amp;gt; &amp;quot;d&amp;quot;&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="21"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;&quot;q&quot;&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&apos;&quot;q&quot;&apos; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="22"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;1         &apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;1"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="23"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;1&#xA;2&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;1&amp;#10;2&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="25"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;é&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;éé 😀&quot; previewImage=&quot;a&quot; />&lt;container type=&quot;é&quot; previewImage=&quot;a&quot; />"
+        errorLine2="                                                          ~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="26"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;éé 😀&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;éé 😀&quot; previewImage=&quot;a&quot; />&lt;container type=&quot;é&quot; previewImage=&quot;a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="26"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;&quot; previewImage=&quot;b&quot; />"
+        errorLine2="               ~~~~~~~">
+        <location
+            file="res/xml/unrecognized.xml"
+            line="27"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;5&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;wearwidget-provider>&lt;container type=&quot;5&quot; />&lt;/wearwidget-provider>"
+        errorLine2="                                    ~~~~~~~~">
+        <location
+            file="res/values/values.xml"
+            line="2"
+            column="37"/>
+    </issue>
+
+</issues>

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="WearWidgetDuplicateContainerType"
+        severity="Error"
+        message="Duplicate container types are not allowed. Type &apos;LARGE&apos; is duplicated."
+        category="Correctness"
+        priority="6"
+        summary="Wear widget containers cannot have duplicate type attributes"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must have a unique type attribute. Duplicate container types are not supported."
+        errorLine1="    &lt;container type=&quot;LARGE&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~">
+        <location
+            file="widgets/src/main/res/xml/widget.xml"
+            line="4"
+            column="16"/>
+        <location
+            file="widgets/src/main/res/xml/widget.xml"
+            line="3"
+            column="16"
+            message="Previously defined here"/>
+    </issue>
+
+    <issue
+        id="WearWidgetMissingProviderConfigCategory"
+        severity="Error"
+        message="Configuration activity intent-filter for action &apos;test.CONFIG&apos; must include &apos;&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />&apos;"
+        category="Correctness"
+        priority="6"
+        summary="Widget configuration activity must include the PROVIDER_CONFIG category"
+        explanation="When a Wear Widget declares a configuration activity via `configIntentAction` in `&lt;wearwidget-provider>` XML, the Wear OS host launches it with an implicit Intent containing the `com.google.android.clockwork.tiles.category.PROVIDER_CONFIG` category.&#xA;&#xA;The target `&lt;activity>` or `&lt;activity-alias>` must include `&lt;category android:name=&quot;com.google.android.clockwork.tiles.category.PROVIDER_CONFIG&quot; />` in its `&lt;intent-filter>` so the configuration intent resolves at runtime."
+        errorLine1="            &lt;intent-filter>&lt;action android:name=&quot;test.CONFIG&quot; />&lt;/intent-filter>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="widgets/src/main/AndroidManifest.xml"
+            line="4"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="WearWidgetUnrecognizedContainerType"
+        severity="Warning"
+        message="Unrecognized container type &apos;medium&apos;."
+        category="Correctness"
+        priority="5"
+        summary="Unrecognized container type"
+        explanation="Each &lt;container> tag within a &lt;wearwidget-provider> configuration must define a valid container type."
+        errorLine1="    &lt;container type=&quot;medium&quot; previewImage=&quot;@drawable/a&quot; />"
+        errorLine2="               ~~~~~~~~~~~~~">
+        <location
+            file="widgets/src/main/res/xml/widget.xml"
+            line="6"
+            column="16"/>
+    </issue>
+
+
+</issues>

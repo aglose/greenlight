@@ -458,25 +458,50 @@ impl<'a> ClassFile<'a> {
         Ok(())
     }
 
-    /// The methods with the `Deprecated` attribute, as name and descriptor. The Kotlin compiler
-    /// puts it on what is `@Deprecated` (on a deprecated property's accessors).
-    pub(crate) fn deprecated_methods(&self) -> Res<Vec<(&'a [u8], &'a [u8])>> {
+    /// The methods with the `Deprecated` attribute, as name, descriptor and whether they are
+    /// Kotlin's `@Deprecated` at level `HIDDEN`. The Kotlin compiler puts the attribute on what
+    /// is `@Deprecated` (on a deprecated property's accessors).
+    pub(crate) fn deprecated_methods(&self) -> Res<Vec<(&'a [u8], &'a [u8], bool)>> {
         let mut out = Vec::new();
         let mut c = Cur { d: self.data, p: self.members };
         for pass in 0..2 {
             for _ in 0..c.u2()? {
                 let (_, name, desc) = (c.u2()?, c.u2()?, c.u2()?);
-                let mut deprecated = false;
-                c.attributes(|attribute, _| {
-                    deprecated |= pass == 1 && self.utf8(attribute)? == b"Deprecated";
+                let (mut deprecated, mut annotations) = (false, None);
+                c.attributes(|attribute, body| {
+                    if pass == 1 {
+                        match self.utf8(attribute)? {
+                            b"Deprecated" => deprecated = true,
+                            b"RuntimeVisibleAnnotations" => annotations = Some(body),
+                            _ => {}
+                        }
+                    }
                     Ok(())
                 })?;
                 if deprecated {
-                    out.push((self.utf8(name)?, self.utf8(desc)?));
+                    let hidden = annotations.map_or(Ok(false), |body| self.hidden(body))?;
+                    out.push((self.utf8(name)?, self.utf8(desc)?, hidden));
                 }
             }
         }
         Ok(out)
+    }
+
+    /// Whether the annotations in `body` have `@kotlin.Deprecated(level = DeprecationLevel.HIDDEN)`.
+    fn hidden(&self, body: &'a [u8]) -> Res<bool> {
+        let mut c = Cur { d: body, p: 0 };
+        for _ in 0..c.u2()? {
+            let kotlin = self.utf8(c.u2()?)? == b"Lkotlin/Deprecated;";
+            for _ in 0..c.u2()? {
+                let name = c.u2()?;
+                if kotlin && self.utf8(name)? == b"level" && c.d.get(c.p) == Some(&b'e') {
+                    c.take(3)?;
+                    return Ok(self.utf8(c.u2()?)? == b"HIDDEN");
+                }
+                self.skip_value(&mut c, 0)?;
+            }
+        }
+        Ok(false)
     }
 
     /// Every field and method as the file has it, for checking against `javap`.

@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".Main" android:exported="true">
+            <intent-filter><action android:name="@string/config" /></intent-filter>
+            <intent-filter><action android:name="test.CONFIG" /></intent-filter>
+            <intent-filter><action android:name="test.DEBUG" /></intent-filter>
+            <intent-filter><action android:name="test.IN_DEBUG" /></intent-filter>
+            <intent-filter><action android:name="test.IN_ANDROID_TEST" /></intent-filter>
+            <intent-filter><action android:name="test.FROM_LIB" /></intent-filter>
+        </activity>
+    </application>
+</manifest>

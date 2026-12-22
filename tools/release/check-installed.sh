@@ -7,8 +7,9 @@
 # Unpacks ARCHIVE into a fresh folder, which must hold just the binary, makes the folder read-only,
 # and from another directory runs `greenlight --version` and a real `check` of a small fixture
 # (tests/fixtures/detekt-sets: detekt's default rules, with a type pass), which must exit 1 with
-# the findings it is known to have. On Linux it also runs tools/release/check-linux.sh (the glibc
-# floor, or a static musl binary).
+# the findings it is known to have. The version must be Cargo.toml's, and the commit
+# $GREENLIGHT_GIT_SHA if that is set (build.rs put it in the binary). On Linux it also runs
+# tools/release/check-linux.sh (the glibc floor, or a static musl binary).
 #
 # GREENLIGHT_RUN_PREFIX: a command to run the binary with (`arch -x86_64` for an Intel Mac binary
 # on Apple Silicon).
@@ -64,6 +65,11 @@ export GREENLIGHT_CACHE_DIR
 # shellcheck disable=SC2086
 version=$(${GREENLIGHT_RUN_PREFIX:-} "$bin" --version) || die "greenlight --version failed"
 say "version: $version"
+want=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)
+case $version in
+  "greenlight $want (${GREENLIGHT_GIT_SHA:-}"*) ;;
+  *) die "it says '$version', not $want${GREENLIGHT_GIT_SHA:+ of $GREENLIGHT_GIT_SHA}" ;;
+esac
 
 rc=0
 # shellcheck disable=SC2086

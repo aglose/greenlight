@@ -1,0 +1,2752 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;casts&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="casts"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a01(n: String) = Class.forName(n).newInstance() as Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="14"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a02(n: String) = Class.forName(n).newInstance() as? Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="15"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a03(n: String): Plugin = Class.forName(n).getDeclaredConstructor().newInstance() as Plugin"
+        errorLine2="                                                                           ~~~~~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="16"
+            column="76"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a04(n: String) = (Class.forName(n) as Class&lt;Plugin>).newInstance()"
+        errorLine2="                                ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="17"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a05(n: String) = (Class.forName(n) as Class&lt;out Plugin>).getDeclaredConstructor().newInstance()"
+        errorLine2="                                                                                          ~~~~~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="18"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a06(n: String) = Class.forName(n).asSubclass(Plugin::class.java).newInstance()"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="19"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a07(n: String) = Class.forName(n).asSubclass(Plugin::class.java).getDeclaredConstructor().newInstance()"
+        errorLine2="                                                                                                  ~~~~~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="20"
+            column="99"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a08(n: String) { val c = Class.forName(n); val p = c.newInstance() as Plugin; p.go() }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="21"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a09(n: String) { val c = Class.forName(n) as Class&lt;Plugin>; val p = c.newInstance(); p.go() }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="22"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a10(n: String) { val c: Class&lt;out Plugin> = Class.forName(n) as Class&lt;out Plugin>; c.getConstructor().newInstance() }"
+        errorLine2="                                                                                                              ~~~~~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="23"
+            column="111"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a11(n: String) { val o = Class.forName(n).newInstance(); if (o is Plugin) o.go() }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="24"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a12(n: String) { val o = Class.forName(n).newInstance(); (o as Plugin).go() }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="25"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a13(n: String) { (Class.forName(n).newInstance() as Plugin).go() }"
+        errorLine2="                                ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="26"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a14(n: String) { ((Class.forName(n).getConstructor().newInstance()) as Plugin).go() }"
+        errorLine2="                                                             ~~~~~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="27"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a15(n: String) = Class.forName(n).newInstance() as PlugA"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="28"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a16(n: String) = Class.forName(n).newInstance() as Fac&lt;String>"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="29"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a17(n: String) = Class.forName(n).newInstance() as Fac&lt;*>?"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="30"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a18(n: String) = Class.forName(n).newInstance() as List&lt;Plugin>"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="31"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a19(n: String) = Class.forName(n).newInstance() as Any"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="32"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a20(n: String) = Class.forName(n).newInstance() as String"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="33"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun &lt;T> a21(n: String) = Class.forName(n).newInstance() as T"
+        errorLine2="                                   ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="34"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun &lt;T : Plugin> a22(n: String) = Class.forName(n).newInstance() as T"
+        errorLine2="                                            ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="35"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    inline fun &lt;reified T : Base> a23(n: String) = Class.forName(n).newInstance() as T"
+        errorLine2="                                                         ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="36"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a24(n: String) = Class.forName(n).getConstructor(Context::class.java).newInstance(null) as View"
+        errorLine2="                                                                              ~~~~~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="37"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a26(n: String) = Class.forName(n).kotlin.objectInstance as Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="39"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method references `INSTANCE` reflectively, so it should be annotated with `@UsesReflectionToAccessField(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a27(n: String) = Class.forName(n).getField(&quot;INSTANCE&quot;).get(null) as Plugin"
+        errorLine2="                                                               ~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="40"
+            column="64"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method references `INSTANCE` reflectively, so it should be annotated with `@UsesReflectionToAccessField(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a28(n: String) = Class.forName(n).getDeclaredField(&quot;INSTANCE&quot;).get(null) as? Plugin"
+        errorLine2="                                                                       ~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="41"
+            column="72"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `getInstance`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a29(n: String) = Class.forName(n).getMethod(&quot;getInstance&quot;).invoke(null) as Plugin"
+        errorLine2="                                                                   ~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="42"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a30`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a30(n: String) = Class.forName(n).getMethod(&quot;a30&quot;).invoke(null) as Function0&lt;Unit>"
+        errorLine2="                                                           ~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="43"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a31`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a31(n: String) = Class.forName(n).getMethod(&quot;a31&quot;).invoke(null) as () -> Unit"
+        errorLine2="                                                           ~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="44"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a32`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a32(n: String) = Class.forName(n).getMethod(&quot;a32&quot;).invoke(null) as Array&lt;String>"
+        errorLine2="                                                           ~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="45"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a33`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a33(n: String) = Class.forName(n).getMethod(&quot;a33&quot;).invoke(null) as IntArray"
+        errorLine2="                                                           ~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="46"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `?` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a34(n: String) = Class.forName(n) as Class&lt;*>"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="47"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `android.app.Activity` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a35(n: String) = Class.forName(n) as Class&lt;Activity>"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="48"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `? extends android.app.Activity` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a36(n: String) = Class.forName(n) as? Class&lt;out Activity> ?: Activity::class.java"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="49"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `? extends cast.Plugin` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a37(n: String): Class&lt;out Plugin> = Class.forName(n) as Class&lt;out Plugin>"
+        errorLine2="                                                  ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="50"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `? super cast.Plugin` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a38(n: String) = Class.forName(n) as Class&lt;in Plugin>"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="51"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Fac` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a39(n: String) = Class.forName(n) as Class&lt;Fac&lt;String>>"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="52"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun &lt;T : Plugin> a40(n: String) = Class.forName(n) as Class&lt;T>"
+        errorLine2="                                            ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="53"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a41(n: String) = Class.forName(n).asSubclass(PlugA::class.java)"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="54"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a42(n: String, k: Class&lt;out Plugin>) = Class.forName(n).asSubclass(k)"
+        errorLine2="                                                     ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="55"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Plugin` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a43(n: String) = try { Class.forName(n) as Class&lt;Plugin> } catch (e: Exception) { null }"
+        errorLine2="                                     ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="56"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a44(n: String) = Plugin::class.java.isAssignableFrom(Class.forName(n))"
+        errorLine2="                                                                   ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="57"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a45(n: String) = Class.forName(n).let { it as Class&lt;Plugin> }"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="58"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a46(n: String) = Class.forName(n).let { it.newInstance() as Plugin }"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="59"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a47(n: String) = Class.forName(n)!!.newInstance()!! as Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="60"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a48(n: String) = listOf(Class.forName(n).newInstance() as Plugin, Class.forName(n).newInstance())"
+        errorLine2="                                      ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="61"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a48(n: String) = listOf(Class.forName(n).newInstance() as Plugin, Class.forName(n).newInstance())"
+        errorLine2="                                                                                ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="61"
+            column="81"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a49(n: String) = println(Class.forName(n).newInstance() as Plugin)"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="62"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a50(n: String) = foo(Class.forName(n).newInstance()) as Plugin"
+        errorLine2="                                   ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="63"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a51(n: String) = Class.forName(n + &quot;Impl&quot;).newInstance() as Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="65"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Impl` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a52(n: String) = Class.forName(&quot;cast.Impl&quot;).newInstance() as Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="66"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Impl` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a53() = Class.forName(&quot;cast.Impl&quot;) as Class&lt;Plugin>"
+        errorLine2="                      ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="67"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `cast.Impl` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a54() = Class.forName(&quot;cast.Impl&quot;).asSubclass(Plugin::class.java).newInstance()"
+        errorLine2="                      ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="68"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a55(n: String) = if (n == &quot;&quot;) null else Class.forName(n).newInstance() as Plugin"
+        errorLine2="                                                      ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="69"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a56(n: String): Any { return Class.forName(n).newInstance() as Plugin }"
+        errorLine2="                                           ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="70"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a57(n: String) = Class.forName(n).newInstance().apply { hashCode() } as Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="71"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a58(n: String) = Class.forName(n).run { newInstance() } as Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="72"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a59(n: String) = Class.forName(n).newInstance() is Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="73"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a60(n: String) = &quot;&quot; + Class.forName(n) as Any"
+        errorLine2="                                    ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="74"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a61(n: String) = Class.forName(n.toString() as String).newInstance()"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/cast/Cast.kt"
+            line="75"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a01(n: String) { if (Class.forName(n).newInstance() is Plugin) println() }"
+        errorLine2="                                   ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="8"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a02(n: String) { if (Class.forName(n).newInstance() !is Plugin) println() }"
+        errorLine2="                                   ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="9"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a03(n: String) { if ((Class.forName(n).newInstance()) is Plugin) println() }"
+        errorLine2="                                    ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="10"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a04(n: String) { when (Class.forName(n).newInstance()) { is Plugin -> println() } }"
+        errorLine2="                                     ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="11"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a05(n: String) { when (val o = Class.forName(n).newInstance()) { is Plugin -> println(o) } }"
+        errorLine2="                                             ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="12"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a06(n: String) { val o = Class.forName(n).newInstance(); when (o) { is Plugin -> println(o) } }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="13"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a07(n: String) { val it = Class.forName(n).newInstance(); when (it) { is Plugin -> println(it) } }"
+        errorLine2="                                        ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="14"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a08(n: String) { val o = Class.forName(n).newInstance(); if (o !is Plugin) return }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="15"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a09(n: String) { val o = Class.forName(n).newInstance(); if (o is Other) return; o as Plugin }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="16"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a10(n: String) { val o = Class.forName(n).newInstance(); o as? Other; o as Plugin }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="17"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a11(n: String) { val o = Class.forName(n).newInstance(); run { val o = 1 as Any; o as Plugin } }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="18"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a12(n: String, o: Any = Class.forName(n).newInstance()) { o as Plugin }"
+        errorLine2="                                      ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="19"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a13(n: String) { val f = { x: Any -> x as Plugin }; val x = Class.forName(n).newInstance() }"
+        errorLine2="                                                                          ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="20"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a14(n: String) { var o: Any? = null; o = Class.forName(n).newInstance(); o as Plugin }"
+        errorLine2="                                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="21"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a15(n: String) { val o: Any = Class.forName(n).newInstance(); this.o as Plugin }"
+        errorLine2="                                            ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="22"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This code calls `a.b.C` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    val o: Any = Class.forName(&quot;a.b.C&quot;).newInstance()"
+        errorLine2="                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="23"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This code calls `a.b.C` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    val p = Class.forName(&quot;a.b.C&quot;).newInstance() as Plugin"
+        errorLine2="                  ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="24"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a17(n: String) { val o = Class.forName(n).newInstance()!!; o as Plugin }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="26"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a18(n: String) { val o = Class.forName(n).newInstance() ?: return; o as Plugin }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="27"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a19(n: String) { val o by lazy { Class.forName(n).newInstance() }; o as Plugin }"
+        errorLine2="                                               ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="28"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a20(n: String) { val o = Class.forName(n).newInstance(); listOf(o).map { it as Plugin } }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="29"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a21(n: String) { val o = Class.forName(n).newInstance(); (o) as Plugin }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="30"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a22(n: String) { val o = Class.forName(n).newInstance(); object : Runnable { override fun run() { o as Plugin } } }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="31"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a23(n: String) { val o = Class.forName(n).newInstance(); class L { fun f() { o as Plugin } } }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="32"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a24(n: String) { val (a, b) = Class.forName(n).newInstance() as Pair&lt;Any, Any>; a as Plugin }"
+        errorLine2="                                            ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="33"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a25(n: String) { val o = Class.forName(n).newInstance(); val q = o as List&lt;Plugin> }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="34"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a26(n: String) { val o = Class.forName(n).newInstance(); val q = o as Any; val r = o as String }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="35"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a27(n: String) { val o = Class.forName(n).newInstance(); val q = o as Plugin; val r = o as Any }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="36"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a28(n: String) { val o = Class.forName(n).newInstance(); val q = o as Plugin; val r = o as Array&lt;Foo> }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="37"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a29(n: String) { val o = Class.forName(n).newInstance(); val q = o as Foo?; }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="38"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a30(n: String) { val o = Class.forName(n).newInstance(); val q = o as () -> Unit }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="39"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a31(n: String) { val `o` = Class.forName(n).newInstance(); val q = o as Plugin }"
+        errorLine2="                                         ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="40"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a32(n: String) { val c = Class.forName(n); if (c is Plugin) {}; c.newInstance() }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="41"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a33(n: String) = Class.forName(n).newInstance().let { it as Plugin }"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="42"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a34(n: String) = Class.forName(n).newInstance().also { require(it is Plugin) }"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="43"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a35(n: String) = Class.forName(n).getConstructor().newInstance() is Plugin"
+        errorLine2="                                                           ~~~~~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="44"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a36`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a36(n: String) = Class.forName(n).getMethod(&quot;a36&quot;).invoke(null) is Plugin"
+        errorLine2="                                                           ~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="45"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a37`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a37(n: String) { val r = Class.forName(n).getMethod(&quot;a37&quot;).invoke(null); if (r is Plugin) {} }"
+        errorLine2="                                                                   ~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="46"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a38(n: String) = Class.forName(n) is Plugin"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="47"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `?` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a39(n: String) = Class.forName(n) is Class&lt;*>"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="48"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `?` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a40(n: String) = Class.forName(n) !is Class&lt;*>"
+        errorLine2="                               ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="49"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a48(n: String): Plugin { return Class.forName(n).newInstance() }"
+        errorLine2="                                              ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="57"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a49(n: String) { use(Class.forName(n).newInstance()) }"
+        errorLine2="                                   ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="58"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a50(n: String) { val p: Plugin = Class.forName(n).newInstance() }"
+        errorLine2="                                               ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="60"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a51(n: String) { val o = Class.forName(n).newInstance() as Other; o as Plugin }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="61"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a52(n: String) = lazy { Class.forName(n).newInstance() as Plugin }"
+        errorLine2="                                      ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="62"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a53(n: String) { arrayOf&lt;Any>(1)[0] = Class.forName(n).newInstance() as Plugin }"
+        errorLine2="                                                    ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="63"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a54(n: String) { try { Class.forName(n).newInstance() } catch (e: Exception) { e as Plugin } }"
+        errorLine2="                                     ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="64"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a55(n: String) { val o = try { Class.forName(n).newInstance() } catch (e: Exception) { null }; o as Plugin }"
+        errorLine2="                                             ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="65"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a56(n: String) { val o = if (n == &quot;&quot;) null else Class.forName(n).newInstance(); o as Plugin }"
+        errorLine2="                                                              ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="66"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a57(n: String) { val o = Class.forName(n).newInstance().toString(); o as Plugin }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="67"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This code calls `a.b.C` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="val top = Class.forName(&quot;a.b.C&quot;).newInstance() is Plugin"
+        errorLine2="                ~~~~~~~">
+        <location
+            file="src/checked/Is.kt"
+            line="69"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.q0`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="open class Foo { val f = 1; open fun q() { javaClass.getMethod(&quot;q0&quot;); this.javaClass.getDeclaredField(&quot;q1&quot;); javaClass.simpleName; javaClass.superclass.getDeclaredMethod(&quot;q2&quot;) } }"
+        errorLine2="                                                     ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="5"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.q2`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="open class Foo { val f = 1; open fun q() { javaClass.getMethod(&quot;q0&quot;); this.javaClass.getDeclaredField(&quot;q1&quot;); javaClass.simpleName; javaClass.superclass.getDeclaredMethod(&quot;q2&quot;) } }"
+        errorLine2="                                                                                                                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="5"
+            column="153"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method references `q1` reflectively, so it should be annotated with `@UsesReflectionToAccessField(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="open class Foo { val f = 1; open fun q() { javaClass.getMethod(&quot;q0&quot;); this.javaClass.getDeclaredField(&quot;q1&quot;); javaClass.simpleName; javaClass.superclass.getDeclaredMethod(&quot;q2&quot;) } }"
+        errorLine2="                                                                                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="5"
+            column="86"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Bar.q3`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class Bar : Foo() { override fun q() { javaClass.getMethod(&quot;q3&quot;); super.javaClass.getMethod(&quot;q4&quot;) } }"
+        errorLine2="                                                 ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="6"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a01`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a01() { t.javaClass.getMethod(&quot;a01&quot;).invoke(t) }"
+        errorLine2="                                             ~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="8"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `T.a02`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a02() { k.getMethod(&quot;a02&quot;).invoke(t) }"
+        errorLine2="                                   ~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="9"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `T.a04`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a04() { ks[0].getMethod(&quot;a04&quot;) }"
+        errorLine2="                      ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="11"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `T.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a05() { ks.first().getDeclaredConstructor().newInstance() }"
+        errorLine2="                                                    ~~~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="12"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `T.a08`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a08() { ks.map { it.getMethod(&quot;a08&quot;) } }"
+        errorLine2="                            ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="15"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a10`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a10(m: Map&lt;String, Class&lt;out Foo>>) { m.getValue(&quot;x&quot;).getMethod(&quot;a10&quot;) }"
+        errorLine2="                                                              ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="17"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a11`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a11(m: Map&lt;String, Class&lt;out Foo>>) { m[&quot;x&quot;]?.getMethod(&quot;a11&quot;) }"
+        errorLine2="                                                      ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="18"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a12`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a12(m: Pair&lt;Class&lt;Foo>, Int>) { m.first.getMethod(&quot;a12&quot;) }"
+        errorLine2="                                                ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="19"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a13`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a13(m: Pair&lt;Class&lt;Foo>, Int>) { val (c, i) = m; c.getMethod(&quot;a13&quot;) }"
+        errorLine2="                                                          ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="20"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a14`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a14(vararg c: Class&lt;Foo>) { c[0].getMethod(&quot;a14&quot;) }"
+        errorLine2="                                         ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="21"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a15`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a15(vararg c: Class&lt;Foo>) { for (x in c) x.getMethod(&quot;a15&quot;) }"
+        errorLine2="                                                   ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="22"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a16`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a16(c: () -> Class&lt;Foo>) { c().getMethod(&quot;a16&quot;) }"
+        errorLine2="                                       ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="23"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a18`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a18(c: Any) { (c as Class&lt;Foo>).getMethod(&quot;a18&quot;) }"
+        errorLine2="                                        ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="25"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a20`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a20(c: Any?) { c?.javaClass?.getMethod(&quot;a20&quot;) }"
+        errorLine2="                                     ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="27"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a21`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a21(c: Any?) { c!!.javaClass.getMethod(&quot;a21&quot;) }"
+        errorLine2="                                     ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="28"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a22`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a22(c: CharSequence) { c.javaClass.getMethod(&quot;a22&quot;) }"
+        errorLine2="                                           ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="29"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a23`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a23(c: String) { c.javaClass.getMethod(&quot;a23&quot;) }"
+        errorLine2="                                     ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="30"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a24`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a24(c: Int) { c.javaClass.getMethod(&quot;a24&quot;) }"
+        errorLine2="                                  ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="31"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a25`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a25(c: List&lt;Foo>) { c.javaClass.getMethod(&quot;a25&quot;) }"
+        errorLine2="                                        ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="32"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a26`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a26(c: Array&lt;Foo>) { c.javaClass.getMethod(&quot;a26&quot;) }"
+        errorLine2="                                         ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="33"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a27`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a27(c: () -> Unit) { c.javaClass.getMethod(&quot;a27&quot;) }"
+        errorLine2="                                         ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="34"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a28`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a28(c: Foo?) { (c ?: return).javaClass.getMethod(&quot;a28&quot;) }"
+        errorLine2="                                               ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="35"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a29`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a29(c: Foo) { with(c) { javaClass.getMethod(&quot;a29&quot;) } }"
+        errorLine2="                                          ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="36"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a30`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a30(c: Foo) { c.apply { javaClass.getMethod(&quot;a30&quot;) } }"
+        errorLine2="                                          ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="37"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a31`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a31(c: Foo) { c.run { this.javaClass.getMethod(&quot;a31&quot;) } }"
+        errorLine2="                                             ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="38"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a32`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a32(c: Foo) { c.let { it.javaClass.getMethod(&quot;a32&quot;) } }"
+        errorLine2="                                           ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="39"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a33`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a33() { object : Foo() {}.javaClass.getMethod(&quot;a33&quot;) }"
+        errorLine2="                                            ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="40"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a34`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a34() { val o = object : Foo() {}; o.javaClass.getMethod(&quot;a34&quot;) }"
+        errorLine2="                                                       ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="41"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a35`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a35() { class L; L().javaClass.getMethod(&quot;a35&quot;); L::class.java.getMethod(&quot;a35b&quot;) }"
+        errorLine2="                                       ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="42"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a36`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a36() { Foo().javaClass.getMethod(&quot;a36&quot;) }"
+        errorLine2="                                ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="43"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a37`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a37(c: Class&lt;Foo>?) { val d = c ?: Foo::class.java; d.getMethod(&quot;a37&quot;) }"
+        errorLine2="                                                              ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="44"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a38`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a38(c: Class&lt;Foo>, b: Boolean) { val d = if (b) c else Bar::class.java; d.getMethod(&quot;a38&quot;) }"
+        errorLine2="                                                                                  ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="45"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a39`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a39() { val d: Class&lt;*> = Foo::class.java; d.getMethod(&quot;a39&quot;) }"
+        errorLine2="                                                     ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="46"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a41`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a41() { var d: Class&lt;*>? = Foo::class.java; while (d != null) { d.getDeclaredMethod(&quot;a41&quot;); d = d.superclass } }"
+        errorLine2="                                                                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="48"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a42`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a42() { val x = Foo::class.java; val y = x; val z = y; z.getMethod(&quot;a42&quot;) }"
+        errorLine2="                                                                 ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="49"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a43`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a43() { val c = Foo::class; c.java.getMethod(&quot;a43&quot;); c.javaObjectType.getMethod(&quot;a43b&quot;) }"
+        errorLine2="                                           ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="50"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a43b`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a43() { val c = Foo::class; c.java.getMethod(&quot;a43&quot;); c.javaObjectType.getMethod(&quot;a43b&quot;) }"
+        errorLine2="                                                                              ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="50"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a44`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a44() { Foo::class.javaObjectType.getMethod(&quot;a44&quot;); Int::class.javaObjectType.getMethod(&quot;a44b&quot;); Int::class.java.getMethod(&quot;a44c&quot;) }"
+        errorLine2="                                          ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="51"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `?.a45c`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a45() { java.lang.String::class.java.getMethod(&quot;a45&quot;); String::class.java.getMethod(&quot;a45b&quot;); List::class.java.getMethod(&quot;a45c&quot;); MutableList::class.java.getMethod(&quot;a45d&quot;); Map.Entry::class.java.getMethod(&quot;a45e&quot;) }"
+        errorLine2="                                                                                                                      ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="52"
+            column="119"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `?.a45d`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a45() { java.lang.String::class.java.getMethod(&quot;a45&quot;); String::class.java.getMethod(&quot;a45b&quot;); List::class.java.getMethod(&quot;a45c&quot;); MutableList::class.java.getMethod(&quot;a45d&quot;); Map.Entry::class.java.getMethod(&quot;a45e&quot;) }"
+        errorLine2="                                                                                                                                                                 ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="52"
+            column="162"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `kotlin.Unit.a46d`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a46() { Array&lt;Foo>::class.java.getMethod(&quot;a46&quot;); IntArray::class.java.getMethod(&quot;a46b&quot;); Any::class.java.getMethod(&quot;a46c&quot;); Unit::class.java.getMethod(&quot;a46d&quot;); Nothing::class.java.getMethod(&quot;a46e&quot;) }"
+        errorLine2="                                                                                                                                                     ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="53"
+            column="150"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method references `a48` reflectively, so it should be annotated with `@UsesReflectionToAccessField(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a48(e: Enum&lt;*>) { e.javaClass.getField(&quot;a48&quot;); e.declaringJavaClass.getField(&quot;a48b&quot;) }"
+        errorLine2="                                      ~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="55"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `own.Foo.a49`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a49(c: Class&lt;Foo>) { c.superclass.getMethod(&quot;a49&quot;); c.enclosingClass.getMethod(&quot;a49b&quot;); c.componentType.getMethod(&quot;a49c&quot;); c.declaredClasses.first().getMethod(&quot;a49d&quot;) }"
+        errorLine2="                                          ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="56"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `a50c`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun a50(f: Field) { f.type.getMethod(&quot;a50&quot;); f.declaringClass.getMethod(&quot;a50b&quot;); f.get(null).javaClass.getMethod(&quot;a50c&quot;) }"
+        errorLine2="                                                                                                           ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="57"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `B.b05`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    companion object { inline fun &lt;reified T : Foo> b01() = T::class.java.newInstance(); inline fun &lt;reified T> b02() = T::class.java.getDeclaredField(&quot;b02&quot;); fun &lt;T> b03(c: Class&lt;T>) = c.newInstance(); fun &lt;T> b04(c: Class&lt;T>): T where T : Foo, T : Runnable = c.newInstance(); fun &lt;A, B : A> b05(c: Class&lt;B>) = c.getMethod(&quot;b05&quot;); fun &lt;T : Comparable&lt;T>> b06(c: Class&lt;T>) = c.getMethod(&quot;b06&quot;); fun &lt;T : Any?> b07(c: Class&lt;T>) = c.getMethod(&quot;b07&quot;); fun &lt;T : List&lt;Foo>> b08(c: Class&lt;T>) = c.getMethod(&quot;b08&quot;) }"
+        errorLine2="                                                                                                                                                                                                                                                                                                                          ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="59"
+            column="315"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `T.b06`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    companion object { inline fun &lt;reified T : Foo> b01() = T::class.java.newInstance(); inline fun &lt;reified T> b02() = T::class.java.getDeclaredField(&quot;b02&quot;); fun &lt;T> b03(c: Class&lt;T>) = c.newInstance(); fun &lt;T> b04(c: Class&lt;T>): T where T : Foo, T : Runnable = c.newInstance(); fun &lt;A, B : A> b05(c: Class&lt;B>) = c.getMethod(&quot;b05&quot;); fun &lt;T : Comparable&lt;T>> b06(c: Class&lt;T>) = c.getMethod(&quot;b06&quot;); fun &lt;T : Any?> b07(c: Class&lt;T>) = c.getMethod(&quot;b07&quot;); fun &lt;T : List&lt;Foo>> b08(c: Class&lt;T>) = c.getMethod(&quot;b08&quot;) }"
+        errorLine2="                                                                                                                                                                                                                                                                                                                                                                                         ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="59"
+            column="378"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `T.b07`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    companion object { inline fun &lt;reified T : Foo> b01() = T::class.java.newInstance(); inline fun &lt;reified T> b02() = T::class.java.getDeclaredField(&quot;b02&quot;); fun &lt;T> b03(c: Class&lt;T>) = c.newInstance(); fun &lt;T> b04(c: Class&lt;T>): T where T : Foo, T : Runnable = c.newInstance(); fun &lt;A, B : A> b05(c: Class&lt;B>) = c.getMethod(&quot;b05&quot;); fun &lt;T : Comparable&lt;T>> b06(c: Class&lt;T>) = c.getMethod(&quot;b06&quot;); fun &lt;T : Any?> b07(c: Class&lt;T>) = c.getMethod(&quot;b07&quot;); fun &lt;T : List&lt;Foo>> b08(c: Class&lt;T>) = c.getMethod(&quot;b08&quot;) }"
+        errorLine2="                                                                                                                                                                                                                                                                                                                                                                                                                                               ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="59"
+            column="432"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `T.b08`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    companion object { inline fun &lt;reified T : Foo> b01() = T::class.java.newInstance(); inline fun &lt;reified T> b02() = T::class.java.getDeclaredField(&quot;b02&quot;); fun &lt;T> b03(c: Class&lt;T>) = c.newInstance(); fun &lt;T> b04(c: Class&lt;T>): T where T : Foo, T : Runnable = c.newInstance(); fun &lt;A, B : A> b05(c: Class&lt;B>) = c.getMethod(&quot;b05&quot;); fun &lt;T : Comparable&lt;T>> b06(c: Class&lt;T>) = c.getMethod(&quot;b06&quot;); fun &lt;T : Any?> b07(c: Class&lt;T>) = c.getMethod(&quot;b07&quot;); fun &lt;T : List&lt;Foo>> b08(c: Class&lt;T>) = c.getMethod(&quot;b08&quot;) }"
+        errorLine2="                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          ~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="59"
+            column="491"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method references `T.b02` reflectively, so it should be annotated with `@UsesReflectionToAccessField(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    companion object { inline fun &lt;reified T : Foo> b01() = T::class.java.newInstance(); inline fun &lt;reified T> b02() = T::class.java.getDeclaredField(&quot;b02&quot;); fun &lt;T> b03(c: Class&lt;T>) = c.newInstance(); fun &lt;T> b04(c: Class&lt;T>): T where T : Foo, T : Runnable = c.newInstance(); fun &lt;A, B : A> b05(c: Class&lt;B>) = c.getMethod(&quot;b05&quot;); fun &lt;T : Comparable&lt;T>> b06(c: Class&lt;T>) = c.getMethod(&quot;b06&quot;); fun &lt;T : Any?> b07(c: Class&lt;T>) = c.getMethod(&quot;b07&quot;); fun &lt;T : List&lt;Foo>> b08(c: Class&lt;T>) = c.getMethod(&quot;b08&quot;) }"
+        errorLine2="                                                                                                                                      ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/own/Own.kt"
+            line="59"
+            column="135"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `?.forName`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="        val vm = forName.invoke(null, &quot;dalvik.system.VMRuntime&quot;) as Class&lt;*>"
+        errorLine2="                         ~~~~~~">
+        <location
+            file="src/real/Real.kt"
+            line="23"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `?.getDeclaredMethod`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="        val getRuntime = getDeclaredMethod.invoke(vm, &quot;getRuntime&quot;, null) as java.lang.reflect.Method"
+        errorLine2="                                           ~~~~~~">
+        <location
+            file="src/real/Real.kt"
+            line="24"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="        return try { klass.getConstructor(Context::class.java).newInstance(ctx) }"
+        errorLine2="                                                               ~~~~~~~~~~~">
+        <location
+            file="src/real/Real.kt"
+            line="44"
+            column="64"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="        val ctor = c.declaredConstructors.minByOrNull { it.parameterTypes.size }!!"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/real/Real.kt"
+            line="49"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method references `*` reflectively, so it should be annotated with `@UsesReflectionToAccessField(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="    fun props(o: Any) = o.javaClass.declaredFields.filter { !it.isSynthetic }.onEach { it.isAccessible = true }.joinToString { &quot;${it.name}=${it.get(o)}&quot; }"
+        errorLine2="                                    ~~~~~~~~~~~~~~">
+        <location
+            file="src/real/Real.kt"
+            line="53"
+            column="37"/>
+    </issue>
+
+</issues>

@@ -152,7 +152,6 @@ pub static ISSUES: &[&RuleMeta] = &[
     &dsl::INSTANT_APP_DEPRECATION,
     &dsl::JAVA_PLUGIN_LANGUAGE_LEVEL,
     &dsl::JCENTER_REPOSITORY_OBSOLETE,
-    &dsl::KTX_EXTENSION_AVAILABLE,
     &dsl::MIN_SDK_TOO_LOW,
     &dsl::PATH,
     &dsl::PLUS,
@@ -177,6 +176,10 @@ pub static UNPORTED: &[(&str, &str)] = &[
         "its message (for a version before 7.3.0) names the newest stable Android Gradle Plugin there is when lint runs: for the same script lint 9.6 says 9.5.3 online and its own 9.4.1 offline",
     ),
     ("GradleIdeError", "needs the IDE's Gradle sync model"),
+    (
+        "KtxExtensionAvailable",
+        "needs Google's Maven index: lint reports the libraries whose `-ktx` artifact it finds there when it runs (36 in the case measured online, 5 of them with `gradle lint --offline`)",
+    ),
     ("LifecycleAnnotationProcessorWithJava8", "needs the module's Java language level from the build model"),
     ("NotInterpolated", "Groovy scripts only (single-quoted strings)"),
     ("PlaySdkIndexDeprecated", "needs the Google Play SDK Index"),
@@ -214,10 +217,6 @@ const SCRIPT_BOM: u16 = 8;
 /// A deprecated configuration (`GradleDeprecatedConfiguration`): `a` = its name, `n` = 1 when the
 /// script always sets `dynamicFeatures` to a literal.
 const SCRIPT_CONFIGURATION: u16 = 9;
-/// A library with a `-ktx` artifact of its version (`KtxExtensionAvailable`): `a` = the aliases of
-/// the `libs` catalog's plugins the script applies, each before a space; `n` = bit 0 when it
-/// applies the Kotlin Android plugin by its id, bit 1 when it may exclude the standard library.
-const SCRIPT_KTX: u16 = 10;
 /// A `SCRIPT_DESUGAR` script sets no compile SDK.
 const SCRIPT_SDK_UNSET: u64 = u64::MAX;
 /// A `SCRIPT_DESUGAR` script sets a compile SDK greenlight does not read.
@@ -418,11 +417,6 @@ impl LintCheck for Check {
         for fact in p.own(SCRIPT_CONFIGURATION).iter().filter(runs_lint) {
             if let Some(message) = dsl::deprecated_configuration_message(p.str(fact.a), || suggest_api(p, fact)) {
                 out.report(&dsl::DEPRECATED_CONFIGURATION, fact, message);
-            }
-        }
-        for fact in p.own(SCRIPT_KTX).iter().filter(runs_lint) {
-            if applies_kotlin_android(p, fact) && has_kotlin_stdlib(p, fact) {
-                out.report(&dsl::KTX_EXTENSION_AVAILABLE, fact, dsl::KTX_MESSAGE);
             }
         }
         target_sdk::check(p, out, self.today, runs_lint);
@@ -1003,36 +997,6 @@ fn is_listed_feature(p: &Project, feature: u32) -> bool {
     let code = |line: &[u8]| line.windows(2).position(|w| w == b"//").unwrap_or(line.len());
     let names_them = |line: &[u8]| contains(&line[..code(line)], b"dynamicFeatures");
     dirs.any(|dir| scripts(p, dir).any(|script| script.split(|&b| b == b'\n').any(names_them)))
-}
-
-/// Whether a `SCRIPT_KTX` fact's script applies the Kotlin Android plugin where lint looks for it:
-/// in `plugins { }`, by its id or by an alias of the `libs` catalog (`kotlin("android")` and
-/// `apply(plugin = …)` it does not see).
-fn applies_kotlin_android(p: &Project, fact: &Fact) -> bool {
-    fact.n & 1 != 0
-        || p.str(fact.a).split_terminator(' ').any(|alias| {
-            let plugin = p.version_catalog().and_then(|c| c.plugin(alias));
-            let id = plugin.and_then(|e| e.lint.as_ref()?.coordinate.as_deref()?.split(':').next());
-            matches!(id, Some("kotlin-android" | "org.jetbrains.kotlin.android"))
-        })
-}
-
-/// Whether the main artifact of a `SCRIPT_KTX` fact's module depends on the Kotlin standard
-/// library: what the build model says; else yes, since the Kotlin plugin adds it, unless
-/// `gradle.properties` turns that off, or the script or the root project's may exclude it.
-fn has_kotlin_stdlib(p: &Project, fact: &Fact) -> bool {
-    let Some(dir) = p.modules.get(p.module(fact.file) as usize) else { return false };
-    if let Some(model) = p.model.as_deref() {
-        if let Some(module) = model.find_module(dir).filter(|m| !m.classpaths.is_empty()) {
-            return module.classpaths.iter().any(|(configuration, ids)| {
-                !configuration.to_ascii_lowercase().contains("test")
-                    && ids.iter().any(|&id| model.artifacts.get(id).is_some_and(|a| a.coordinates.starts_with("org.jetbrains.kotlin:kotlin-stdlib:")))
-            });
-        }
-    }
-    let turned_off = |properties: std::path::PathBuf| std::fs::read_to_string(properties).is_ok_and(|text| text.contains("kotlin.stdlib.default.dependency"));
-    let excluded = || scripts(p, "").any(|text| dsl::may_exclude_kotlin_stdlib(&text));
-    fact.n & 2 == 0 && !turned_off(p.root.join("gradle.properties")) && !turned_off(p.root.join(dir).join("gradle.properties")) && !excluded()
 }
 
 /// The text of a module's build script, in Kotlin or in Groovy (the root project's directory is "").

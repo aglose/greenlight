@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- é 漢字 -->
+<manifest xmlns:a="http://schemas.android.com/apk/res/android" xmlns:android="http://example.com/other"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application a:label="é漢😀" a:icon="@drawable/ic" android:icon="@drawable/ic">
+        <activity a:name=".Quotes" a:exported="true" a:label="漢字" a:icon='@drawable/ic'><intent-filter><action a:name="android.intent.action.MAIN" /><category a:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+        <activity a:name=".Spread" a:exported="true"
+		  a:label="漢字"  a:icon
+  =  "@drawable/ic"><intent-filter><action a:name="android.intent.action.MAIN" /><category a:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+        <activity a:name=".OtherNamespace" a:exported="true" android:icon="@drawable/ic"><intent-filter><action a:name="android.intent.action.MAIN" /><category a:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+        <!--suppress MipmapIcons -->
+        <activity a:name=".Suppressed" a:exported="true" a:icon="@drawable/ic"><intent-filter><action a:name="android.intent.action.MAIN" /><category a:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+        <activity a:name=".CommentedOut" a:exported="true" a:icon="@drawable/ic"><!-- <intent-filter><action a:name="android.intent.action.MAIN" /><category a:name="android.intent.category.LAUNCHER" /></intent-filter> --></activity>
+        <activity a:name=".Removed" a:exported="true" a:icon="@drawable/ic" tools:node="remove"><intent-filter><action a:name="android.intent.action.MAIN" /><category a:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+    </application>
+</manifest>

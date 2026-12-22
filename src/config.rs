@@ -1324,6 +1324,9 @@ pub const LINT_TEST_SCOPE: &[&str] = &[
     "UnusedMaterial3ScaffoldPaddingParameter",
     "UnusedMaterialScaffoldPaddingParameter",
     "SceneEqualsHashCode",
+    "ComposableDestinationInComposeScope",
+    "ComposableNavGraphInComposeScope",
+    "UnrememberedGetBackStackEntry",
     "ModifierParameter",
     "ModifierFactoryExtensionFunction",
     "LocalContextConfigurationRead",
@@ -1344,6 +1347,10 @@ pub const LINT_TEST_SCOPE: &[&str] = &[
     "NoCollectCallFound",
     "PermissionLaunchedDuringComposition",
     "ProduceStateDoesNotAssignValue",
+    "RemoteCompositionLocalUsage",
+    "RemoteModifierParameter",
+    "LocalContentColorUsage",
+    "LocalTextStyleUsage",
 ];
 
 /// Test source sets, which lint does not check unless `checkTestSources` is on.

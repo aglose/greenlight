@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="MipmapIcons"
+        severity="Warning"
+        message="Should use `@mipmap` instead of `@drawable` for launcher icons"
+        category="Usability:Icons"
+        priority="5"
+        summary="Use Mipmap Launcher Icons"
+        explanation="Launcher icons should be provided in the `mipmap` resource directory. This is the same as the `drawable` resource directory, except resources in the `mipmap` directory will not get stripped out when creating density-specific APKs.&#xA;&#xA;In certain cases, the Launcher app may use a higher resolution asset (than would normally be computed for the device) to display large app shortcuts. If drawables for densities other than the device&apos;s resolution have been stripped out, then the app shortcut could appear blurry.&#xA;&#xA;To fix this, move your launcher icons from `drawable-`dpi to `mipmap-`dpi and change references from @drawable/ and R.drawable to @mipmap/ and R.mipmap.&#xA;&#xA;In Android Studio this lint warning has a quickfix to perform this automatically."
+        errorLine1="    &lt;application android:icon=&quot;@drawable/ic&quot; />"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="a_project/src/main/AndroidManifest.xml"
+            line="2"
+            column="18"/>
+    </issue>
+
+
+
+
+    <issue
+        id="MipmapIcons"
+        severity="Warning"
+        message="Should use `@mipmap` instead of `@drawable` for launcher icons"
+        category="Usability:Icons"
+        priority="5"
+        summary="Use Mipmap Launcher Icons"
+        explanation="Launcher icons should be provided in the `mipmap` resource directory. This is the same as the `drawable` resource directory, except resources in the `mipmap` directory will not get stripped out when creating density-specific APKs.&#xA;&#xA;In certain cases, the Launcher app may use a higher resolution asset (than would normally be computed for the device) to display large app shortcuts. If drawables for densities other than the device&apos;s resolution have been stripped out, then the app shortcut could appear blurry.&#xA;&#xA;To fix this, move your launcher icons from `drawable-`dpi to `mipmap-`dpi and change references from @drawable/ and R.drawable to @mipmap/ and R.mipmap.&#xA;&#xA;In Android Studio this lint warning has a quickfix to perform this automatically."
+        errorLine1="    &lt;application android:icon=&quot;@drawable/ic&quot; />"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="kept/src/main/AndroidManifest.xml"
+            line="2"
+            column="18"/>
+    </issue>
+
+
+
+
+
+
+</issues>

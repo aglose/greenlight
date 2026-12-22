@@ -1,0 +1,2 @@
+package field1alreadyannotated.api
+interface Foo

@@ -21,10 +21,13 @@
 //! (`a ?: b`) and the initializer of `val (a, b) = …`: UAST makes each the initializer of a
 //! variable of its own.
 
+use super::smart_casts;
 use super::types::{Callee, Origin, Typed};
-use crate::classpath::param_flags as pf;
+use crate::classpath::{class_flags, param_flags as pf, Origin as ClassOrigin};
 use crate::rules::prelude::*;
 use crate::sem::stub::{composable_entry_of_type, flag, is_composable_entry};
+use crate::sem::ty::{self, Ty};
+use crate::sem::Cls;
 
 pub const COMPOSABLE: &str = "androidx.compose.runtime.Composable";
 
@@ -235,7 +238,30 @@ fn may_be_another_composable(cx: &mut Typed, callee: &Callee) -> bool {
     }
     let ctx = cx.sem.decl_ctx(id, false);
     let t = cx.sem.resolve_text("Composable", &ctx);
-    crate::sem::ty::fq_of(&t).is_some_and(|fq| fq != COMPOSABLE)
+    ty::fq_of(&t).is_some_and(|fq| fq != COMPOSABLE)
+}
+
+/// How many parameters the lambda `arg` (perhaps annotated, or in parentheses) writes. `None`: none
+/// (it may use `it`), or `arg` is an anonymous function.
+fn written_parameters(f: &KtFile, arg: u32) -> Option<usize> {
+    let tree = f.tree;
+    let mut n = arg;
+    while matches!(tree.k(n), K::Annotated | K::Parenthesized) {
+        n = tree.last_child(n)?;
+    }
+    let literal = tree.child(n, K::FunctionLiteral)?;
+    tree.child(literal, K::ValueParameterList).map(|l| tree.children(l).filter(|&p| tree.k(p) == K::ValueParameter).count())
+}
+
+/// Whether no lambda can be passed for a parameter of type `t`: a Kotlin class or interface that is
+/// neither a function type nor a `fun interface`.
+fn takes_no_lambda(cx: &mut Typed, t: &Ty) -> bool {
+    let Some(fq) = ty::fq_of(t).filter(|&fq| !ty::is_fn_class(fq) && !matches!(fq, "kotlin.Any" | "kotlin.Function")) else { return false };
+    match cx.sem.class(fq) {
+        Some(Cls::Proj(id)) => cx.sem.w.decl(id).flags & flag::FUN_INTERFACE == 0,
+        Some(Cls::Lib(class)) => class.origin == ClassOrigin::Kotlin && class.flags & class_flags::FUN_INTERFACE == 0,
+        None => false,
+    }
 }
 
 /// A lambda `arg` passed to `call`: the same answer for every declaration the call can mean.
@@ -249,11 +275,25 @@ fn call_step(cx: &mut Typed, call: u32, arg: u32, annotated: bool) -> Option<Ste
         return None;
     }
     let callees = cx.callees(call).ok()?;
+    if smart_casts::may_rebind(cx, call) {
+        return None;
+    }
+    let written = written_parameters(cx.f, arg);
     let mut out: Option<(bool, bool)> = None;
     for c in &callees {
         let args = cx.arguments(call, c)?;
         let &(_, i) = args.iter().find(|(e, _)| *e == arg)?;
         let param = c.sig.params.get(i)?;
+        // `Box { … }` is not `Box(modifier)`.
+        if callees.len() > 1 && takes_no_lambda(cx, &param.ty) {
+            continue;
+        }
+        // `map.forEach { k, v -> … }` is Java's, which the resolver does not see on a Kotlin map.
+        if let (Some(written), Some((_, params, _))) = (written, ty::fn_parts(&param.ty)) {
+            if written != params.len() {
+                return None;
+            }
+        }
         let flags = if annotated { 0 } else { param.flags };
         let inline_through = if c.sig.flags & flag::INLINE != 0 && flags & (pf::NOINLINE | pf::CROSSINLINE) == 0 {
             !callee_is_composable(cx, c)?

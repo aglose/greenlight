@@ -303,15 +303,28 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 
 `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope` and
 `UnrememberedGetBackStackEntry`, against lint 9.6 with navigation-compose 2.10.2's lint.jar:
-583 of 685 findings of `tests/fixtures/lint-types/androidx_navigation_compose/*`, none extra (28 of
-the 102 are `wrong_arguments`', code that does not compile). Left to lint:
+693 of 960 findings of `tests/fixtures/lint-types/androidx_navigation_compose/*`, none extra (of the
+267, 161 are of the three cases written about smart casts, and 28 are `wrong_arguments`', code that
+does not compile). Left to lint:
 
 - **A `remember` key whose type is not known**, where no other key is a `NavBackStackEntry`: a
   value of a delegated property (`val current by nav.currentBackStackEntryAsState()`, then
   `remember(current?.destination) { … }`), the first component of a map entry in a `for`, an infix
   call (`entry to 1`), a star projection, a value typed by a type parameter (lint reports it, its
-  bound notwithstanding), a `LifecycleOwner` or `Any` the flow cannot say is not smart-cast, or
-  read off `this` where the declaration checks `this` with `is` before (`if (this is Impl) owner`).
+  bound notwithstanding).
+- **Smart casts** (`smart_casts.rs`). The resolver follows them for a plain name, not for a chain
+  (`if (x.y is T) x.y.f()`), an implicit receiver (`if (this is T) f()`) or a `var` after an
+  assignment, and the flow is wrong for some ways of asking (`(x is T).not()`,
+  `when (x is T) { true -> … }`, `this@Class.x`). So where the function around the call checks,
+  casts, compares or assigns to a type before it, by which the receiver could have another function
+  of that name, or a key of `remember` could be a `NavBackStackEntry`, the call is left to lint. A
+  function with a contract counts as such a check. The other Compose checks ask the same of the
+  calls whose lambdas they walk up through (`composable::call_step`), not of the calls they report.
+- **A lambda that writes another number of parameters than the function takes**
+  (`map.forEach { k, v -> … }`): it is Java's `Map.forEach`, which the resolver does not see, and
+  that one is not inline.
+- **A call in a lambda inside a bare `Box { … }`** (`Box { Box { … } }`): the resolver does not
+  choose between the overloads of `Box { … }`, so what is in it has an unknown receiver.
 - **`this@function` as the receiver** (`this@graph.composable("a") { }`): the resolver does not type
   it.
 - **Code that does not compile.** Mostly lint takes a candidate all the same (`remember(unknown)`,

@@ -21,7 +21,9 @@
 //!
 //! An argument of `remember` is a `NavBackStackEntry` by its type where it stands, smart casts
 //! applied, nullable or not; not by a supertype (`LifecycleOwner`) or a type parameter's bound. A
-//! spread array is none. Where an argument's type is not known, nothing is reported.
+//! spread array is none. Where an argument's type is not known, nothing is reported; nor where the
+//! code before the call checks for a type by which the call may be of another function, or an
+//! argument may be an entry (`smart_casts`).
 //!
 //! The first detector goes by the method's JVM name: a project's own `composable` that has another
 //! (`@JvmName`, an `internal` member) is a `navigation` to it. Such a function is left to lint.
@@ -37,6 +39,7 @@ use super::androidx_navigation::package_of_owner;
 use super::composable::{boundary, Boundary};
 use super::composable_state_flow_value::inherits;
 use super::compose_coroutine_creation::may_name;
+use super::smart_casts;
 use super::types::{Callee, Origin as AnnotationOrigin, Typed};
 use crate::rules::prelude::*;
 use crate::sem::solve::Value;
@@ -170,6 +173,9 @@ fn is_renamed(cx: &mut Typed, callee: &Callee) -> bool {
 /// the call to nothing, or to a function of the same name from another scope (the oracle).
 fn function(cx: &mut Typed, call: u32) -> Option<(Box<str>, String)> {
     let callees = cx.callees_rc(call).ok()?;
+    if smart_casts::may_rebind(cx, call) {
+        return None;
+    }
     let mut taken = false;
     for c in callees.iter() {
         match takes(cx, call, c) {
@@ -234,7 +240,7 @@ fn is_entry(cx: &mut Typed, arg: u32) -> Option<bool> {
         return Some(false);
     }
     // The type where it stands, or the declared one where no smart cast can make an entry of it.
-    let (t, smart) = match cx.sem.flow_type(e).ty {
+    let (t, flow) = match cx.sem.flow_type(e).ty {
         Ty::Unknown => (cx.sem.type_of(e), false),
         t => (t, true),
     };
@@ -242,10 +248,16 @@ fn is_entry(cx: &mut Typed, arg: u32) -> Option<bool> {
     if fq == NAV_BACK_STACK_ENTRY {
         return Some(true);
     }
-    // A smart cast of `this` reaches the names read without it (`if (this is Impl) … owner`), which
-    // the flow does not follow.
-    let smart = smart && !cx.sem.may_be_smart_cast(e, b"this");
-    (smart || inherits(cx, NAV_BACK_STACK_ENTRY, &fq) == Some(false)).then_some(false)
+    (inherits(cx, NAV_BACK_STACK_ENTRY, &fq) == Some(false) || (flow && !may_be_smart_cast(cx, e, &t))).then_some(false)
+}
+
+/// Whether the code before `e`, declared a `declared`, checks for a type by which it may be an
+/// entry, in a way the flow may not follow (`(e is NavBackStackEntry).not()`, `if (this@Screen is
+/// Impl)` and then `owner`).
+fn may_be_smart_cast(cx: &mut Typed, e: u32, declared: &Ty) -> bool {
+    let checked = smart_casts::checked(cx, e);
+    let entry = |t: &Ty| ty::fq_of(t).is_none_or(|fq| fq == NAV_BACK_STACK_ENTRY);
+    checked.iter().any(|c| entry(&c.ty) && smart_casts::overlap(cx, declared, &c.value)) || smart_casts::may_be_retyped(cx, e, Some(e), &checked)
 }
 
 /// `isNotRememberedWithKeys(NavBackStackEntry)` for a call whose walk up ends at `boundary`.

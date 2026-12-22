@@ -9,6 +9,7 @@ pub mod composable;
 #[allow(dead_code)]
 pub(crate) mod dataflow;
 pub(crate) mod resource_scope;
+pub(crate) mod smart_casts;
 pub mod types;
 
 // The checks: a `mod` line each here, and a line each in the list below, which registers them. The

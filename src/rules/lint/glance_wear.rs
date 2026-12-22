@@ -239,7 +239,7 @@ fn nearest(cx: &mut Typed, call: u32, name: &[u8], callee: &Callee, others: &mut
 fn reported_node(f: &KtFile, value: u32) -> Option<u32> {
     let tree = f.tree;
     // `fontFamily = ` with nothing after it.
-    if tree.k(value) == K::ValueArgumentName {
+    if tree.k(value) == K::Error {
         return None;
     }
     let mut e = value;

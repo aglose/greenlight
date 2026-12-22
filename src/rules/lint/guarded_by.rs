@@ -108,11 +108,19 @@ impl LintCheck for Check {
         }
         let invoke = own.contains("invoke") || cx.may_be_annotated("invoke", NAMES);
         let Some(cur) = cx.sem.w.file_index(fs.file) else { return };
-        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), cast_types: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None, validating: false };
+        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), cast_types: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None, absents: Vec::new(), crashed: false, validating: false };
         g.used = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && g.may_be_guarded(n)).collect();
         if !g.used.is_empty() || !g.own.is_empty() {
+            let before = out.raw.len();
             g.declarations(out);
             g.uses(out);
+            if g.crashed {
+                out.raw.truncate(before);
+            } else {
+                for (n, off, text, class) in &g.absents {
+                    out.fact(ABSENT, *n, *off, text.as_bytes(), class.as_bytes(), b"", 0);
+                }
+            }
         }
     }
 
@@ -547,6 +555,12 @@ fn read_class(f: &KtFile, n: u32) -> Class {
     made
 }
 
+/// Whether lint fails on the guards of a companion object's member: it offers a fix for a `this`,
+/// and takes there to be one guard (`annotations.single()`).
+fn is_fatal(guards: &Guards) -> bool {
+    guards.values.iter().any(|g| g.ends_with("this")) && (guards.values.len() > 1 || guards.unknown)
+}
+
 fn is_known(t: &Ty) -> bool {
     match t {
         Ty::Class { args, .. } => args.iter().all(|a| a.variance == Variance::Star || is_known(&a.ty)),
@@ -737,6 +751,10 @@ struct Guarding<'x, 's, 'a> {
     parts: FxMap<u32, bool>,
     /// The class the last guard asked for that only Java can declare (`class_symbol`).
     absent: Option<String>,
+    /// The guards of such a class: the declaration, its offset, the guard's text and the class.
+    absents: Vec<(u32, u32, String, String)>,
+    /// lint fails on the file, and with it on what it would report there.
+    crashed: bool,
     /// Whether the guard looked up is that of the declaration being validated.
     validating: bool,
 }
@@ -1952,6 +1970,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         match Self::via(v, written) {
             // Of a value class's own value lint resolves no use.
             _ if self.shares_field(at, v) || v.ctor && self.is_value_class_member(at) => Via::Unknown,
+            // Nor of a property with an accessor that `@Deprecated` hides.
+            _ if v.get.is_absent() && !v.get.synthetic || v.set.is_absent() && !v.set.synthetic => Via::Unknown,
+            Via::Get | Via::Set if (v.get.renamed || v.set.renamed) && self.has_value_class(at) => Via::Unknown,
             Via::Get if v.get.is_absent() => Via::Unknown,
             Via::Set if v.set.is_absent() => Via::Unknown,
             known @ (Via::Get | Via::Set) => match self.is_accessor_left_out(at, v, known == Via::Get) {
@@ -1962,6 +1983,12 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             },
             known => known,
         }
+    }
+
+    /// Whether a property's type may be a value class.
+    fn has_value_class(&mut self, at: At) -> bool {
+        let t = self.type_of_var(at);
+        self.is_value_class(&t) != Some(false)
     }
 
     /// Whether a function or a property's accessors are not in the light class: one of the types
@@ -2208,7 +2235,12 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             match &fun.jvm {
                 Some(n) if n != name => {}
                 Some(_) if fun.mangled => *mangled = true,
-                Some(_) if !fun.renamed && self.is_left_out(at)? => {}
+                Some(_) if !fun.renamed && self.is_left_out(at)? => {
+                    // Those without the parameter are there.
+                    if fun.loose {
+                        return None;
+                    }
+                }
                 Some(_) if !fun.loose => out.push((Method::Fun(at), fixed || fun.jvm_static)),
                 _ => return None,
             }
@@ -2218,8 +2250,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             if v.bare || v.constant {
                 continue;
             }
-            let get = (&v.get, Method::Get(at), !v.private || v.get.body);
-            let set = (&v.set, Method::Set(at), v.mutable && (!v.private && !v.set.private || v.set.body));
+            let get = (&v.get, Method::Get(at), !v.private || v.get.body || v.delegated);
+            let set = (&v.set, Method::Set(at), v.mutable && (!v.private && !v.set.private || v.set.body || v.delegated));
             for (a, m, exists) in [get, set] {
                 if !exists || self.accessor_name(&m, a).is_some_and(|n| n != name) {
                     continue;
@@ -2481,7 +2513,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     fn method_name(&mut self, m: &Method) -> Option<String> {
         Some(match m {
             // The module's name is in an internal member's.
-            Method::Fun(at) => self.fun(*at).jvm.clone().filter(|_| !self.fun(*at).mangled)?,
+            // UAST gives one that no light class shows its own name.
+            Method::Fun(at) => self.fun(*at).jvm.clone().filter(|_| !self.fun(*at).mangled && !(self.fun(*at).renamed && self.fun(*at).odd))?,
             Method::Get(at) => {
                 let v = self.var(*at);
                 self.accessor_name(m, &v.get).filter(|_| !v.get.mangled)?
@@ -2793,6 +2826,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                         let q = q(self);
                         self.field_lock(at, q)
                     }
+                    // By the getter's name lint finds the field.
+                    Via::Get if v.get.renamed => Look::Unknown,
                     Via::Get if self.accessed_field(at, &v) => {
                         let q = q(self);
                         self.field_lock(at, q)
@@ -3024,6 +3059,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         for text in &guards.values {
             if in_companion {
                 if let Some(Some(class)) = self.class_name(c) {
+                    self.crashed |= is_fatal(guards);
                     if &**text == "this" || &**text == "Companion.this" || text.ends_with(".Companion.this") {
                         out.report(
                             &GUARDED_BY,
@@ -3057,7 +3093,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
                 Look::Unknown => {
                     if let Some(class) = self.absent.take() {
-                        out.fact(ABSENT, n, off, text.as_bytes(), class.as_bytes(), b"", 0);
+                        self.absents.push((n, off, text.to_string(), class));
                     }
                 }
             }
@@ -3100,9 +3136,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let off = self.name_start(d);
         self.validate(&fun.guards, &own, &member, false, d, off, out);
         // The static method in the outer class.
-        if let (true, C::Src(c)) = (fun.jvm_static && (fun.renamed || self.is_left_out(at) == Some(false)), &own) {
+        let there = if fun.renamed { Some(true) } else { self.is_left_out(at).map(|out| !out) };
+        if let (true, C::Src(c)) = (fun.jvm_static && there != Some(false), &own) {
             if self.class(*c).shape == Shape::Companion {
-                if let Some(o) = self.outer(*c) {
+                self.crashed |= is_fatal(&fun.guards);
+                if let Some(o) = self.outer(*c).filter(|_| there.is_some()) {
                     self.validate(&fun.guards, &C::Src(o), &member, true, d, off, out);
                 }
             }
@@ -3648,7 +3686,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = self.f.tree;
         let at = (self.cur, tree.parent_of(tree.ancestor(n, &[K::PropertyAccessor])?)?);
         let v = self.var(at);
-        let known = !self.is_actual(at) && (v.private || self.accessed_field(at, &v)) && !self.shares_field(at, &v);
+        let known = !v.odd && !self.is_actual(at) && (v.private || self.accessed_field(at, &v)) && !self.shares_field(at, &v);
         Some((at, if known { Via::Field } else { Via::Unknown }))
     }
 

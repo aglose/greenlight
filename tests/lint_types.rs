@@ -281,6 +281,53 @@ fn model_matches_classpath(name: &str, case: &Path, only: &str, case_cp: &[PathB
     (!from_classpath.is_empty(), differ)
 }
 
+/// The run's class path is every module's, so the model says which module has the annotations lint's
+/// keep checks ask for: `ReflectionAnnotation` is for the one that has them, and `AnimatorKeep`,
+/// which lint reports in its place, for the other.
+#[test]
+fn keep_annotations_count_in_the_module_that_has_them() {
+    let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {
+        println!("keep annotations by module: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
+        return;
+    };
+    let libraries = classpath_for_case(&std::fs::read_to_string(&cp).unwrap_or_default(), &["keep-android-"]);
+    let Some(keep) = libraries.iter().position(|l| l.file_name().is_some_and(|n| n.to_string_lossy().starts_with("keep-android-"))) else {
+        println!("keep annotations by module: skipped (the classpath has no keep-android-)");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("greenlight-test-{}-keep-modules", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let every: Vec<usize> = (0..libraries.len()).collect();
+    let mut modules = Vec::new();
+    for (name, has) in [("having", every.clone()), ("lacking", every.iter().copied().filter(|&i| i != keep).collect())] {
+        let src = dir.join(name).join("src/main/kotlin").join(name);
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(dir.join(name).join("build.gradle.kts"), "plugins { id(\"com.android.library\") }\nandroid { buildTypes { release { isMinifyEnabled = true } } }\n").unwrap();
+        std::fs::write(
+            src.join("Uses.kt"),
+            format!("package {name}\n\nimport android.animation.ObjectAnimator\n\nclass Shape {{\n    fun setSide(side: Float) {{}}\n}}\n\nfun named() = Class.forName(\"a.b.C\")\nfun animated(shape: Shape) = ObjectAnimator.ofFloat(shape, \"side\", 1f)\n"),
+        )
+        .unwrap();
+        modules.push(greenlight::model::Module { path: format!(":{name}"), dir: name.into(), kind: Some("lib".into()), classpaths: vec![("debug".into(), has)], ..Default::default() });
+    }
+    std::fs::write(dir.join("settings.gradle.kts"), "include(\":having\", \":lacking\")\n").unwrap();
+    let artifact = |(i, path): (usize, &PathBuf)| greenlight::model::Artifact {
+        coordinates: if i == keep { "androidx.annotation.keep:keep-android:1.0.0-alpha01".into() } else { format!("g:a{i}:1") },
+        path: path.clone(),
+    };
+    let model = greenlight::model::Model { key: greenlight::model::key::staleness_key(&dir), artifacts: libraries.iter().enumerate().map(artifact).collect(), modules, ..Default::default() };
+    let mut cfg = Config::new(dir.clone());
+    cfg.detekt_enabled = false;
+    cfg.only = vec!["ReflectionAnnotation".into(), "AnimatorKeep".into()];
+    cfg.classpath = libraries;
+    cfg.model = Some(std::sync::Arc::new(model));
+    let run = Engine::new(cfg).run();
+    let mut got: Vec<(String, &str)> = run.findings.iter().map(|f| (run.files[f.file as usize].rel.clone(), run.metas[f.rule as usize].id)).collect();
+    got.sort();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(got, [("having/src/main/kotlin/having/Uses.kt".to_string(), "ReflectionAnnotation"), ("lacking/src/main/kotlin/lacking/Uses.kt".to_string(), "AnimatorKeep")]);
+}
+
 #[test]
 fn lint_classpath_opens_and_caches_cleanly() {
     let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {

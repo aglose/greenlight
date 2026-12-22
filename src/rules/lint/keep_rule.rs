@@ -22,6 +22,7 @@
 
 use super::compose_retain::java_name;
 use super::dataflow::{self, DataFlowHandler, FlowState};
+use super::rtl::is_value_class;
 use super::types::Typed;
 use crate::rules::prelude::*;
 use crate::sem::infer::{Cand, Qual, Val};
@@ -72,7 +73,7 @@ pub(super) enum Version {
     Library,
 }
 
-const ACCESS_METHOD: &str = "UsesReflectionToAccessMethod";
+pub(super) const ACCESS_METHOD: &str = "UsesReflectionToAccessMethod";
 const ACCESS_FIELD: &str = "UsesReflectionToAccessField";
 const CONSTRUCT: &str = "UsesReflectionToConstruct";
 const PACKAGE: &str = "androidx.annotation.keep.";
@@ -134,6 +135,13 @@ struct Use {
     returns: Returns,
 }
 
+/// Whether the file's module has the library's annotation `name`. The class path is every module's:
+/// where there is a model, it says which of them the library is for.
+pub(super) fn has_annotation(cx: &mut Typed, name: &str) -> bool {
+    let artifacts = ["androidx.annotation.keep:keep-android", "androidx.annotation.keep:keep-jvm", "androidx.annotation.keep:keep"];
+    cx.sem.class(&format!("{PACKAGE}{name}")).is_some() && artifacts.iter().any(|a| cx.module_has_library(a) != Some(false))
+}
+
 pub(super) fn check_file(cx: &mut Typed, version: Version, issue: &'static RuleMeta, out: &mut Sink) {
     let f = cx.f;
     let tree = f.tree;
@@ -150,7 +158,7 @@ pub(super) fn check_file(cx: &mut Typed, version: Version, issue: &'static RuleM
             None => lookup_of_property(name).is_some() || is_kotlin_reflection(name),
         };
         // The annotations are missing in most projects: asked once, where there is something to say.
-        if !wanted || !*available.get_or_insert_with(|| [ACCESS_METHOD, ACCESS_FIELD, CONSTRUCT].iter().all(|a| cx.sem.class(&format!("{PACKAGE}{a}")).is_some())) {
+        if !wanted || !*available.get_or_insert_with(|| [ACCESS_METHOD, ACCESS_FIELD, CONSTRUCT].iter().all(|a| has_annotation(cx, a))) {
             continue;
         }
         let mut c = Checker { cx, version, found: &mut found, failed: &mut failed };
@@ -230,19 +238,29 @@ fn target(f: &KtFile, n: u32) -> Option<Target> {
     while let Some(p) = tree.parent_of(child) {
         match tree.k(p) {
             K::Fun if !is_local(f, p) && f.name(p).is_some() => return Some(Target { decl: p, flow: p, more: Vec::new() }),
-            K::PropertyAccessor | K::SecondaryConstructor => return Some(Target { decl: p, flow: p, more: Vec::new() }),
+            K::SecondaryConstructor => return Some(Target { decl: p, flow: p, more: without_primary(f, p) }),
+            K::PropertyAccessor => {
+                // lint does not go into the accessors of a value class.
+                let class = tree.parent_of(p).and_then(|p| tree.parent_of(p)).and_then(|b| tree.parent_of(b));
+                let seen = !class.is_some_and(|c| is_value_class(f, c));
+                return seen.then(|| Target { decl: p, flow: p, more: Vec::new() });
+            }
             K::ClassInitializer => {
                 let body = tree.parent_of(p)?;
                 let class = tree.parent_of(body)?;
                 let object = tree.k(class) == K::ObjectDeclaration && tree.parent_of(class).is_some_and(|o| tree.k(o) != K::ObjectLiteral);
-                if !(object || tree.k(class) == K::Class && !f.has_modifier(class, Soft::Value)) {
+                if !(object || tree.k(class) == K::Class && !is_value_class(f, class)) {
                     return None;
                 }
                 let blocks = tree.children(body).filter(|&c| c != p && tree.k(c) == K::ClassInitializer);
                 let rest = [K::PrimaryConstructor, K::SuperTypeList].into_iter().filter_map(|k| tree.child(class, k));
-                return Some(Target { decl: p, flow: p, more: blocks.chain(rest).collect() });
+                return Some(Target { decl: p, flow: p, more: blocks.chain(rest).chain(without_primary(f, p)).collect() });
             }
             K::Property if !is_local(f, p) => {
+                // A field of a class made of several files is in none of them.
+                if tree.parent_of(p).is_some_and(|f| tree.k(f) == K::File) && is_multifile(f) {
+                    return None;
+                }
                 return (tree.k(child) == K::PropertyDelegate || is_expression(tree.k(child))).then(|| Target { decl: p, flow: child, more: Vec::new() });
             }
             K::PrimaryConstructor | K::SuperTypeList | K::EnumEntry | K::AnnotationEntry | K::Script | K::File => return None,
@@ -251,6 +269,24 @@ fn target(f: &KtFile, n: u32) -> Option<Target> {
         child = p;
     }
     None
+}
+
+/// The code in the same `UMethod` as an `init` block or a constructor of a class that has no primary
+/// one: `init` blocks run in the others.
+fn without_primary(f: &KtFile, n: u32) -> Vec<u32> {
+    let tree = f.tree;
+    let Some(body) = tree.parent_of(n) else { return Vec::new() };
+    if tree.parent_of(body).is_none_or(|c| tree.child(c, K::PrimaryConstructor).is_some()) {
+        return Vec::new();
+    }
+    let constructors = tree.children(body).filter(|&c| tree.k(c) == K::SecondaryConstructor).collect::<Vec<_>>();
+    let blocks = tree.children(body).filter(|&c| !constructors.is_empty() && tree.k(c) == K::ClassInitializer);
+    blocks.chain(constructors.iter().copied()).filter(|&c| c != n).collect()
+}
+
+fn is_multifile(f: &KtFile) -> bool {
+    let tree = f.tree;
+    tree.children(0).filter(|&c| tree.k(c) == K::FileAnnotationList).flat_map(|l| tree.descendants(l)).any(|a| tree.k(a) == K::NameRef && f.text(a) == b"JvmMultifileClass")
 }
 
 /// Whether the code is in a `UMethod`, at any distance.
@@ -273,10 +309,40 @@ fn unquote(s: &str) -> &str {
 
 /// The value of an expression as `ConstantEvaluator` sees it.
 enum Const {
-    Is(String),
-    /// Part of a string (`"a.b.C$1"`), and none itself.
-    Number(String),
+    /// The value, and whether it is one to the compiler too (a literal, a `const val`, and what is
+    /// made of them).
+    Is(Value, bool),
     /// Not a constant.
+    No,
+    Unsure,
+}
+
+#[derive(PartialEq)]
+enum Value {
+    Text(String),
+    Char(char),
+    Int(i64),
+    Bool(bool),
+}
+
+impl Value {
+    fn is_text(&self) -> bool {
+        matches!(self, Value::Text(_) | Value::Char(_))
+    }
+
+    fn written(&self) -> String {
+        match self {
+            Value::Text(s) => s.clone(),
+            Value::Char(c) => c.to_string(),
+            Value::Int(i) => i.to_string(),
+            Value::Bool(b) => b.to_string(),
+        }
+    }
+}
+
+/// `ConstantEvaluator.evaluateString`: a string, and nothing else.
+enum Str {
+    Is(String),
     No,
     Unsure,
 }
@@ -325,13 +391,14 @@ impl Checker<'_, '_, '_> {
         if self.has_member_lookup(&target)? {
             return None;
         }
-        let class = match constant(self.cx, first, 0) {
-            Const::Is(s) => Some(s),
-            Const::Number(_) | Const::Unsure => return None,
-            Const::No => {
+        let class = match string(self.cx, first) {
+            Str::Is(s) => Some(s),
+            Str::Unsure => return None,
+            Str::No => {
                 let p = outer(f, call)?;
                 match tree.k(p) {
-                    K::BinaryWithType => self.cast_class(tree.child(p, K::TypeReference)?)?,
+                    // `is` is a cast to lint, as `as` is.
+                    K::BinaryWithType | K::IsExpr => self.cast_class(tree.child(p, K::TypeReference)?)?,
                     K::DotQualified | K::SafeQualified => match self.as_subclass(p)? {
                         Some(fq) if self.library() && is_low_level(&fq) => None,
                         Some(fq) => Some(platform_name(&fq)?.to_string()),
@@ -352,6 +419,9 @@ impl Checker<'_, '_, '_> {
     fn cast_class(&mut self, type_ref: u32) -> Option<Name> {
         let t = self.cx.sem.type_of_ref(type_ref);
         let Ty::Class { fq, args, .. } = &t else { return None };
+        if !is_whole(&t) {
+            return None;
+        }
         if &**fq != CLASS {
             // The detector takes the argument of any type that has one.
             return (args.len() != 1).then_some(None);
@@ -510,8 +580,8 @@ impl Checker<'_, '_, '_> {
         // Without a name that can be read there is nothing to report, whatever the class.
         let args: Vec<u32> = call.map(|c| value_args(f, c).collect()).unwrap_or_default();
         let member = if is_named_lookup(name) {
-            match constant(self.cx, arg_expression(f, *args.first()?)?, 0) {
-                Const::Is(s) => s,
+            match string(self.cx, arg_expression(f, *args.first()?)?) {
+                Str::Is(s) => s,
                 _ => return None,
             }
         } else {
@@ -629,7 +699,7 @@ impl Checker<'_, '_, '_> {
                     return None;
                 }
                 let t = self.cx.sem.this_type(e);
-                self.class_of_value(e, &t, Variance::Inv)
+                is_whole(&t).then(|| self.class_of_value(e, &t, Variance::Inv))?
             }
             K::NameRef => self.class_of_variable(e, e, depth),
             K::Null => Some(Some("null".to_string())),
@@ -647,7 +717,7 @@ impl Checker<'_, '_, '_> {
             return Some(None);
         }
         let t = self.cx.sem.type_of(recv);
-        let fq = ty::fq_of(&t)?;
+        let fq = ty::fq_of(&t).filter(|_| is_whole(&t))?;
         if is_low_level(fq) {
             return Some(None);
         }
@@ -667,14 +737,14 @@ impl Checker<'_, '_, '_> {
                 if !matches!(self.owner_of(call)?.as_str(), CLASS | "java.lang.ClassLoader") {
                     return None;
                 }
-                match constant(self.cx, arg_expression(f, value_args(f, call).next()?)?, 0) {
+                match string(self.cx, arg_expression(f, value_args(f, call).next()?)?) {
                     // It is read as a type then.
-                    Const::Is(s) if is_type_name(&s) => Some(Some(s)),
-                    Const::Is(_) => {
+                    Str::Is(s) if is_type_name(&s) => Some(Some(s)),
+                    Str::Is(_) => {
                         *self.failed = true;
                         None
                     }
-                    Const::No => Some(None),
+                    Str::No => Some(None),
                     _ => None,
                 }
             }
@@ -742,10 +812,25 @@ impl Checker<'_, '_, '_> {
             }
         }
         match self.class_of_type(e)? {
-            FromType::Class(c) => Some(c),
+            FromType::Class(c) => (value.is_some() || !self.may_be_field(name)).then_some(c),
             // The value came from an unknown class. Anything else is `java.lang.Class` itself.
             FromType::Open => value?.is_some().then_some(None),
         }
+    }
+
+    /// Whether a property of another file may be read as a field or a parameter, which has a value
+    /// greenlight does not see: it is by its getter where it has one of its own.
+    fn may_be_field(&mut self, name: u32) -> bool {
+        let f = self.cx.f;
+        let sigs = match receiver_of(f, name) {
+            Some(recv) => self.cx.sem.selector_props(recv, name).map(|p| p.to_vec()).unwrap_or_default(),
+            None => match self.cx.sem.resolve_value(name, f.text(name)) {
+                Val::Member(m) => vec![m.sig],
+                Val::Top(sigs) => sigs.to_vec(),
+                _ => Vec::new(),
+            },
+        };
+        sigs.is_empty() || sigs.iter().any(|s| s.decl.is_some() && s.flags & (flag::GETTER | flag::DELEGATED | flag::ABSTRACT) == 0)
     }
 
     fn source(&mut self, name: u32) -> Option<Source> {
@@ -762,7 +847,7 @@ impl Checker<'_, '_, '_> {
         let sig = match self.cx.sem.resolve_value(name, f.text(name)) {
             Val::Local(Local::Var(d)) => return Some(Source::Local(d)),
             Val::Local(Local::It(_)) => return Some(Source::None),
-            Val::NodeMember(d) => return Some(Source::Property(d)),
+            Val::Local(Local::CtorParam(d)) | Val::NodeMember(d) => return Some(Source::Property(d)),
             Val::Member(m) => m.sig,
             Val::Top(sigs) if sigs.len() == 1 => sigs[0].clone(),
             _ => return None,
@@ -775,6 +860,11 @@ impl Checker<'_, '_, '_> {
     fn value_of(&mut self, e: u32, name: u32) -> Option<Option<u32>> {
         match self.source(name)? {
             Source::Local(d) => self.local_value(e, d),
+            Source::Property(d) if self.cx.f.tree.k(d) == K::ValueParameter => match initializer(self.cx.f, d) {
+                // Read in a method, it is the parameter with its default.
+                Some(default) => Some(in_method(self.cx.f, e).then_some(default)),
+                None => Some(None),
+            },
             Source::Property(d) => Some(field_initializer(self.cx.f, d)),
             Source::None => Some(None),
         }
@@ -836,7 +926,7 @@ impl Checker<'_, '_, '_> {
             t = self.own_member_type(e)?;
         }
         let Ty::Class { fq, args, .. } = &t else { return None };
-        if &**fq != CLASS || args.len() != 1 {
+        if &**fq != CLASS || args.len() != 1 || !is_whole(&t) {
             return None;
         }
         let arg = &args[0];
@@ -891,7 +981,7 @@ impl Checker<'_, '_, '_> {
         }
         let Some(r) = tree.child(param, K::TypeReference) else { return Some(None) };
         let t = self.cx.sem.type_of_ref(r);
-        let fq = ty::fq_of(&t)?;
+        let fq = ty::fq_of(&t).filter(|_| is_whole(&t))?;
         Some((!is_low_level(fq)).then(|| t.clone()))
     }
 
@@ -939,12 +1029,16 @@ impl Checker<'_, '_, '_> {
         let tree = f.tree;
         let p = outer(f, call)?;
         match tree.k(p) {
-            K::BinaryWithType => self.cast_target(tree.child(p, K::TypeReference)?),
-            K::Property => {
+            K::BinaryWithType | K::IsExpr => self.cast_target(tree.child(p, K::TypeReference)?),
+            K::Property | K::ValueParameter => {
                 let Some(method) = method_around(f, call) else { return Some(None) };
                 let name = f.name(p)?;
                 let mut found = None;
                 for c in tree.descendants(method) {
+                    // lint calls the subject `it` in `when (…) { is X -> … }`.
+                    if name == b"it" && tree.k(c) == K::WhenConditionIsPattern {
+                        return None;
+                    }
                     if !matches!(tree.k(c), K::BinaryWithType | K::IsExpr) {
                         continue;
                     }
@@ -970,7 +1064,7 @@ impl Checker<'_, '_, '_> {
             },
             t => t,
         };
-        let fq = ty::fq_of(&t)?;
+        let fq = ty::fq_of(&t).filter(|_| is_whole(&t))?;
         if is_low_level(fq) {
             return Some(None);
         }
@@ -1083,15 +1177,17 @@ impl Checker<'_, '_, '_> {
                 if tree.k(child) == K::PropertyAccessor {
                     // `@get:X val p get() = …`: on the getter; without it, on the property alone.
                     let site = if f.own_token(child, T::Ident).is_some_and(|t| f.tok_text(t) == b"set") { "set" } else { "get" };
-                    own(decl, &[site, "property", "delegate"])
+                    own(decl, &[site, "property", "delegate", "all"])
                 } else {
-                    own(decl, &["", "field", "property", "delegate"])
+                    own(decl, &["", "field", "property", "delegate", "all"])
                 }
             }
             K::ClassInitializer => {
                 // The constructor's.
                 let class = tree.ancestor(decl, &[K::Class, K::ObjectDeclaration]);
-                class.and_then(|c| tree.child(c, K::PrimaryConstructor)).map(|c| f.annotations(c).collect()).unwrap_or_default()
+                let primary = class.and_then(|c| tree.child(c, K::PrimaryConstructor));
+                let others = without_primary(f, decl).into_iter().filter(|&c| tree.k(c) == K::SecondaryConstructor);
+                primary.into_iter().chain(others).flat_map(|c| f.annotations(c).collect::<Vec<_>>()).collect()
             }
             _ => f.annotations(decl).collect(),
         }
@@ -1100,10 +1196,15 @@ impl Checker<'_, '_, '_> {
     /// `!Reflection.contains`: the annotation is for something else.
     fn rules_out(&mut self, entry: u32, kind: Kind, class: &str, found: &Use) -> bool {
         let f = self.cx.f;
+        let tree = f.tree;
+        if tree.child(entry, K::ValueArgumentList).is_some_and(|l| tree.children(l).any(|a| tree.child(a, K::ValueArgumentName).is_none())) {
+            // Arguments by position are left out below.
+            return false;
+        }
         if !class.is_empty() {
             let named = match annotation_arg(f, entry, "className") {
-                Some(e) => match constant(self.cx, e, 0) {
-                    Const::Is(s) => Some(s),
+                Some(e) => match string(self.cx, e) {
+                    Str::Is(s) => Some(s),
                     _ => return false,
                 },
                 None => match annotation_arg(f, entry, "classConstant") {
@@ -1124,8 +1225,8 @@ impl Checker<'_, '_, '_> {
         let member = match kind {
             Kind::Construct => Some(INIT.to_string()),
             Kind::Method | Kind::Field => match annotation_arg(f, entry, if kind == Kind::Field { "fieldName" } else { "methodName" }) {
-                Some(e) => match constant(self.cx, e, 0) {
-                    Const::Is(s) => Some(s),
+                Some(e) => match string(self.cx, e) {
+                    Str::Is(s) => Some(s),
                     _ => return false,
                 },
                 None => None,
@@ -1170,8 +1271,8 @@ impl Checker<'_, '_, '_> {
         let mut types = Vec::new();
         for i in items {
             let t = if names {
-                match constant(self.cx, i, 0) {
-                    Const::Is(s) => Some(s),
+                match string(self.cx, i) {
+                    Str::Is(s) => Some(s),
                     _ => None,
                 }
             } else {
@@ -1247,7 +1348,14 @@ impl FromType {
 
 // --- Constants ----------------------------------------------------------------------------------
 
-/// `ConstantEvaluator.evaluateString`.
+fn string(cx: &mut Typed, e: u32) -> Str {
+    match constant(cx, e, 0) {
+        Const::Is(Value::Text(s), _) => Str::Is(s),
+        Const::Is(..) | Const::No => Str::No,
+        Const::Unsure => Str::Unsure,
+    }
+}
+
 fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
     if depth > 8 {
         return Const::Unsure;
@@ -1257,42 +1365,68 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
     match tree.k(e) {
         K::Parenthesized => tree.first_child(e).map_or(Const::Unsure, |c| constant(cx, c, depth + 1)),
         K::StringTemplate => {
-            let mut s = String::new();
-            for c in tree.children(e) {
-                match tree.k(c) {
-                    K::LiteralStringEntry => s.push_str(f.text_str(c)),
-                    K::EscapeStringEntry => match escaped(f.text_str(c)) {
-                        Some(c) => s.push(c),
-                        None => return Const::Unsure,
-                    },
-                    K::ShortTemplateEntry | K::LongTemplateEntry => match tree.first_child(c).map(|c| constant(cx, c, depth + 1)) {
-                        Some(Const::Is(part) | Const::Number(part)) => s.push_str(&part),
-                        Some(Const::No) => return Const::No,
-                        _ => return Const::Unsure,
-                    },
-                    _ => return Const::Unsure,
-                }
+            let Some(parts) = template_parts(cx, e, depth) else { return Const::Unsure };
+            // Strings are joined as they are; with a number between them only the compiler can.
+            let (text, known) = (parts.iter().all(|p| matches!(p, Const::Is(v, _) if v.is_text())), parts.iter().all(|p| matches!(p, Const::Is(_, true))));
+            if parts.iter().any(|p| matches!(p, Const::No)) {
+                Const::No
+            } else if parts.iter().any(|p| matches!(p, Const::Unsure)) {
+                Const::Unsure
+            } else if text || known {
+                Const::Is(Value::Text(joined(&parts)), known)
+            } else {
+                Const::No
             }
-            Const::Is(s)
         }
-        K::Binary if f.op_kind(e) == T::Plus => {
+        K::Binary => {
             let (Some(l), Some(r)) = (tree.first_child(e), tree.last_child(e)) else { return Const::Unsure };
-            match (constant(cx, l, depth + 1), constant(cx, r, depth + 1)) {
-                (Const::Is(l), Const::Is(r) | Const::Number(r)) => Const::Is(l + &r),
-                (Const::Unsure | Const::Number(_), _) | (_, Const::Unsure) => Const::Unsure,
-                _ => Const::No,
+            let op = f.op_kind(e);
+            if op == T::Elvis {
+                return match constant(cx, l, depth + 1) {
+                    Const::No => Const::No,
+                    _ => Const::Unsure,
+                };
+            }
+            match (op, constant(cx, l, depth + 1), constant(cx, r, depth + 1)) {
+                (T::OrOr, Const::Is(Value::Bool(true), _), _) | (T::OrOr, _, Const::Is(Value::Bool(true), _)) => Const::Is(Value::Bool(true), false),
+                (T::AndAnd, Const::Is(Value::Bool(false), _), _) | (T::AndAnd, _, Const::Is(Value::Bool(false), _)) => Const::Is(Value::Bool(false), false),
+                (T::OrOr | T::AndAnd, Const::Unsure, _) | (T::OrOr | T::AndAnd, _, Const::Unsure) => Const::Unsure,
+                (_, Const::No, _) | (_, _, Const::No) => Const::No,
+                (T::Plus, Const::Is(l, l_known), Const::Is(r, r_known)) if l.is_text() && (r.is_text() || l_known) => {
+                    Const::Is(Value::Text(l.written() + &r.written()), l_known && r_known)
+                }
+                (T::OrOr | T::AndAnd, Const::Is(Value::Bool(b), l), Const::Is(Value::Bool(_), r)) => Const::Is(Value::Bool(b), l && r),
+                (T::EqEq, Const::Is(l, l_known), Const::Is(r, r_known)) => Const::Is(Value::Bool(l == r), l_known && r_known),
+                (T::ExclEq, Const::Is(l, l_known), Const::Is(r, r_known)) => Const::Is(Value::Bool(l != r), l_known && r_known),
+                (T::Lt | T::LtEq | T::Gt | T::GtEq, Const::Is(Value::Int(l), l_known), Const::Is(Value::Int(r), r_known)) => {
+                    let holds = match op {
+                        T::Lt => l < r,
+                        T::LtEq => l <= r,
+                        T::Gt => l > r,
+                        _ => l >= r,
+                    };
+                    Const::Is(Value::Bool(holds), l_known && r_known)
+                }
+                _ => Const::Unsure,
             }
         }
-        K::Binary if f.op_kind(e) == T::Elvis => match tree.first_child(e).map(|l| constant(cx, l, depth + 1)) {
+        K::Prefix if f.op_kind(e) == T::Excl => match tree.last_child(e).map(|c| constant(cx, c, depth + 1)) {
+            Some(Const::Is(Value::Bool(b), known)) => Const::Is(Value::Bool(!b), known),
             Some(Const::No) => Const::No,
             _ => Const::Unsure,
         },
         K::NameRef => match cx.sem.resolve_value(e, f.text(e)) {
-            Val::Local(Local::Var(d)) => local_constant(cx, d, depth),
+            Val::Local(Local::Var(d)) => match asked_about(cx, e, d) {
+                Some(false) => local_constant(cx, d, depth),
+                Some(true) => Const::No,
+                None => Const::Unsure,
+            },
             Val::Local(Local::It(_)) => Const::No,
-            Val::Member(m) => property_constant(cx, &m.sig, depth),
-            Val::Top(sigs) if sigs.len() == 1 => property_constant(cx, &sigs[0], depth),
-            Val::NodeMember(d) => declared_constant(cx, d, depth),
+            Val::Member(m) => property_constant(cx, e, &m.sig, depth),
+            Val::Top(sigs) if sigs.len() == 1 => property_constant(cx, e, &sigs[0], depth),
+            Val::NodeMember(d) => declared_constant(cx, e, d, depth),
+            // Outside a method the detector does not look for a parameter's value.
+            Val::Local(Local::CtorParam(d)) if initializer(f, d).is_none() || !in_method(f, e) => Const::No,
             _ => Const::Unsure,
         },
         K::DotQualified | K::SafeQualified => {
@@ -1304,22 +1438,104 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
                 return Const::No;
             }
             match cx.sem.selector_props(recv, sel) {
-                Ok(props) if !props.is_empty() => property_constant(cx, &props[0].clone(), depth),
+                Ok(props) if !props.is_empty() => property_constant(cx, e, &props[0].clone(), depth),
                 _ => Const::Unsure,
             }
         }
         K::Call => called_constant(cx, e),
-        K::BoolConst => Const::Number(f.text_str(e).to_string()),
-        K::IntConst if f.text(e).iter().all(u8::is_ascii_digit) => Const::Number(f.text_str(e).to_string()),
+        K::BoolConst => Const::Is(Value::Bool(f.text(e) == b"true"), true),
+        K::IntConst if f.text(e).iter().all(u8::is_ascii_digit) => f.text_str(e).parse().map_or(Const::Unsure, |i| Const::Is(Value::Int(i), true)),
+        K::CharConst => {
+            let inner = f.text_str(e).strip_prefix('\'').and_then(|s| s.strip_suffix('\''));
+            let mut chars = inner.unwrap_or_default().chars();
+            match (chars.next(), chars.next()) {
+                (Some(c), None) => Const::Is(Value::Char(c), true),
+                _ => inner.and_then(escaped).map_or(Const::Unsure, |c| Const::Is(Value::Char(c), true)),
+            }
+        }
         // A value the evaluator does not look into, even where every branch is the same.
         K::Postfix if f.op_kind(e) == T::ExclExcl => Const::No,
-        K::When | K::Try | K::This | K::ArrayAccess => Const::No,
-        K::If => match tree.child(e, K::Condition).and_then(|c| tree.first_child(c)) {
-            Some(c) if tree.k(c) != K::BoolConst => Const::No,
-            _ => Const::Unsure,
-        },
+        K::When | K::Try | K::This | K::Null | K::IsExpr => Const::No,
+        K::ArrayAccess => element_constant(cx, e),
+        K::If => {
+            let Some(condition) = tree.child(e, K::Condition).and_then(|c| tree.first_child(c)) else { return Const::Unsure };
+            let branch = match constant(cx, condition, depth + 1) {
+                Const::Is(Value::Bool(b), _) => tree.child(e, if b { K::Then } else { K::Else }),
+                Const::No => return Const::No,
+                _ => return Const::Unsure,
+            };
+            branch.and_then(|b| tree.first_child(b)).map_or(Const::Unsure, |b| match tree.k(b) {
+                K::Block => Const::Unsure,
+                _ => constant(cx, b, depth + 1),
+            })
+        }
         _ => Const::Unsure,
     }
+}
+
+/// The values in a string template; `None` for one greenlight cannot read.
+fn template_parts(cx: &mut Typed, e: u32, depth: u32) -> Option<Vec<Const>> {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut parts = Vec::new();
+    for c in tree.children(e) {
+        parts.push(match tree.k(c) {
+            K::LiteralStringEntry => Const::Is(Value::Text(f.text_str(c).to_string()), true),
+            K::EscapeStringEntry => Const::Is(Value::Text(escaped(f.text_str(c))?.to_string()), true),
+            K::ShortTemplateEntry | K::LongTemplateEntry => constant(cx, tree.first_child(c)?, depth + 1),
+            _ => return None,
+        });
+    }
+    Some(parts)
+}
+
+fn joined(parts: &[Const]) -> String {
+    let written = |p: &Const| match p {
+        Const::Is(v, _) => v.written(),
+        _ => "null".to_string(),
+    };
+    parts.iter().map(written).collect()
+}
+
+/// `a[0]`: what an array was made with is read.
+fn element_constant(cx: &mut Typed, e: u32) -> Const {
+    let f = cx.f;
+    let Some(array) = f.tree.first_child(e) else { return Const::Unsure };
+    if f.tree.k(array) == K::NameRef {
+        match cx.sem.resolve_value(array, f.text(array)) {
+            Val::Local(Local::It(_)) => return Const::No,
+            Val::Local(Local::Var(d)) if f.tree.k(d) == K::ValueParameter && initializer(f, d).is_none() => return Const::No,
+            _ => {}
+        }
+    }
+    match cx.sem.type_of(array) {
+        Ty::Class { fq, .. } if !fq.ends_with("Array") => Const::No,
+        _ => Const::Unsure,
+    }
+}
+
+/// Whether the variable a name reads is in the condition of an `if` around it: the evaluator takes
+/// the value for another one then (`surroundedByVariableCheck`).
+fn asked_about(cx: &mut Typed, name: u32, decl: u32) -> Option<bool> {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut n = name;
+    while let Some(p) = tree.parent_of(n) {
+        if tree.k(p) == K::If && tree.k(n) != K::Condition {
+            let condition = tree.child(p, K::Condition)?;
+            for c in tree.descendants(condition).filter(|&c| tree.k(c) == K::NameRef && f.text(c) == f.text(name)) {
+                match cx.sem.resolve_value(c, f.text(c)) {
+                    Val::Local(Local::Var(d)) if d == decl => return Some(true),
+                    Val::NodeMember(d) if d == decl => return Some(true),
+                    Val::Member(m) if cx.sem.node_of_sig(&m.sig) == Some(decl) => return Some(true),
+                    Val::Unknown(_) => return None,
+                    _ => {}
+                }
+            }
+        }
+        n = p;
+    }
+    Some(false)
 }
 
 /// A call is no constant, but for the functions of a string the evaluator runs itself.
@@ -1334,7 +1550,7 @@ fn called_constant(cx: &mut Typed, call: u32) -> Const {
 fn local_constant(cx: &mut Typed, decl: u32, depth: u32) -> Const {
     let f = cx.f;
     let tree = f.tree;
-    match tree.k(decl) {
+    let value = match tree.k(decl) {
         // A parameter has its default for an initializer.
         K::ValueParameter => match initializer(f, decl) {
             Some(default) => constant(cx, default, depth + 1),
@@ -1350,12 +1566,24 @@ fn local_constant(cx: &mut Typed, decl: u32, depth: u32) -> Const {
             constant(cx, init, depth + 1)
         }
         _ => Const::Unsure,
+    };
+    value.of_variable()
+}
+
+impl Const {
+    /// The value of what is no `const val`.
+    fn of_variable(self) -> Const {
+        match self {
+            Const::Is(v, _) => Const::Is(v, false),
+            c => c,
+        }
     }
 }
 
-fn property_constant(cx: &mut Typed, sig: &Sig, depth: u32) -> Const {
+/// The value of a property read by `at`, a name or a qualified one.
+fn property_constant(cx: &mut Typed, at: u32, sig: &Sig, depth: u32) -> Const {
     match cx.sem.node_of_sig(sig) {
-        Some(d) => declared_constant(cx, d, depth),
+        Some(d) => declared_constant(cx, at, d, depth),
         // A property of another file may have a constant for an initializer.
         None if sig.decl.is_some() && sig.flags & (flag::VAR | flag::GETTER | flag::DELEGATED) != 0 => Const::No,
         None => {
@@ -1367,18 +1595,28 @@ fn property_constant(cx: &mut Typed, sig: &Sig, depth: u32) -> Const {
                 };
                 pieces.iter().map(text).collect::<Option<String>>()
             });
-            text.map_or(Const::Unsure, Const::Is)
+            text.map_or(Const::Unsure, |t| Const::Is(Value::Text(t), true))
         }
     }
 }
 
-fn declared_constant(cx: &mut Typed, decl: u32, depth: u32) -> Const {
+fn declared_constant(cx: &mut Typed, at: u32, decl: u32, depth: u32) -> Const {
     let f = cx.f;
     let tree = f.tree;
     if tree.k(decl) == K::ValueParameter {
-        // A property of the constructor; an enum entry's is read through its arguments.
+        // A property of the constructor, by its name alone, is the parameter with its default. An
+        // enum entry's is read through its arguments.
         let class = tree.ancestor(decl, &[K::Class]);
-        return if class.is_some_and(|c| !is_enum(f, c)) { Const::No } else { Const::Unsure };
+        return match initializer(f, decl) {
+            _ if class.is_none_or(|c| is_enum(f, c)) => Const::Unsure,
+            Some(_) if tree.k(at) == K::NameRef && f.own_token(decl, T::Var).is_some() => Const::Unsure,
+            Some(default) if tree.k(at) == K::NameRef && in_method(f, at) => match asked_about(cx, at, decl) {
+                Some(false) => constant(cx, default, depth + 1).of_variable(),
+                Some(true) => Const::No,
+                None => Const::Unsure,
+            },
+            _ => Const::No,
+        };
     }
     if tree.k(decl) != K::Property {
         return Const::Unsure;
@@ -1390,11 +1628,26 @@ fn declared_constant(cx: &mut Typed, decl: u32, depth: u32) -> Const {
     if f.own_token(decl, T::Var).is_some() {
         return if f.has_annotation(decl, &[b"JvmField"]) { Const::Unsure } else { Const::No };
     }
-    match constant(cx, init, depth + 1) {
-        // `"a.$x"` is evaluated by other rules here, to `a.null`.
-        Const::No if !matches!(tree.k(init), K::NameRef | K::Call | K::DotQualified) => Const::Unsure,
-        c => c,
+    if f.has_modifier(decl, Soft::Const) {
+        return constant(cx, init, depth + 1);
     }
+    if tree.k(init) != K::StringTemplate {
+        return constant(cx, init, depth + 1).of_variable();
+    }
+    // A template that is the initializer is read in another way, which writes `null` for what is
+    // no string, but where the field or the getter has a value for the compiler.
+    let Some(parts) = template_parts(cx, init, depth + 1) else { return Const::Unsure };
+    if parts.iter().any(|p| matches!(p, Const::Unsure)) {
+        return Const::Unsure;
+    }
+    let of_instance = tree.ancestor(decl, &[K::Class, K::ObjectDeclaration]).is_some_and(|c| tree.k(c) == K::Class || tree.parent_of(c).is_some_and(|o| tree.k(o) == K::ObjectLiteral));
+    let known = parts.iter().all(|p| matches!(p, Const::Is(_, true)));
+    if known && of_instance && f.has_annotation(decl, &[b"JvmField"]) {
+        return Const::Unsure;
+    }
+    let known = known && !(of_instance && f.has_modifier(decl, Soft::Private));
+    let parts: Vec<Const> = parts.into_iter().map(|p| if known || matches!(p, Const::Is(Value::Text(_), _)) { p } else { Const::No }).collect();
+    Const::Is(Value::Text(joined(&parts)), false)
 }
 
 // --- Where a looked-up member goes ----------------------------------------------------------------
@@ -1538,30 +1791,39 @@ fn filtered_name(cx: &mut Typed, call: u32) -> Option<Option<(u32, String)>> {
     let body = tree.child(lambda, K::FunctionLiteral).and_then(|l| tree.child(l, K::Block)).or_else(|| tree.child(lambda, K::Block))?;
     let mut statements = tree.children(body);
     let (Some(only), None) = (statements.next(), statements.next()) else { return Some(None) };
+    let only = match tree.k(only) {
+        K::Return => tree.last_child(only).filter(|&c| tree.k(c) != K::LabelQualifier)?,
+        _ => only,
+    };
+    let only = deparenthesize(f, only);
     if tree.k(only) != K::Binary || !matches!(f.op_kind(only), T::EqEq | T::EqEqEq) {
         return Some(None);
     }
-    let left = deparenthesize(f, tree.first_child(only)?);
-    if tree.k(left) != K::DotQualified {
-        return Some(None);
+    let mut left = deparenthesize(f, tree.first_child(only)?);
+    while tree.k(left) == K::Postfix && f.op_kind(left) == T::ExclExcl {
+        left = deparenthesize(f, tree.first_child(left)?);
     }
-    let (recv, sel) = qualified_parts(f, left)?;
-    let is_name = match tree.k(sel) {
-        K::NameRef => f.text(sel) == b"name",
-        K::Call => callee_name(f, sel) == Some(b"getName"),
+    let is_name = |n: u32| match tree.k(n) {
+        K::NameRef => f.text(n) == b"name",
+        K::Call => callee_name(f, n) == Some(b"getName"),
         _ => false,
     };
-    if !is_name {
+    if !matches!(tree.k(left), K::DotQualified | K::SafeQualified) {
+        // An implicit receiver may be a method as well.
+        return if is_name(left) { None } else { Some(None) };
+    }
+    let (recv, sel) = qualified_parts(f, left)?;
+    if !is_name(sel) {
         return Some(None);
     }
     let of = cx.sem.type_of(recv);
     if ty::fq_of(&of)? != "java.lang.reflect.Method" {
         return Some(None);
     }
-    match constant(cx, tree.last_child(only)?, 0) {
-        Const::Is(s) => Some(Some((only, s))),
-        Const::No => Some(None),
-        Const::Number(_) | Const::Unsure => None,
+    match string(cx, tree.last_child(only)?) {
+        Str::Is(s) => Some(Some((only, s))),
+        Str::No => Some(None),
+        Str::Unsure => None,
     }
 }
 
@@ -1570,10 +1832,14 @@ fn cast_after(cx: &mut Typed, call: u32) -> Returns {
     let f = cx.f;
     let tree = f.tree;
     let mut n = call;
+    // The detector starts past what is around the call, which for a bare `invoke(…)` is the cast.
+    if tree.parent_of(n).is_some_and(|p| matches!(tree.k(p), K::BinaryWithType | K::IsExpr)) {
+        return Returns::None;
+    }
     while let Some(p) = tree.parent_of(n) {
         match tree.k(p) {
             K::DotQualified | K::SafeQualified | K::Parenthesized => n = p,
-            K::BinaryWithType => {
+            K::BinaryWithType | K::IsExpr => {
                 let Some(r) = tree.child(p, K::TypeReference) else { return Returns::Unsure };
                 let t = cx.sem.type_of_ref(r);
                 return returns(&t);
@@ -1625,6 +1891,15 @@ fn type_param(f: &KtFile, at: u32, name: &str) -> Option<(u32, u32)> {
         let param = tree.children(list).find(|&c| tree.k(c) == K::TypeParameter && f.name(c).is_some_and(|n| n == name.as_bytes()))?;
         Some((d, param))
     })
+}
+
+/// Whether every class in the type is known. One that is not makes the whole type an error to lint.
+fn is_whole(t: &Ty) -> bool {
+    match t {
+        Ty::Class { args, .. } => args.iter().all(|a| a.variance == Variance::Star || is_whole(&a.ty)),
+        Ty::Param { .. } => true,
+        Ty::Unknown => false,
+    }
 }
 
 /// Whether lint's type of an expression names type parameters that mean nothing to it: it does in

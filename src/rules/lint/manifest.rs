@@ -43,7 +43,8 @@
 //!   `resourceConfigurations` name one (`Project.getApplicableDensities`), so never outside
 //!   Gradle. greenlight has them from the module's `build.gradle.kts` or the model
 //!   (`ModuleInfo::densities`) and reports where every variant keeps one, in the manifest every
-//!   variant is made of (`main`'s). lint reads `debug`'s, another build type's or a flavor's only when
+//!   variant is made of (`main`'s), but for a library that turns its resources off (it then has no
+//!   `resourceConfigurations`). lint reads `debug`'s, another build type's or a flavor's only when
 //!   the variant it takes has it, and `isDefault`, `testBuildType` and `beforeVariants` choose that.
 //! - *minSdkVersion and targetSdkVersion.* Outside Gradle lint reads them from the manifest's
 //!   `<uses-sdk>` (greenlight's `min-sdk` / `target-sdk`, else the root manifest); an unknown minimum
@@ -674,8 +675,14 @@ fn gradle_manifest_checks(p: &Project, out: &mut ProjectSink) {
     if out.is_enabled(&MIPMAP_ICONS) {
         for fact in p.own(DRAWABLE_ICON) {
             // A `com.android.test` module has no lint task: its kind is unknown here.
-            let restricted = |mi: &ModuleInfo| mi.kind != ModuleKind::Unknown && !mi.densities.every.is_empty();
-            if p.module_info(fact.file).is_some_and(restricted) && in_every_variant(p, fact.file) {
+            let restricted = |mi: &ModuleInfo| match mi.kind {
+                ModuleKind::Unknown => false,
+                _ if mi.densities.every.is_empty() => false,
+                ModuleKind::Application => true,
+                // The model does not say whether a library has resources.
+                ModuleKind::Library => !mi.no_resources && !p.unread_build().android_resources,
+            };
+            if p.module_info(fact.file).is_some_and(restricted) && in_every_variant(p, fact.file) && p.densities(fact.file).is_some() {
                 out.report(&MIPMAP_ICONS, fact, "Should use `@mipmap` instead of `@drawable` for launcher icons");
             }
         }

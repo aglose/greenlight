@@ -3039,6 +3039,13 @@ fn densities_the_build_keeps_from_the_model() {
     assert_eq!(folders.len(), 1, "{folders:?}");
     assert_eq!(folders[0].0, "locales/src/main/res");
     assert!(folders[0].1.ends_with(": drawable-hdpi, drawable-mdpi, drawable-xxhdpi"), "{folders:?}");
+    // A module whose part of the model is out of date is undecided.
+    let mut cfg = Config::new(dir.clone());
+    cfg.detekt_enabled = false;
+    cfg.only = vec!["IconMissingDensityFolder".into()];
+    cfg.stale_modules = vec!["locales".into()];
+    cfg.model = Some(model.clone());
+    assert!(Engine::new(cfg).run().findings.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -3056,12 +3063,15 @@ fn icon_densities_where_the_build_is_not_followed() {
         ("gradle/android.gradle", groovy, false),
         ("app/android.gradle", groovy, false),
         ("android.gradle", groovy, false),
+        ("config/android/scripts/android.gradle", groovy, false),
+        ("other/build.gradle.kts", "project(\":app\") { extensions.configure<ApplicationExtension> { defaultConfig { resConfigs(\"xhdpi\") } } }\n", false),
+        ("other/build.gradle.kts", "android { productFlavors { create(\"a\") { resConfigs(\"xhdpi\") } } }\n", true),
         ("buildSrc/src/main/kotlin/Keep.kt", kotlin, false),
         ("build-logic/convention/src/main/kotlin/acme.keep.gradle.kts", "android { defaultConfig { resourceConfigurations += \"xhdpi\" } }\n", false),
     ];
     for (i, (place, text, reported)) in places.into_iter().enumerate() {
         let dir = temp_dir(&format!("densities_elsewhere_{i}"));
-        write_file(&dir, "settings.gradle.kts", "includeBuild(\"build-logic\")\ninclude(\":app\")\n");
+        write_file(&dir, "settings.gradle.kts", "includeBuild(\"build-logic\")\ninclude(\":app\", \":other\")\n");
         write_file(&dir, "build-logic/settings.gradle.kts", "include(\":convention\")\n");
         write_file(&dir, "build-logic/convention/build.gradle.kts", "plugins { `kotlin-dsl` }\n");
         write_file(&dir, "app/build.gradle.kts", "plugins { id(\"com.android.application\") }\nandroid { defaultConfig { minSdk = 24 } }\n");
@@ -3078,11 +3088,78 @@ fn icon_densities_where_the_build_is_not_followed() {
             Engine::new(cfg).run().findings.len()
         };
         assert_eq!(found(None), usize::from(reported), "{place}");
+        // A script the run leaves out (`exclude`) is one greenlight does not follow either.
+        if place.ends_with(".gradle.kts") {
+            let mut cfg = Config::new(dir.clone());
+            cfg.detekt_enabled = false;
+            cfg.only = vec!["IconMissingDensityFolder".into()];
+            cfg.exclude.push("**/*.gradle.kts".into());
+            assert_eq!(Engine::new(cfg).run().findings.len(), 0, "{place} left out");
+        }
         let app = Module { path: ":app".into(), dir: "app".into(), kind: Some("app".into()), ..Module::default() };
         let model = Model { key: key::staleness_key(&dir), modules: vec![app], ..Model::default() };
         // The model is the build's own word, but for a script that says otherwise (`Densities::of_model`).
-        assert_eq!(found(Some(Arc::new(model))), usize::from(place != "build.gradle.kts"), "{place} with a model");
+        assert_eq!(found(Some(Arc::new(model))), usize::from(reported || !place.ends_with("/build.gradle.kts") && place != "build.gradle.kts"), "{place} with a model");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The same for `MipmapIcons`: another part of the build may take the module's densities away, move
+/// its manifest, or turn a library's resources off.
+#[test]
+fn mipmap_icons_where_the_build_is_not_followed() {
+    let manifest = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <application android:icon=\"@drawable/a\" />\n</manifest>\n";
+    let kotlin = "fun ApplicationExtension.all() { defaultConfig.resourceConfigurations.clear() }\n";
+    let groovy = "android { defaultConfig { resourceConfigurations.clear() } }\n";
+    let moved = "android { sourceSets { getByName(\"main\") { manifest.srcFile(\"other/AndroidManifest.xml\") } } }\n";
+    // (where, its text, reported in an application, in a library)
+    let places = [
+        ("", "", true, true),
+        ("app/notes.txt", kotlin, true, true),
+        ("app/src/main/java/Notes.kt", kotlin, true, true),
+        // Another module's own.
+        ("other/build.gradle.kts", groovy, true, true),
+        ("other/build.gradle.kts", moved, true, true),
+        ("other/build.gradle.kts", "android { androidResources { enable = false } }\n", true, true),
+        ("build.gradle.kts", "subprojects { extensions.configure<ApplicationExtension> { defaultConfig.resourceConfigurations.clear() } }\n", false, false),
+        ("other/build.gradle.kts", "subprojects { android.defaultConfig.resourceConfigurations.clear() }\n", false, false),
+        ("other/build.gradle.kts", "project(\":app\").extensions.configure<ApplicationExtension> { defaultConfig { resourceConfigurations.clear() } }\n", false, false),
+        ("other/build.gradle.kts", "val app = project(\":app\")\napp.extensions.configure<ApplicationExtension> { defaultConfig { resourceConfigurations.clear() } }\n", false, false),
+        ("other/build.gradle.kts", "configure(listOf(project(\":app\"))) { android { defaultConfig { resourceConfigurations.clear() } } }\n", false, false),
+        ("other/build.gradle.kts", "fun ApplicationExtension.all() { defaultConfig.resourceConfigurations.clear() }\nsubprojects { the<ApplicationExtension>().all() }\n", false, false),
+        ("other/build.gradle.kts", "val all: ApplicationExtension.() -> Unit = { defaultConfig.resourceConfigurations.clear() }\nsubprojects { configure(all) }\n", false, false),
+        ("other/build.gradle.kts", "val all = { app: ApplicationExtension -> app.defaultConfig.resourceConfigurations.clear() }\nsubprojects { all(the()) }\n", false, false),
+        ("other/build.gradle.kts", "fun all(app: Project) = app.run { android.defaultConfig.resourceConfigurations.clear() }\n", false, false),
+        ("other/build.gradle.kts", "fun all() { android.defaultConfig.resourceConfigurations.clear() }\nall()\n", true, true),
+        ("build.gradle.kts", "subprojects { android { sourceSets[\"main\"].manifest.srcFile(\"other/AndroidManifest.xml\") } }\n", false, false),
+        ("build.gradle.kts", "subprojects { android { androidResources.enable = false } }\n", true, false),
+        ("gradle.properties", "android.library.defaults.buildfeatures.androidresources = false\n", true, false),
+        ("gradle.properties", "android.library.defaults.buildfeatures.androidresources=true\n", true, true),
+        ("gradle/all.gradle", groovy, false, false),
+        ("config/android/scripts/all.gradle", groovy, false, false),
+        ("gradle/resources.gradle", "android { androidResources { enable = false } }\n", true, false),
+        ("buildSrc/src/main/kotlin/All.kt", kotlin, false, false),
+        ("build-logic/convention/src/main/java/All.java", "class All { void all(DefaultConfig c) { c.getResourceConfigurations().clear(); } }\n", false, false),
+        // Gradle takes the Groovy script of the two.
+        ("app/build.gradle", "plugins { id 'com.android.application' }\n", false, false),
+    ];
+    for (i, (place, text, app, library)) in places.into_iter().enumerate() {
+        for (plugin, reported) in [("application", app), ("library", library)] {
+            let dir = temp_dir(&format!("mipmap_elsewhere_{i}_{plugin}"));
+            write_file(&dir, "settings.gradle.kts", "includeBuild(\"build-logic\")\ninclude(\":app\", \":other\")\n");
+            write_file(&dir, "build-logic/settings.gradle.kts", "include(\":convention\")\n");
+            write_file(&dir, "app/build.gradle.kts", &format!("plugins {{ id(\"com.android.{plugin}\") }}\nandroid {{ defaultConfig {{ resourceConfigurations += \"hdpi\" }} }}\n"));
+            write_file(&dir, "app/src/main/AndroidManifest.xml", manifest);
+            write_file(&dir, "other/src/main/AndroidManifest.xml", "<manifest />\n");
+            if !place.is_empty() {
+                write_file(&dir, place, text);
+            }
+            let mut cfg = Config::new(dir.clone());
+            cfg.detekt_enabled = false;
+            cfg.only = vec!["MipmapIcons".into()];
+            assert_eq!(Engine::new(cfg).run().findings.len(), usize::from(reported), "{plugin}: {place}: {text}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }
 

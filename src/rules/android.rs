@@ -696,8 +696,8 @@ pub fn java_trim(mut t: &[u8]) -> &[u8] {
 /// What a Gradle build script says about its module, as `GRADLE_*` facts: the plugins it applies
 /// (`id("…")`, `alias(libs.plugins.…)`, `kotlin("…")` inside `plugins { }`), the modules it
 /// depends on (`project(":x")`, `projects.x.y`), literal SDK levels (`minSdk = 24`,
-/// `minSdkVersion(24)`, `targetSdk`, `compileSdk`), the `resourceConfigurations`, and whether it
-/// moves a manifest, read from the syntax tree.
+/// `minSdkVersion(24)`, `targetSdk`, `compileSdk`), the `resourceConfigurations`, whether it
+/// moves a manifest and whether a library has resources, read from the syntax tree.
 pub(crate) fn collect_gradle(f: &KtFile, out: &mut Sink) {
     let tree = f.tree;
     let in_block = |n: u32, name: &[u8]| -> bool {
@@ -800,7 +800,22 @@ pub(crate) fn collect_gradle(f: &KtFile, out: &mut Sink) {
                 }
             }
             K::NameRef if f.text(n) == b"resourceConfigurations" => res_configs(f, n, false, out),
-            K::NameRef if matches!(f.text(n), b"srcFile" | b"setRoot") => out.fact_as(CORE, core::GRADLE_MANIFEST_MOVED, n, f.span(n).0, b"", b"", b"", 0),
+            K::NameRef if matches!(f.text(n), b"srcFile" | b"setRoot") => {
+                let scope: &[u8] = if configures_others(f, n) { b"others" } else { b"" };
+                out.fact_as(CORE, core::GRADLE_MANIFEST_MOVED, n, f.span(n).0, scope, b"", b"", 0);
+            }
+            // `androidResources { enable = false }` (and `androidResources.enable`), `buildFeatures {
+            // androidResources = false }`.
+            K::NameRef if matches!(f.text(n), b"enable" | b"androidResources") => {
+                let named = tree.parent_of(n).filter(|&p| tree.k(p) == K::DotQualified && tree.last_child(p) == Some(n)).unwrap_or(n);
+                let Some(set) = tree.parent_of(named).filter(|&p| tree.k(p) == K::Binary && f.op_kind(p) == T::Eq && tree.first_child(p) == Some(named)) else { continue };
+                if f.text(n) == b"enable" && !reached_by(f, n).iter().any(|&x| f.text(x) == b"androidResources") {
+                    continue;
+                }
+                let on = tree.last_child(set).is_some_and(|v| f.text(v) == b"true");
+                let scope: &[u8] = if configures_others(f, n) { b"others" } else { b"" };
+                out.fact_as(CORE, core::GRADLE_ANDROID_RESOURCES, n, f.span(n).0, scope, b"", b"", u64::from(on));
+            }
             // A declaration of the script's own by that name: what a use of it means is not followed.
             K::Name if matches!(f.text(n), b"resourceConfigurations" | b"resConfigs" | b"resConfig") => {
                 out.fact_as(CORE, core::GRADLE_RES_CONFIG, n, f.span(n).0, b"", b"", b"", core::RES_CONFIG_TAKES);
@@ -859,6 +874,47 @@ fn in_debug_variant(f: &KtFile, call: u32) -> bool {
     false
 }
 
+/// The names a build script's node is reached by: those of the receivers, calls and arguments around
+/// it (`android`, `defaultConfig`; `configure`, `subprojects`), not of the statements beside it.
+fn reached_by(f: &KtFile, n: u32) -> Vec<u32> {
+    let tree = f.tree;
+    let mut names = Vec::new();
+    let mut at = n;
+    while let Some(p) = tree.parent_of(at) {
+        if !matches!(tree.k(p), K::Block | K::File) {
+            names.extend((p + 1..at).filter(|&x| tree.k(x) == K::NameRef));
+        }
+        at = p;
+    }
+    names
+}
+
+/// Whether what a build script does there may be done to another project than the script's own
+/// (`subprojects { }`, `project(":x") { }`, a function of an `ApplicationExtension`, whose may be
+/// any).
+fn configures_others(f: &KtFile, n: u32) -> bool {
+    let tree = f.tree;
+    let mut at = n;
+    while let Some(p) = tree.parent_of(at) {
+        // The receiver and the parameters of a function or a lambda, the type of a function value.
+        if matches!(tree.k(p), K::Fun | K::Property | K::FunctionLiteral) && (p + 1..at).any(|x| tree.k(x) == K::TypeReference) {
+            return true;
+        }
+        at = p;
+    }
+    reached_by(f, n).into_iter().any(|x| {
+        let parent = tree.parent_of(x);
+        match f.text(x) {
+            b"subprojects" | b"allprojects" | b"rootProject" | b"childProjects" | b"findProject" | b"evaluationDependsOn" => true,
+            // Not `project.extensions`, the script's own.
+            b"project" => parent.is_some_and(|p| tree.k(p) == K::Call),
+            // `other.extensions`.
+            b"extensions" => parent.filter(|&p| tree.k(p) == K::DotQualified).and_then(|p| tree.first_child(p)).is_some_and(|r| r != x && !matches!(f.text(r), b"project" | b"this")),
+            _ => false,
+        }
+    })
+}
+
 /// `resourceConfigurations`, wherever a build script names it, or a call of `resConfigs(…)` /
 /// `resConfig(…)` (`call`): what it does to the set, as `GRADLE_RES_CONFIG` facts.
 fn res_configs<'a>(f: &KtFile<'a>, n: u32, call: bool, out: &mut Sink) {
@@ -870,6 +926,7 @@ fn res_configs<'a>(f: &KtFile<'a>, n: u32, call: bool, out: &mut Sink) {
     let mut values: Vec<&'a [u8]> = Vec::new();
     let mut unread = false;
     let mut takes = false;
+    let mut removes = false;
     let parent = tree.parent_of(named);
     let added = |call: u32, values: &mut Vec<_>| value_args(f, call).filter_map(|a| arg_expression(f, a)).fold(true, |all, e| res_config_values(f, e, values) && all);
     if call {
@@ -885,6 +942,11 @@ fn res_configs<'a>(f: &KtFile<'a>, n: u32, call: bool, out: &mut Sink) {
     } else {
         // `-=`, `clear()`, …, or a use that is not followed.
         takes = true;
+        removes = parent.is_some_and(|p| match tree.k(p) {
+            K::Binary => tree.first_child(p) == Some(named) && f.op_kind(p) == T::MinusEq,
+            K::DotQualified => tree.first_child(p) == Some(named) && tree.last_child(p).is_some_and(|c| tree.k(c) == K::Call && matches!(callee_name(f, c), Some(b"clear" | b"remove" | b"removeAll"))),
+            _ => false,
+        });
     }
 
     // Whose it is: the receiver and the blocks around it, innermost first.
@@ -916,7 +978,7 @@ fn res_configs<'a>(f: &KtFile<'a>, n: u32, call: bool, out: &mut Sink) {
     while let Some(p) = tree.parent_of(at) {
         at = p;
         match tree.k(p) {
-            K::Block | K::FunctionLiteral | K::Lambda | K::LambdaArgument | K::ScriptInitializer | K::Script | K::File => {}
+            K::Block | K::FunctionLiteral | K::Lambda | K::LambdaArgument | K::Annotated | K::ScriptInitializer | K::Script | K::File => {}
             K::Call => {
                 path.push(callee_name(f, p).unwrap_or(b""));
                 // `if (…) return@android` ahead of it.
@@ -926,11 +988,21 @@ fn res_configs<'a>(f: &KtFile<'a>, n: u32, call: bool, out: &mut Sink) {
             _ => certain = false,
         }
     }
-    if takes && !own_receiver && path.contains(&b"productFlavors".as_slice()) && !path.contains(&b"defaultConfig".as_slice()) {
+    let others = configures_others(f, n);
+    if let (true, false, false, [b"create" | b"register" | b"getByName" | b"named" | b"maybeCreate" | b"all" | b"configureEach", b"productFlavors", b"android"]) = (takes, others, own_receiver, path.as_slice()) {
         // The flavor's own set, not the one every variant has.
-        return;
+        if removes {
+            return;
+        }
+        (unread, takes) = (true, false);
     }
-    let scope: &[u8] = if certain && path == [b"defaultConfig".as_slice(), b"android"] { b"default" } else { b"" };
+    let scope: &[u8] = if others {
+        b"others"
+    } else if certain && path == [b"defaultConfig".as_slice(), b"android"] {
+        b"default"
+    } else {
+        b""
+    };
     let off = f.span(n).0;
     for v in values {
         out.fact_as(CORE, core::GRADLE_RES_CONFIG, n, off, scope, v, b"", core::RES_CONFIG_ADDS);

@@ -69,7 +69,7 @@
 //! The densities a Gradle build keeps (`resourceConfigurations`, lint's `getApplicableDensities`)
 //! are the only ones asked for; `IconDensities` and `IconMissingDensityFolder` say nothing for a
 //! module where they depend on the variant or are not literals (`ModuleInfo::densities`), nor,
-//! without a model, where a Groovy script or a plugin of the build sets them (`res_configs_unread`).
+//! without a model, where a Groovy script or a plugin of the build names them (`UnreadBuild`).
 //! What greenlight does not know: such a restriction made by a plugin from a repository (without a
 //! model; taken to be none) and which source sets lint's variant has (every `res` directory of a
 //! module that is not a test source set counts). A Watch Face Format project (no `IconLocation`) is
@@ -382,7 +382,8 @@ impl LintCheck for Check {
         let mut entries: Vec<Entry> = Vec::new();
         for (i, file) in p.files.iter().enumerate() {
             let Some(e) = entry(&file.rel, file.kind == FileKind::Dir, i as u32) else { continue };
-            if !p.in_test_sources(e.idx) {
+            // A library that turns its resources off has no `res` directory for lint.
+            if !p.in_test_sources(e.idx) && !p.module_info(e.idx).is_some_and(|mi| mi.no_resources) {
                 entries.push(e);
             }
         }
@@ -423,8 +424,6 @@ impl LintCheck for Check {
         let names = Names::new(p);
         let images = if on.any() { read_images(p, &on, &names, &dirs) } else { HashMap::new() };
 
-        // `res_configs_unread`, once a module asks.
-        let mut unread: Option<bool> = None;
         let mut d = 0;
         while d < dirs.len() {
             let module = dirs[d].0;
@@ -469,9 +468,8 @@ impl LintCheck for Check {
                     check_duplicates(p, out, &sizes);
                 }
                 if check_folders && !density.is_empty() {
-                    let modelled = p.modules.get(module as usize).is_none_or(|m| p.model.as_deref().is_some_and(|model| model.find_module(m).is_some()));
-                    let known = modelled || !*unread.get_or_insert_with(|| res_configs_unread(p));
-                    let required = required_densities(p.module_info(*any).map(|m| &m.densities), ldpi).filter(|_| known);
+                    let kept = if p.module_info(*any).is_some() { p.densities(*any) } else { Some(&Densities::default()) };
+                    let required = kept.and_then(|d| required_densities(d, ldpi));
                     check_densities(p, out, res, &density, &other, required.as_deref());
                 }
                 if on.webp {
@@ -556,61 +554,16 @@ fn is_density_folder(name: &str, ldpi: bool) -> bool {
 
 /// `getRequiredDensityFolders`: those of the densities the build keeps, else lint's own list;
 /// `None` when greenlight cannot tell which the build keeps.
-fn required_densities(kept: Option<&Densities>, ldpi: bool) -> Option<Vec<String>> {
+fn required_densities(kept: &Densities, ldpi: bool) -> Option<Vec<String>> {
     const WITH_LDPI: [&str; 5] = ["ldpi", "mdpi", "hdpi", "xhdpi", "xxhdpi"];
     let folder = |d: &str| format!("drawable-{d}");
-    match kept {
-        Some(d) if d.open => None,
-        Some(d) if !d.every.is_empty() => Some(d.every.iter().map(|d| folder(d)).collect()),
-        _ => Some(WITH_LDPI[usize::from(!ldpi)..].iter().map(|d| folder(d)).collect()),
+    if kept.open {
+        None
+    } else if kept.every.is_empty() {
+        Some(WITH_LDPI[usize::from(!ldpi)..].iter().map(|d| folder(d)).collect())
+    } else {
+        Some(kept.every.iter().map(|d| folder(d)).collect())
     }
-}
-
-/// Whether `resourceConfigurations` (`resConfigs`) is named where greenlight does not read a build:
-/// in a Groovy script (beside a build script, or in a directory of the root: `gradle/android.gradle`),
-/// or in the sources of `buildSrc` or an included build. What it does there, and to which module, is
-/// not followed.
-fn res_configs_unread(p: &Project) -> bool {
-    use std::path::{Path, PathBuf};
-    // (path, whether it is a directory)
-    let listing = |dir: &Path| -> Vec<(PathBuf, bool)> {
-        std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| (e.path(), e.file_type().is_ok_and(|t| t.is_dir()))).collect()
-    };
-    let named = |file: &Path, kinds: &[&str]| {
-        file.extension().and_then(|e| e.to_str()).is_some_and(|e| kinds.contains(&e))
-            && std::fs::read(file).is_ok_and(|text| {
-                let text = String::from_utf8_lossy(&text);
-                text.contains("resConfig") || text.contains("resourceConfigurations")
-            })
-    };
-    let mut dirs: Vec<PathBuf> = p.modules.iter().map(|m| p.root.join(m)).collect();
-    dirs.extend(listing(&p.root).into_iter().filter(|(_, dir)| *dir).map(|(d, _)| d));
-    dirs.push(p.root.clone());
-    dirs.sort_unstable();
-    dirs.dedup();
-    if dirs.iter().any(|d| listing(d).iter().any(|(f, _)| named(f, &["gradle"]))) {
-        return true;
-    }
-    // An included build has settings of its own.
-    let mut builds = vec![p.root.join("buildSrc")];
-    for m in p.modules {
-        let above = m.match_indices('/').map(|(i, _)| &m[..i]).chain([m.as_str()]).filter(|d| !d.is_empty()).map(|d| p.root.join(d));
-        builds.extend(above.filter(|d| ["settings.gradle.kts", "settings.gradle"].iter().any(|s| d.join(s).is_file())));
-    }
-    builds.sort_unstable();
-    builds.dedup();
-    while let Some(dir) = builds.pop() {
-        for (path, is_dir) in listing(&dir) {
-            if is_dir {
-                if !path.file_name().is_some_and(|n| n == "build" || n.to_string_lossy().starts_with('.')) {
-                    builds.push(path);
-                }
-            } else if named(&path, &["kt", "kts", "java", "groovy", "gradle"]) {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 /// `isNoDpiFolder`.

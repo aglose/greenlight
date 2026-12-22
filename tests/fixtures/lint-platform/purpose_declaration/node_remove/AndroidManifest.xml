@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="test.pkg">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="46" />
+    <uses-permission android:name="USE_FOO" tools:node="remove" />
+    <uses-permission android:name="USE_BAR" />
+    <uses-permission android:name="USE_STRING" android:purposeString="text" tools:node="replace" />
+    <application android:label="x" />
+</manifest>

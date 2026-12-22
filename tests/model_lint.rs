@@ -490,6 +490,16 @@ fn the_lifecycle_processor_is_judged_by_the_java_level() {
     assert_eq!(run(lint, "", None), silent);
     assert_eq!(run(&format!("{lint}; `java-library`"), "", None), silent);
     assert_eq!(run(&format!("{lint}; id(\"java-library\")"), "", None), found);
+    // A multiplatform module needs a JVM target; what an unknown plugin makes of a module is not known.
+    let multiplatform = |statement: &str| run(&format!("{lint}; id(\"org.jetbrains.kotlin.multiplatform\")"), &format!("}}\n{statement}\nrun {{"), None);
+    for statement in ["kotlin { jvm() }", "kotlin { jvm(\"desktop\") }"] {
+        assert_eq!(multiplatform(statement), [(5, 21)], "{statement}");
+    }
+    for statement in ["kotlin { js() }", "kotlin { if (x) { jvm() } }", "kotlin { jvm(\"android\") }", "java { sourceCompatibility = JavaVersion.VERSION_17 }"] {
+        assert_eq!(multiplatform(statement), silent, "{statement}");
+    }
+    let own_java = "}\njava { sourceCompatibility = JavaVersion.VERSION_17 }\nrun {";
+    assert_eq!((run(&format!("{lint}; {convention}"), own_java, None), run(&format!("{lint}; {convention}; id(\"java\")"), own_java, None)), (silent.clone(), vec![(5, 21)]));
     // What a script applies, and whether greenlight reads it.
     write_file(&dir, "app/jdk.gradle", "ext.jdk = 17\n");
     let applying = |statement: &str| run(app, &format!("{own} }}\n{statement}\nrun {{"), None);
@@ -509,6 +519,7 @@ fn the_lifecycle_processor_is_judged_by_the_java_level() {
         ("build.gradle.kts", "plugins { id(\"com.example.levels\") }\n", &silent, &found),
         ("build.gradle.kts", old, &silent, &silent),
         ("buildSrc/src/main/kotlin/Levels.kt", old, &silent, &silent),
+        ("buildSrc/src/main/kotlin/com/example/build/Levels.kt", old, &silent, &silent),
         ("gradle/jdk.gradle", "java.toolchain.languageVersion = JavaLanguageVersion.of(7)\n", &silent, &found),
         // The build's own `JavaVersion`.
         ("buildSrc/src/main/kotlin/JavaVersion.kt", "object JavaVersion { val VERSION_17 = old() }\n", &silent, &silent),

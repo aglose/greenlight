@@ -784,7 +784,8 @@ toolchain's version, else the plugin's default (11). greenlight takes the level 
 `.greenlight/model` (its `java-source` record). What it leaves to lint (`gap-lifecycle-java8*`):
 
 - **A coordinate that needs evaluating** before its version: a template, a constant or an escape in
-  the group or the name; and one inside an expression lint does not evaluate (`"x:${"…".length}"`).
+  the group or the name; and one inside an expression lint does not evaluate (`"x:${"…".length}"`,
+  `"…" as Any`, `"…" to 1`: `gap-lifecycle-java8-statements`).
 - **A level greenlight cannot read, without a model**, wherever the build sets it: the module's script,
   the root project's, another module's that sets up projects beside its own (`subprojects`,
   `project(":x") { … }`), a script beside the modules' own, or the sources of `buildSrc` or an
@@ -798,8 +799,14 @@ toolchain's version, else the plugin's default (11). greenlight takes the level 
 - **Scripts and builds out of greenlight's sight, without a model**: `apply(from = …)` of anything but a
   literal path to a script it reads, and `includeBuild` of a build outside the root or without a
   settings script.
-- **A module the settings do not name, without a model**, where greenlight cannot read which they include
-  (`rootDir.walk()…`): it may be no part of the build.
+- **A module the settings are not certain to include, without a model**: only an `include` of literals
+  that always runs counts, with a literal `projectDir` if any. One under an `if`, in a loop
+  (`rootDir.walk()…`) or by a settings plugin may leave the project out, and lint then does not run
+  in it (`gap-lifecycle-java8-walked`, `gap-lifecycle-java8-listed`).
+- **A JVM module with `com.android.lint`** whose Java plugin greenlight does not see, and a multiplatform
+  one that does not say `kotlin { jvm() }` in its script, without a model: lint analyses its JVM
+  targets only. The `android { }` target of `com.android.kotlin.multiplatform.library` is left to
+  lint, with a model too (`gap-lifecycle-java8-kinds`).
 - **A module whose convention plugin alone makes it an Android module, without a model**: it may be a
   module of tests, in which lint does not run.
 - **A module that states no level of its own in a statement that always runs, without a model**, where
@@ -808,7 +815,6 @@ toolchain's version, else the plugin's default (11). greenlight takes the level 
   toolchain greenlight cannot read in the rest of the build, or settings that reach outside the root.
   A module that does state one is judged by it beside such a plugin: greenlight takes it that no
   published plugin lowers the level to one below 8.
-- **A `com.android.kotlin.multiplatform.library` module**, without a model that knows its level.
 
 `R8GradualApi` is not ported, as lint never reports it in a Gradle run: the Android Gradle Plugin always
 writes the property it asks for (`highlightGradualR8Api`) as false.

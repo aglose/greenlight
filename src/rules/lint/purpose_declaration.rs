@@ -1,33 +1,211 @@
 //! lint's `PurposeDeclarationDetector`.
 //!
 //! Source: lint-checks `com/android/tools/lint/checks/PurposeDeclarationDetector.kt`.
-//! Issues: none ported. InvalidPurposeString and MissingPurpose are in `UNPORTED`.
+//! Issues:
+//! - MissingPurpose: Missing purpose for permission (xml-cross)
+//! - InvalidPurposeString: Invalid purpose string for permission (xml-cross)
 //!
-//! Both issues start from the compile SDK platform's `data/permission-versions.xml`
-//! (`IAndroidTarget.PERMISSION_VERSIONS`): which permissions require a `<purpose>` or a
-//! `purposeString`, from which target API level, and which purposes are valid at which levels.
-//! Without that file the detector's permission table is empty and it reports nothing (as lint
-//! 9.6 does with every platform installed here, up to android-37.2, none of which ships it); with
-//! it, what it reports is decided by that table, which is SDK data, not the project's source.
-//! It also runs only when the main project targets API 38 or later.
+//! Both start from the compile SDK platform's `data/permission-versions.xml`: which permissions
+//! require a `<purpose>` or a `purposeString`, from which target level, and which purposes are
+//! valid at which levels. greenlight reads the file beside the `android.jar` of the classpath (the
+//! module's own in a project model), as it does `annotations.zip` and `api-versions.xml`. Without
+//! it lint's table is empty and it reports nothing, and neither does greenlight: no platform up to
+//! 38.0-beta2 ships the file, so the reports of the fixtures (`tests/fixtures/lint-platform`) were
+//! recorded on a copy of a platform with one added (`tools/lint/oracle-platform.sh`).
+//!
+//! `checkMergedProject`: when the main project targets 38 or more, each `<uses-permission>` and
+//! `<uses-permission-sdk-23>` child of the merged manifest's root is compared with the table.
+//!
+//! - lint's command-line layout: the merged manifest is the root one. Two elements with one key
+//!   both stay in it; where the merger keeps its records (`manifest::merge_state`) both are reported
+//!   at the first, and a finding about the `purposeString` is at its value. Where they are lost,
+//!   each is reported at itself (`matchXmlElement` goes by its place among its like), and a
+//!   finding about the `purposeString` at the element's `<`.
+//! - a Gradle build: greenlight decides for an application module that a project model describes, and
+//!   for a permission of its `main` manifest that nothing else in the merge can change: no other
+//!   manifest of the module and no library's (AAR's) asks for it, those of the modules it depends
+//!   on ask for it in the same words if they do, and it has no instructions to the merger. lint
+//!   reports a permission of another module's manifest in that module's build directory.
+//!
+//! The string's value is the resource repository's, in every configuration, the first two that are
+//! blank or too long named in the order lint reads the folders.
 
+use super::credential_manager_digital_asset_link::{text_node, unescape_resource_string};
+use super::fine_location::{merged_groups, to_int_or_null};
+use super::foreground_service_permission::{target_of, CLI};
+use super::manifest::merge_state;
+use super::manifest_resource::Configuration;
+use super::security::gradle_target_sdk;
 use crate::rules::prelude::*;
+use crate::xml::XmlDoc;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 pub const IMPLEMENTED: bool = true;
 
-pub static ISSUES: &[&RuleMeta] = &[];
+pub static MISSING_PURPOSE: RuleMeta = RuleMeta {
+    id: "MissingPurpose",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Error,
+    default_excludes: &[],
+    aliases: &[],
+};
+
+pub static INVALID_PURPOSE_STRING: RuleMeta = RuleMeta {
+    id: "InvalidPurposeString",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Error,
+    default_excludes: &[],
+    aliases: &[],
+};
+
+pub static ISSUES: &[&RuleMeta] = &[&INVALID_PURPOSE_STRING, &MISSING_PURPOSE];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[
-    (
-        "InvalidPurposeString",
-        "needs the compile SDK platform's data/permission-versions.xml (which permissions require a purpose string, from which target level), SDK data greenlight does not read",
-    ),
-    (
-        "MissingPurpose",
-        "needs the compile SDK platform's data/permission-versions.xml (which permissions require purposes, the valid purposes and their API ranges), SDK data greenlight does not read",
-    ),
-];
+pub static UNPORTED: &[(&str, &str)] = &[];
+
+/// A permission the root of a manifest asks for, where lint reports the element. `a`: its name
+/// (empty: none). `b`: its attributes but for `tools:` ones, sorted, `name=value` each. `c`: what
+/// the detector reads of it (`Request`). `n`: the line (from bit 32) and column (from bit 8) of its
+/// `purposeString`'s value, and the flags below.
+const PERMISSION: u16 = 1;
+
+/// lint's own merge keeps its records, or loses them (neither: not known).
+const KEPT: u64 = 1;
+const LOST: u64 = 2;
+/// Without the merger's records, `matchXmlElement` takes another element for this one.
+const MISTAKEN: u64 = 4;
+/// It, or a purpose of it, has instructions to the manifest merger.
+const EDITED: u64 = 8;
+const SDK_23: u64 = 16;
+/// The fact is at the element's name, one past its `<`.
+const AT_NAME: u64 = 32;
+
+/// `ANDROID_D_SDK_VERSION`.
+const FIRST_TARGET: i64 = 38;
+const MIN_DEFAULT: i64 = 1;
+const MAX_DEFAULT: i64 = 999999;
+const MAX_STRING_LENGTH: usize = 300;
+const MAX_STRINGS_CHECKED: usize = 100;
+const MAX_STRINGS_NAMED: usize = 2;
+
+/// API levels, both ends included; none when the first is past the last.
+type Range = (i64, i64);
+
+fn both(a: Range, b: Range) -> Range {
+    (a.0.max(b.0), a.1.min(b.1))
+}
+
+/// What a permission requires (`PermissionInfo`).
+#[derive(Debug, PartialEq)]
+struct Required {
+    purpose: Range,
+    string: Range,
+    valid: HashMap<Vec<u8>, Range>,
+}
+
+type Table = HashMap<Vec<u8>, Required>;
+
+/// `computePermissionsMap`: the table of a platform, by permission. Empty without the file or for
+/// one that is not well-formed.
+fn table(android_jar: &Path) -> Table {
+    let mut table = Table::new();
+    let Ok(mut src) = std::fs::read(android_jar.with_file_name("data").join("permission-versions.xml")) else { return table };
+    let mut doc = XmlDoc::default();
+    doc.parse_file(&mut src);
+    if doc.errors > 0 {
+        return table;
+    }
+    let f = XmlFile { path: "permission-versions.xml", src: &src, doc: &doc, kind: XmlKind::Other };
+    // The element whose content the detector has read as a permission's: nothing in it is one.
+    let mut inside: Option<u32> = None;
+    for e in f.elems() {
+        if inside.is_some_and(|p| f.elem(e).start < f.elem(p).close_end) || f.name(e) != b"permission" {
+            continue;
+        }
+        let level = |e: u32, name: &[u8]| f.value_of(e, name).and_then(|v| to_int_or_null(&v)).map(i64::from);
+        let Some(name) = f.value_of(e, b"name").filter(|n| !n.is_empty()) else { continue };
+        let range = |min: &[u8], max: &[u8]| (level(e, min).unwrap_or(MAX_DEFAULT), level(e, max).unwrap_or(MAX_DEFAULT));
+        let purpose = range(b"requiresPurposeMinTargetSdkVersion", b"requiresPurposeMaxSdkVersion");
+        let string = range(b"requiresPurposeStringMinTargetSdkVersion", b"requiresPurposeStringMaxSdkVersion");
+        if purpose.0 == MAX_DEFAULT && string.0 == MAX_DEFAULT {
+            continue;
+        }
+        inside = Some(e);
+        let mut valid = HashMap::new();
+        for v in f.elems().filter(|&v| v > e && f.elem(v).start < f.elem(e).close_end && f.name(v) == b"valid-purpose") {
+            let Some(name) = f.value_of(v, b"name").filter(|n| !n.is_empty()) else { continue };
+            let Some(min) = level(v, b"minSdkVersion") else { continue };
+            valid.insert(name.into_owned(), (min, level(v, b"maxSdkVersion").unwrap_or(MAX_DEFAULT)));
+        }
+        if !valid.is_empty() || string.0 != MAX_DEFAULT {
+            table.insert(name.into_owned(), Required { purpose, string, valid });
+        }
+    }
+    table
+}
+
+/// What the detector reads of a permission's element, as its fact keeps it: the fields in this
+/// order, a NUL (which XML has not) after each.
+struct Request<'a> {
+    /// The levels it is asked for at.
+    range: Range,
+    /// `android:purposeString`; empty as good as none.
+    string: &'a [u8],
+    /// Its `<purpose>` elements: the name, and the levels it is for.
+    purposes: Vec<(&'a [u8], Range)>,
+}
+
+impl Request<'_> {
+    fn write(f: &XmlFile, e: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut put = |v: &[u8]| {
+            out.extend_from_slice(v);
+            out.push(0);
+        };
+        let value = |e: u32, local: &[u8]| f.attr_uri(e, ANDROID_URI, local).map(|a| f.value(a)).unwrap_or_default();
+        let level = |e: u32, local: &[u8], default: i64| to_int_or_null(&value(e, local)).map_or(default, i64::from).to_string().into_bytes();
+        put(&level(e, b"minSdkVersion", MIN_DEFAULT));
+        put(&level(e, b"maxSdkVersion", MAX_DEFAULT));
+        put(&value(e, b"purposeString"));
+        for p in purposes(f, e) {
+            put(&value(p, b"name"));
+            put(&level(p, b"minSdkVersion", MIN_DEFAULT));
+            put(&level(p, b"maxSdkVersion", MAX_DEFAULT));
+        }
+        out
+    }
+
+    fn read(fact: &[u8]) -> Request<'_> {
+        let mut fields = fact.split(|&b| b == 0);
+        let mut next = || fields.next().unwrap_or_default();
+        let level = |v: &[u8]| std::str::from_utf8(v).ok().and_then(|v| v.parse().ok()).unwrap_or_default();
+        let range = (level(next()), level(next()));
+        let string = next();
+        let mut purposes = Vec::new();
+        loop {
+            let (name, min, max) = (next(), next(), next());
+            if max.is_empty() {
+                return Request { range, string, purposes };
+            }
+            purposes.push((name, (level(min), level(max))));
+        }
+    }
+}
+
+/// `getSubTagsByName(element, "purpose")`: by local name.
+fn purposes<'a>(f: &'a XmlFile, e: u32) -> impl Iterator<Item = u32> + 'a {
+    f.children(e).filter(|&c| f.name(c).rsplit(|&b| b == b':').next() == Some(b"purpose"))
+}
+
+/// Whether an element has `tools:` attributes the manifest merger may heed.
+fn edited(f: &XmlFile, e: u32) -> bool {
+    f.attrs(e).iter().any(|a| f.attr_ns_uri(e, a) == Some(TOOLS_URI) && !matches!(f.local(a), b"ignore" | b"targetApi"))
+}
 
 #[derive(Default)]
 pub struct Check;
@@ -36,4 +214,380 @@ impl LintCheck for Check {
     fn issues(&self) -> &'static [&'static RuleMeta] {
         ISSUES
     }
+
+    fn xml_kinds(&self) -> &'static [XmlKind] {
+        &[XmlKind::Manifest]
+    }
+
+    fn wants_xml_file(&self) -> bool {
+        true
+    }
+
+    fn xml_file(&self, f: &XmlFile, out: &mut Sink) {
+        let Some(root) = f.root() else { return };
+        let mut state = None;
+        for e in f.children(root) {
+            // `element.tagName`: the whole name.
+            let sdk_23 = match f.name(e) {
+                b"uses-permission" => 0,
+                b"uses-permission-sdk-23" => SDK_23,
+                _ => continue,
+            };
+            let mut n = sdk_23
+                | *state.get_or_insert_with(|| match merge_state(f, root) {
+                    Some(true) => KEPT,
+                    Some(false) => LOST,
+                    None => 0,
+                });
+            // `matchXmlElement` goes by an attribute `name` or `id` in no namespace if there is one,
+            // else by the element's place among those with its tag, the root's first node left out.
+            let first = f.children(root).next().filter(|&c| f.elem(c).start == f.elem(root).open_end);
+            if f.attr(e, b"name").is_some() || f.attr(e, b"id").is_some() || first.is_some_and(|c| f.name(c) == f.name(e)) {
+                n |= MISTAKEN;
+            }
+            if edited(f, e) || purposes(f, e).any(|p| edited(f, p)) {
+                n |= EDITED;
+            }
+            let at = f.element_location(e);
+            if at != f.elem(e).start {
+                n |= AT_NAME;
+            }
+            if let Some(a) = f.attr_uri(e, ANDROID_URI, b"purposeString") {
+                let (line, col) = f.value_line_col(a);
+                n |= (line as u64) << 32 | (col as u64 & 0xff_ffff) << 8;
+            }
+            let name = f.attr_uri(e, ANDROID_URI, b"name").map(|a| f.value(a)).unwrap_or_default();
+            let mut attrs: Vec<Vec<u8>> = f
+                .attrs(e)
+                .iter()
+                .filter(|a| f.attr_ns_uri(e, a) != Some(TOOLS_URI) && f.prefix(a) != b"xmlns" && f.attr_name(a) != b"xmlns")
+                .map(|a| [f.attr_name(a), b"=", f.value(a).as_ref(), b"\0"].concat())
+                .collect();
+            attrs.sort();
+            out.fact(PERMISSION, e, at, &name, &attrs.concat(), &Request::write(f, e), n);
+        }
+    }
+
+    fn wants_project(&self) -> bool {
+        true
+    }
+
+    fn wants_model(&self) -> bool {
+        true
+    }
+
+    fn finish(&self, p: &Project, out: &mut ProjectSink) {
+        let facts = p.own(PERMISSION);
+        if facts.is_empty() {
+            return;
+        }
+        if p.modules.is_empty() {
+            // Without a build of modules greenlight does not find (`buildFileName`).
+            if !["settings.gradle.kts", "settings.gradle"].iter().any(|name| p.root.join(name).is_file()) {
+                command_line(p, facts, out);
+            }
+            return;
+        }
+        for main in 0..p.modules.len() as u32 {
+            if facts.iter().any(|f| p.module(f.file) == main) {
+                application(p, main, facts, out);
+            }
+        }
+    }
+}
+
+/// lint's command-line layout: the root manifest, merged by lint itself.
+fn command_line(p: &Project, facts: &[Fact], out: &mut ProjectSink) {
+    let Some(target) = target_of(p, CLI).map(i64::from).filter(|&t| t >= FIRST_TARGET) else { return };
+    let Some(jar) = android_jar(&p.classpath) else { return };
+    let table = table(jar);
+    if table.is_empty() {
+        return;
+    }
+    let sdks = (if p.min_sdk_known { p.min_sdk as i64 } else { MIN_DEFAULT }, target);
+    for (_, group) in merged_groups(p, facts) {
+        for &fact in &group {
+            let Some(required) = table.get(p.s(fact.a)) else { continue };
+            let findings = Findings::of(p, CLI, p.s(fact.a), required, sdks, &Request::read(p.s(fact.c)), p.android_library);
+            // The merger's records lead to the first element with this key.
+            let first = group.iter().copied().find(|f| f.n & SDK_23 == fact.n & SDK_23 && p.s(f.a) == p.s(fact.a)).unwrap_or(fact);
+            let at = match fact.n & (KEPT | LOST) {
+                KEPT => first,
+                _ if fact.n & MISTAKEN != 0 => continue,
+                LOST => fact,
+                _ if std::ptr::eq(first, fact) => fact,
+                _ => continue,
+            };
+            if let Some(message) = &findings.element {
+                out.report(&MISSING_PURPOSE, at, message.clone());
+            }
+            if let Some((issue, message)) = findings.value {
+                let place = match fact.n & (KEPT | LOST) {
+                    KEPT => value_place(at),
+                    LOST => (at.line, if at.n & AT_NAME != 0 { at.col - 1 } else { at.col }),
+                    _ => continue,
+                };
+                report_at(out, issue, at, place, message);
+            }
+        }
+    }
+}
+
+/// An application module of a Gradle build: the permissions of its `main` manifest.
+fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
+    let info = &p.module_info[main as usize];
+    if info.kind != ModuleKind::Application || p.narrowed.is_some() {
+        return;
+    }
+    let Some(target) = gradle_target_sdk(p, main).filter(|&t| t >= FIRST_TARGET) else { return };
+    let Some(min) = info.min_sdk else { return };
+    let dir = &p.modules[main as usize];
+    let Some(model) = p.model.as_deref().filter(|_| !p.stale_modules.contains(dir)) else { return };
+    let Some(module) = model.find_module(dir) else { return };
+    // A flavor's or a build type's own levels, of which lint's variant has those of some.
+    if !module.variant_sdks.is_empty() {
+        return;
+    }
+    let table = match android_jar(&module.boot) {
+        Some(jar) => table(jar),
+        None => return,
+    };
+    if table.is_empty() {
+        return;
+    }
+    let dependencies = p.transitive_deps(main);
+    // A module the run does not see may have a manifest too.
+    if model.transitive_project_deps(module).len() >= dependencies.len() {
+        return;
+    }
+    let Some(external) = model.module_manifests(if dir.is_empty() { "." } else { dir }) else { return };
+    let Some(external) = external.iter().map(|path| std::fs::read(path).ok()).collect::<Option<Vec<_>>>() else { return };
+    let in_module = |f: &&Fact| p.module(f.file) == main && !p.in_test_sources(f.file);
+    // An element without a name is there for its instructions (`tools:node="removeAll"`).
+    if facts.iter().filter(in_module).any(|f| f.a.len == 0) {
+        return;
+    }
+    for fact in facts.iter().filter(in_module) {
+        let name = p.s(fact.a);
+        let Some(required) = table.get(name) else { continue };
+        if fact.n & EDITED != 0 || !in_main(p, model, main, fact.file) || contains(p.s(fact.b), b"${") {
+            continue;
+        }
+        let settled = facts.iter().filter(|f| !std::ptr::eq(*f, fact) && p.s(f.a) == name && !p.in_test_sources(f.file)).all(|other| {
+            let module = p.module(other.file);
+            module != main && (!dependencies.contains(&module) || (other.n & (EDITED | SDK_23) == fact.n & (EDITED | SDK_23) && p.s(other.b) == p.s(fact.b) && p.s(other.c) == p.s(fact.c)))
+        });
+        if !settled || external.iter().any(|manifest| contains(manifest, name)) {
+            continue;
+        }
+        let findings = Findings::of(p, main, name, required, (min as i64, target), &Request::read(p.s(fact.c)), false);
+        if let Some(message) = findings.element {
+            out.report(&MISSING_PURPOSE, fact, message);
+        }
+        if let Some((issue, message)) = findings.value {
+            report_at(out, issue, fact, value_place(fact), message);
+        }
+    }
+}
+
+/// `getValueLocation` of the fact's `purposeString`.
+fn value_place(fact: &Fact) -> (u32, u32) {
+    ((fact.n >> 32) as u32, (fact.n >> 8 & 0xff_ffff) as u32)
+}
+
+fn report_at(out: &mut ProjectSink, issue: &'static RuleMeta, fact: &Fact, (line, col): (u32, u32), message: String) {
+    if !out.suppressed_at(issue, fact) {
+        out.report_at(issue, fact.file, line, col, message);
+    }
+}
+
+/// The platform's `android.jar` among these entries: the first, as for the API database.
+fn android_jar(entries: &[PathBuf]) -> Option<&PathBuf> {
+    entries.iter().find(|e| e.file_name().is_some_and(|n| n == "android.jar"))
+}
+
+/// Whether a file of a Gradle module is in its `main` source set.
+fn in_main(p: &Project, model: &crate::model::Model, module: u32, file: u32) -> bool {
+    let path = p.path(file);
+    if let Some((_, dir)) = model.source_dir_for_file(path) {
+        return dir.set == "main";
+    }
+    let dir = &p.modules[module as usize];
+    let modelled = model.find_module(dir).is_some_and(|m| !m.source_dirs.is_empty());
+    !modelled && !p.module_info[module as usize].manifest_moved && path.strip_prefix(dir.as_str()).is_some_and(|rest| rest.trim_start_matches('/').starts_with("src/main/"))
+}
+
+/// What the detector finds about one permission: about the element, and about its `purposeString`.
+struct Findings {
+    element: Option<String>,
+    value: Option<(&'static RuleMeta, String)>,
+}
+
+impl Findings {
+    /// `evaluatePermissionRequest`. `sdks`: the main project's `minSdkVersion` and `targetSdkVersion`.
+    fn of(p: &Project, main: u32, name: &[u8], required: &Required, sdks: Range, request: &Request, library: bool) -> Findings {
+        let levels = both(sdks, request.range);
+        let mut missing: Vec<String> = Vec::new();
+        let purpose = both(required.purpose, levels);
+        if purpose.0 <= purpose.1 {
+            let gaps = uncovered(purpose, required, request);
+            if !gaps.is_empty() {
+                let gaps: Vec<String> = gaps.iter().map(|r| if r.0 == r.1 { r.0.to_string() } else { format!("{}-{}", r.0, r.1) }).collect();
+                missing.push(format!("missing one or more `<purpose>` tags required for API level(s) {}", gaps.join(", ")));
+            }
+        }
+        let mut value = None;
+        let string = both(required.string, levels);
+        if !library && string.0 <= string.1 {
+            if request.string.is_empty() {
+                missing.push("missing `purposeString` attribute".into());
+            } else {
+                match parse_ref(request.string).filter(|r| r.ty == b"string") {
+                    None => value = Some((&MISSING_PURPOSE, "`purposeString` must reference a string resource (e.g. `@string/my_purpose_resource`)".to_string())),
+                    Some(r) => {
+                        if let Some(names) = invalid_strings(p, main, r.name).filter(|names| !names.is_empty()) {
+                            value = Some((
+                                &INVALID_PURPOSE_STRING,
+                                format!("The referenced `purposeString` must be non-blank and have no more than {MAX_STRING_LENGTH} characters. Invalid example(s) include: {}", names.join(", ")),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        let element = (!missing.is_empty()).then(|| format!("{} permission is missing required purpose attributes/elements: {}", String::from_utf8_lossy(name), missing.join("; ")));
+        Findings { element, value }
+    }
+}
+
+/// The levels of `range` for which no declared purpose is valid (`getValidCoverageRanges`,
+/// `subtractRanges`).
+fn uncovered(range: Range, required: &Required, request: &Request) -> Vec<Range> {
+    let mut covered: Vec<Range> = request.purposes.iter().filter_map(|(name, levels)| Some(both(*required.valid.get(*name)?, *levels))).filter(|r| r.0 <= r.1).collect();
+    covered.sort();
+    let mut gaps = Vec::new();
+    let mut next = range.0;
+    for (from, to) in covered {
+        if next > range.1 {
+            break;
+        }
+        if next < from {
+            gaps.push((next, range.1.min(from - 1)));
+        }
+        next = next.max(to + 1);
+    }
+    if next <= range.1 {
+        gaps.push((next, range.1));
+    }
+    gaps
+}
+
+/// The first two definitions of a string that are blank or too long, as the message names them;
+/// `None` where greenlight does not see every definition that could be among them.
+fn invalid_strings(p: &Project, main: u32, name: &[u8]) -> Option<Vec<String>> {
+    // The values files that may define it, in the order lint's repository reads them: by folder,
+    // then by file.
+    let model = p.model.as_deref().filter(|_| main != CLI);
+    let mut files: Vec<(&str, &str, u32)> = Vec::new();
+    let mut elsewhere: Vec<u32> = Vec::new();
+    let dependencies = if main == CLI { Vec::new() } else { p.transitive_deps(main) };
+    for (i, file) in p.files.iter().enumerate().filter(|(_, f)| f.kind == FileKind::Xml(XmlKind::Values)) {
+        let i = i as u32;
+        let Some((dir, file_name)) = file.rel.rsplit_once('/') else { continue };
+        let (res, folder) = dir.rsplit_once('/').unwrap_or(("", dir));
+        if file_name.starts_with('.') || folder.starts_with('.') {
+            continue;
+        }
+        if main == CLI {
+            if res == "res" {
+                files.push((folder, file_name, i));
+            }
+        } else if p.module(i) == main && in_main(p, model?, main, i) {
+            files.push((folder, file_name, i));
+        } else if dependencies.contains(&p.module(i)) && !p.in_test_sources(i) {
+            elsewhere.push(i);
+        }
+    }
+    files.sort();
+    // Two `res` folders of the source set: which comes first is the build's to say.
+    let res = |file: u32| p.path(file).rsplitn(3, '/').nth(2);
+    if files.iter().any(|f| res(f.2) != res(files[0].2)) {
+        return None;
+    }
+    let order: Vec<u32> = files.iter().map(|f| f.2).collect();
+    let mut seen = 0;
+    let mut names = Vec::new();
+    for (&(folder, ..), values) in files.iter().zip(p.read_files(&order, |_, bytes| values(bytes?, name))) {
+        let Some(configuration) = Configuration::of_folder(folder.split_once('-').map_or("", |f| f.1)) else { continue };
+        for value in values? {
+            seen += 1;
+            if seen > MAX_STRINGS_CHECKED {
+                return Some(names);
+            }
+            let value = String::from_utf8_lossy(&value).into_owned();
+            if value.chars().all(java::kotlin_is_whitespace) || java::utf16_len(&value) > MAX_STRING_LENGTH {
+                let configuration = if configuration.qualifiers.is_empty() { "Default" } else { &configuration.qualifiers };
+                names.push(format!("{} ({configuration})", String::from_utf8_lossy(name)));
+                if names.len() == MAX_STRINGS_NAMED {
+                    return Some(names);
+                }
+            }
+        }
+    }
+    if p.narrowed.is_some() {
+        return None;
+    }
+    if main == CLI || names.is_empty() {
+        return Some(names);
+    }
+    // Another source set, another module or a library may have one more.
+    let module = model?.find_module(&p.modules[main as usize])?;
+    let mentioned = p.read_files(&elsewhere, |_, bytes| bytes.is_none_or(|b| contains(b, name)));
+    if mentioned.contains(&true) || module.res_values.iter().any(|v| v.name.as_bytes() == name) {
+        return None;
+    }
+    for manifest in model?.module_manifests(if module.dir.is_empty() { "." } else { &module.dir })? {
+        // Beside the manifest of an unpacked AAR, `R.txt` lists its resources: `int string name 0x…`.
+        let symbols = std::fs::read(manifest.with_file_name("R.txt")).ok()?;
+        if contains(&symbols, &[b" string ", name, b" "].concat()) {
+            return None;
+        }
+    }
+    Some(names)
+}
+
+/// The values a values file gives a string, as lint's repository reads them: in document order, none
+/// of a file lint cannot parse. `None` where greenlight cannot tell one.
+fn values(bytes: &[u8], name: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let mut src = bytes.to_vec();
+    let mut doc = XmlDoc::default();
+    doc.parse_file(&mut src);
+    if doc.errors > 0 {
+        return Some(Vec::new());
+    }
+    let f = XmlFile { path: "", src: &src, doc: &doc, kind: XmlKind::Values };
+    let Some(root) = f.root() else { return Some(Vec::new()) };
+    let document_type = contains(&src[..f.elem(root).start as usize], b"<!DOCTYPE");
+    let mut found = Vec::new();
+    for e in f.children(root) {
+        // `ResourceType.fromXmlTag`: by local name.
+        let is_string = match f.name(e).rsplit(|&b| b == b':').next() {
+            Some(b"string") => true,
+            Some(b"item") => f.value_of(e, b"type").as_deref() == Some(b"string"),
+            _ => false,
+        };
+        if !is_string || f.value_of(e, b"name").as_deref() != Some(name) {
+            continue;
+        }
+        // An entity of the document type's.
+        if document_type && f.content(e).contains(&b'&') {
+            return None;
+        }
+        found.push(unescape_resource_string(&text_node(&f, e)));
+    }
+    Some(found)
+}
+
+fn contains(hay: &[u8], needle: &[u8]) -> bool {
+    hay.windows(needle.len()).any(|w| w == needle)
 }

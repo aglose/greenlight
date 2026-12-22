@@ -53,6 +53,7 @@
 use crate::rules::prelude::*;
 use std::borrow::Cow;
 
+use super::fine_location::to_int_or_null;
 use super::foreground_service_permission::{target_of, CLI};
 
 pub const IMPLEMENTED: bool = true;
@@ -1111,7 +1112,8 @@ fn permissions(f: &XmlFile, root: u32, out: &mut Sink) {
 /// child element), two elements with one key that differ, and an `<activity>`,
 /// `<activity-alias>`, `<service>` or `<receiver>` of the `<application>` with an
 /// `<intent-filter>` and no `android:exported` when the manifest's target level is above 30
-/// (`ManifestMerger2.checkExportedDeclaration`). Kept with none of those in a manifest of only
+/// (`ManifestMerger2.checkExportedDeclaration`), and a `<purpose>` with a level that is no number.
+/// Kept with none of those in a manifest of only
 /// the elements below.
 pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
     let mut unknown = false;
@@ -1176,10 +1178,18 @@ pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
             b"uses-feature" => &[b"name", b"glEsVersion"],
             b"activity" | b"activity-alias" | b"service" | b"receiver" | b"uses-permission" | b"uses-permission-sdk-23" | b"permission" | b"permission-group"
             | b"permission-tree" | b"meta-data" | b"uses-library" | b"package" | b"property" => &[b"name"],
+            // Its levels must be numbers (`INTEGER_VALIDATOR`).
+            b"purpose" => {
+                let number = |level: &[u8]| android(f, e, level).is_none_or(|a| to_int_or_null(&f.value(a)).is_some());
+                if !number(b"minSdkVersion") || !number(b"maxSdkVersion") {
+                    return Some(false);
+                }
+                &[b"name"]
+            }
             // Elements of the merger's model whose effect was not measured.
             b"manifest" | b"action" | b"category" | b"data" | b"intent" | b"compatible-screens" | b"screen" | b"grant-uri-permission" | b"path-permission" | b"instrumentation"
             | b"key-sets" | b"module" | b"original-package" | b"restrict-update" | b"protected-broadcast" | b"nav-graph" | b"processes" | b"sdk-library"
-            | b"supports-gl-texture" | b"uses-configuration" | b"purpose" | b"general-purpose" | b"specific-purpose" | b"uses-sdk-library" | b"attribution"
+            | b"supports-gl-texture" | b"uses-configuration" | b"general-purpose" | b"specific-purpose" | b"uses-sdk-library" | b"attribution"
             | b"allow-component-access" => {
                 unknown = true;
                 &[]
@@ -1204,7 +1214,13 @@ pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
                 continue;
             }
             if f.elem(s).has_child_elems || f.elem(e).has_child_elems {
-                unknown = true;
+                // Measured with the purposes of a permission: the same ones, in any order.
+                let measured = matches!(tag, b"uses-permission" | b"uses-permission-sdk-23") && f.children(s).chain(f.children(e)).all(|c| f.name(c) == b"purpose" && !f.elem(c).has_child_elems);
+                if !measured {
+                    unknown = true;
+                } else if !same_attributes(f, s, e) || !same_children(f, s, e) {
+                    return Some(false);
+                }
             } else if !same_attributes(f, s, e) {
                 return Some(false);
             }
@@ -1252,6 +1268,11 @@ fn same_attributes(f: &XmlFile, a: u32, b: u32) -> bool {
     let own = |e: u32| -> Vec<&Attr> { f.attrs(e).iter().filter(|p| f.attr_ns_uri(e, p) != Some(TOOLS_URI)).collect() };
     let (x, y) = (own(a), own(b));
     x.len() == y.len() && x.iter().all(|p| y.iter().any(|q| f.attr_name(q) == f.attr_name(p) && f.value(q) == f.value(p)))
+}
+
+/// The same child elements, in any order.
+fn same_children(f: &XmlFile, a: u32, b: u32) -> bool {
+    f.children(a).count() == f.children(b).count() && f.children(a).all(|x| f.children(b).any(|y| f.name(x) == f.name(y) && same_attributes(f, x, y)))
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {

@@ -833,7 +833,7 @@ fn uast_visits(f: &KtFile, n: u32) -> u64 {
     times
 }
 
-fn is_value_class(f: &KtFile, class: u32) -> bool {
+pub(super) fn is_value_class(f: &KtFile, class: u32) -> bool {
     f.tree.k(class) == K::Class && (f.has_modifier(class, Soft::Value) || f.has_modifier(class, Soft::Inline))
 }
 
@@ -842,7 +842,7 @@ fn is_value_class(f: &KtFile, class: u32) -> bool {
 /// primary constructor has a default value (and there is at least one), the constructor is not
 /// private nor `@JvmOverloads`, the class declares no constructor without parameters itself and
 /// is not an interface, enum, annotation, sealed, inner or value class (measured with lint).
-fn has_jvm_no_arg_constructor(f: &KtFile, class: u32) -> bool {
+pub(super) fn has_jvm_no_arg_constructor(f: &KtFile, class: u32) -> bool {
     let tree = f.tree;
     if tree.k(class) != K::Class || is_interface(f, class) || is_enum(f, class) || is_value_class(f, class) {
         return false;

@@ -282,7 +282,7 @@ fn annotation_targets(f: &KtFile, entry: u32) -> Option<u8> {
 }
 
 /// The use-site target of an annotation entry or `@[…]` group: `field` of `@field:Ann`.
-fn use_site(f: &KtFile, ann: u32) -> Option<Soft> {
+pub(super) fn use_site(f: &KtFile, ann: u32) -> Option<Soft> {
     let r = f.tok_range(ann);
     if r.end - r.start < 3 || f.tok(r.start).kind != T::At {
         return None;

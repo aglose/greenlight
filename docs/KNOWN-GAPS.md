@@ -288,6 +288,28 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 - **A Java getter through an implicit receiver** (`with(player) { videoFormat }`) is reported
   only where the name resolves to nothing else in scope.
 
+## ProtoLayout's checks (`androidx_protolayout.rs`)
+
+Measured against lint 9.6 with protolayout 1.4.2's `lint.jar` on the fixtures of
+`lint-types/androidx_protolayout`; each case's `missed.txt` counts what is left to lint.
+
+- **`ProtoLayoutMinSchema` says less than its name in lint itself**: it reports only calls of
+  functions the module declares in its own source. lint finds `@RequiresSchemaVersion` on a
+  compiled function (all of protolayout's own API, and another module's) but cannot read its
+  numbers, so it takes the annotation for absent. greenlight reports the same; it is not a gap.
+- **Not reported by `ProtoLayoutMinSchema`**: versions that are not number literals
+  (`minor = SCHEMA_300`); a call inside a lambda passed to a project function (lint looks for a
+  version check around the lambda's call in that function), or under a check that names a
+  project function, or a parameter beside `||`; a call through an `invoke` that is not
+  certain; constructors chosen among overloads with as many parameters (`: this(3)`); two early
+  returns that exclude the lower levels only together.
+- **`ProtoLayoutPrimaryLayoutResponsive`, `ProtoLayoutEdgeContentLayoutResponsive`**: the
+  argument of `setResponsiveContentInsetEnabled` decides, and lint evaluates it as a constant.
+  Not reported where greenlight cannot tell what lint gets: a `val` of another file (its
+  initializer is not read), an enum entry's property, a reassigned local variable, and a call on a
+  constant (`true.not()`). A builder passed to a callable reference (`.also(::configure)`) is
+  left out too.
+
 ## Compose runtime checks on the typed pass (`compose_runtime.rs`)
 
 - **RememberReturnType** on a lambda that ends in a call of an `expect` function with `actual`s

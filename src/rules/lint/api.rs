@@ -291,13 +291,7 @@ impl LintCheck for Check {
             // lint decodes the full SDK int into a major and minor version; greenlight does not.
             return;
         }
-        let mut c = Vec::new();
-        for (kind, name) in &cx.names {
-            c.push(*kind);
-            c.extend_from_slice(name);
-            c.push(b',');
-        }
-        out.fact(CHECK, binary, f.span(binary).0, &a, f.text(binary), &c, 0);
+        out.fact(CHECK, binary, f.span(binary).0, &a, f.text(binary), &cx.noted(), 0);
     }
 
     fn wants_project(&self) -> bool {
@@ -503,7 +497,7 @@ fn parse_opt_u32(b: &[u8]) -> Option<u32> {
 
 /// Whether the project declares one of the `,`-separated names a fact notes (`f` + a function,
 /// `p` + a property): lint would have looked into that declaration.
-fn unsure_names(p: &Project, names: &[u8]) -> bool {
+pub(super) fn unsure_names(p: &Project, names: &[u8]) -> bool {
     names.split(|&b| b == b',').filter(|s| !s.is_empty()).any(|s| match s[0] {
         b'f' => p.declares_function(&s[1..]),
         _ => p.declares(&s[1..]),
@@ -590,24 +584,35 @@ fn is_sdk_int(f: &KtFile, n: u32) -> bool {
 /// annotations greenlight does not read (`@SdkSuppress`, Robolectric's `@Config`, `@RequiresExtension`,
 /// one on an expression) or a level it cannot evaluate.
 fn target_annotation(cx: &mut Cx, n: u32) -> Result<Option<u32>, ()> {
-    let f = cx.f;
-    let tree = f.tree;
     let mut p = Some(n);
     while let Some(a) = p {
-        if tree.k(a) == K::Annotated && tree.children(a).any(|d| tree.k(d) == K::AnnotationEntry && target_kind(f, d) != Kind::None) {
-            return Err(());
+        if let Some(l) = target_annotation_on(cx, a)? {
+            return Ok(Some(l));
         }
-        for e in f.annotations(a) {
-            if let Some(l) = annotation_level(cx, e)? {
-                return Ok(Some(l));
-            }
-        }
-        p = tree.parent_of(a);
+        p = cx.f.tree.parent_of(a);
     }
-    if let Some(list) = tree.child(0, K::FileAnnotationList) {
-        for e in tree.children(list).filter(|&d| tree.k(d) == K::AnnotationEntry) {
-            if let Some(l) = annotation_level(cx, e)? {
-                return Ok(Some(l));
+    Ok(None)
+}
+
+/// `target_annotation` for one node: what is written on it, and for the file what its
+/// `@file:` annotations say.
+fn target_annotation_on(cx: &mut Cx, a: u32) -> Result<Option<u32>, ()> {
+    let f = cx.f;
+    let tree = f.tree;
+    if tree.k(a) == K::Annotated && tree.children(a).any(|d| tree.k(d) == K::AnnotationEntry && target_kind(f, d) != Kind::None) {
+        return Err(());
+    }
+    for e in f.annotations(a) {
+        if let Some(l) = annotation_level(cx, e)? {
+            return Ok(Some(l));
+        }
+    }
+    if tree.parent_of(a).is_none() {
+        if let Some(list) = tree.child(a, K::FileAnnotationList) {
+            for e in tree.children(list).filter(|&d| tree.k(d) == K::AnnotationEntry) {
+                if let Some(l) = annotation_level(cx, e)? {
+                    return Ok(Some(l));
+                }
             }
         }
     }
@@ -911,6 +916,17 @@ impl<'f, 'a> Cx<'f, 'a> {
         if !self.names.iter().any(|(k, n)| *k == kind && n == name) {
             self.names.push((kind, name.to_vec()));
         }
+    }
+
+    /// The names noted, as `unsure_names` reads them from a fact.
+    fn noted(&self) -> Vec<u8> {
+        let mut c = Vec::new();
+        for (kind, name) in &self.names {
+            c.push(*kind);
+            c.extend_from_slice(name);
+            c.push(b',');
+        }
+        c
     }
 
     /// The declaration of this file a simple name means at `at`, if the file has one.
@@ -1340,14 +1356,12 @@ impl<'f, 'a> Cx<'f, 'a> {
             match tree.k(c) {
                 K::Fun | K::PropertyAccessor | K::SecondaryConstructor | K::PrimaryConstructor => {
                     let local = tree.k(c) == K::Fun && is_local_fun(f, c);
-                    let anonymous = tree.parent_of(c).and_then(|b| tree.parent_of(b)).is_some_and(|o| {
-                        tree.k(o) == K::ObjectDeclaration && tree.parent_of(o).is_some_and(|l| tree.k(l) == K::ObjectLiteral)
-                    });
-                    if !local && !anonymous {
+                    let member = if tree.k(c) == K::PropertyAccessor { tree.parent_of(c).unwrap_or(c) } else { c };
+                    if !local && !in_object_literal(f, member) {
                         break;
                     }
                 }
-                K::Property if !is_local(f, c) => break,
+                K::Property if !is_local(f, c) && !in_object_literal(f, c) => break,
                 K::File | K::Script => break,
                 K::Binary if matches!(f.op_kind(c), T::AndAnd | T::OrOr) => {
                     let cc = if f.op_kind(c) == T::AndAnd { self.anded(c, Some(prev), 0)? } else { self.ored(c, Some(prev), 0)? };
@@ -1498,7 +1512,7 @@ fn has_checks_sdk(f: &KtFile, d: u32) -> bool {
 }
 
 /// A Kotlin integer literal's value (`Int` only: a `Long` literal is no `Int` to lint).
-fn int_literal(t: &[u8]) -> Option<i64> {
+pub(super) fn int_literal(t: &[u8]) -> Option<i64> {
     let s: String = std::str::from_utf8(t).ok()?.chars().filter(|&c| c != '_').collect();
     if s.ends_with(['L', 'l', 'u', 'U']) {
         return None;
@@ -1714,6 +1728,14 @@ fn unconditionally_exits(f: &KtFile, node: u32) -> bool {
     }
 }
 
+/// Whether a declaration is a member of an object literal (`UAnonymousClass`): the checks around
+/// the object hold in it.
+fn in_object_literal(f: &KtFile, member: u32) -> bool {
+    f.tree.parent_of(member).and_then(|b| f.tree.parent_of(b)).is_some_and(|o| {
+        f.tree.k(o) == K::ObjectDeclaration && f.tree.parent_of(o).is_some_and(|l| f.tree.k(l) == K::ObjectLiteral)
+    })
+}
+
 /// The expression a `when` entry runs: what follows its conditions.
 fn when_entry_body(f: &KtFile, entry: u32) -> Option<u32> {
     f.tree.last_child(entry).filter(|&b| !matches!(f.tree.k(b), K::WhenConditionExpr | K::WhenConditionInRange | K::WhenConditionIsPattern | K::WhenGuard))
@@ -1865,6 +1887,34 @@ pub(super) fn effective_min_at(f: &KtFile, node: u32, min_sdk: u32) -> Option<u3
         return None;
     }
     Some(base.max(guard_min))
+}
+
+/// Whether `node` runs only from API level `api` up, as detectors outside lint ask it, each
+/// question by itself: a version check around it (`VersionChecks.isWithinVersionCheckConditional`),
+/// one before it that leaves (`isPrecededByVersionCheckExit`), or a `@RequiresApi` or
+/// `@TargetApi` on any declaration around it, not only the nearest as in `effective_min_at`.
+/// With `api` 0 any version check or annotation will do. The module's `minSdk` is not asked.
+///
+/// `None`: not certain. With `false` come the names (for `unsure_names`) lint would have looked
+/// into had the project declared them.
+pub(super) fn guarded_at(f: &KtFile, node: u32, api: u32) -> Option<(bool, Vec<u8>)> {
+    let mut cx = Cx { f, names: Vec::new(), full: false };
+    let covers = |c: &C| c.is_empty() || c.iv.from_inclusive() >= i64::from(api);
+    let mut guarded = cx.within(node).ok()?.is_some_and(|c| covers(&c));
+    let all = C::at_least(0);
+    let mut env = all.clone();
+    preceding_exits(&mut cx, node, &mut env).ok()?;
+    guarded |= env.iv != all.iv && covers(&env);
+    let mut at = Some(node);
+    while let Some(n) = at {
+        let from = target_annotation_on(&mut cx, n).ok()?;
+        guarded |= from.is_some_and(|l| l >= api);
+        at = f.tree.parent_of(n);
+    }
+    if cx.full {
+        return None;
+    }
+    Some((guarded, cx.noted()))
 }
 
 /// Compute the effective inclusive upper-bound API level guaranteed by enclosing `SDK_INT`

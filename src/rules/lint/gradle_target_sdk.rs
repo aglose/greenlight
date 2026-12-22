@@ -80,8 +80,14 @@ pub(super) fn codename_level(name: &[u8]) -> Option<i32> {
 
 /// The target SDK levels of the project; `runs_lint`: whether lint analyses a fact's module.
 pub(super) fn check(p: &Project, out: &mut ProjectSink, today: i64, runs_lint: impl Fn(&&Fact) -> bool) {
-    let wear = Wear::new(p);
+    // It reads files: only for a level lint looks at.
+    let wear = std::cell::LazyCell::new(|| Wear::new(p));
     let mut report = |fact: &Fact, version: i32| {
+        // A model lists an included build's projects too: `gradle lint` does not run theirs.
+        let dir = p.modules.get(p.module(fact.file) as usize).map_or("", String::as_str);
+        if p.root.to_str().is_none_or(|root| super::in_another_build(root, dir)) {
+            return;
+        }
         let Some((issue, message)) = wear.is_wear(p.module(fact.file)).and_then(|wear| verdict(version, wear, today)) else { return };
         if fact.n >> 32 == 0 || !std::ptr::eq(issue, &dsl::EXPIRED_TARGET_SDK_VERSION) {
             out.report(issue, fact, message);
@@ -110,7 +116,7 @@ fn catalog_level(p: &Project, accessor: &str) -> Option<i32> {
 /// `visitTomlDocument`'s "well known version keys": the `[versions]` entries of every catalog whose
 /// alias says it is a target SDK, reported at their values, in the run of the one project that
 /// reads the catalogs.
-fn check_catalogs(p: &Project, out: &mut ProjectSink, today: i64, wear: &Wear) {
+fn check_catalogs<'a, 'p>(p: &'a Project<'p>, out: &mut ProjectSink, today: i64, wear: &std::cell::LazyCell<Wear<'a, 'p>, impl FnOnce() -> Wear<'a, 'p>>) {
     let Some(module) = super::catalogs_reader(p) else { return };
     for catalog in p.version_catalogs() {
         let Some(file) = super::catalog_file(p, catalog) else { continue };
@@ -330,6 +336,15 @@ impl<'a, 'p> Wear<'a, 'p> {
                 for dir in m.source_dirs.iter().filter(|dir| dir.kind == "manifest" && dir.path == p.path(f.file)) {
                     let at = p.modules.iter().position(|d| d == if m.dir == "." { "" } else { m.dir.as_str() });
                     named.extend(at.map(|at| (at as u32, named_set(&dir.set), f.n)));
+                }
+            }
+        }
+        // A manifest the run leaves out (`exclude`): lint reads it all the same.
+        for (m, dir) in (0u32..).zip(p.modules) {
+            for (name, set) in [("main", Set::Main), ("debug", Set::Debug), ("release", Set::Release)] {
+                let quoted = |text: &[u8]| [&b"android.hardware.type.watch\""[..], b"android.hardware.type.watch'"].iter().any(|name| super::contains(text, name));
+                if !named.iter().any(|n| n.0 == m && n.1 == set) && std::fs::read(p.root.join(dir).join("src").join(name).join("AndroidManifest.xml")).is_ok_and(|text| quoted(&text)) {
+                    named.push((m, set, UNSURE));
                 }
             }
         }

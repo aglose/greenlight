@@ -842,8 +842,9 @@ calendar set). A newer lint that knows a later requirement needs the constants o
   script or settings that configure projects, and a `project(…)` in the sources of `buildSrc` or of an
   included build.
 - **A build whose default variant may not be the debug one**: a script of the module or of the root
-  project, or the sources of `buildSrc` or of an included build, name `isDefault`, `testBuildType`, `beforeVariants` or `variantFilter`. What only the debug
-  or the release variant has is then not known.
+  project, or the sources of `buildSrc` or of an included build, name `isDefault`, `testBuildType`,
+  `beforeVariants` or `variantFilter`. What only the debug or the release variant has is then not
+  known.
 - **An external library that names the watch feature, without a build model** (`gap-target-sdk-libraries`).
   greenlight does not see its manifest. Most of Horologist's libraries name the feature (0.8.4-alpha),
   so greenlight is silent on an application whose build script, the root project's, or that of a module

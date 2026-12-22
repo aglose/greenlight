@@ -470,6 +470,45 @@ fn target_sdk_counts_a_shared_manifest_for_each_module() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The model lists an included build's projects, and `gradle lint` runs none of theirs. A manifest
+/// the run leaves out still makes a Wear app of the application that depends on it.
+#[test]
+fn target_sdk_leaves_out_included_builds_and_reads_excluded_manifests() {
+    let dir = temp_dir("target-sdk-included");
+    write_file(&dir, "settings.gradle.kts", "include(\":app\", \":watch\")\nincludeBuild(\"other\")\n");
+    write_file(&dir, "other/settings.gradle.kts", "include(\":app\")\n");
+    for m in ["app", "other/app"] {
+        write_file(&dir, &format!("{m}/build.gradle.kts"), "plugins { id(\"com.android.application\") }\nandroid { defaultConfig { minSdk = 24 } }\n");
+        write_file(&dir, &format!("{m}/src/main/AndroidManifest.xml"), "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <application android:targetSdkVersion=\"31\" />\n</manifest>\n");
+    }
+    write_file(&dir, "watch/build.gradle.kts", "plugins { id(\"com.android.library\") }\nandroid { }\n");
+    let watch = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
+    write_file(&dir, "watch/src/main/AndroidManifest.xml", watch);
+    let module = |path: &str, dir: &str, kind: &str| Module {
+        path: path.into(),
+        dir: dir.into(),
+        kind: Some(kind.into()),
+        source_dirs: vec![SourceDir { set: "main".into(), kind: "manifest".into(), path: format!("{dir}/src/main/AndroidManifest.xml") }],
+        ..Module::default()
+    };
+    let run = |project_deps: Vec<String>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["ExpiredTargetSdkVersion".into()];
+        cfg.exclude = vec!["watch/**".into()];
+        cfg.model = Some(Arc::new(Model {
+            key: key::staleness_key(&dir),
+            modules: vec![Module { project_deps, ..module(":app", "app", "app") }, module(":other:app", "other/app", "app"), module(":watch", "watch", "lib")],
+            ..Model::default()
+        }));
+        let r = Engine::new(cfg).run();
+        r.findings.iter().map(|f| r.files[f.file as usize].rel.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(run(vec![]), ["app/src/main/AndroidManifest.xml"]);
+    assert_eq!(run(vec![":watch".into()]), [] as [&str; 0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn missing_permission_and_pip_and_locale_in_gradle_with_model() {
     let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {

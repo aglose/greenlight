@@ -68,6 +68,9 @@ pub mod flag {
     /// (`FileStub::dep` says what it is); for a library one, Java's or Kotlin's (the classpath's
     /// `callable_flags::DEPRECATED`).
     pub const DEPRECATED: u32 = 1 << 30;
+    /// `public` written out: an `override` without a visibility has the one of what it overrides
+    /// (project declarations only).
+    pub const PUBLIC: u32 = 1 << 31;
 }
 
 /// A piece of a string constant as written: literal text, or the simple name of a `const val`.
@@ -260,6 +263,7 @@ fn ident(name: &[u8]) -> Box<str> {
 fn modifiers(f: &KtFile, d: u32) -> u32 {
     let mut fl = 0;
     for (m, bit) in [
+        (Soft::Public, flag::PUBLIC),
         (Soft::Private, flag::PRIVATE),
         (Soft::Protected, flag::PROTECTED),
         (Soft::Internal, flag::INTERNAL),

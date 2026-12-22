@@ -16,6 +16,10 @@ tools, run off the pull request path) still catches.
   `ScheduleExactAlarm`, `SetAndClearCommunicationDevice`, `ReportShortcutUsage`,
   `BadConfigurationProvider`, `FirebaseMessaging`) already record `.java` file facts (`p.has_java()`
   / `p.has_java_in_module()` / `p.java_may_declare()`) and stay silent where Java could decide.
+  The resolver does not ask that: a Kotlin file that names a library's class through a star import
+  while a `.java` file of its own package declares a class of the same name gets the library's
+  class, and so an extra finding of every check that looks for it (seen with Glance Wear's
+  `GlanceWearWidgetService` and `RemoteTextStyle`).
 - **Command-line layout manifests.** Outside Gradle, greenlight checks manifests below the root with
   the root's SDK levels; lint checks only the root project, or each top-level subproject with
   its own levels (12 extra findings in one probe). Gradle builds are not affected.
@@ -40,6 +44,7 @@ tools, run off the pull request path) still catches.
 - **Resources of a source set lint's variant does not have.** `gradle lint` takes one variant (the
   debug one unless the build says otherwise) and reads none of `src/release/res`; the icon checks
   look at every `res` directory outside the test source sets.
+  The same goes for Kotlin code: `src/release/kotlin` is checked, and only `lintRelease` reports it.
 - **`build.gradle` beside `build.gradle.kts`.** Gradle takes the Groovy script; greenlight takes what
   the Kotlin one says (SDK levels, plugins, dependencies), but for `MipmapIcons` and the densities.
 - **`<uses-sdk>` values with spaces.** `" 34"` is trimmed by greenlight and not by lint.
@@ -447,6 +452,33 @@ is not known:
   secondary constructors and a property's initializer in the body of an enum entry.
 - Code that does not compile (a name or an overload that does not resolve, an argument of another
   type than the parameter's) is not judged.
+## Glance Wear's Kotlin checks (`glance_wear.rs`)
+
+Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (1675 of
+lint's 1839 findings, no extra). What they leave to lint:
+
+- **GlanceWearWidgetAnnotationMissing** on a class with an annotation greenlight cannot resolve: it may be
+  a typealias of `@AssociateWithGlanceWearWidget`, which counts for lint.
+- **WearWidgetCustomFontFamily** on a call greenlight cannot resolve: one on the `field` or the untyped
+  `value` of an accessor, one in a lambda whose own call or expected type is not known
+  (`listOf(this).also { … }` on a type parameter, a lambda assigned to an `Object` property), one on a
+  receiver whose type is not worked out (a smart cast, a type parameter, a destructured value).
+- **WearWidgetCustomFontFamily** where something else could be called: an app's own `RemoteText`, `copy`
+  or `merge` in scope beside the library's (a data class's `copy`, an extension, a property with an
+  `invoke`), unless each argument's type certainly fits the library's. So also where an implicit
+  receiver may be null and an outer one has the function too, and in an initializer that reads a
+  `val` of the primary constructor while a nearer receiver, or a local variable around the class,
+  has the same name, and in a nested class that names an object its outer class declares beside a
+  property of the same name.
+- **How often lint repeats a finding.** lint makes one for each JVM element that holds the code, so twice in a
+  `@JvmStatic` function of a companion. Where greenlight does not know that both elements exist, it
+  makes the finding once: a `@JvmStatic` setter of a property with no type written, a getter whose
+  `@JvmStatic` is on the accessor or has the target `@get:`, a value class or an unknown type in the
+  signature. A class with secondary constructors only, one of them `@JvmSynthetic`, has none in its
+  `init` blocks.
+
+`WearWidgetEmptyBackground` is not ported: the detector in alpha24's and alpha25's `lint.jar` holds the issue
+and visits nothing. Androidx has a new one that no release has yet.
 
 ## navigation-compose's checks (`androidx_navigation_compose.rs`)
 

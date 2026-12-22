@@ -312,6 +312,13 @@ pub struct Cursor {
     /// 0 while the local declarations are looked through, all the way out; 1 for the receivers
     /// and the file after them.
     phase: u8,
+    /// The classes from here out are around a nested class that is not `inner`, or an object: their
+    /// instances are no receivers (an object still is), only what is nested in them and their
+    /// companions are in scope.
+    statics: bool,
+    /// Whether the place is in the parameters of a secondary constructor, or in what it passes to
+    /// another one: the class it is of has no instance yet.
+    unbuilt: bool,
     done: bool,
 }
 
@@ -1048,8 +1055,8 @@ impl<'a> Sem<'a> {
 
     /// What the simple name `name` means as a classifier inside the body of the class `fq`:
     /// what the class declares, else what its companion object declares or one of its
-    /// superclasses declares (not its interfaces, nor its superclasses' companions). `Err` when
-    /// that cannot be told.
+    /// superclasses declares (not its interfaces, nor its superclasses' companions, nor what is
+    /// private in a superclass). `Err` when that cannot be told.
     fn scope_nested(&mut self, class_fq: &str, name: &str) -> Result<Option<String>, ()> {
         if self.declares_nested(class_fq, name) {
             return Ok(Some(format!("{class_fq}.{name}")));
@@ -1069,9 +1076,14 @@ impl<'a> Sem<'a> {
             }
         }
         let lin = self.lin(class_fq);
+        let mut private = false;
         for item in lin.items.iter().skip(1) {
             let Some(fq) = ty::fq_of(item) else { continue };
             if !self.declares_nested(fq, name) {
+                continue;
+            }
+            if self.is_hidden_class(&format!("{fq}.{name}")) {
+                private = true;
                 continue;
             }
             let interface = match self.class(fq) {
@@ -1088,7 +1100,7 @@ impl<'a> Sem<'a> {
             if interface {
                 continue;
             }
-            if found.is_some() {
+            if found.is_some() || private {
                 return Err(());
             }
             found = Some(format!("{fq}.{name}"));
@@ -1098,6 +1110,44 @@ impl<'a> Sem<'a> {
             return Err(());
         }
         Ok(found)
+    }
+
+    /// Whether a class around the node `n` declares or inherits a classifier `name`, in the sense of
+    /// `scope_nested`: such a one is nearer than what the file's imports and package offer. `None`
+    /// when that cannot be told.
+    pub(crate) fn classifier_around(&mut self, n: u32, name: &str) -> Option<bool> {
+        let f = self.f;
+        let mut known = true;
+        let mut p = f.tree.parent_of(n);
+        while let Some(class) = p {
+            p = f.tree.parent_of(class);
+            if !matches!(f.tree.k(class), K::Class | K::ObjectDeclaration | K::EnumEntry) {
+                continue;
+            }
+            if let Some(fq) = self.class_fq_of_node_str(class) {
+                match self.scope_nested(fq, name) {
+                    Ok(Some(_)) => return Some(true),
+                    Ok(None) => {}
+                    Err(()) => known = false,
+                }
+                continue;
+            }
+            // A local or anonymous class, or an enum entry's body.
+            let nested = |&c: &u32| matches!(f.tree.k(c), K::Class | K::ObjectDeclaration | K::TypeAlias) && f.name(c).is_some_and(|x| name_str(x) == name);
+            if f.tree.child(class, K::ClassBody).is_some_and(|b| f.tree.children(b).any(|c| nested(&c))) {
+                return Some(true);
+            }
+            let (supers, complete) = self.node_supers(class);
+            known &= complete;
+            for s in supers {
+                match ty::fq_of(&s).map(|fq| self.scope_nested(fq, name)) {
+                    Some(Ok(Some(_))) => return Some(true),
+                    Some(Ok(None)) => {}
+                    Some(Err(())) | None => known = false,
+                }
+            }
+        }
+        known.then_some(false)
     }
 
     fn resolve_classifier(&mut self, ctx: &Ctx, names: &[&str]) -> TypeRes {
@@ -1382,6 +1432,10 @@ impl<'a> Sem<'a> {
                     let t = cls(c);
                     let (mems, complete) = self.members_walk(&t, name, false);
                     if !mems.is_empty() || !complete {
+                        return Ty::Unknown;
+                    }
+                    // So may the constructor of a class nested in it, or in a class it extends.
+                    if self.scope_nested(c, name) != Ok(None) {
                         return Ty::Unknown;
                     }
                 }
@@ -1910,13 +1964,13 @@ impl<'a> Sem<'a> {
     // --- the scopes around a place in the file --------------------------------------------
 
     pub fn cursor(&self, at: u32) -> Cursor {
-        Cursor { origin: at, n: at, below: at, stage: 0, phase: 0, done: false }
+        Cursor { origin: at, n: at, below: at, stage: 0, phase: 0, statics: false, unbuilt: false, done: false }
     }
 
     /// A cursor that starts directly at phase 1 (implicit receivers and file), skipping local
     /// declarations when the caller only inspects receivers.
     pub(crate) fn recv_cursor(&self, at: u32) -> Cursor {
-        Cursor { origin: at, n: at, below: at, stage: 0, phase: 1, done: false }
+        Cursor { origin: at, n: at, below: at, stage: 0, phase: 1, statics: false, unbuilt: false, done: false }
     }
 
     fn decl_index(&mut self) -> &FxMap<u32, u32> {
@@ -1999,6 +2053,44 @@ impl<'a> Sem<'a> {
         r
     }
 
+    /// Whether a class is private, or internal to a library.
+    fn is_hidden_class(&mut self, fq: &str) -> bool {
+        match self.class(fq) {
+            Some(Cls::Proj(id)) => self.w.decl(id).flags & flag::PRIVATE != 0,
+            Some(Cls::Lib(l)) => l.flags & (cp::class_flags::PRIVATE | cp::class_flags::INTERNAL) != 0,
+            None => false,
+        }
+    }
+
+    /// The companion object of the nearest superclass of a class-like node of this file whose
+    /// companion has a member `name`: those are in scope in the class too.
+    fn inherited_companion(&mut self, class: u32, name: &[u8]) -> Option<Recv> {
+        if self.f.tree.child(class, K::SuperTypeList).is_none() {
+            return None;
+        }
+        for s in self.node_supers(class).0 {
+            let Some(fq) = ty::fq_of(&s) else { continue };
+            let lin = self.lin(fq);
+            for item in &lin.items {
+                let Some(fq) = ty::fq_of(item) else { continue };
+                let interface = match self.class(fq) {
+                    Some(Cls::Proj(id)) => self.w.decl(id).kind == DeclKind::Interface,
+                    Some(Cls::Lib(l)) => l.kind == cp::ClassKind::Interface,
+                    None => continue,
+                };
+                if interface {
+                    continue;
+                }
+                let companion = self.object_type(fq);
+                let hidden = ty::fq_of(&companion).is_none_or(|c| self.class(c).is_none() || self.is_hidden_class(c));
+                if !hidden && !self.members(&companion, name_str(name)).0.is_empty() {
+                    return Some(Recv { ty: companion, node: None });
+                }
+            }
+        }
+        None
+    }
+
     /// The next scope that may declare `name`, in the order the compiler looks: every local
     /// scope from the innermost out (a local declaration wins over a member even of a class
     /// declared inside its function), then the implicit receivers from the innermost out, then
@@ -2049,6 +2141,22 @@ impl<'a> Sem<'a> {
                     (K::Class | K::ObjectDeclaration | K::EnumEntry, 1) => {
                         cur.stage = 2;
                         let r = self.class_recv(n);
+                        let no_instance = std::mem::take(&mut cur.unbuilt) || cur.statics;
+                        if no_instance && f.tree.k(n) == K::Class {
+                            let (members, _, complete) = self.recv_members(&r, name);
+                            let nested = ty::fq_of(&r.ty).is_some_and(|fq| self.static_value(fq, name_str(name)).is_some());
+                            // What a Java superclass declares static is inherited.
+                            if !nested && !members.iter().any(|m| m.sig.flags & flag::STATIC != 0) {
+                                if complete || self.ignore_unresolved_supers {
+                                    continue;
+                                }
+                                return Some(Level::Unknown(self.why(Why::Supertype)));
+                            }
+                            // The receiver would give an instance member of the name instead.
+                            if members.iter().any(|m| m.sig.flags & flag::STATIC == 0) {
+                                return Some(Level::Unknown(self.why(Why::Unsupported)));
+                            }
+                        }
                         return Some(Level::Recv(r));
                     }
                     (K::Class | K::ObjectDeclaration | K::EnumEntry, 2) => {
@@ -2056,9 +2164,18 @@ impl<'a> Sem<'a> {
                         if let Some(body) = f.tree.child(n, K::ClassBody) {
                             let comp = f.tree.children(body).find(|&c| f.tree.k(c) == K::ObjectDeclaration && crate::rules::psi::is_companion(f, c));
                             if let Some(comp) = comp {
+                                cur.stage = 3;
                                 let r = self.class_recv(comp);
                                 return Some(Level::Recv(r));
                             }
+                        }
+                        if let Some(r) = self.inherited_companion(n, name) {
+                            return Some(Level::Recv(r));
+                        }
+                    }
+                    (K::Class | K::ObjectDeclaration | K::EnumEntry, 3) => {
+                        if let Some(r) = self.inherited_companion(n, name) {
+                            return Some(Level::Recv(r));
                         }
                     }
                     _ => {}
@@ -2094,10 +2211,19 @@ impl<'a> Sem<'a> {
                         }
                     }
                     K::Class | K::ObjectDeclaration | K::EnumEntry => match f.tree.k(from) {
-                        K::ClassBody => cur.stage = 1,
+                        K::ClassBody => {
+                            cur.stage = 1;
+                            cur.statics |= match f.tree.k(below) {
+                                K::Class => !f.has_modifier(below, crate::kotlin::Soft::Inner),
+                                k => k == K::ObjectDeclaration,
+                            };
+                        }
                         K::SuperTypeList | K::PrimaryConstructor => cur.stage = 2,
+                        // An enum entry's arguments: there is no enum yet.
+                        K::ValueArgumentList => cur.statics = true,
                         _ => {}
                     },
+                    K::SecondaryConstructor => cur.unbuilt = matches!(f.tree.k(from), K::ValueParameterList | K::ConstructorDelegationCall),
                     _ => {}
                 }
                 continue;
@@ -2174,6 +2300,16 @@ impl<'a> Sem<'a> {
                                 }
                                 _ => {}
                             }
+                        }
+                    }
+                }
+                // The condition sees what the body declares.
+                K::DoWhile if f.tree.k(from) != K::Body => {
+                    if let Some(block) = f.tree.child(p, K::Body).and_then(|b| f.tree.child(b, K::Block)) {
+                        let mut ls = Vec::new();
+                        self.local_names(block, from, name, &mut ls);
+                        if !ls.is_empty() {
+                            return Some(Level::Locals(ls));
                         }
                     }
                 }

@@ -126,6 +126,7 @@ pub mod frequently_changing_value;
 pub mod full_backup_content;
 pub mod gesture_back_nav;
 pub mod get_content_description_override;
+pub mod glance_wear;
 pub mod glance_wear_xml;
 pub mod gradle;
 pub mod grid_layout;
@@ -499,6 +500,7 @@ checks! {
     full_backup_content,
     gesture_back_nav,
     get_content_description_override,
+    glance_wear,
     glance_wear_xml,
     gradle,
     grid_layout,

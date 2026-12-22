@@ -1,0 +1,560 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;service&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="service"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class AliasedSuperclass : WidgetService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Aliases.kt"
+            line="8"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class OtherPackagesAnnotation : GlanceWearWidgetService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/OtherAnnotation.kt"
+            line="11"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class PlainService : GlanceWearWidgetService() {"
+        errorLine2="      ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="15"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class OtherAnnotationService : androidx.glance.wear.GlanceWearWidgetService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="31"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="open class OpenService : GlanceWearWidgetService() {"
+        errorLine2="           ~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="39"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class IndirectService : AbstractService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="44"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class SealedChildService : SealedService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="48"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class ChildOfAnnotatedService : AnnotatedAbstractService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="55"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="object ObjectService : GlanceWearWidgetService() {"
+        errorLine2="       ~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="59"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="    class Nested : GlanceWearWidgetService() {"
+        errorLine2="          ~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="64"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="    inner class Inner : GlanceWearWidgetService() {"
+        errorLine2="                ~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="68"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="    companion object : GlanceWearWidgetService() {"
+        errorLine2="              ~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="72"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="    private class PrivateNested : GlanceWearWidgetService() {"
+        errorLine2="                  ~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="76"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="    companion object Named : GlanceWearWidgetService() {"
+        errorLine2="                     ~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="82"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="    class LocalService : GlanceWearWidgetService() {"
+        errorLine2="          ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="88"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="@Suppress(&quot;unused&quot;) internal class `Quoted Service`(val name: String) : GlanceWearWidgetService() {"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="105"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class LastSupertypeService : Marker, GlanceWearWidgetService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="116"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class SecondaryConstructorService : GlanceWearWidgetService {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Services.kt"
+            line="120"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class TypealiasSuperclass : Service() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="9"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class One : Service() { override val widget: GlanceWearWidget = MyWidget() }; class Two : Service() { override val widget: GlanceWearWidget = MyWidget() }"
+        errorLine2="      ~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="18"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class One : Service() { override val widget: GlanceWearWidget = MyWidget() }; class Two : Service() { override val widget: GlanceWearWidget = MyWidget() }"
+        errorLine2="                                                                                    ~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="18"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class OtherAnnotationsInList : Service() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="25"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="    object : Service() {"
+        errorLine2="    ~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="37"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="        inner class InAnonymous : Service() {"
+        errorLine2="                    ~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="42"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class AnnotatedMembers : Service() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="55"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class AnnotatedConstructor @Suppress(&quot;unused&quot;) constructor() : Service() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="62"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class AnnotatedSupertype : @AssociateWithGlanceWearWidget(MyWidget::class) Service() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="66"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="data class DataService(val name: String) : Service() {"
+        errorLine2="           ~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="70"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="data object DataObjectService : Service() {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="74"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="            class LocalInEntry : Service() {"
+        errorLine2="                  ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="87"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="        class LocalInEnum : Service() {"
+        errorLine2="              ~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Shapes.kt"
+            line="94"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class UnresolvedAnnotation : GlanceWearWidgetService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Unresolved.kt"
+            line="10"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class UnresolvedOther : GlanceWearWidgetService() {"
+        errorLine2="      ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Unresolved.kt"
+            line="15"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="GlanceWearWidgetAnnotationMissing"
+        severity="Fatal"
+        message="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        category="Correctness"
+        priority="10"
+        summary="GlanceWearWidgetService subclasses must declare their associated widget using @AssociateWithGlanceWearWidget"
+        explanation="Glance Wear Widget services must explicitly declare their associated widget.&#xA;&#xA;This annotation must be used to ensure correct results of all Glance Wear&#xA;APIs and that widgets behave as expected. It also prevents uninitialized&#xA;properties from being accessed, which can lead to an Application Not&#xA;Responding (ANR) error on the device."
+        errorLine1="class UnresolvedInterface : GlanceWearWidgetService(), Unknown {"
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/Unresolved.kt"
+            line="19"
+            column="7"/>
+    </issue>
+
+</issues>

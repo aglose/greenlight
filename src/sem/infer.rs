@@ -132,6 +132,69 @@ impl<'a> Sem<'a> {
         (mems, nodes, complete)
     }
 
+    /// Drops the members of `r` the code at `at` cannot see: the private ones of a class of this
+    /// file that is not around it, and protected ones ([`Self::sees_protected`]). The compiler goes
+    /// on to an extension, or to a declaration further out. A call or property with its receiver
+    /// written (`qualified`) can only be an extension: without one of the name the member stays, as
+    /// the compiler's error names it.
+    fn retain_reachable(&mut self, at: u32, name: &[u8], r: &Recv, qualified: Option<u32>, mems: &mut Vec<Mem>) {
+        let private = |s: &Sig| s.decl.is_some() && s.member && s.flags & flag::PRIVATE != 0;
+        let declared = |s: &Sig| s.member && s.flags & flag::PROTECTED != 0;
+        // An `override` is as visible as what it overrides, where it does not say otherwise.
+        let kinds: Vec<SigKind> = mems.iter().filter(|m| declared(&m.sig)).map(|m| m.sig.kind).collect();
+        let protected = |s: &Sig| declared(s) || s.flags & flag::OVERRIDE != 0 && s.flags & (flag::PUBLIC | flag::INTERNAL) == 0 && kinds.contains(&s.kind);
+        if !mems.iter().any(|m| private(&m.sig) || protected(&m.sig)) || qualified.is_some() && self.exts(name).0.is_empty() && self.member_exts(at, name).is_ok_and(|m| m.is_empty()) {
+            return;
+        }
+        let f = self.f;
+        let around: Vec<u32> = std::iter::successors(Some(at), |&n| f.tree.parent_of(n)).filter(|&n| matches!(f.tree.k(n), K::Class | K::ObjectDeclaration | K::EnumEntry)).collect();
+        let on_super = qualified.is_some_and(|q| f.tree.k(q) == K::Super);
+        // A companion's members are seen in the class it belongs to.
+        let companion_of = ty::fq_of(&r.ty).and_then(|fq| self.companion_owner(fq));
+        mems.retain(|m| {
+            if private(&m.sig) {
+                let class = self.companion_owner(&m.sig.owner);
+                return around.iter().any(|&c| self.class_fq_of_node_str(c) == Some(class.unwrap_or(&m.sig.owner)));
+            }
+            // A Java class's package sees them too, and its protected field may have a public getter
+            // that makes a property of the name (`URLConnection.url`).
+            !protected(&m.sig) || m.sig.decl.is_none() && self.is_java(&m.sig.owner) || around.iter().any(|&c| companion_of.is_some_and(|class| self.node_inherits(c, class)) || self.sees_protected(c, &m.sig.owner, r, on_super))
+        });
+    }
+
+    /// The class the companion object `fq` belongs to.
+    fn companion_owner<'n>(&mut self, fq: &'n str) -> Option<&'n str> {
+        let companion = match self.class(fq)? {
+            Cls::Proj(id) => self.w.decl(id).kind == DeclKind::Companion,
+            Cls::Lib(l) => l.kind == cp::ClassKind::CompanionObject,
+        };
+        fq.rsplit_once('.').filter(|_| companion).map(|(class, _)| class)
+    }
+
+    /// Whether the class `c` sees what its superclass `owner` declares protected, on the receiver
+    /// `r`: only on itself and its own subclasses, and on `super`. `true` where that cannot be told.
+    fn sees_protected(&mut self, c: u32, owner: &str, r: &Recv, on_super: bool) -> bool {
+        self.node_inherits(c, owner)
+            && (on_super || r.node == Some(c) || self.class_fq_of_node_str(c).is_some_and(|fq| ty::fq_of(&r.ty).is_none_or(|t| self.inherits(t, fq))))
+    }
+
+    /// `inherits`, of a class-like node of this file.
+    fn node_inherits(&mut self, c: u32, of: &str) -> bool {
+        match self.class_fq_of_node_str(c) {
+            Some(fq) => self.inherits(fq, of),
+            None => {
+                let (supers, complete) = self.node_supers(c);
+                !complete || supers.iter().filter_map(ty::fq_of).any(|s| self.inherits(s, of))
+            }
+        }
+    }
+
+    /// Whether the class `fq` is `of` or below it, or may be.
+    fn inherits(&mut self, fq: &str, of: &str) -> bool {
+        let lin = self.lin(fq);
+        fq == of || !lin.complete || lin.items.iter().any(|t| ty::fq_of(t) == Some(of))
+    }
+
     fn inner_ext_names(&mut self) -> &Vec<Box<[u8]>> {
         if self.inner_exts.is_none() {
             let f = self.f;
@@ -319,10 +382,11 @@ impl<'a> Sem<'a> {
                 }
                 Level::Unknown(w) => return Val::Unknown(w),
                 Level::Recv(r) => {
-                    let (mems, nodes, complete) = self.recv_members(&r, name);
+                    let (mut mems, nodes, complete) = self.recv_members(&r, name);
+                    self.retain_reachable(at, name, &r, None, &mut mems);
                     // Which receiver it is, for `flow`: the class itself (its stage is not over)
                     // or its companion.
-                    let companion = cur.stage == 0 && matches!(self.f.tree.k(cur.n), K::Class | K::ObjectDeclaration | K::EnumEntry);
+                    let companion = matches!(cur.stage, 0 | 3) && matches!(self.f.tree.k(cur.n), K::Class | K::ObjectDeclaration | K::EnumEntry);
                     if let Some(&nd) = nodes.iter().find(|&&c| self.f.tree.k(c) != K::Fun) {
                         self.last_owner = Some((cur.n, companion));
                         return Val::NodeMember(nd);
@@ -394,7 +458,7 @@ impl<'a> Sem<'a> {
     }
 
     /// A nested classifier or enum entry `name` of the class `fq`, as a value.
-    fn static_value(&mut self, fq: &str, name: &str) -> Option<Val> {
+    pub(crate) fn static_value(&mut self, fq: &str, name: &str) -> Option<Val> {
         match self.class(fq)? {
             Cls::Proj(id) => {
                 let fsd = &self.w.files[id.0 as usize];
@@ -1232,7 +1296,8 @@ impl<'a> Sem<'a> {
             self.why(Why::Receiver);
             return Ty::Unknown;
         }
-        let (mems, complete) = self.members(&t, n);
+        let (mut mems, complete) = self.members(&t, n);
+        self.retain_reachable(recv, name, &Recv { ty: t.clone(), node: None }, Some(recv), &mut mems);
         let props: Vec<Mem> = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).cloned().collect();
         if let Some(first) = props.first() {
             // The most derived declaration comes first; overrides may only narrow the type.
@@ -1308,7 +1373,8 @@ impl<'a> Sem<'a> {
         if matches!(t, Ty::Unknown) {
             return Err(self.why(Why::Receiver));
         }
-        let (mems, complete) = self.members(&t, n);
+        let (mut mems, complete) = self.members(&t, n);
+        self.retain_reachable(recv, name, &Recv { ty: t.clone(), node: None }, Some(recv), &mut mems);
         let props: Vec<Arc<Sig>> = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).map(|m| m.sig.clone()).collect();
         if !props.is_empty() {
             if !complete {
@@ -1355,7 +1421,7 @@ impl<'a> Sem<'a> {
     /// Extensions named `name` that are members of the implicit receivers around `at` (a DSL
     /// scope's `Modifier.weight`): they come before imported extensions. `Err` when a receiver
     /// around is unknown.
-    fn member_exts(&mut self, at: u32, name: &[u8]) -> Result<Vec<Mem>, Why> {
+    pub(crate) fn member_exts(&mut self, at: u32, name: &[u8]) -> Result<Vec<Mem>, Why> {
         let mut out = Vec::new();
         let n = name_str(name);
         let has_local_ext = self.inner_ext_names().iter().any(|x| &**x == n.as_bytes());
@@ -1759,7 +1825,8 @@ impl<'a> Sem<'a> {
                     },
                 };
                 if let Some(t) = t {
-                    let (mems, complete) = self.members(&t, n);
+                    let (mut mems, complete) = self.members(&t, n);
+                    self.retain_reachable(call, name, &Recv { ty: t.clone(), node: None }, Some(recv), &mut mems);
                     if !complete {
                         return Err(self.why(Why::Supertype));
                     }
@@ -2156,7 +2223,8 @@ impl<'a> Sem<'a> {
                 }
                 Level::Unknown(w) => return Err(w),
                 Level::Recv(r) => {
-                    let (mems, nodes, complete) = self.recv_members(&r, name);
+                    let (mut mems, nodes, complete) = self.recv_members(&r, name);
+                    self.retain_reachable(call, name, &r, None, &mut mems);
                     if !nodes.is_empty() {
                         // A function of a local or anonymous class.
                         let mut any = false;
@@ -2193,6 +2261,10 @@ impl<'a> Sem<'a> {
                     }
                     if !complete && !self.ignore_unresolved_supers {
                         return Err(self.why(Why::Supertype));
+                    }
+                    // A data class's own `copy` is not among its members here, and may be meant.
+                    if n == "copy" && self.is_data(&r) {
+                        return Err(self.why(Why::Unsupported));
                     }
                     // A nested class of the receiver's class, called as a constructor.
                     if let Ty::Class { fq, .. } = &r.ty {
@@ -2234,6 +2306,10 @@ impl<'a> Sem<'a> {
                         }
                         let mut here: Vec<Cand> = sc.levels[lvl].iter().filter(|s| s.kind == SigKind::Fun && s.recv.is_none()).map(|s| Cand { sig: s.clone(), env: Env::new(), recv: None }).collect();
                         if let Some(c) = &sc.classes[lvl] {
+                            // One a class around inherits is nearer, and was not looked for above.
+                            if self.classifier_around(call, n) == Some(true) {
+                                return Err(self.why(Why::Unsupported));
+                            }
                             self.class_call_cands(c, &mut here)?;
                         }
                         if !here.is_empty() {
@@ -2246,6 +2322,15 @@ impl<'a> Sem<'a> {
             }
         }
         Err(self.why(Why::Unresolved))
+    }
+
+    /// Whether an implicit receiver is of a data class of the project, or may be.
+    pub(crate) fn is_data(&mut self, r: &Recv) -> bool {
+        match (&r.ty, r.node) {
+            (Ty::Class { fq, .. }, _) => matches!(self.class(fq), Some(Cls::Proj(id)) if self.w.decl(id).flags & flag::DATA != 0),
+            (_, Some(class)) => self.f.has_modifier(class, crate::kotlin::Soft::Data),
+            _ => true,
+        }
     }
 
     /// `Name(…)` where `Name` is a class, an interface (a SAM constructor) or a typealias.

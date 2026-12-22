@@ -145,6 +145,8 @@ fetch "$gmaven" androidx.compose.remote remote-creation-compose-android 1.0.0-al
 fetch "$gmaven" androidx.compose.remote remote-creation-android 1.0.0-alpha26 aar
 fetch "$gmaven" androidx.compose.remote remote-creation-core 1.0.0-alpha26
 fetch "$gmaven" androidx.compose.remote remote-core 1.0.0-alpha26
+fetch "$gmaven" androidx.compose.remote remote-creation-expression 1.0.0-alpha26
+fetch "$gmaven" androidx.lifecycle lifecycle-service 2.11.0 aar
 fetch "$gmaven" androidx.wear.compose.remote remote-material3 1.0.0-alpha18 aar
 fetch "$gmaven" androidx.wear.compose compose-material3 1.5.5 aar
 fetch "$gmaven" androidx.compose.ui ui-util-android 1.13.0 aar
@@ -238,6 +240,8 @@ mkdir -p "$(dirname "$list")"
   echo "$dir/remote-creation-android-1.0.0-alpha26.aar"
   echo "$dir/remote-creation-core-1.0.0-alpha26.jar"
   echo "$dir/remote-core-1.0.0-alpha26.jar"
+  echo "$dir/remote-creation-expression-1.0.0-alpha26.jar"
+  echo "$dir/lifecycle-service-2.11.0.aar"
   echo "$dir/remote-material3-1.0.0-alpha18.aar"
   echo "$dir/compose-material3-1.5.5.aar"
   echo "$dir/ui-util-android-1.13.0.aar"

@@ -372,7 +372,7 @@ fn is_function_type(fq: &str) -> bool {
 
 /// Whether `fq` is a class lint sees under its own name: known, not a type alias, not a value
 /// class (lint sees the type a value class wraps).
-fn known_class(cx: &mut Typed, fq: &str) -> bool {
+pub(super) fn known_class(cx: &mut Typed, fq: &str) -> bool {
     match cx.sem.class(fq) {
         Some(Cls::Proj(id)) => {
             let d = cx.sem.w.decl(id);

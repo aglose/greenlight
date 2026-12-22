@@ -789,7 +789,7 @@ impl Checker<'_, '_, '_> {
                     return None;
                 }
                 let t = self.cx.sem.this_type(e);
-                if self.is_expected_otherwise(e, &t) {
+                if is_nullable(&t) || self.is_expected_otherwise(e, &t) {
                     return None;
                 }
                 is_whole(&t).then(|| self.class_of_value(e, &t, Variance::Inv))?
@@ -1046,7 +1046,7 @@ impl Checker<'_, '_, '_> {
 
     /// The receiver of a call without one: only its type says anything.
     fn implicit_class(&mut self, call: u32) -> Option<Name> {
-        if self.is_narrowed(self.cx.f.tree.first_child(call)?, true) {
+        if self.is_narrowed(self.cx.f.tree.first_child(call)?, true) || is_nullable(&self.cx.sem.this_type(call)) {
             return None;
         }
         let cands = self.cx.sem.call_cands(call).ok()?;
@@ -1993,12 +1993,11 @@ impl Narrowing {
                 _ => {}
             }
         }
-        // `val a = b; if (a is X) b`: of a `var` the resolver does not say that it is `a` too.
+        // `val a = b; if (a is X) b`: the resolver does not always say what `b` is then.
         for (cast, name) in followed {
             let member = member_of(f, cast);
-            let is_var = |n: &str| tree.descendants(member).any(|d| tree.k(d) == K::Property && is_local(f, d) && f.own_token(d, T::Var).is_some() && f.name(d) == Some(n.as_bytes()));
-            let of_var: Vec<Box<str>> = found.from.iter().filter(|(m, to, from)| *m == member && &**to == name && (is_var(to) || is_var(from))).map(|(_, _, from)| from.clone()).collect();
-            for alias in of_var {
+            let aliases: Vec<Box<str>> = found.from.iter().filter(|(m, to, from)| *m == member && &**to == name && found.from.iter().any(|(m, a, b)| *m == member && a == from && b == to)).map(|(_, _, from)| from.clone()).collect();
+            for alias in aliases {
                 found.add(f, cast, Some(&alias), false);
             }
         }
@@ -2586,6 +2585,11 @@ fn type_param(f: &KtFile, at: u32, name: &str) -> Option<(u32, u32)> {
         let param = tree.children(list).find(|&c| tree.k(c) == K::TypeParameter && f.name(c).is_some_and(|n| n == name.as_bytes()))?;
         Some((d, param))
     })
+}
+
+/// Whether a value may be null. Kotlin goes on to the receiver around an implicit one that may.
+fn is_nullable(t: &Ty) -> bool {
+    matches!(t, Ty::Class { null: Null::Nullable, .. } | Ty::Param { null: Null::Nullable, .. })
 }
 
 /// Whether every class in the type is known. One that is not makes the whole type an error to lint.

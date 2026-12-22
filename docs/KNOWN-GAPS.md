@@ -612,7 +612,7 @@ a later one in the `lint.jar` of `androidx.annotation.keep:keep-android` (measur
 annotations of that library, and report nothing where the class path does not have them. The name
 of the class in the message is worked out from constants, casts, assignments and types, so
 greenlight reports only where it comes to the same name. On the fixtures, most of them written to
-break it, it finds 2661 of the 3382 findings of lint's own and 1301 of the library's 1574
+break it, it finds 2709 of the 3447 findings of lint's own and 1326 of the library's 1640
 (`missed.txt`), with no extra. In a Gradle build the model says which modules have the library. What
 it leaves to lint:
 
@@ -629,7 +629,13 @@ it leaves to lint:
   (`c as Class<X>`), given another value or found to be null before, and where the `o` of
   `o.javaClass` was, lint names what the compiler then knows. The resolver follows only `is` and `as`,
   so greenlight reports nothing of that name, nor of one it was assigned to or from, in the rest of
-  the member (`smart_casts`).
+  the member (`smart_casts`). So it does for what is given to a function with a contract
+  (`if (o.isFoo())`, `assertFoo(o)`), for what is read through an `in` projection
+  (`MutableList<in Foo>`) and for another name of a value that is checked (`val v = o; if (v is Foo) o`;
+  `contracts`, `receivers_and_casts`).
+- **An implicit receiver that may be null** (`k.apply { getMethod("m") }` of a `Class<X>?`): Kotlin
+  passes it over for the receiver around it, which greenlight does not look for. Neither does it name
+  the class of a value of type `Unit` in the library's version (`receivers_and_casts`, `contracts`).
 - **`val c: Class<*> = x!!`**, a `Class<in X>` no declaration writes, and `with(m!!) { invoke(null) }`:
   the first two have another type to lint, and it does not follow a member into the third.
 - **Constructors' code outside `init`:** defaults of the primary constructor's parameters,
@@ -671,7 +677,7 @@ it leaves to lint:
   `@UsesReflectionToAccessMethod` there too, as `ReflectionAnnotation`, in place of `AnimatorKeep`.
   greenlight reports neither there.
 - **Files lint itself fails on:** a `Class.forName` of a name that is no type with a member looked up
-  on it (`"[La.b.X;"`, `""`), and for the library's version a parameter assigned to the property of
+  on it (`"[La.b.X;"`, `"a.int"`, `""`), and for the library's version a parameter assigned to the property of
   its name (`this.clazz = clazz`), end lint's work on the file with a `LintError`. greenlight
   reports nothing of the issue in such a file; lint keeps what it had found until then, and loses
   what its other checks had yet to find there.

@@ -9,6 +9,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+#[path = "support/pool.rs"]
+mod pool;
+
 const BIN: &str = env!("CARGO_BIN_EXE_greenlight");
 
 fn cmd(dir: &Path, args: &[&str]) -> Command {
@@ -203,21 +206,22 @@ fn targeted_runs_report_exactly_the_full_runs_findings_in_those_files() {
         // lint's per-file checks, in Gradle builds of several modules: likewise.
         ("lint per-file", vec!["--no-types", "--only", "HardcodedText,IgnoreWithoutReason,LogConditional,SdCardPath"]),
     ];
-    let mut total = vec![0usize; variants.len()];
     let mut all = fixtures();
     all.push(two_modules());
-    for fixture in &all {
-        for (i, (name, flags)) in variants.iter().enumerate() {
+    let compared = pool::each(&all, |_, fixture| {
+        let of_variant = |(name, flags): &(&str, Vec<&str>)| {
             let (n, narrowed) = compare(fixture, flags);
-            total[i] += n;
             match *name {
                 "everything" => assert!(!narrowed, "{}: typed rules on, yet only the targeted files were checked", fixture.display()),
                 "typed, no lint" => assert!(!narrowed, "{}: typed rules on, yet only the targeted files were checked", fixture.display()),
                 "per-file" | "all per-file" | "lint per-file" => assert!(narrowed, "{}: {name}: no rule looks across files, yet the whole project was analysed", fixture.display()),
                 _ => {}
             }
-        }
-    }
+            n
+        };
+        variants.iter().map(of_variant).collect::<Vec<usize>>()
+    });
+    let total: Vec<usize> = (0..variants.len()).map(|i| compared.iter().map(|n| n[i]).sum()).collect();
     for (i, (name, _)) in variants.iter().enumerate() {
         eprintln!("{name}: {} findings of targeted runs compared, over {} projects", total[i], all.len());
         assert!(total[i] > 20, "{name}: the targeted runs reported only {} findings: the comparison proves little", total[i]);

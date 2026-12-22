@@ -189,8 +189,8 @@ There is no upstream tool to match, so the fixtures are the specification. A rul
 ## Writing a rule
 
 Copy `src/rules/own/algorithms/mapped_null_filtering.rs` (typed, with a safe fix) or
-`regex_in_loop.rs` (heuristic, no fix). A rule is one file under `src/rules/own/<set>/` and one
-line in the list at the end of `src/rules/own/mod.rs`:
+`regex_in_loop.rs` (heuristic, no fix). A rule is one file under `src/rules/own/<set>/`, its
+`pub mod your_rule;` line in `src/rules/own/mod.rs`, and one line in the list at the end of that file:
 
 ```rust
 own_rules! {

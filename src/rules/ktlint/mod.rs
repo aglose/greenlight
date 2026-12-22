@@ -37,11 +37,116 @@ mod trailing_comma;
 mod tree_util;
 pub mod util;
 
+// The rules: a `mod` line each here, and a line each in the list below, which registers them. The
+// list's macro does not make the `mod` lines itself: to rustc, a macro call in any file declared that
+// way (`format!`, `matches!`) is part of the list's, so one more rule in it would have an
+// incremental build recompile all of them.
+mod annotation;
+mod annotation_spacing;
+mod argument_list_wrapping;
+mod backing_property_naming;
+mod binary_expression_wrapping;
+mod blank_line_before_declaration;
+mod blank_line_between_when_conditions;
+mod block_comment_initial_star_alignment;
+mod chain_method_continuation;
+mod chain_wrapping;
+mod class_naming;
+mod class_signature;
+mod colon_spacing;
+mod comma_spacing;
+mod comment_spacing;
+mod comment_wrapping;
+mod condition_wrapping;
+mod context_receiver_list_wrapping;
+mod context_receiver_wrapping;
+mod curly_spacing;
+mod discouraged_comment_location;
+mod dot_spacing;
+mod double_colon_spacing;
+mod enum_entry_name_case;
+mod enum_wrapping;
+mod expression_operand_wrapping;
+mod filename;
+mod final_newline;
+mod fun_keyword_spacing;
+mod function_expression_body;
+mod function_literal;
+mod function_naming;
+mod function_signature;
+mod function_return_type_spacing;
+mod function_start_of_body_spacing;
+mod function_type_modifier_spacing;
+mod function_type_reference_spacing;
+mod if_else_bracing;
+mod if_else_wrapping;
+mod import_ordering;
+mod indent;
+mod kdoc;
+mod kdoc_wrapping;
+mod ktlint_suppression;
+mod keyword_spacing;
+mod max_line_length;
+mod mixed_condition_operators;
+mod modifier_list_spacing;
+mod modifier_order;
+mod multiline_if_else;
+mod multiline_expression_wrapping;
+mod multiline_loop;
+mod no_blank_line_before_rbrace;
+mod no_blank_line_in_list;
+mod no_blank_lines_in_chained_method_calls;
+mod no_consecutive_blank_lines;
+mod no_consecutive_comments;
+mod no_empty_class_body;
+mod no_empty_file;
+mod no_empty_first_line_in_class_body;
+mod no_empty_first_line_in_method_block;
+mod no_line_break_after_else;
+mod no_line_break_before_assignment;
+mod no_multi_spaces;
+mod no_semi;
+mod no_single_line_block_comment;
+mod no_trailing_spaces;
+mod no_unit_return;
+mod no_unused_imports;
+mod no_wildcard_imports;
+mod nullable_type_spacing;
+mod op_spacing;
+mod package_name;
+mod parameter_list_spacing;
+mod parameter_list_wrapping;
+mod parameter_wrapping;
+mod paren_spacing;
+mod property_naming;
+mod property_wrapping;
+mod range_spacing;
+mod spacing_around_angle_brackets;
+mod spacing_between_declarations_with_annotations;
+mod spacing_between_declarations_with_comments;
+mod spacing_between_function_name_and_opening_parenthesis;
+mod square_brackets_spacing;
+mod statement_wrapping;
+mod string_template;
+mod string_template_indent;
+mod then_spacing;
+mod trailing_comma_on_call_site;
+mod trailing_comma_on_declaration_site;
+mod try_catch_finally_spacing;
+mod type_argument_comment;
+mod type_argument_list_spacing;
+mod type_parameter_comment;
+mod type_parameter_list_spacing;
+mod unary_op_spacing;
+mod unnecessary_parentheses_before_trailing_lambda;
+mod value_argument_comment;
+mod value_parameter_comment;
+mod when_entry_bracing;
+mod wrapping;
+
 /// The ported rules: one file each, named after the rule, each with a `Rule` that has `new()`.
 macro_rules! ported {
     ($($m:ident),* $(,)?) => {
-        $(mod $m;)*
-
         fn ported() -> Vec<Box<dyn KtRule>> {
             vec![$(Box::new($m::Rule::new()) as Box<dyn KtRule>),*]
         }

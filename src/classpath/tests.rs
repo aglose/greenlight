@@ -541,6 +541,13 @@ fn coroutines() {
     let job = cp.class("kotlinx.coroutines.Job").unwrap();
     assert_eq!(job.companion.as_deref(), Some("Key"));
     assert!(shown(&job.members).contains(&"abstract suspend fun join(): kotlin.Unit".to_string()));
+    // `@Deprecated(level = HIDDEN)`, kept for old binaries: `CoroutineContext.cancel(cause: Throwable?)`
+    // and a member `Job.cancel(cause: Throwable?)`, beside the ones calls see.
+    let hidden = |of: &[Callable]| of.iter().filter(|c| &*c.name == "cancel" && c.flags & callable_flags::HIDDEN != 0).map(|c| c.to_string()).collect::<Vec<_>>();
+    let cancel = cp.callables("kotlinx.coroutines", "cancel");
+    assert!(hidden(&cancel).contains(&"@Deprecated fun kotlin.coroutines.CoroutineContext.cancel(cause: kotlin.Throwable? = ...): kotlin.Boolean".to_string()), "{:?}", shown(&cancel));
+    assert!(cancel.iter().any(|c| c.flags & callable_flags::HIDDEN == 0 && c.receiver.as_ref() == Some(&scope)));
+    assert!(!hidden(&job.members).is_empty() && hidden(&job.members).iter().all(|c| !c.contains("CancellationException")), "{:?}", shown(&job.members));
     assert_eq!(cp.failures(), 0);
 }
 

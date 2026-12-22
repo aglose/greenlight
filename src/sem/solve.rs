@@ -1291,9 +1291,14 @@ impl<'a> Sem<'a> {
 
     /// The candidates of a call, without those the compiler certainly does not choose: a member
     /// another candidate overrides, an extension another with the same parameters on a subclass
-    /// of its receiver class is more specific than (both of one library package), and those an
-    /// argument of a known type cannot be passed to.
-    pub(crate) fn narrow(&mut self, call: u32, cands: Vec<Cand>) -> Vec<Cand> {
+    /// of its receiver class is more specific than (both of one library package), a library's
+    /// top-level function `@Deprecated` at level `HIDDEN`, and those an argument of a known type
+    /// cannot be passed to.
+    pub(crate) fn narrow(&mut self, call: u32, mut cands: Vec<Cand>) -> Vec<Cand> {
+        let hidden = |c: &Cand| c.sig.decl.is_none() && !c.sig.member && c.sig.flags & super::stub::flag::HIDDEN != 0;
+        if cands.len() > 1 && cands.iter().any(hidden) && !cands.iter().all(hidden) {
+            cands.retain(|c| !hidden(c));
+        }
         if cands.len() < 2 {
             return cands;
         }

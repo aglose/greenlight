@@ -39,6 +39,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "androidx_appcompat",
     "androidx_lifecycle",
     "androidx_navigation",
+    "androidx_navigation_compose",
     "androidx_recyclerview",
     "androidx_startup",
     "androidx_uiautomator",

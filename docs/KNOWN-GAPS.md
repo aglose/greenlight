@@ -858,10 +858,9 @@ calendar set). A newer lint that knows a later requirement needs the constants o
   known.
 - **An external library that names the watch feature, without a build model** or with one that does not
   know the application's libraries (`--no-manifests`, a classpath Gradle could not resolve, files that
-  are gone) (`gap-target-sdk-libraries`, `target-sdk-aliases`,
-  `gap-target-sdk-watch-libraries`). greenlight does
-  not see its manifest and goes by its name. Most of Horologist's libraries name the feature
-  (0.8.4-alpha), and so do others for watches (`co.tryterra:terra-wearos`,
+  are gone) (`gap-target-sdk-libraries`, `target-sdk-aliases`, `gap-target-sdk-watch-libraries`).
+  greenlight does not see its manifest and goes by its name. Most of Horologist's libraries name the
+  feature (0.8.4-alpha), and so do others for watches (`co.tryterra:terra-wearos`,
   `org.jraf:android-wear-color-picker`, `com.github.fleker:hourglass-wear`,
   `fr.nicolaspomepuy.androidwearcrashreport:crashreport-wear`), so greenlight is silent on an
   application whose build script, the root project's, or that of a module it may be merged with has a

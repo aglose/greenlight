@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="GradleDeprecatedConfiguration"
+        severity="Warning"
+        message="`fooCompile` is deprecated; replace with `fooImplementation`"
+        category="Correctness"
+        priority="6"
+        summary="Deprecated Gradle Configuration"
+        explanation="Some Gradle configurations have been deprecated since Android Gradle Plugin 3.0.0 and will be removed in a future version of the Android Gradle Plugin."
+        url="https://d.android.com/r/tools/update-dependency-configurations"
+        urls="https://d.android.com/r/tools/update-dependency-configurations"
+        errorLine1="    fooCompile(&quot;com.example:a:1.0&quot;)"
+        errorLine2="    ~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="24"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="GradleDeprecatedConfiguration"
+        severity="Warning"
+        message="`fooProvided` is deprecated; replace with `fooCompileOnly`"
+        category="Correctness"
+        priority="6"
+        summary="Deprecated Gradle Configuration"
+        explanation="Some Gradle configurations have been deprecated since Android Gradle Plugin 3.0.0 and will be removed in a future version of the Android Gradle Plugin."
+        url="https://d.android.com/r/tools/update-dependency-configurations"
+        urls="https://d.android.com/r/tools/update-dependency-configurations"
+        errorLine1="    fooProvided(&quot;com.example:a:1.0&quot;)"
+        errorLine2="    ~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="25"
+            column="5"/>
+    </issue>
+
+
+    <issue
+        id="BomWithoutPlatform"
+        severity="Warning"
+        message="BOM should be added with a call to platform()"
+        category="Correctness"
+        priority="4"
+        summary="Using a BOM without platform call"
+        explanation="When including a BOM, the dependency&apos;s coordinates must be wrapped in a call to `platform()` for Gradle to interpret it correctly."
+        url="https://developer.android.com/r/tools/gradle-bom-docs"
+        urls="https://developer.android.com/r/tools/gradle-bom-docs"
+        errorLine1="    probeImplementation(&quot;$composeGroup:compose-bom:2024.01.00&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="36"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="BomWithoutPlatform"
+        severity="Warning"
+        message="BOM should be added with a call to platform()"
+        category="Correctness"
+        priority="4"
+        summary="Using a BOM without platform call"
+        explanation="When including a BOM, the dependency&apos;s coordinates must be wrapped in a call to `platform()` for Gradle to interpret it correctly."
+        url="https://developer.android.com/r/tools/gradle-bom-docs"
+        urls="https://developer.android.com/r/tools/gradle-bom-docs"
+        errorLine1="    probeImplementation(&quot;androidx.compose:compose-bom:&quot; + &quot;2024.01.00&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="37"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="BomWithoutPlatform"
+        severity="Warning"
+        message="BOM should be added with a call to platform()"
+        category="Correctness"
+        priority="4"
+        summary="Using a BOM without platform call"
+        explanation="When including a BOM, the dependency&apos;s coordinates must be wrapped in a call to `platform()` for Gradle to interpret it correctly."
+        url="https://developer.android.com/r/tools/gradle-bom-docs"
+        urls="https://developer.android.com/r/tools/gradle-bom-docs"
+        errorLine1="    probeImplementation(&quot;androidx.compose:compose-bom:&quot; + v)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="38"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="BomWithoutPlatform"
+        severity="Warning"
+        message="BOM should be added with a call to platform()"
+        category="Correctness"
+        priority="4"
+        summary="Using a BOM without platform call"
+        explanation="When including a BOM, the dependency&apos;s coordinates must be wrapped in a call to `platform()` for Gradle to interpret it correctly."
+        url="https://developer.android.com/r/tools/gradle-bom-docs"
+        urls="https://developer.android.com/r/tools/gradle-bom-docs"
+        errorLine1="    probeImplementation(&quot;&quot;&quot;androidx.compose:compose-bom:2024.01.00&quot;&quot;&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="39"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="KtxExtensionAvailable"
+        severity="Hint"
+        message="Add suffix `-ktx` to enable the Kotlin extensions for this library"
+        category="Productivity"
+        priority="4"
+        summary="KTX Extension Available"
+        explanation="Android KTX extensions augment some libraries with support for modern Kotlin language features like extension functions, extension properties, lambdas, named parameters, coroutines, and more.&#xA;&#xA;In Kotlin projects, use the KTX version of a library by replacing the dependency in your `build.gradle` file. For example, you can replace `androidx.fragment:fragment` with `androidx.fragment:fragment-ktx`."
+        url="https://developer.android.com/kotlin/ktx"
+        urls="https://developer.android.com/kotlin/ktx"
+        errorLine1="    probeImplementation(&quot;androidx.core:core:$v&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="28"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="KtxExtensionAvailable"
+        severity="Hint"
+        message="Add suffix `-ktx` to enable the Kotlin extensions for this library"
+        category="Productivity"
+        priority="4"
+        summary="KTX Extension Available"
+        explanation="Android KTX extensions augment some libraries with support for modern Kotlin language features like extension functions, extension properties, lambdas, named parameters, coroutines, and more.&#xA;&#xA;In Kotlin projects, use the KTX version of a library by replacing the dependency in your `build.gradle` file. For example, you can replace `androidx.fragment:fragment` with `androidx.fragment:fragment-ktx`."
+        url="https://developer.android.com/kotlin/ktx"
+        urls="https://developer.android.com/kotlin/ktx"
+        errorLine1="    probeImplementation(&quot;$group:core:1.12.0&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="29"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="KtxExtensionAvailable"
+        severity="Hint"
+        message="Add suffix `-ktx` to enable the Kotlin extensions for this library"
+        category="Productivity"
+        priority="4"
+        summary="KTX Extension Available"
+        explanation="Android KTX extensions augment some libraries with support for modern Kotlin language features like extension functions, extension properties, lambdas, named parameters, coroutines, and more.&#xA;&#xA;In Kotlin projects, use the KTX version of a library by replacing the dependency in your `build.gradle` file. For example, you can replace `androidx.fragment:fragment` with `androidx.fragment:fragment-ktx`."
+        url="https://developer.android.com/kotlin/ktx"
+        urls="https://developer.android.com/kotlin/ktx"
+        errorLine1="    probeImplementation(&quot;androidx.core:core:${&quot;1.12.0&quot;}&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="30"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="KtxExtensionAvailable"
+        severity="Hint"
+        message="Add suffix `-ktx` to enable the Kotlin extensions for this library"
+        category="Productivity"
+        priority="4"
+        summary="KTX Extension Available"
+        explanation="Android KTX extensions augment some libraries with support for modern Kotlin language features like extension functions, extension properties, lambdas, named parameters, coroutines, and more.&#xA;&#xA;In Kotlin projects, use the KTX version of a library by replacing the dependency in your `build.gradle` file. For example, you can replace `androidx.fragment:fragment` with `androidx.fragment:fragment-ktx`."
+        url="https://developer.android.com/kotlin/ktx"
+        urls="https://developer.android.com/kotlin/ktx"
+        errorLine1="    probeImplementation(&quot;androidx.core:core:[1.12.0,1.13.0)&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="31"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="KtxExtensionAvailable"
+        severity="Hint"
+        message="Add suffix `-ktx` to enable the Kotlin extensions for this library"
+        category="Productivity"
+        priority="4"
+        summary="KTX Extension Available"
+        explanation="Android KTX extensions augment some libraries with support for modern Kotlin language features like extension functions, extension properties, lambdas, named parameters, coroutines, and more.&#xA;&#xA;In Kotlin projects, use the KTX version of a library by replacing the dependency in your `build.gradle` file. For example, you can replace `androidx.fragment:fragment` with `androidx.fragment:fragment-ktx`."
+        url="https://developer.android.com/kotlin/ktx"
+        urls="https://developer.android.com/kotlin/ktx"
+        errorLine1="    probeImplementation(&quot;androidx.core:core:[1.12.0,1.13.0)!!1.12.0&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="32"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="KtxExtensionAvailable"
+        severity="Hint"
+        message="Add suffix `-ktx` to enable the Kotlin extensions for this library"
+        category="Productivity"
+        priority="4"
+        summary="KTX Extension Available"
+        explanation="Android KTX extensions augment some libraries with support for modern Kotlin language features like extension functions, extension properties, lambdas, named parameters, coroutines, and more.&#xA;&#xA;In Kotlin projects, use the KTX version of a library by replacing the dependency in your `build.gradle` file. For example, you can replace `androidx.fragment:fragment` with `androidx.fragment:fragment-ktx`."
+        url="https://developer.android.com/kotlin/ktx"
+        urls="https://developer.android.com/kotlin/ktx"
+        errorLine1="    probeImplementation(&quot;androidx.core:core:1.12.0!!1.12.0&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="33"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="KtxExtensionAvailable"
+        severity="Hint"
+        message="Add suffix `-ktx` to enable the Kotlin extensions for this library"
+        category="Productivity"
+        priority="4"
+        summary="KTX Extension Available"
+        explanation="Android KTX extensions augment some libraries with support for modern Kotlin language features like extension functions, extension properties, lambdas, named parameters, coroutines, and more.&#xA;&#xA;In Kotlin projects, use the KTX version of a library by replacing the dependency in your `build.gradle` file. For example, you can replace `androidx.fragment:fragment` with `androidx.fragment:fragment-ktx`."
+        url="https://developer.android.com/kotlin/ktx"
+        urls="https://developer.android.com/kotlin/ktx"
+        errorLine1="    probeImplementation(&quot;androidx.core:$coreVersion&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="35"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="KtxExtensionAvailable"
+        severity="Hint"
+        message="Add suffix `-ktx` to enable the Kotlin extensions for this library"
+        category="Productivity"
+        priority="4"
+        summary="KTX Extension Available"
+        explanation="Android KTX extensions augment some libraries with support for modern Kotlin language features like extension functions, extension properties, lambdas, named parameters, coroutines, and more.&#xA;&#xA;In Kotlin projects, use the KTX version of a library by replacing the dependency in your `build.gradle` file. For example, you can replace `androidx.fragment:fragment` with `androidx.fragment:fragment-ktx`."
+        url="https://developer.android.com/kotlin/ktx"
+        urls="https://developer.android.com/kotlin/ktx"
+        errorLine1="    probeImplementation(&quot;&quot;&quot;androidx.core:core:1.12.0&quot;&quot;&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="40"
+            column="25"/>
+    </issue>
+
+
+</issues>

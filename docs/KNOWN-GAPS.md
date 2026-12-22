@@ -427,6 +427,34 @@ repository (online, or its cached index; lint is silent when it has neither). gr
 the message differs until that constant is updated from
 `https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
 
+## `BomWithoutPlatform`, `GradleDeprecatedConfiguration`, `KtxExtensionAvailable` (`gradle_dsl.rs`)
+
+Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom`,
+`deprecated-config` and `ktx`, exact), for a module's `build.gradle.kts`.
+`tests/fixtures/lint/gradle/gap-names` shows what is left to lint:
+
+- **A coordinate that needs evaluating.** A template before the last colon (`"$group:core:1.0"`),
+  or for a BOM a value that is not one string template (`"…:compose-bom:" + v`).
+  `KtxExtensionAvailable` needs the version too: `"androidx.core:core:$v"` and a range
+  (`[1.12.0,1.13.0)`) are misses.
+- **`GradleDeprecatedConfiguration` of a `compile` configuration outside tests**, where greenlight
+  does not know the module's type: lint's message offers `api` as well when another module can
+  consume the module (a library, a dynamic feature, an application with dynamic features). An
+  application has them when a `com.android.dynamic-feature` module depends on it. That none does
+  is taken from the build model (`.greenlight/model`); without one, only when `dynamicFeatures`
+  is not in its script and every plugin it applies is Android's, Google's or Kotlin's (another one
+  may set them). A library's or a feature's type is its plugin's, or the model's.
+- **`KtxExtensionAvailable` of a version published after greenlight's table.** lint looks for the
+  `-ktx` artifact of the very version in Google's Maven repository. greenlight has the versions in
+  `src/rules/lint/gradle_ktx.rs` (read on 2026-12-22, how to read them again is written there); a
+  published version stays published, so an old table only misses. It answers as lint does online,
+  or with its cached index: with neither, lint has only the few versions it ships (`gradle lint
+  --offline` finds 5 of the 36 in `ktx/app`), and greenlight reports the others all the same.
+- **`KtxExtensionAvailable` where the Kotlin plugin is declared `apply false` in the module's own
+  script**, or, without a model, where `gradle.properties` names
+  `kotlin.stdlib.default.dependency` or the script may exclude the standard library: lint asks
+  the resolved dependencies.
+
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 
 detekt reports the first `DEPRECATION` warning the compiler puts on each element. greenlight

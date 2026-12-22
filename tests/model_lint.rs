@@ -1658,6 +1658,60 @@ dependencies {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `GradleDeprecatedConfiguration` and `KtxExtensionAvailable` ask the build model first: whether
+/// the application has a dynamic feature, and whether the module has the Kotlin standard library.
+#[test]
+fn deprecated_configurations_and_ktx_ask_the_model() {
+    let dir = temp_dir("gradle-names");
+    write_file(&dir, "settings.gradle.kts", "include(\":app\", \":feature\")\n");
+    let script = |plugin: &str| {
+        format!(
+            r#"plugins {{
+    id("{plugin}")
+    id("kotlin-android")
+}}
+dependencies {{
+    fooCompile("androidx.core:core:1.12.0")
+}}
+"#
+        )
+    };
+    write_file(&dir, "app/build.gradle.kts", &script("com.android.application"));
+    write_file(&dir, "feature/build.gradle.kts", &script("com.example.feature").replace("dependencies", "android { }\ndependencies"));
+
+    let stdlib = Artifact { coordinates: "org.jetbrains.kotlin:kotlin-stdlib:2.2.10".into(), path: dir.join("stdlib.jar") };
+    let core = Artifact { coordinates: "androidx.core:core:1.12.0".into(), path: dir.join("core.aar") };
+    let module = |name: &str, kind: &str, deps: &[&str], compile: Vec<usize>, test: Vec<usize>| Module {
+        path: format!(":{name}"),
+        dir: name.into(),
+        kind: Some(kind.into()),
+        project_deps: deps.iter().map(|d| d.to_string()).collect(),
+        classpaths: vec![("debugCompileClasspath".into(), compile), ("debugUnitTestCompileClasspath".into(), test)],
+        ..Module::default()
+    };
+    let model = Arc::new(Model {
+        key: key::staleness_key(&dir),
+        artifacts: vec![stdlib, core],
+        modules: vec![module("app", "app", &[], vec![0, 1], vec![0, 1]), module("feature", "feature", &[":app"], vec![1], vec![0, 1])],
+        ..Model::default()
+    });
+    let run = |model: Option<&Arc<Model>>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["GradleDeprecatedConfiguration".into(), "KtxExtensionAvailable".into()];
+        cfg.model = model.cloned();
+        let r = Engine::new(cfg).run();
+        r.findings.iter().map(|f| format!("{}:{}:{} {}", r.files[f.file as usize].rel, f.line, f.col, f.msg)).collect::<Vec<_>>()
+    };
+    let either = "`fooCompile` is deprecated; replace with either `fooApi` to maintain current behavior, or `fooImplementation` to improve build performance by not sharing this dependency transitively.";
+    let ktx = "Add suffix `-ktx` to enable the Kotlin extensions for this library";
+    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:6:5 {either}"), format!("app/build.gradle.kts:6:16 {ktx}"), format!("feature/build.gradle.kts:7:5 {either}")]);
+    // Without it the application's script is all there is to go by, and what the other module is
+    // only its convention plugin knows.
+    assert_eq!(run(None), ["app/build.gradle.kts:6:5 `fooCompile` is deprecated; replace with `fooImplementation`".to_string(), format!("app/build.gradle.kts:6:16 {ktx}")]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn manifest_app_indexing_overrides_wearable_and_mock_location() {
     let dir = temp_dir("manifest-model-checks");

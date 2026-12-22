@@ -430,20 +430,25 @@ the message differs until that constant is updated from
 ## `BomWithoutPlatform`, `GradleDeprecatedConfiguration`, `KtxExtensionAvailable` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom`,
-`deprecated-config` and `ktx`, exact), for a module's `build.gradle.kts`.
+`deprecated-config`, `ktx` and `names-forms`, exact), for a module's `build.gradle.kts`.
 `tests/fixtures/lint/gradle/gap-names` shows what is left to lint:
 
-- **A coordinate that needs evaluating.** A template before the last colon (`"$group:core:1.0"`),
-  or for a BOM a value that is not one string template (`"…:compose-bom:" + v`).
-  `KtxExtensionAvailable` needs the version too: `"androidx.core:core:$v"` and a range
-  (`[1.12.0,1.13.0)`) are misses.
+- **A coordinate that needs evaluating.** A template or an escape before the last colon
+  (`"$group:core:1.0"`), or for a BOM a version that may bring a colon of its own (`":"` in the
+  initializer of what it names, `\u003a`). `KtxExtensionAvailable` needs the version too:
+  `"androidx.core:core:$v"`, a range (`[1.12.0,1.13.0)`) and another spelling of a published
+  version (`1.12.00`) are misses.
+- **A dependency in `return@label …`, or in an anonymous function** (`dependencies(fun … { … })`).
 - **`GradleDeprecatedConfiguration` of a `compile` configuration outside tests**, where greenlight
   does not know the module's type: lint's message offers `api` as well when another module can
-  consume the module (a library, a dynamic feature, an application with dynamic features). An
-  application has them when a `com.android.dynamic-feature` module depends on it. That none does
-  is taken from the build model (`.greenlight/model`); without one, only when `dynamicFeatures`
-  is not in its script and every plugin it applies is Android's, Google's or Kotlin's (another one
-  may set them). A library's or a feature's type is its plugin's, or the model's.
+  consume the module (a library, a dynamic feature, an application whose `dynamicFeatures` are not
+  empty). They are not when neither the application's script nor a plugin that is not Android's,
+  Google's or Kotlin's can set them, or when no `com.android.dynamic-feature` module depends on the
+  application in the build model (`.greenlight/model`); they are when one does and the script uses
+  the name `dynamicFeatures`. A library's or a feature's type is its plugin's, or the model's.
+- **A multiplatform module whose convention plugin applies `com.android.lint`.** Without that
+  plugin a `com.android.kotlin.multiplatform.library` module has no lint task, so greenlight is
+  silent unless the script applies both.
 - **`KtxExtensionAvailable` of a version published after greenlight's table.** lint looks for the
   `-ktx` artifact of the very version in Google's Maven repository. greenlight has the versions in
   `src/rules/lint/gradle_ktx.rs` (read on 2026-12-22, how to read them again is written there); a
@@ -452,8 +457,8 @@ Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom
   --offline` finds 5 of the 36 in `ktx/app`), and greenlight reports the others all the same.
 - **`KtxExtensionAvailable` where the Kotlin plugin is declared `apply false` in the module's own
   script**, or, without a model, where `gradle.properties` names
-  `kotlin.stdlib.default.dependency` or the script may exclude the standard library: lint asks
-  the resolved dependencies.
+  `kotlin.stdlib.default.dependency`, or the script or the root project's may exclude the standard
+  library: lint asks the resolved dependencies.
 
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 

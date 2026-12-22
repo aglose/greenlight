@@ -279,10 +279,15 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
                 out.fact(super::SCRIPT_DESUGAR, node, f.span(at).0, &version, alias, b"", compile_sdk);
             }
             Out::Bom(at, alias) => out.fact(super::SCRIPT_BOM, node, f.span(at).0, &alias, b"", b"", 0),
-            Out::DeprecatedConfiguration(at, name) => out.fact(super::SCRIPT_CONFIGURATION, node, f.span(at).0, &name, b"", b"", u64::from(contains(f.src, b"dynamicFeatures"))),
+            Out::DeprecatedConfiguration(at, name) => {
+                let features = match contains(f.src, b"dynamicFeatures") {
+                    false => 0,
+                    true => 1 + u64::from((0..tree.len()).any(|n| tree.k(n) == K::NameRef && f.text(n) == b"dynamicFeatures")),
+                };
+                out.fact(super::SCRIPT_CONFIGURATION, node, f.span(at).0, &name, b"", b"", features);
+            }
             Out::Ktx(at) => {
-                // `exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")`, maybe.
-                let excluded = contains(f.src, b"kotlin-stdlib") && contains(f.src, b"exclude");
+                let excluded = may_exclude_kotlin_stdlib(f.src);
                 out.fact(super::SCRIPT_KTX, node, f.span(at).0, &v.state.plugin_aliases, b"", b"", u64::from(v.state.kotlin_android_applied) | u64::from(excluded) << 1);
             }
         }
@@ -300,13 +305,15 @@ impl Visit<'_, '_> {
 
     /// `getSurroundingNamedBlock`: the call whose lambda this node is a statement of, looking
     /// past the binary expressions and calls around it, and an annotation on the statement
-    /// (`@Suppress("X") implementation(…)`, which lint's visitor reaches all the same).
+    /// (`@Suppress("X") implementation(…)`, which lint's visitor reaches all the same). `a ?: b` is
+    /// no binary expression to UAST: a call in one is in no block.
     fn surrounding_call(&self, n: u32) -> Option<u32> {
         let tree = self.f.tree;
         let mut x = n;
         loop {
             let p = tree.parent_of(x)?;
             match tree.k(p) {
+                K::Binary if self.f.op_kind(p) == T::Elvis => return None,
                 K::Binary | K::Call | K::ValueArgument | K::ValueArgumentList | K::LambdaArgument => x = p,
                 K::Annotated if tree.last_child(p) == Some(x) => x = p,
                 K::Block => return self.lambda_call(p),
@@ -346,7 +353,8 @@ impl Visit<'_, '_> {
     fn is_statement_of_lambda(&self, call: u32) -> bool {
         let tree = self.f.tree;
         let mut x = call;
-        while let Some(p) = tree.parent_of(x).filter(|&p| tree.k(p) == K::Binary || tree.k(p) == K::Annotated && tree.last_child(p) == Some(x)) {
+        let is_binary = |p: u32| tree.k(p) == K::Binary && self.f.op_kind(p) != T::Elvis;
+        while let Some(p) = tree.parent_of(x).filter(|&p| is_binary(p) || tree.k(p) == K::Annotated && tree.last_child(p) == Some(x)) {
             x = p;
         }
         tree.parent_of(x).is_some_and(|b| tree.k(b) == K::Block && self.lambda_call(b).is_some())
@@ -445,13 +453,14 @@ impl Visit<'_, '_> {
         let lambda = tree.child(call, K::LambdaArgument);
         self.method_call(call, name, parent.as_deref(), &args, lambda);
 
-        // "Some sort of DSL property": one unnamed argument that is no lambda.
+        // "Some sort of DSL property": one unnamed argument that is no lambda (nor, to UAST the
+        // same, an anonymous function).
         let (&[arg], None) = (&args[..], lambda) else { return };
         if is_named_arg(f, arg) {
             return;
         }
         let Some(value) = arg_expression(f, arg) else { return };
-        if tree.k(value) == K::Lambda || !self.is_statement_of_lambda(call) {
+        if matches!(tree.k(value), K::Lambda | K::Fun) || !self.is_statement_of_lambda(call) {
             return;
         }
         let property_at = tree.first_child(call).unwrap_or(call);
@@ -566,7 +575,7 @@ impl Visit<'_, '_> {
             match property {
                 b"alias" => {
                     self.state.alias = true;
-                    if let Some(alias) = text.strip_prefix(b"libs.plugins.").filter(|_| !self.is_not_applied(statement)) {
+                    if let Some(alias) = text.strip_prefix(b"libs.plugins.").filter(|a| is_accessor(a) && !self.is_not_applied(statement)) {
                         self.state.plugin_aliases.extend_from_slice(alias);
                         self.state.plugin_aliases.push(b' ');
                     }
@@ -623,7 +632,9 @@ impl Visit<'_, '_> {
         // `checkDeprecatedConfigurations`. lint asks for the Android Gradle Plugin 3.0.0 or later,
         // and lint 9.6 runs with no other.
         if DEPRECATED_CONFIGURATIONS.iter().any(|(old, _)| replace_configuration(configuration, old, "").is_some()) {
-            self.found.push((statement, Out::DeprecatedConfiguration(property_at, configuration.to_vec())));
+            // `@Suppress("X") fooCompile = …`: the annotation is around the name.
+            let name = if f.tree.k(property_at) == K::Annotated { f.tree.last_child(property_at).unwrap_or(property_at) } else { property_at };
+            self.found.push((name, Out::DeprecatedConfiguration(property_at, configuration.to_vec())));
         }
         // `^files\(['"].*["']\)$`
         if text.starts_with(b"files(") && text.len() >= 9 && matches!(text[6], b'"' | b'\'') && text.ends_with(b")") && matches!(text[text.len() - 2], b'"' | b'\'') && !text.contains(&b'\n') {
@@ -653,9 +664,11 @@ impl Visit<'_, '_> {
             && !text.starts_with(b"enforcedPlatform(")
         {
             if let Some(alias) = text.strip_prefix(b"libs.") {
-                self.found.push((statement, Out::Bom(value, alias.to_vec())));
+                if is_accessor(alias) {
+                    self.found.push((value, Out::Bom(value, alias.to_vec())));
+                }
             } else if names_one_of(f, at, BOMS) {
-                self.found.push((statement, Out::Bom(value, Vec::new())));
+                self.found.push((value, Out::Bom(value, Vec::new())));
             }
         }
         let Some(dependency) = literal(f, at).filter(|d| f.text(at).len() > 2 && !d.is_empty()) else { return };
@@ -892,27 +905,37 @@ fn append(f: &KtFile, e: u32, out: &mut Vec<u8>) -> bool {
 }
 
 /// Whether the dependency string's `group:name` (all before its last `:`) is one of a list. A
-/// template may stand for the version: whatever lint evaluates it to follows the last colon, so
-/// long as it brings no colon of its own.
+/// template, or what is added to a string (`"…:" + version`), may stand for the version: whatever
+/// lint evaluates it to follows the last colon, so long as it brings no colon of its own.
 fn names_one_of(f: &KtFile, e: u32, list: &[&str]) -> bool {
-    let tree = f.tree;
-    if tree.k(e) != K::StringTemplate || f.text(e).len() <= 2 {
-        return literal(f, e).is_some_and(|d| before_last_colon_in(&d, list));
-    }
     let mut rendered = Vec::new();
-    for entry in tree.children(e) {
-        match tree.k(entry) {
-            K::LiteralStringEntry => rendered.extend_from_slice(f.text(entry)),
-            K::ShortTemplateEntry | K::LongTemplateEntry => {
-                if f.text(entry).contains(&b':') || may_hold_colon(f, entry) {
-                    return false;
-                }
-                rendered.extend_from_slice(b"${}");
+    // lint takes a value for a string when it starts with a quote.
+    f.text(e).len() > 2 && f.text(e).starts_with(b"\"") && render(f, e, &mut rendered) && before_last_colon_in(&rendered, list)
+}
+
+/// A string as lint puts it together, with `${}` for what it would have to evaluate. `false` when
+/// that may have a colon.
+fn render(f: &KtFile, e: u32, out: &mut Vec<u8>) -> bool {
+    let tree = f.tree;
+    match tree.k(e) {
+        K::Binary if f.op_kind(e) == T::Plus => tree.children(e).filter(|&c| tree.k(c) != K::OperationRef).all(|c| render(f, c, out)),
+        K::StringTemplate => tree.children(e).all(|entry| match tree.k(entry) {
+            K::LiteralStringEntry => {
+                out.extend_from_slice(f.text(entry));
+                true
             }
-            _ => return false,
+            K::EscapeStringEntry => {
+                out.extend_from_slice(f.text(entry));
+                // `\u003a` is a colon.
+                !f.text(entry).starts_with(b"\\u")
+            }
+            _ => render(f, entry, out),
+        }),
+        _ => {
+            out.extend_from_slice(b"${}");
+            !f.text(e).contains(&b':') && !may_hold_colon(f, e)
         }
     }
-    before_last_colon_in(&rendered, list)
 }
 
 fn before_last_colon_in(dependency: &[u8], list: &[&str]) -> bool {
@@ -920,10 +943,22 @@ fn before_last_colon_in(dependency: &[u8], list: &[&str]) -> bool {
     list.iter().any(|p| p.as_bytes() == &dependency[..i])
 }
 
-/// Whether a name a template uses is declared in the script with a value that has a colon.
-fn may_hold_colon(f: &KtFile, entry: u32) -> bool {
+/// Whether a script may take the Kotlin standard library off a classpath:
+/// `exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")`, or the whole group.
+pub fn may_exclude_kotlin_stdlib(script: &[u8]) -> bool {
+    contains(script, b"exclude") && (contains(script, b"kotlin-stdlib") || contains(script, b"\"org.jetbrains.kotlin\""))
+}
+
+/// Whether an alias as a script writes it is one lint looks up: it reads the catalog's `-` and `_`
+/// as `.`, not the script's.
+fn is_accessor(alias: &[u8]) -> bool {
+    !alias.iter().any(|b| matches!(b, b'-' | b'_'))
+}
+
+/// Whether a name an expression uses is declared in the script with a value that has a colon.
+fn may_hold_colon(f: &KtFile, e: u32) -> bool {
     let tree = f.tree;
-    tree.descendants(entry).filter(|&n| tree.k(n) == K::NameRef).any(|name| {
+    std::iter::once(e).chain(tree.descendants(e)).filter(|&n| tree.k(n) == K::NameRef).any(|name| {
         (0..tree.len()).any(|p| tree.k(p) == K::Property && f.name(p) == Some(f.text(name)) && initializer(f, p).is_some_and(|i| f.text(i).contains(&b':')))
     })
 }

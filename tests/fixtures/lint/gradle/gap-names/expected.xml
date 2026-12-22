@@ -52,24 +52,6 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="36"
-            column="25"/>
-    </issue>
-
-    <issue
-        id="BomWithoutPlatform"
-        severity="Warning"
-        message="BOM should be added with a call to platform()"
-        category="Correctness"
-        priority="4"
-        summary="Using a BOM without platform call"
-        explanation="When including a BOM, the dependency&apos;s coordinates must be wrapped in a call to `platform()` for Gradle to interpret it correctly."
-        url="https://developer.android.com/r/tools/gradle-bom-docs"
-        urls="https://developer.android.com/r/tools/gradle-bom-docs"
-        errorLine1="    probeImplementation(&quot;androidx.compose:compose-bom:&quot; + &quot;2024.01.00&quot;)"
-        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="lib/build.gradle.kts"
             line="37"
             column="25"/>
     </issue>
@@ -84,11 +66,29 @@
         explanation="When including a BOM, the dependency&apos;s coordinates must be wrapped in a call to `platform()` for Gradle to interpret it correctly."
         url="https://developer.android.com/r/tools/gradle-bom-docs"
         urls="https://developer.android.com/r/tools/gradle-bom-docs"
-        errorLine1="    probeImplementation(&quot;androidx.compose:compose-bom:&quot; + v)"
-        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        errorLine1="    probeImplementation(&quot;androidx.compose:compose-bom:\u0032024.01.00&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
             line="38"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="BomWithoutPlatform"
+        severity="Warning"
+        message="BOM should be added with a call to platform()"
+        category="Correctness"
+        priority="4"
+        summary="Using a BOM without platform call"
+        explanation="When including a BOM, the dependency&apos;s coordinates must be wrapped in a call to `platform()` for Gradle to interpret it correctly."
+        url="https://developer.android.com/r/tools/gradle-bom-docs"
+        urls="https://developer.android.com/r/tools/gradle-bom-docs"
+        errorLine1="    probeImplementation(&quot;androidx.compose:compose-bom:$joined&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="39"
             column="25"/>
     </issue>
 
@@ -106,8 +106,26 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="39"
+            line="40"
             column="25"/>
+    </issue>
+
+    <issue
+        id="BomWithoutPlatform"
+        severity="Warning"
+        message="BOM should be added with a call to platform()"
+        category="Correctness"
+        priority="4"
+        summary="Using a BOM without platform call"
+        explanation="When including a BOM, the dependency&apos;s coordinates must be wrapped in a call to `platform()` for Gradle to interpret it correctly."
+        url="https://developer.android.com/r/tools/gradle-bom-docs"
+        urls="https://developer.android.com/r/tools/gradle-bom-docs"
+        errorLine1="dependencies(fun DependencyHandlerScope.() { probeImplementation(&quot;androidx.compose:compose-bom:2024.01.00&quot;) })"
+        errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build.gradle.kts"
+            line="44"
+            column="66"/>
     </issue>
 
     <issue
@@ -124,7 +142,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="28"
+            line="29"
             column="25"/>
     </issue>
 
@@ -142,7 +160,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="29"
+            line="30"
             column="25"/>
     </issue>
 
@@ -160,7 +178,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="30"
+            line="31"
             column="25"/>
     </issue>
 
@@ -178,7 +196,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="31"
+            line="32"
             column="25"/>
     </issue>
 
@@ -196,7 +214,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="32"
+            line="33"
             column="25"/>
     </issue>
 
@@ -214,7 +232,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="33"
+            line="34"
             column="25"/>
     </issue>
 
@@ -232,7 +250,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="35"
+            line="36"
             column="25"/>
     </issue>
 
@@ -250,7 +268,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="lib/build.gradle.kts"
-            line="40"
+            line="41"
             column="25"/>
     </issue>
 

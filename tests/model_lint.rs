@@ -1676,7 +1676,8 @@ dependencies {{
 "#
         )
     };
-    write_file(&dir, "app/build.gradle.kts", &script("com.android.application"));
+    let app = |plugin: &str, android: &str| write_file(&dir, "app/build.gradle.kts", &script(plugin).replace("dependencies", &format!("{android}\ndependencies")));
+    app("com.android.application", "android { dynamicFeatures += setOf(\":feature\") }");
     write_file(&dir, "feature/build.gradle.kts", &script("com.example.feature").replace("dependencies", "android { }\ndependencies"));
 
     let stdlib = Artifact { coordinates: "org.jetbrains.kotlin:kotlin-stdlib:2.2.10".into(), path: dir.join("stdlib.jar") };
@@ -1705,10 +1706,23 @@ dependencies {{
     };
     let either = "`fooCompile` is deprecated; replace with either `fooApi` to maintain current behavior, or `fooImplementation` to improve build performance by not sharing this dependency transitively.";
     let ktx = "Add suffix `-ktx` to enable the Kotlin extensions for this library";
-    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:6:5 {either}"), format!("app/build.gradle.kts:6:16 {ktx}"), format!("feature/build.gradle.kts:7:5 {either}")]);
-    // Without it the application's script is all there is to go by, and what the other module is
-    // only its convention plugin knows.
-    assert_eq!(run(None), ["app/build.gradle.kts:6:5 `fooCompile` is deprecated; replace with `fooImplementation`".to_string(), format!("app/build.gradle.kts:6:16 {ktx}")]);
+    let plain = "`fooCompile` is deprecated; replace with `fooImplementation`";
+    let feature = format!("feature/build.gradle.kts:7:5 {either}");
+    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:5 {either}"), format!("app/build.gradle.kts:7:16 {ktx}"), feature.clone()]);
+    // Without it, only the other module's convention plugin knows what that module is.
+    assert_eq!(run(None), [format!("app/build.gradle.kts:7:16 {ktx}")]);
+    // lint reads `dynamicFeatures`: that a dynamic feature depends on the application is not enough.
+    app("com.android.application", "android { }");
+    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:5 {plain}"), format!("app/build.gradle.kts:7:16 {ktx}"), feature.clone()]);
+    assert_eq!(run(None), [format!("app/build.gradle.kts:7:5 {plain}"), format!("app/build.gradle.kts:7:16 {ktx}")]);
+    // A convention plugin may set them.
+    app("com.example.application", "android { }");
+    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:16 {ktx}"), feature.clone()]);
+    app("com.android.application", "android { } // dynamicFeatures");
+    assert_eq!(run(Some(&model)), [format!("app/build.gradle.kts:7:16 {ktx}"), feature]);
+    // The root project's script may take the standard library off every module's classpath.
+    write_file(&dir, "build.gradle.kts", "subprojects { configurations.configureEach { exclude(group = \"org.jetbrains.kotlin\", module = \"kotlin-stdlib\") } }\n");
+    assert_eq!(run(None), [] as [&str; 0]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

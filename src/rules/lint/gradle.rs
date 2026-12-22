@@ -206,8 +206,8 @@ const SCRIPT_DESUGAR: u16 = 7;
 /// (`BomWithoutPlatform`): `a` = empty, or the alias (as an accessor) of a library of the `libs`
 /// catalog, which says whether it is a BOM.
 const SCRIPT_BOM: u16 = 8;
-/// A deprecated configuration (`GradleDeprecatedConfiguration`): `a` = its name, `n` = 1 when the
-/// script names `dynamicFeatures`.
+/// A deprecated configuration (`GradleDeprecatedConfiguration`): `a` = its name, `n` = 2 when the
+/// script uses the name `dynamicFeatures`, 1 when it only has it in a comment or a string.
 const SCRIPT_CONFIGURATION: u16 = 9;
 /// A library with a `-ktx` artifact of its version (`KtxExtensionAvailable`): `a` = the aliases of
 /// the `libs` catalog's plugins the script applies, each before a space; `n` = bit 0 when it
@@ -410,8 +410,13 @@ impl LintCheck for Check {
                 out.report(&dsl::CORE_LIB_DESUGARING_V1, fact, message);
             }
         }
-        // lint does not run in a `com.android.test` module.
-        let runs_lint = |fact: &&Fact| module_kind(p, p.module(fact.file)) != Some("test");
+        // lint does not run in a `com.android.test` module, nor in one of the multiplatform library
+        // plugin that does not apply `com.android.lint` too.
+        let runs_lint = |fact: &&Fact| {
+            let module = p.module(fact.file);
+            let applies = |id: &str| p.module_info.get(module as usize).is_some_and(|m| m.plugins.iter().any(|p| p == id));
+            module_kind(p, module) != Some("test") && (!applies("com.android.kotlin.multiplatform.library") || applies("com.android.lint"))
+        };
         for fact in p.own(SCRIPT_BOM).iter().filter(runs_lint) {
             let alias = p.str(fact.a);
             let coordinate = || p.version_catalog()?.library(alias)?.lint.as_ref()?.coordinate.as_deref();
@@ -949,17 +954,21 @@ fn module_kind<'a>(p: &'a Project, module: u32) -> Option<&'a str> {
     }
     let plugins = &p.module_info.get(module as usize)?.plugins;
     let mut android = plugins.iter().filter(|id| id.starts_with("com.android."));
-    [("com.android.application", "app"), ("com.android.library", "lib"), ("com.android.dynamic-feature", "feature"), ("com.android.test", "test")]
+    let mut kinds = [("com.android.application", "app"), ("com.android.library", "lib"), ("com.android.dynamic-feature", "feature"), ("com.android.test", "test")]
         .iter()
-        .find(|(id, _)| plugins.iter().any(|p| p == id))
-        .map(|(_, kind)| *kind)
-        .or_else(|| (android.next()? == "com.android.lint" && android.next().is_none()).then_some("jvm"))
+        .filter(|(id, _)| plugins.iter().any(|p| p == id));
+    match (kinds.next(), kinds.next()) {
+        (Some((_, kind)), None) => Some(kind),
+        (None, _) => (android.next()? == "com.android.lint" && android.next().is_none()).then_some("jvm"),
+        // Which of them the build applies is not in the script.
+        _ => None,
+    }
 }
 
 /// `suggestApiConfigurationUse` for the module of a `SCRIPT_CONFIGURATION` fact, by its type:
-/// whether another module can consume it. An application can be when it has dynamic features,
-/// which depend on it. `None` when greenlight cannot tell: without the build model, a plugin that
-/// is not Android's, Google's or Kotlin's may set them out of its sight.
+/// whether another module can consume it. An application can be when its `dynamicFeatures` are
+/// not empty (that a dynamic feature depends on it is not enough). `None` when greenlight cannot
+/// tell: a plugin that is not Android's, Google's or Kotlin's may set them out of its sight.
 fn suggest_api(p: &Project, fact: &Fact) -> Option<bool> {
     const VENDORS: &[&str] = &["com.android.", "com.google.", "androidx.", "org.jetbrains.kotlin.", "kotlin-"];
     let module = p.module(fact.file);
@@ -967,11 +976,14 @@ fn suggest_api(p: &Project, fact: &Fact) -> Option<bool> {
         "lib" | "feature" | "jvm" => Some(true),
         "app" => {
             let is_feature = |m: usize| p.module_info[m].dependencies.contains(&module) && module_kind(p, m as u32) == Some("feature");
-            if (0..p.module_info.len()).any(is_feature) {
-                return Some(true);
+            let has_feature = (0..p.module_info.len()).any(is_feature);
+            let known = || p.module_info[module as usize].plugins.iter().all(|id| VENDORS.iter().any(|v| id.starts_with(v)));
+            match fact.n {
+                2 if has_feature => Some(true),
+                0 if known() => Some(false),
+                // Each of its dynamic features depends on it.
+                _ => (p.model.is_some() && !has_feature).then_some(false),
             }
-            let known = || fact.n == 0 && p.module_info[module as usize].plugins.iter().all(|id| VENDORS.iter().any(|v| id.starts_with(v)));
-            (p.model.is_some() || known()).then_some(false)
         }
         _ => None,
     }
@@ -991,7 +1003,7 @@ fn applies_kotlin_android(p: &Project, fact: &Fact) -> bool {
 
 /// Whether the main artifact of a `SCRIPT_KTX` fact's module depends on the Kotlin standard
 /// library: what the build model says; else yes, since the Kotlin plugin adds it, unless
-/// `gradle.properties` turns that off or the script may exclude it.
+/// `gradle.properties` turns that off, or the script or the root project's may exclude it.
 fn has_kotlin_stdlib(p: &Project, fact: &Fact) -> bool {
     let Some(dir) = p.modules.get(p.module(fact.file) as usize) else { return false };
     if let Some(model) = p.model.as_deref() {
@@ -1003,7 +1015,8 @@ fn has_kotlin_stdlib(p: &Project, fact: &Fact) -> bool {
         }
     }
     let turned_off = |properties: std::path::PathBuf| std::fs::read_to_string(properties).is_ok_and(|text| text.contains("kotlin.stdlib.default.dependency"));
-    fact.n & 2 == 0 && !turned_off(p.root.join("gradle.properties")) && !turned_off(p.root.join(dir).join("gradle.properties"))
+    let excluded = || std::fs::read(p.root.join("build.gradle.kts")).is_ok_and(|text| dsl::may_exclude_kotlin_stdlib(&text));
+    fact.n & 2 == 0 && !turned_off(p.root.join("gradle.properties")) && !turned_off(p.root.join(dir).join("gradle.properties")) && !excluded()
 }
 
 /// Resolve a `DECLARED_DEP` fact to `group:artifact` (from literal string or version catalog).

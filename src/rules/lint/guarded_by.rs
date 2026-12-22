@@ -333,6 +333,11 @@ fn is_class_like(f: &KtFile, n: u32) -> bool {
     }
 }
 
+/// Whether a class is what a `when` branch ends with, where UAST has nothing for it.
+fn is_lost(f: &KtFile, class: u32) -> bool {
+    f.tree.parent_of(class).is_some_and(|b| f.tree.k(b) == K::Block && f.tree.last_child(b) == Some(class) && f.tree.parent_of(b).is_some_and(|w| f.tree.k(w) == K::WhenEntry))
+}
+
 fn is_odd(f: &KtFile, n: u32) -> bool {
     is_expected(f, n) || [Soft::Actual, Soft::External].iter().any(|&m| f.has_modifier(n, m))
 }
@@ -1274,9 +1279,61 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     /// Whether what a member is taken from is what the resolver says it is.
     fn is_there(&mut self, n: u32, at: At) -> bool {
         match self.qualified(n) {
-            Some((_, recv)) => self.is_sound(recv),
+            // What a member extension is called on is not what has it.
+            Some((_, recv)) if self.read(at.0, |f| psi::receiver_type(f, at.1).is_some()) => self.is_sound(recv) && self.is_in_reach(n, at),
+            Some((_, recv)) => self.is_sound(recv) && self.is_shown(recv, at),
             None => self.is_in_reach(n, at) && self.lambdas_are_sound(n),
         }
+    }
+
+    /// Whether the receiver `recv` of a name or call shows the member `at`.
+    fn is_shown(&mut self, recv: u32, at: At) -> bool {
+        if self.f.tree.k(recv) == K::Super {
+            return !self.read(at.0, |f| f.has_modifier(at.1, Soft::Private));
+        }
+        let class = if self.f.tree.k(recv) == K::This {
+            self.this_class(recv)
+        } else {
+            match self.cx.sem.qualifier(recv) {
+                Qual::Value => match self.cx.sem.type_of(recv) {
+                    Ty::Param { .. } => return true,
+                    t => self.class_of(&t),
+                },
+                // An object, or a class for its companion object.
+                Qual::Class(c) => match self.class_of(&ty::cls(&c)) {
+                    Some(C::Src(c)) => Some(C::Src(self.class(c).companion.map_or(c, |k| (c.0, k)))),
+                    c => c,
+                },
+                _ => return true,
+            }
+        };
+        self.shows(recv, class.as_ref(), at)
+    }
+
+    /// Whether a receiver of the class `c` has the member `at` for what stands at `n`. A subclass
+    /// does not have the private ones, and a class does not see the protected ones of a value
+    /// that is not of the class itself.
+    fn shows(&mut self, n: u32, c: Option<&C>, at: At) -> bool {
+        let (owner, private, protected) = self.read(at.0, |f| (owner_of(f, at.1), f.has_modifier(at.1, Soft::Private), f.has_modifier(at.1, Soft::Protected)));
+        let Owner::Class(owner) = owner else { return true };
+        if !private && !protected {
+            return true;
+        }
+        let Some(c) = c else { return false };
+        let owner = (at.0, owner);
+        if private || self.class(owner).shape == Shape::Companion {
+            return *c == C::Src(owner);
+        }
+        let mut around = class_around(self.f, n);
+        while let Some(x) = around {
+            let x = C::Src((self.cur, x));
+            if x == C::Src(owner) || self.inherits(&x, &C::Src(owner)) == Some(true) && self.inherits(c, &x) == Some(true) {
+                return true;
+            }
+            let C::Src((_, x)) = x else { break };
+            around = class_around(self.f, x);
+        }
+        false
     }
 
     /// Whether the type of an expression hangs on no name that the resolver takes for another
@@ -1300,22 +1357,16 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 },
                 Val::Local(Local::It(_)) => self.lambdas_are_sound(e),
                 Val::Local(_) => true,
-                val => {
-                    let decl = match &val {
-                        Val::Member(m) => m.sig.decl.map(|id| self.at_decl(id)),
-                        Val::NodeMember(d) => Some((self.cur, *d)),
-                        _ => None,
-                    };
-                    !self.is_java_property(e) && decl.is_none_or(|at| self.is_visible(e, at) && self.is_in_reach(e, at) && self.lambdas_are_sound(e))
-                }
+                _ => !matches!(self.named(e), Named::Unknown),
             },
+            K::NameRef => !matches!(self.named(e), Named::Unknown),
             K::Call => {
                 let Some(all) = self.callees(e) else {
                     self.sound.insert(e, false);
                     return false;
                 };
                 let decl = all.first().and_then(|c| c.sig.decl).map(|id| self.at_decl(id));
-                let there = decl.is_none_or(|at| self.is_visible(e, at) && (self.qualified(e).is_some() || self.is_in_reach(e, at) && self.lambdas_are_sound(e)));
+                let there = decl.is_none_or(|at| self.is_visible(e, at) && self.is_there(e, at));
                 there && tree.children(e).skip(1).all(|c| self.is_sound(c))
             }
             _ => tree.children(e).all(|c| self.is_sound(c)),
@@ -1372,11 +1423,13 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 Some(node) => Some(C::Src((self.cur, node))),
                 None => self.class_of(&r.ty),
             };
-            if class.is_none_or(|c| owner.as_ref().is_none_or(|o| self.inherits(&c, o) == Some(false))) {
+            if class.as_ref().is_none_or(|c| owner.as_ref().is_none_or(|o| self.inherits(c, o) == Some(false))) {
                 may_hide = may_hide || self.has_casts(n);
                 continue;
             }
-            if may_hide {
+            // A receiver that may be null has no members, and one of a subclass no private ones:
+            // the compiler goes on to what is around.
+            if may_hide || r.node.is_none() && self.may_be_null(n, &r.ty) || !self.shows(n, class.as_ref(), at) {
                 return false;
             }
             let Some(node) = r.node.filter(|&c| f.tree.k(c) == K::Class) else { return true };
@@ -1396,6 +1449,25 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 Some(C::Src(o)) => matches!(self.class(o).shape, Shape::Companion | Shape::Object),
                 _ => true,
             }
+    }
+
+    /// Whether the implicit receiver of the type `t` at `n` can be null. In `x?.apply { }` it is
+    /// not, which its type does not say.
+    fn may_be_null(&mut self, n: u32, t: &Ty) -> bool {
+        if !matches!(t, Ty::Class { null: Null::Nullable, .. }) {
+            return false;
+        }
+        let tree = self.f.tree;
+        let mut at = n;
+        while let Some(x) = tree.ancestor(at, &[K::Lambda, K::ClassBody]).filter(|&x| tree.k(x) == K::Lambda) {
+            if self.cx.sem.lambda_sig(x).recv.as_ref() == Some(t) {
+                let call = tree.ancestor(x, &[K::Call, K::Lambda]).filter(|&c| tree.k(c) == K::Call);
+                let safe = call.filter(|&c| tree.parent_of(c).is_some_and(|q| tree.k(q) == K::SafeQualified && tree.last_child(q) == Some(c)));
+                return !safe.is_some_and(|c| self.for_callees(c, |_, s| Some(s.decl.is_none() && &*s.owner == "kotlin")) == Some(true));
+            }
+            at = x;
+        }
+        true
     }
 
     fn entry(&mut self, fq: &str, name: &str) -> Named {
@@ -2699,7 +2771,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             if tree.k(d) == K::PropertyAccessor {
                 d = tree.parent_of(d).unwrap_or(d);
             }
-            if !seen.insert(d) || owner_of(f, d) == Owner::Local {
+            if !seen.insert(d) || owner_of(f, d) == Owner::Local || self.is_in_lost(d) {
                 continue;
             }
             match tree.k(d) {
@@ -2752,6 +2824,18 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
             }
         }
+    }
+
+    /// Whether a place is in something of a `when` that UAST does not have.
+    fn is_in_lost(&self, mut n: u32) -> bool {
+        let tree = self.f.tree;
+        while let Some(x) = tree.ancestor(n, &[K::Class, K::WhenGuard]) {
+            if tree.k(x) == K::WhenGuard || is_lost(self.f, x) {
+                return true;
+            }
+            n = x;
+        }
+        false
     }
 
     fn name_start(&self, d: u32) -> u32 {
@@ -2952,7 +3036,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = f.tree;
         let mut methods: Vec<u32> = Vec::new();
         for n in self.used.clone() {
-            let Some(p) = tree.parent_of(n) else { continue };
+            let Some(p) = tree.parent_of(n).filter(|_| !self.is_in_lost(n)) else { continue };
             match tree.k(p) {
                 K::Call if tree.first_child(p) == Some(n) => {
                     if self.guarded_callee(p).is_some() {
@@ -3308,7 +3392,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = self.f.tree;
         let at = (self.cur, tree.parent_of(tree.ancestor(n, &[K::PropertyAccessor])?)?);
         let v = self.var(at);
-        let known = v.private || self.accessed_field(at, &v);
+        let known = (v.private || self.accessed_field(at, &v)) && !self.shares_field(at, &v);
         Some((at, if known { Via::Field } else { Via::Unknown }))
     }
 
@@ -3452,23 +3536,16 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             K::ObjectLiteral => {
                 let Some(d) = tree.child(n, K::ObjectDeclaration) else { return };
                 // The arguments are the literal's and its constructor's.
-                for _ in 0..2 {
-                    self.visit_super_arguments(d, s, out);
-                }
+                self.visit_super_arguments(d, s, out);
                 self.visit_class(d, s, out);
             }
             K::Class | K::ObjectDeclaration => {
-                if let Some(pc) = tree.child(n, K::PrimaryConstructor) {
-                    for p in psi::value_params(self.f, pc) {
-                        // A property's default value is its field's initializer too.
-                        for _ in 0..if has_val_or_var(self.f, p) { 2 } else { 1 } {
-                            self.visit_expressions(p, s, out);
-                        }
-                    }
+                if !is_lost(self.f, n) {
+                    self.visit_class(n, s, out);
                 }
-                self.visit_super_arguments(n, s, out);
-                self.visit_class(n, s, out);
             }
+            // UAST has a branch's guard only in the source.
+            K::WhenGuard => {}
             _ => {
                 for c in tree.children(n) {
                     self.visit(c, s, out);
@@ -3487,15 +3564,24 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
     }
 
-    /// The body of a class in a method: its fields, constructors, methods, then classes. The
-    /// methods with a use of something guarded are walked on their own too: lint reports twice.
+    /// A class in a method: its fields, constructors, methods, then classes. The methods with a use
+    /// of something guarded are walked on their own too: lint reports twice.
     fn visit_class(&mut self, class: u32, s: &mut Sets, out: &mut Sink) {
         let f = self.f;
         let tree = f.tree;
         let members: Vec<u32> = psi::members(f, class).collect();
+        let params: Vec<u32> = tree.child(class, K::PrimaryConstructor).into_iter().flat_map(|pc| psi::value_params(f, pc)).collect();
+        // A property's default value is its field's initializer and the constructor's.
+        for &p in params.iter().filter(|&&p| has_val_or_var(f, p)) {
+            self.visit_expressions(p, s, out);
+        }
         for &m in members.iter().filter(|&&m| tree.k(m) == K::Property) {
             self.visit_expressions(m, s, out);
         }
+        for p in params {
+            self.visit_expressions(p, s, out);
+        }
+        self.visit_super_arguments(class, s, out);
         for &m in &members {
             match tree.k(m) {
                 K::ClassInitializer => {

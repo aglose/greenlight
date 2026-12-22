@@ -2192,6 +2192,16 @@ impl<'a> Sem<'a> {
                         }
                     }
                 }
+                K::DoWhile if f.tree.k(from) == K::Condition => {
+                    // The condition sees what the body declares.
+                    let mut ls = Vec::new();
+                    if let Some(b) = f.tree.child(p, K::Body).and_then(|b| f.tree.child(b, K::Block)) {
+                        self.local_names(b, from, name, &mut ls);
+                    }
+                    if !ls.is_empty() {
+                        return Some(Level::Locals(ls));
+                    }
+                }
                 K::When => {
                     if let Some(subject) = f.tree.child(p, K::Property) {
                         if subject != from && f.name(subject).map(name_b) == Some(name_b(name)) {

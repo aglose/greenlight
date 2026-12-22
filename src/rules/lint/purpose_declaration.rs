@@ -18,7 +18,7 @@
 //!
 //! - lint's command-line layout: the merged manifest is the root one (a project whose
 //!   `project.properties` names libraries is not decided). Two elements with one key
-//!   both stay in it; where the merger keeps its records (`manifest::merge_state`) both are reported
+//!   both stay in it; where the merger keeps its records (`manifest_merger::merge_state`) both are reported
 //!   at the first, and a finding about the `purposeString` is at its value. Where they are lost,
 //!   each is reported at itself (`matchXmlElement` goes by its place among its like), and a
 //!   finding about the `purposeString` at the element's `<`.
@@ -35,7 +35,7 @@
 use super::credential_manager_digital_asset_link::{text_node, unescape_resource_string};
 use super::fine_location::{merged_groups, to_int_or_null};
 use super::foreground_service_permission::{target_of, CLI};
-use super::manifest::merge_state;
+use super::manifest_merger::{merge_state, throws};
 use super::manifest_resource::Configuration;
 use super::security::gradle_target_sdk;
 use crate::rules::prelude::*;
@@ -230,8 +230,8 @@ impl LintCheck for Check {
 
     fn xml_file(&self, f: &XmlFile, out: &mut Sink) {
         let Some(root) = f.root() else { return };
-        // The manifest merger fails on an `xmlns` without a prefix, and lint's check with it.
-        if f.elems().any(|e| f.attr(e, b"xmlns").is_some()) {
+        // lint's check ends with the merger.
+        if throws(f) {
             return;
         }
         // lint reads digits; a reference is no level to either. (An empty one fails the merger.)
@@ -335,8 +335,9 @@ fn command_line(p: &Project, facts: &[Fact], out: &mut ProjectSink) {
         for &fact in &group {
             let Some(required) = table.get(p.s(fact.a)) else { continue };
             let findings = Findings::of(p, CLI, p.s(fact.a), required, sdks, &Request::read(p.s(fact.c)), p.android_library);
-            // The merger's records lead to the first element with this key.
-            let first = group.iter().copied().find(|f| f.n & SDK_23 == fact.n & SDK_23 && p.s(f.a) == p.s(fact.a)).unwrap_or(fact);
+            // The merger's records lead to the first element with this key and feature flag.
+            let same = |f: &Fact| f.n & SDK_23 == fact.n & SDK_23 && p.s(f.a) == p.s(fact.a) && feature_flag(p.s(f.b)) == feature_flag(p.s(fact.b));
+            let first = group.iter().copied().find(|f| same(f)).unwrap_or(fact);
             let at = match fact.n & (KEPT | LOST) {
                 KEPT => first,
                 _ if fact.n & MISTAKEN != 0 => continue,
@@ -424,6 +425,14 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
             report_at(out, issue, fact, value_place(fact), message);
         }
     }
+}
+
+/// The `android:featureFlag` among a fact's attributes, which is part of an element's identity.
+fn feature_flag(attrs: &[u8]) -> Option<&[u8]> {
+    attrs.split(|&b| b == 0).find_map(|a| {
+        let at = a.iter().position(|&b| b == b'=')?;
+        (a[..at].rsplit(|&b| b == b':').next() == Some(b"featureFlag")).then(|| &a[at + 1..])
+    })
 }
 
 /// `getValueLocation` of the fact's `purposeString`.

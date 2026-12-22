@@ -787,10 +787,12 @@ In lint's command-line layout greenlight leaves to lint:
 
 - **A manifest whose merge fails and where lint then finds the wrong element** (`lost_first_child`,
   `lost_plain_name`): one with no white space before its first element, or a permission with an
-  attribute `name` or `id` without a prefix. So is a duplicate permission in a manifest with
-  something whose effect on the merge was not measured.
-- **A finding about a `purposeString` where greenlight does not know whether the merge fails**
-  (`state_package`, `state_same_class`, `state_twice_text`), because its place depends on it.
+  attribute `name` or `id` without a prefix. So is a duplicate permission where it does not know
+  whether the merge fails.
+- **A finding about a `purposeString` where greenlight does not know whether the merge fails**,
+  because its place depends on it: a package without a dot (`state_package`), text in one of two
+  elements with the same key (`state_twice_text`), two `<application>` or `<uses-sdk>`, a
+  `<nav-graph>`.
 - **A `targetSdkVersion` that is a codename** (`target_codename`): lint takes it for a level. So is a
   manifest whose `<uses-sdk>` states any level but in digits (`levels_signed`).
 - **A string that a folder of a minor version defines too** (`values-v36.1`, `string_minor_version`).

@@ -218,15 +218,10 @@ impl Cand {
             _ => {}
         }
         // A plain name.
+        let param = f.tree.k(c.node) == K::ValueParameter;
+        let used = || if param && Self::in_property_initializer(f, r, c.owner.unwrap_or(0)) { Use::Init } else { Use::Yes };
         match cx.resolve_value(r, name) {
-            Val::Local(Local::CtorParam(n)) if n == c.node => {
-                let class = c.owner.unwrap_or(0);
-                if Self::in_property_initializer(f, r, class) {
-                    Use::Init
-                } else {
-                    Use::Yes
-                }
-            }
+            Val::Local(Local::CtorParam(n)) if n == c.node => used(),
             Val::Local(Local::Var(n)) | Val::Local(Local::CtorParam(n)) => {
                 if n == c.node {
                     Use::Yes
@@ -236,7 +231,8 @@ impl Cand {
             }
             Val::Local(_) => Use::No,
             Val::Member(m) => match cx.node_of_sig(&m.sig) {
-                Some(n) if n == c.node => Use::Yes,
+                // (`run { text }` in an initializer: the parameter's class is its receiver.)
+                Some(n) if n == c.node => used(),
                 // A member the stubs do not place (another file's, a library's) is not this one.
                 _ => Use::No,
             },

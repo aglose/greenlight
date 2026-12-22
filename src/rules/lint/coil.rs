@@ -40,7 +40,7 @@ use crate::rules::prelude::*;
 use crate::sem::infer::{Cand, Qual};
 use crate::sem::stub::{flag, Decl, DeclKind, NONE};
 use crate::sem::ty::{self, Null, Ty, Variance};
-use crate::sem::{Cls, Sig, SigKind};
+use crate::sem::{is_nested, Cls, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -88,10 +88,23 @@ impl LintCheck for Check {
         if cx.sem.class("coil3.request.ImageRequest").is_none() {
             return;
         }
-        if intent_null_action::is_visited(f, call) && keep_rule::is_visited(cx, call) && in_builder_lambda(cx, call) && is_kotlin_error(cx, call) {
+        if !is_in_refused_class(f, call) && intent_null_action::is_visited(f, call) && keep_rule::is_visited(cx, call) && in_builder_lambda(cx, call) && is_kotlin_error(cx, call) {
             out.report(&COIL_ERROR_FUNCTION, call, call_start(f, call), MESSAGE);
         }
     }
+}
+
+/// Whether the code is in a nested class of an `inner` one. The compiler refuses such a class, and what
+/// it sees there is not certain.
+fn is_in_refused_class(f: &KtFile, call: u32) -> bool {
+    let mut n = call;
+    while let Some(p) = f.tree.parent_of(n) {
+        if f.tree.k(p) == K::ClassBody && is_nested(f, n) && f.tree.parent_of(p).is_some_and(|c| f.has_modifier(c, Soft::Inner)) {
+            return true;
+        }
+        n = p;
+    }
+    false
 }
 
 /// Whether a call certainly calls `kotlin.error`.

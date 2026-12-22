@@ -352,7 +352,8 @@ impl<'a> Sem<'a> {
                         return Val::Unknown(self.why(Why::Unsupported));
                     }
                 }
-                Level::Unknown(w) => return Val::Unknown(w),
+                // (A constructor's `val` in an initializer is the likely one all the same.)
+                Level::Unknown(w) => return self.initializer_property(at, name).map_or(Val::Unknown(w), |p| Val::Local(Local::CtorParam(p))),
                 Level::Recv(r) => {
                     let (mems, nodes, complete) = self.recv_members(&r, name);
                     // Which receiver it is, for `flow`: the class itself or its companion (which
@@ -370,8 +371,9 @@ impl<'a> Sem<'a> {
                     if mems.iter().any(|m| m.sig.kind == SigKind::Prop) {
                         return Val::Unknown(self.why(Why::Unsupported));
                     }
-                    // A nested class, object or enum entry of the receiver's class.
-                    if let Ty::Class { fq, .. } = &r.ty {
+                    // A nested class, object or enum entry of the receiver's class. (Those of a
+                    // superclass's companion are not in scope.)
+                    if let (Ty::Class { fq, .. }, true) = (&r.ty, owner.is_some()) {
                         if let Some(v) = self.static_value(fq, n) {
                             return v;
                         }
@@ -2659,6 +2661,7 @@ impl<'a> Sem<'a> {
         let mut extensions: Vec<Arc<Sig>> = Vec::new();
         // The receivers before the one with the member.
         let mut nearer = None;
+        let mut unknown = false;
         let mut cur = self.cursor(at);
         while let Some(l) = self.next_level(&mut cur, name) {
             match l {
@@ -2685,8 +2688,12 @@ impl<'a> Sem<'a> {
                     if receivers.is_empty() && !ls.iter().any(|l| matches!(l, Local::CtorParam(_))) {
                         return false;
                     }
+                    if unknown {
+                        return true;
+                    }
                     nearer = nearer.or(Some(receivers.len()));
                 }
+                Level::Unknown(_) => unknown = true,
                 _ => {}
             }
         }

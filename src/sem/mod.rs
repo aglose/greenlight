@@ -438,16 +438,14 @@ impl Sem<'_> {
 }
 
 /// Whether a class-like node is a member of its class that has no `this` of it: a nested class that is
-/// not `inner`, an object, an enum entry. (An `inner` class may have none: the compiler refuses them,
-/// and lets them see the `this`.)
-fn is_nested(f: &KtFile, class: u32) -> bool {
-    let Some(outer) = f.tree.parent_of(class).filter(|&b| f.tree.k(b) == K::ClassBody).and_then(|b| f.tree.parent_of(b)) else { return false };
-    match f.tree.k(class) {
-        K::Class => !f.has_modifier(class, crate::kotlin::Soft::Inner) && !f.has_modifier(outer, crate::kotlin::Soft::Inner),
-        K::ObjectDeclaration => !f.has_modifier(outer, crate::kotlin::Soft::Inner),
-        K::EnumEntry => true,
-        _ => false,
-    }
+/// not `inner`, an object, an enum entry.
+pub(crate) fn is_nested(f: &KtFile, class: u32) -> bool {
+    f.tree.parent_of(class).is_some_and(|b| f.tree.k(b) == K::ClassBody)
+        && match f.tree.k(class) {
+            K::Class => !f.has_modifier(class, crate::kotlin::Soft::Inner),
+            K::ObjectDeclaration | K::EnumEntry => true,
+            _ => false,
+        }
 }
 
 /// `GREENLIGHT_TRACE=<end of a file's path>:<line>` or `…:<from>-<to>`: what the resolver finds
@@ -2288,6 +2286,23 @@ impl<'a> Sem<'a> {
             _ => false,
         };
         self.param_named(f.tree.child(class, K::PrimaryConstructor).filter(|_| init)?, name)
+    }
+
+    /// The `val` or `var` of a primary constructor that `name` at `at` is, in an initializer of its
+    /// class, where no receiver is nearer.
+    fn initializer_property(&self, at: u32, name: &[u8]) -> Option<u32> {
+        let f = self.f;
+        let mut member = at;
+        while let Some(body) = f.tree.parent_of(member) {
+            if f.tree.k(body) == K::ClassBody {
+                let class = f.tree.parent_of(body)?;
+                if let Some(prm) = self.initializer_param(class, member, at, name) {
+                    return self.is_property_param(prm).then_some(prm);
+                }
+            }
+            member = body;
+        }
+        None
     }
 
     fn is_property_param(&self, prm: u32) -> bool {

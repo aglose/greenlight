@@ -1113,8 +1113,7 @@ fn permissions(f: &XmlFile, root: u32, out: &mut Sink) {
 /// `<activity-alias>`, `<service>` or `<receiver>` of the `<application>` with an
 /// `<intent-filter>` and no `android:exported` when the manifest's target level is above 30
 /// (`ManifestMerger2.checkExportedDeclaration`), and a `<purpose>` with a level that is no number.
-/// Kept with none of those in a manifest of only
-/// the elements below.
+/// Kept with none of those in a manifest of only the elements below.
 pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
     let mut unknown = false;
     let (mut applications, mut uses_sdks) = (0, 0);

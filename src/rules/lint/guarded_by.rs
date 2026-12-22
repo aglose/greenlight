@@ -1530,6 +1530,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let mut cur = self.cx.sem.recv_cursor(n);
         while let Some(l) = self.cx.sem.next_level(&mut cur, self.f.text(n)) {
             let Level::Recv(r) = l else { return false };
+            if r.outer {
+                continue;
+            }
             let (found, own, _) = self.cx.sem.recv_members(&r, self.f.text(n));
             if !own.is_empty() || found.iter().any(|m| m.sig.kind == SigKind::Prop) {
                 return false;

@@ -1,0 +1,1056 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;min_schema_constructors&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="min_schema_constructors"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (least(33)) need()"
+        errorLine2="                   ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="16"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (Sdk.atLeast(33)) need()"
+        errorLine2="                         ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="17"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (Nm.isT()) need()"
+        errorLine2="                  ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="22"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT.on2(33)) need()"
+        errorLine2="                         ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="24"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (Sdk.current >= 33) need()"
+        errorLine2="                           ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="25"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT.isT) need()"
+        errorLine2="                     ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="26"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (Sdk.isAtLeastT) need()"
+        errorLine2="                        ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="27"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    Pl { need() }"
+        errorLine2="         ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="29"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    Plain { need() }"
+        errorLine2="            ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="30"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    plain { need() }"
+        errorLine2="            ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="31"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class B1 : Plain({ need() })"
+        errorLine2="                   ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="34"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class B2 : Pl({ need() })"
+        errorLine2="                ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="35"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class B3 : Plain { constructor() : super({ need() }) }"
+        errorLine2="                                           ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="36"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="val b4 = object : Plain({ need() }) {}"
+        errorLine2="                          ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="37"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="val b4 = object : Plain({ need() }) {}"
+        errorLine2="                          ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="37"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class B5(f: () -> Unit) { constructor() : this({ need() }) }"
+        errorLine2="                                                 ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="38"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="enum class B6(f: () -> Unit) { A({ need() }) }"
+        errorLine2="                                   ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="39"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class B7 : Plain(fun() { need() })"
+        errorLine2="                         ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="40"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class B8 : Plain(object : () -> Unit { override fun invoke() { need() } })"
+        errorLine2="                                                               ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="41"
+            column="64"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class B9 : Taker(Runnable { need() })"
+        errorLine2="                            ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    Taker(Runnable { need() })"
+        errorLine2="                     ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="48"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    val r = Runnable { need() }"
+        errorLine2="                       ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="50"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class C1(private val gate: Gate) { fun f() = gate.ifOpen { need() } }"
+        errorLine2="                                                           ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="55"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="        if (sdk >= 33) need()"
+        errorLine2="                       ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="74"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="        if (changing) need()"
+        errorLine2="                      ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="76"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="        if (lz) need()"
+        errorLine2="                ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="77"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="        if (late) need()"
+        errorLine2="                  ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="79"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    fun h() { if (!late) return; need() }"
+        errorLine2="                                 ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="81"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    fun i() { if (!lz) return; need() }"
+        errorLine2="                               ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="82"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    fun k() { if (cok) need(); if (SDK_INT >= T) need(); if (SDK_INT >= LOW) need(); if (SDK_INT >= C2.T) need(); if (SDK_INT &lt; T) return; need() }"
+        errorLine2="                                                                             ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="85"
+            column="78"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    fun f() { if (isAtLeastTiramisu) need(); if (isRunningTiramisu) need(); if (hasApi33) need(); if (isApi33OrLater) need() }"
+        errorLine2="                                                                                          ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="89"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    fun f() { if (isAtLeastT) need(); if (isRunningT) need(); if (isApi33OrLater) need() } }"
+        errorLine2="                              ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="94"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    fun f() { if (isAtLeastT) need(); if (isRunningT) need(); if (isApi33OrLater) need() } }"
+        errorLine2="                                                                                  ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="94"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="fun d3(isAtLeastT: Boolean = false) { if (isAtLeastTop) need(); if (isAtLeastT) need(); val isRunningT: Boolean; isRunningT = d4(); if (isRunningT) need() }"
+        errorLine2="                                                        ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="97"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="fun d3(isAtLeastT: Boolean = false) { if (isAtLeastTop) need(); if (isAtLeastT) need(); val isRunningT: Boolean; isRunningT = d4(); if (isRunningT) need() }"
+        errorLine2="                                                                                ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="97"
+            column="81"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="fun d3(isAtLeastT: Boolean = false) { if (isAtLeastTop) need(); if (isAtLeastT) need(); val isRunningT: Boolean; isRunningT = d4(); if (isRunningT) need() }"
+        errorLine2="                                                                                                                                                    ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="97"
+            column="149"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || !b) need()"
+        errorLine2="                             ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="106"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || s.length > 3) need()"
+        errorLine2="                                       ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="109"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || num > n) need()"
+        errorLine2="                                  ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="110"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || n > 4) need()"
+        errorLine2="                                ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="112"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || a == false) need()"
+        errorLine2="                                     ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="113"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || n + 1 > 4) need()"
+        errorLine2="                                    ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="114"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || s is String) need()"
+        errorLine2="                                      ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="116"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || n in 1..2) need()"
+        errorLine2="                                    ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="117"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || s.isEmpty()) need()"
+        errorLine2="                                      ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="118"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || false.not()) need()"
+        errorLine2="                                      ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="119"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || a!!) need()"
+        errorLine2="                              ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="120"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || (a || off)) need()"
+        errorLine2="                                     ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="121"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT >= 33 || off || a) need()"
+        errorLine2="                                   ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="123"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (a || SDK_INT >= 33) need()"
+        errorLine2="                            ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="125"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (SDK_INT &lt; 33 &amp;&amp; a) { } else need()"
+        errorLine2="                                    ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="127"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="    if (!(SDK_INT &lt; 33 &amp;&amp; yes)) need()"
+        errorLine2="                                ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="128"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="fun e2(a: Boolean) { if (SDK_INT &lt; 33 &amp;&amp; !a) return; need() }"
+        errorLine2="                                                     ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="133"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="fun e3(a: Boolean) { val yes = true; if (SDK_INT &lt; 33 &amp;&amp; yes) return; need() }"
+        errorLine2="                                                                      ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="134"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="fun e4(a: Boolean) { if (a &amp;&amp; SDK_INT &lt; 33) return; need() }"
+        errorLine2="                                                    ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="135"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="fun e6(a: Boolean) { if (a) { if (SDK_INT &lt; 33) return } else { need() } }"
+        errorLine2="                                                                ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="137"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F1 { init { if (SDK_INT &lt; 33) TODO() }; companion object { init { need() } }; inner class I { init { need() } } }"
+        errorLine2="                                                                        ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="139"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F1 { init { if (SDK_INT &lt; 33) TODO() }; companion object { init { need() } }; inner class I { init { need() } } }"
+        errorLine2="                                                                                                           ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="139"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F2 { constructor() { if (SDK_INT &lt; 33) error(&quot;&quot;); }; init { need() } }"
+        errorLine2="                                                                  ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="140"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F4 { init { need(); if (SDK_INT &lt; 33) throw Exception(); need() }; constructor(); constructor(n: Int) { need() }; constructor(s: String) : super() { need() } }"
+        errorLine2="                  ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="142"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F4 { init { need(); if (SDK_INT &lt; 33) throw Exception(); need() }; constructor(); constructor(n: Int) { need() }; constructor(s: String) : super() { need() } }"
+        errorLine2="                                                                                                              ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="142"
+            column="111"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F4 { init { need(); if (SDK_INT &lt; 33) throw Exception(); need() }; constructor(); constructor(n: Int) { need() }; constructor(s: String) : super() { need() } }"
+        errorLine2="                                                                                                                                                           ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="142"
+            column="156"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F5 : Plain { init { if (SDK_INT &lt; 33) throw Exception() }; constructor() : super({ need() }) { need() } }"
+        errorLine2="                                                                                         ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="143"
+            column="90"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F9 { init { if (SDK_INT &lt; 30) throw Exception() }; init { need() }; init { if (SDK_INT &lt; 32) throw Exception() }; init { need() } }"
+        errorLine2="                                                                ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="147"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="ProtoLayoutMinSchema"
+        severity="Error"
+        message="This API is not guaranteed to be available on the device (requires schema 1.200)."
+        category="Correctness"
+        priority="3"
+        summary="ProtoLayout feature is not guaranteed to be available on the target device API."
+        explanation="Using features that are not supported by an older ProtoLayout renderer/evaluator, can lead to unexpected rendering or invalid results (for expressions).&#xA;&#xA;Each Wear OS platform version has a guaranteed minimum ProtoLayout schema version.&#xA;On API 33, all consumers for ProtoLayout support at least Schema version 1.2 (major=1, minor=200).&#xA;On API 34, all consumers for ProtoLayout support at least Schema version 1.3 (major=1, minor=300).&#xA;&#xA;You can use those newer features through conditional Android API checks, or by increasing the minSdk for your project.&#xA;You can also annotate your methods with @RequiresApi or @RequiresSchemaAnnotation if you know they require the&#xA;corresponding version.&#xA;Note that @RequiresSchemaVersion annotation on classes are mostly ignored (except for Builder classes)."
+        errorLine1="class F9 { init { if (SDK_INT &lt; 30) throw Exception() }; init { need() }; init { if (SDK_INT &lt; 32) throw Exception() }; init { need() } }"
+        errorLine2="                                                                                                                               ~~~~~~">
+        <location
+            file="src/test/app/Use.kt"
+            line="147"
+            column="128"/>
+    </issue>
+
+</issues>

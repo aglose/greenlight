@@ -180,9 +180,9 @@ Remaining work to reach real parity on `callisto`/`home`:
 
    | Check (module) | lint findings | greenlight | Notes |
    |---|---|---|---|
-   | `GuardedBy` (`guarded_by`) | 2,824 | 2,554 | Off by default. |
-   | `ReflectionAnnotation` (`keep_rule`) | 3,257 | 2,610 | Off by default, the certain subset. |
-   | `ReflectionWithoutKeepAnnotations` (`androidx_annotation_keep`) | 1,447 | 1,239 | From `androidx.annotation:annotation-keep`'s lint.jar, the certain subset. |
+   | `GuardedBy` (`guarded_by`) | 2,835 | 2,565 | Off by default. |
+   | `ReflectionAnnotation` (`keep_rule`) | 3,449 | 2,706 | Off by default, the certain subset. |
+   | `ReflectionWithoutKeepAnnotations` (`androidx_annotation_keep`) | 1,642 | 1,329 | From `androidx.annotation:annotation-keep`'s lint.jar, the certain subset. |
    | `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope`, `UnrememberedGetBackStackEntry` (`androidx_navigation_compose`) | 960 | 693 | Silent where a smart cast before the call may change what it resolves to. |
    | `RemoteCompositionLocalUsage`, `RemoteModifierParameter` (`remote_compose`), `LocalContentColorUsage`, `LocalTextStyleUsage` (`wear_remote_material3`) | 1,910 | 1,753 | From the lint.jars of Remote Compose and its Wear Material 3. |
    | The seven `WearWidget…` issues of the provider XML (`glance_wear_xml`) | in the `gap-` cases | | From Glance Wear's lint.jar. |
@@ -190,6 +190,9 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `MipmapIcons` (`manifest`) | exact but for the `gap-mipmap_*` cases | | Reads the densities a build keeps (`ModuleInfo::densities`); the icon density checks use them too. |
    | `InstantAppCall` (`instant_app`) | 186 | 173 | |
    | `IncorrectReferencesDeclaration`, `IncorrectMatchParentUsage`, `IncorrectChainMarginsUsage` (`constraintlayout_compose`) | 1,011 | 811 | From constraintlayout-compose's lint.jar, 1.1.0 to 1.1.2. Silent where a type or a callee is not known for certain. |
+   | `GlanceWearWidgetAnnotationMissing`, `WearWidgetCustomFontFamily` (`glance_wear`) | 1,839 | 1,674 | From Glance Wear's lint.jar, 1.0.0-alpha25. |
+   | `ProtoLayoutMinSchema`, `ProtoLayoutPrimaryLayoutResponsive`, `ProtoLayoutEdgeContentLayoutResponsive` (`androidx_protolayout`) | 2,336 | 1,951 | From ProtoLayout's lint.jar. Silent in a module with any `expect` declaration. |
+   | `CoilErrorFunction` (`coil`) | 1,881 | 1,279 | From coil-core 3.7.0's lint.jar. Only where every nearer `error` certainly refuses the argument. |
 
    The remaining **40** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 
@@ -202,7 +205,7 @@ Remaining work to reach real parity on `callisto`/`home`:
    | IDE-only or lint's own history | 3 | `DevModeObsolete`, `EditedTargetSdkVersion`, `GradleIdeError` |
    | Groovy build scripts only | 3 | `AccidentalOctal`, `GradleGetter`, `NotInterpolated` |
    | SDK platform data greenlight does not read (`permission-versions.xml`) | 2 | `InvalidPurposeString`, `MissingPurpose` |
-   | Measured silent in lint 9.6 / needs overload resolution beyond the resolver | 2 | `ContextCastToActivity`, `CoilErrorFunction` |
+   | Silent in lint itself | 2 | `ContextCastToActivity`, `WearWidgetEmptyBackground` (its detector visits nothing) |
 
    `CoreLibDesugaringV1` is ported (`gradle_dsl.rs`, fixtures `tests/fixtures/lint/gradle/desugar` and `desugar-sdk`, exact against lint 9.6 run by `./gradlew lint`): the literal `com.android.tools:desugar_jdk_libs:1.x` declarations of a module whose compile SDK is 35 or later. Its misses are in `docs/KNOWN-GAPS.md`.
 

@@ -429,8 +429,7 @@ fn modifier_parameter(f: &KtFile, fun: u32, out: &mut Sink) {
 }
 
 /// Whether a declaration is an `expect` one that UAST does not have: what an `expect` class or
-/// object declares, a property, and a function of a file without a facade class, which it has for a
-/// property, a function or a type alias that is not `expect`.
+/// object declares, a property, and a function of a file without a facade class.
 pub(super) fn is_absent_expect(f: &KtFile, decl: u32) -> bool {
     let tree = f.tree;
     let mut class = tree.ancestor(decl, &[K::Class, K::ObjectDeclaration]);
@@ -440,8 +439,13 @@ pub(super) fn is_absent_expect(f: &KtFile, decl: u32) -> bool {
         }
         class = tree.ancestor(c, &[K::Class, K::ObjectDeclaration]);
     }
-    let has_facade = || tree.children(0).any(|d| matches!(tree.k(d), K::Fun | K::Property | K::TypeAlias) && !f.has_modifier(d, Soft::Expect));
-    f.has_modifier(decl, Soft::Expect) && (tree.k(decl) == K::Property || !has_facade())
+    f.has_modifier(decl, Soft::Expect) && (tree.k(decl) == K::Property || !has_facade(f))
+}
+
+/// Whether a file has a facade class (`FileKt`): for a property, a function or a type alias that is not
+/// `expect`.
+pub(super) fn has_facade(f: &KtFile) -> bool {
+    f.tree.children(0).any(|d| matches!(f.tree.k(d), K::Fun | K::Property | K::TypeAlias) && !f.has_modifier(d, Soft::Expect))
 }
 
 /// What the `context(…)` of a declaration lists: context parameters, or the types of context

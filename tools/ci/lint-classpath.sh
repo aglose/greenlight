@@ -145,12 +145,17 @@ fetch "$gmaven" androidx.compose.remote remote-creation-compose-android 1.0.0-al
 fetch "$gmaven" androidx.compose.remote remote-creation-android 1.0.0-alpha26 aar
 fetch "$gmaven" androidx.compose.remote remote-creation-core 1.0.0-alpha26
 fetch "$gmaven" androidx.compose.remote remote-core 1.0.0-alpha26
+fetch "$gmaven" androidx.compose.remote remote-creation-expression 1.0.0-alpha26
+fetch "$gmaven" androidx.lifecycle lifecycle-service 2.11.0 aar
 fetch "$gmaven" androidx.wear.compose.remote remote-material3 1.0.0-alpha18 aar
 fetch "$gmaven" androidx.wear.compose compose-material3 1.5.5 aar
 fetch "$gmaven" androidx.compose.ui ui-util-android 1.13.0 aar
 # InstantAppCall: 18.2.0 deprecates the method, so lint reports only the versions before it.
 fetch "$gmaven" com.google.android.gms play-services-instantapps 18.1.0 aar
 fetch "$gmaven" com.google.android.gms play-services-instantapps 18.2.0 aar
+# Coil: its check ships in coil-core's lint.jar, and coil has ImageView.load.
+fetch "$mcentral" io.coil-kt.coil3 coil-core-android 3.7.0 aar
+fetch "$mcentral" io.coil-kt.coil3 coil-android 3.7.0 aar
 # UAST and the IntelliJ core lint-api 32.6.0-alpha02 compiles against: what UElementAsPsi checks.
 fetch "$gmaven" com.android.tools.external.org-jetbrains uast 32.6.0-alpha02
 fetch "$gmaven" com.android.tools.external.com-intellij intellij-core 32.6.0-alpha02
@@ -238,11 +243,15 @@ mkdir -p "$(dirname "$list")"
   echo "$dir/remote-creation-android-1.0.0-alpha26.aar"
   echo "$dir/remote-creation-core-1.0.0-alpha26.jar"
   echo "$dir/remote-core-1.0.0-alpha26.jar"
+  echo "$dir/remote-creation-expression-1.0.0-alpha26.jar"
+  echo "$dir/lifecycle-service-2.11.0.aar"
   echo "$dir/remote-material3-1.0.0-alpha18.aar"
   echo "$dir/compose-material3-1.5.5.aar"
   echo "$dir/ui-util-android-1.13.0.aar"
   echo "$dir/play-services-instantapps-18.1.0.aar"
   echo "$dir/play-services-instantapps-18.2.0.aar"
+  echo "$dir/coil-core-android-3.7.0.aar"
+  echo "$dir/coil-android-3.7.0.aar"
   echo "$dir/uast-32.6.0-alpha02.jar"
   echo "$dir/intellij-core-32.6.0-alpha02.jar"
 } > "$list"

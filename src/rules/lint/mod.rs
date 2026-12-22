@@ -37,6 +37,7 @@ pub mod androidx_appcompat;
 pub mod androidx_lifecycle;
 pub mod androidx_navigation;
 pub mod androidx_navigation_compose;
+pub mod androidx_protolayout;
 pub mod androidx_recyclerview;
 pub mod androidx_startup;
 pub mod androidx_uiautomator;
@@ -125,6 +126,7 @@ pub mod frequently_changing_value;
 pub mod full_backup_content;
 pub mod gesture_back_nav;
 pub mod get_content_description_override;
+pub mod glance_wear;
 pub mod glance_wear_xml;
 pub mod gradle;
 pub mod grid_layout;
@@ -409,6 +411,7 @@ checks! {
     androidx_lifecycle,
     androidx_navigation,
     androidx_navigation_compose,
+    androidx_protolayout,
     androidx_recyclerview,
     androidx_startup,
     androidx_uiautomator,
@@ -497,6 +500,7 @@ checks! {
     full_backup_content,
     gesture_back_nav,
     get_content_description_override,
+    glance_wear,
     glance_wear_xml,
     gradle,
     grid_layout,

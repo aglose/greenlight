@@ -160,7 +160,9 @@ fn has_name_collision(cx: &mut Sem, elem: u32, target: &Target) -> bool {
     while let Some(lvl) = cx.next_level(&mut cur, name.as_bytes()) {
         match lvl {
             Level::Locals(_) | Level::Unknown(_) => return true,
-            Level::Recv(r) => {
+            Level::Recv(mut r) => {
+                // (An outer class's members count from its nested classes too.)
+                r.outer = false;
                 let (mems, nodes, complete) = cx.recv_members(&r, name.as_bytes());
                 if !nodes.is_empty() || !complete {
                     return true;

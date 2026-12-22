@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 /// The `rules::lint` modules whose issues libraries ship in their `lint.jar`s (each module's
 /// header names the registries), not lint's own. Checked against the issue ids read from the 33
-/// library lint.jars of Element X's model and the 35 of the AARs `tools/ci/lint-classpath.sh`
+/// library lint.jars of Element X's model and the 36 of the AARs `tools/ci/lint-classpath.sh`
 /// pins (`model --lint-jars`): each id greenlight knows is in one of these modules.
 pub const LIBRARY_CHECKS: &[&str] = &[
     "accompanist_permissions",
@@ -40,6 +40,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "androidx_lifecycle",
     "androidx_navigation",
     "androidx_navigation_compose",
+    "androidx_protolayout",
     "androidx_recyclerview",
     "androidx_startup",
     "androidx_uiautomator",
@@ -54,6 +55,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "compose_stability",
     "compose_ui",
     "constraintlayout_compose",
+    "glance_wear",
     "glance_wear_xml",
     "remote_compose",
     "timber",

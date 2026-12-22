@@ -55,6 +55,12 @@ pub fn checked(cx: &mut Typed, at: u32) -> Vec<Checked> {
         let n = if tree.k(n) == K::Annotated { tree.last_child(n).unwrap_or(n) } else { n };
         matches!(tree.k(n), K::Lambda | K::ObjectLiteral)
     };
+    // What a call returns: no name stands for it either (the subject of a `when` may give it one).
+    let is_result = |n: u32| {
+        let n = psi::deparenthesize(f, n);
+        let last = if matches!(tree.k(n), K::DotQualified | K::SafeQualified) { tree.last_child(n) } else { Some(n) };
+        last.is_some_and(|n| tree.k(n) == K::Call)
+    };
     // The value a condition of `when (value) { … }` is about.
     let subject = |condition: u32| {
         let first = tree.parent_of(condition).and_then(|entry| tree.parent_of(entry)).and_then(|when| tree.first_child(when))?;
@@ -69,7 +75,7 @@ pub fn checked(cx: &mut Typed, at: u32) -> Vec<Checked> {
         let sides = match tree.k(n) {
             K::IsExpr | K::BinaryWithType | K::WhenConditionIsPattern => {
                 let value = if tree.k(n) == K::WhenConditionIsPattern { subject(n) } else { tree.first_child(n) };
-                if value.is_some_and(is_new) {
+                if value.is_some_and(is_new) || (tree.k(n) != K::WhenConditionIsPattern && value.is_some_and(is_result)) {
                     continue;
                 }
                 let value = value.map_or(Ty::Unknown, |v| cx.sem.type_of(v));
@@ -166,11 +172,12 @@ fn kind(cx: &mut Typed, fq: &str) -> Option<Kind> {
 }
 
 /// The type of each `this` around `at`, by its declaration.
-fn implicit_receivers(cx: &mut Typed, at: u32) -> Vec<Ty> {
+pub fn implicit_receivers(cx: &mut Typed, at: u32) -> Vec<Ty> {
     let mut out = Vec::new();
     let mut cursor = cx.sem.recv_cursor(at);
     while let Some(level) = cx.sem.next_level(&mut cursor, b"this") {
         match level {
+            Level::Recv(r) if r.outer => {}
             Level::Recv(r) => out.push(r.ty),
             Level::Unknown(_) => out.push(Ty::Unknown),
             Level::File => break,
@@ -233,7 +240,7 @@ fn names_behind(cx: &mut Typed, at: u32, e: Option<u32>) -> Vec<u32> {
 }
 
 /// Whether a value of type `declared` may be a `checked.ty` too, where the resolver does not say so.
-fn is_news(cx: &mut Typed, declared: &Ty, checked: &Checked) -> bool {
+pub fn is_news(cx: &mut Typed, declared: &Ty, checked: &Checked) -> bool {
     let said = |cx: &mut Typed| ty::fq_of(&checked.ty).is_some_and(|fq| matches!(cx.sem.as_super(declared, fq), Ok(Some(_))));
     overlap(cx, declared, &checked.value) && overlap(cx, declared, &checked.ty) && !said(cx)
 }

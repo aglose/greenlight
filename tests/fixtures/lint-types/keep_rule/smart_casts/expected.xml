@@ -1,0 +1,1184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;smart_casts&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="smart_casts"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls code reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="fun find(n: String): Class&lt;*> = Class.forName(n, false, null)"
+        errorLine2="                                      ~~~~~~~">
+        <location
+            file="src/common/Common.kt"
+            line="10"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C000 { fun &lt;T> a(c: Class&lt;T>) { var cc: Class&lt;*>? = null; cc = c; val m = cc.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                   ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="9"
+            column="84"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C001 { fun a(c: Class&lt;Foo>?) { val m: Method? = c?.getMethod(&quot;m&quot;); with(m!!) { invoke(null) } } }"
+        errorLine2="                                                         ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="10"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C002 { fun a(c: Class&lt;Foo>) { val m = c.getMethod(&quot;m&quot;); with(m!!) { invoke(null) } } }"
+        errorLine2="                                              ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="11"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C003 { fun a(c: Class&lt;Foo>) { with(c.getMethod(&quot;m&quot;)!!) { invoke(null) } } }"
+        errorLine2="                                           ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="12"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C004 { fun a(c: Class&lt;Foo>) { val m = c.getMethod(&quot;m&quot;); with(m as Method) { invoke(null) } } }"
+        errorLine2="                                              ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="13"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C005 { fun a(c: Class&lt;Foo>) { val m = c.getMethod(&quot;m&quot;); with(m ?: return) { invoke(null) } } }"
+        errorLine2="                                              ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="14"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C006 { fun &lt;T : Foo> a(k: Class&lt;T>) { var c: Class&lt;*>? = null; c = k; listOf(1).forEach { val m = c.getMethod(&quot;m&quot;) } } }"
+        errorLine2="                                                                                                          ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="15"
+            column="107"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C010 { fun a(o: Foo) { var c: Class&lt;*>? = null; c = o.javaClass; c.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                         ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="19"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C011.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C011 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { if (k == Sub::class.java) k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                  ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="20"
+            column="99"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C012.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C012 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { if (k === Sub::class.java) { k.getMethod(&quot;m&quot;).invoke(null) } } }"
+        errorLine2="                                                                                                                    ~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="21"
+            column="117"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `common.Shared.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C013 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { when (k) { Sub::class.java -> k.getMethod(&quot;m&quot;); else -> k.getMethod(&quot;n&quot;) } } }"
+        errorLine2="                                                                                                                                ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="22"
+            column="129"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C013.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C013 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { when (k) { Sub::class.java -> k.getMethod(&quot;m&quot;); else -> k.getMethod(&quot;n&quot;) } } }"
+        errorLine2="                                                                                                      ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="22"
+            column="103"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C014.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C014 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { when { k == Sub::class.java -> k.getMethod(&quot;m&quot;) } } }"
+        errorLine2="                                                                                                       ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="23"
+            column="104"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C015.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C015 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>, l: Class&lt;Sub>) { if (k != l) return; k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                           ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="24"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C016.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C016 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>, l: Class&lt;Sub>) { require(k == l); k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                        ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="25"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C017.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C017 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { (k as Class&lt;Sub>).newInstance(); k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                         ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="26"
+            column="106"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C018.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C018 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { val s = k as Class&lt;Sub>; k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                 ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="27"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C019.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C019 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { val s = k as? Class&lt;Sub>; if (s != null) k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                                 ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="28"
+            column="114"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C020.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C020 { open class Sub : Shared(); fun a(k: Class&lt;out Shared>) { val s = k as? Class&lt;Sub> ?: return; k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                            ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="29"
+            column="109"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C022 { fun a(d: Class&lt;*>) { val e = Class.forName(&quot;a.b.X&quot;); if (e == Foo::class.java) e.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                              ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="31"
+            column="95"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This code calls `a.b.X` reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C023 { private val e: Class&lt;*> = Class.forName(&quot;a.b.X&quot;); fun a() { if (e == Foo::class.java) e.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                             ~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="32"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C023 { private val e: Class&lt;*> = Class.forName(&quot;a.b.X&quot;); fun a() { if (e == Foo::class.java) e.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                     ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="32"
+            column="102"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C024 { private val e: Class&lt;*> = Shared::class.java; fun a() { if (e == Foo::class.java) e.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                 ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="33"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C027 { open class Sub : Shared(); fun a(o: Shared) { val s = o as? Sub ?: return; o.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                    ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="36"
+            column="101"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C028 { open class Sub : Shared(); fun a(o: Shared) { val s = o as? Sub; if (s != null) o.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                         ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="37"
+            column="106"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C029 { open class Sub : Shared(); fun a(o: Shared) { if ((o as? Sub) != null) o.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="38"
+            column="97"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C030 { open class Sub : Shared(); fun a(o: Shared) { if ((o as? Sub)?.f == 1) o.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="39"
+            column="97"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C031 { open class Sub : Shared(); fun a(o: Shared, p: Sub) { if (o === p) o.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                            ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="40"
+            column="93"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C032 { fun a(o: Any?, p: Foo) { if (p === o) o.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                               ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="41"
+            column="64"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C033 { fun a(o: Shared) { var p: Any? = null; p = Foo(); p.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                           ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="42"
+            column="76"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C034.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C034 { fun a(k: KClass&lt;out Shared>) { k as KClass&lt;Sub>; k.java.getMethod(&quot;m&quot;) }; open class Sub : Shared() }"
+        errorLine2="                                                                     ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="43"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C035.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C035 { fun a(k: Class&lt;out Shared>) { val c = k; if (c == Sub::class.java) k.getMethod(&quot;m&quot;) }; open class Sub : Shared() }"
+        errorLine2="                                                                                  ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="44"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C036.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C036 { fun a(k: Class&lt;out Shared>) { val c = k; if (k == Sub::class.java) c.getMethod(&quot;m&quot;) }; open class Sub : Shared() }"
+        errorLine2="                                                                                  ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="45"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C037.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C037 { fun a(k: Class&lt;out Shared>) { val c: Class&lt;out Shared>; c = k; if (k == Sub::class.java) c.getMethod(&quot;m&quot;) }; open class Sub : Shared() }"
+        errorLine2="                                                                                                        ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="46"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C038.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C038 { fun a(k: Class&lt;out Shared>) { var c = k; if (k == Sub::class.java) c.getMethod(&quot;m&quot;) }; open class Sub : Shared() }"
+        errorLine2="                                                                                  ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="47"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C039.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C039 { fun a(k: Class&lt;out Shared>) { if (k == Sub::class.java) k.let { it.getMethod(&quot;m&quot;) } }; open class Sub : Shared() }"
+        errorLine2="                                                                                ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="48"
+            column="81"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C040.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C040 { fun a(k: Class&lt;out Shared>) { if (k == Sub::class.java) k.run { getMethod(&quot;m&quot;) } }; open class Sub : Shared() }"
+        errorLine2="                                                                             ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="49"
+            column="78"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C041.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C041 { fun a(k: Class&lt;out Shared>) { if (k == Sub::class.java) with(k) { getMethod(&quot;m&quot;) } }; open class Sub : Shared() }"
+        errorLine2="                                                                               ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="50"
+            column="80"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C042.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C042 { fun a(k: Class&lt;out Shared>) { if (k == Sub::class.java) { val d = k; d.getMethod(&quot;m&quot;) } }; open class Sub : Shared() }"
+        errorLine2="                                                                                    ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="51"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C043.Sub.*`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C043 { fun a(k: Class&lt;out Shared>) { if (k == Sub::class.java) { val d = k.declaredMethods; d.forEach { it.invoke(null) } } }; open class Sub : Shared() }"
+        errorLine2="                                                                                 ~~~~~~~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="52"
+            column="82"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C044.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C044 { fun a(k: Class&lt;out Shared>) { if (Sub::class.java == k) k.getMethod(&quot;m&quot;) }; open class Sub : Shared() }"
+        errorLine2="                                                                       ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="53"
+            column="72"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.C045.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C045 { fun a(k: Class&lt;out Shared>) { val b = Sub::class.java == k; if (b) k.getMethod(&quot;m&quot;) }; open class Sub : Shared() }"
+        errorLine2="                                                                                  ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="54"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `common.Shared.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C046 { fun &lt;T : Shared> a(k: Class&lt;T>): T { if (k == Sub::class.java) return k.getConstructor().newInstance(); error(&quot;&quot;) }; open class Sub : Shared() }"
+        errorLine2="                                                                                                      ~~~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="55"
+            column="103"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `T.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C047 { fun &lt;T : Shared> a(k: Class&lt;T>): T = when (k) { Sub::class.java -> k.getConstructor().newInstance(); else -> k.getDeclaredConstructor().newInstance() }; open class Sub : Shared() }"
+        errorLine2="                                                                                                                                                     ~~~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="56"
+            column="150"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `common.Shared.&lt;init>`() reflectively, so it should be annotated with `@UsesReflectionToConstruct(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C047 { fun &lt;T : Shared> a(k: Class&lt;T>): T = when (k) { Sub::class.java -> k.getConstructor().newInstance(); else -> k.getDeclaredConstructor().newInstance() }; open class Sub : Shared() }"
+        errorLine2="                                                                                                   ~~~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="56"
+            column="100"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C048 { fun a(k: Class&lt;Foo>) { k.run { if (this == Sub::class.java) { getMethod(&quot;m&quot;); k.getMethod(&quot;n&quot;) } } } }"
+        errorLine2="                                                                                             ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="57"
+            column="94"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C049 { fun Class&lt;Foo>.a() { if (this == Sub::class.java) { getMethod(&quot;m&quot;); this.getMethod(&quot;n&quot;) } } }"
+        errorLine2="                                                                 ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="58"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C051 { fun a(k: Class&lt;Foo>) { (k as Class&lt;Sub>).getMethod(&quot;m&quot;); k.getMethod(&quot;n&quot;) } }"
+        errorLine2="                                                      ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="60"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `common.Shared.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C052 { fun a(k: Class&lt;out Shared>) { val m = when (k) { Sub::class.java -> k.getMethod(&quot;m&quot;); else -> k.getMethod(&quot;n&quot;) }; m.invoke(null) } }"
+        errorLine2="                                                                                                                                 ~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="61"
+            column="130"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C052 { fun a(k: Class&lt;out Shared>) { val m = when (k) { Sub::class.java -> k.getMethod(&quot;m&quot;); else -> k.getMethod(&quot;n&quot;) }; m.invoke(null) } }"
+        errorLine2="                                                                                                                                 ~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="61"
+            column="130"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C053 { fun a(k: Class&lt;out Shared>) { when (val z = k) { Sub::class.java -> { k.getMethod(&quot;m&quot;); z.getMethod(&quot;n&quot;) } } } }"
+        errorLine2="                                                                                     ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="62"
+            column="86"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Sub.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C053 { fun a(k: Class&lt;out Shared>) { when (val z = k) { Sub::class.java -> { k.getMethod(&quot;m&quot;); z.getMethod(&quot;n&quot;) } } } }"
+        errorLine2="                                                                                                       ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="62"
+            column="104"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C054 { val v: Class&lt;out Shared> = Sub::class.java; fun a() { if (v == Sub::class.java) { v.getMethod(&quot;m&quot;); this.v.getMethod(&quot;n&quot;) } } }"
+        errorLine2="                                                                                                 ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="63"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Sub.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C054 { val v: Class&lt;out Shared> = Sub::class.java; fun a() { if (v == Sub::class.java) { v.getMethod(&quot;m&quot;); this.v.getMethod(&quot;n&quot;) } } }"
+        errorLine2="                                                                                                                        ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="63"
+            column="121"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This code calls `common.Shared.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C056 { val v: Class&lt;out Shared> = Sub::class.java; val w = if (v == Foo::class.java) v.getMethod(&quot;m&quot;) else v.getMethod(&quot;n&quot;) }"
+        errorLine2="                                                                                                                   ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="65"
+            column="116"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C057 { fun a(k: Class&lt;out Shared>) { do { val z = k } while (z != Sub::class.java); k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                            ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="66"
+            column="93"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Sub.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C058 { fun a(k: Class&lt;out Shared>) { while (k != Sub::class.java) { }; k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                               ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="67"
+            column="80"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `common.Shared.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C061 { fun a(k: Class&lt;out Shared>) { listOf(k).forEach { if (it == Foo::class.java) it.getMethod(&quot;m&quot;) else it.getMethod(&quot;n&quot;) } } }"
+        errorLine2="                                                                                                                    ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="70"
+            column="117"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C063 { fun a(k: Class&lt;Foo>?) { when (k) { null -> k.getMethod(&quot;m&quot;); else -> k.getMethod(&quot;n&quot;) } } }"
+        errorLine2="                                                                                    ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="72"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C065 { fun a(k: Class&lt;Foo>?) { if (k == null || k.getMethod(&quot;m&quot;) == null) { }; if (k != null &amp;&amp; k.getMethod(&quot;n&quot;) != null) { }; val q = k == null &amp;&amp; k!!.getMethod(&quot;o&quot;) == null } }"
+        errorLine2="                                                        ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="74"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C065 { fun a(k: Class&lt;Foo>?) { if (k == null || k.getMethod(&quot;m&quot;) == null) { }; if (k != null &amp;&amp; k.getMethod(&quot;n&quot;) != null) { }; val q = k == null &amp;&amp; k!!.getMethod(&quot;o&quot;) == null } }"
+        errorLine2="                                                                                                        ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="74"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C067 { fun a(k: Class&lt;Foo>?) { val b = k == null; if (b) { k!!.getMethod(&quot;m&quot;) }; if (!b) k.getMethod(&quot;n&quot;) } }"
+        errorLine2="                                                                                                 ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="76"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `null.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C070 { fun a(z: Class&lt;Foo>) { var k: Class&lt;Foo>? = z; k = null; k!!.getMethod(&quot;m&quot;); k?.getMethod(&quot;n&quot;) } }"
+        errorLine2="                                                                                             ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="79"
+            column="94"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C071 { fun a(k: Class&lt;Foo>?): Any? { return if (k == null) k?.getMethod(&quot;m&quot;) else k.getMethod(&quot;n&quot;) } }"
+        errorLine2="                                                                                          ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="80"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C073 { fun a(o: Shared?) { if (o != null) return; o!!.javaClass.getMethod(&quot;n&quot;) } }"
+        errorLine2="                                                                      ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="82"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C074 { fun a(o: Shared?) { o ?: o!!.javaClass.getMethod(&quot;n&quot;); if (o == null) o!!.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                                                 ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="83"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `n`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C074 { fun a(o: Shared?) { o ?: o!!.javaClass.getMethod(&quot;n&quot;); if (o == null) o!!.javaClass.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                    ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="83"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `common.Shared.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C075 { fun a(k: Class&lt;out Shared>) { if (k == null) return; k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                    ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="84"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C076 { fun a(k: Class&lt;Foo>) { val u = k; u.getMethod(&quot;m&quot;).invoke(null) } }"
+        errorLine2="                                                                ~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="85"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C077 { fun a(k: Class&lt;Foo>) { if (k.isInterface) return; k.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                                 ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="86"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `common.Shared.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C078 { fun a(k: Class&lt;out Shared>) { k.getMethod(&quot;m&quot;); if (k == Foo::class.java) return } }"
+        errorLine2="                                             ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="87"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="ReflectionAnnotation"
+        severity="Warning"
+        message="This method calls `narrowed.Foo.m`() reflectively, so it should be annotated with `@UsesReflectionToAccessMethod(...)`"
+        category="Correctness"
+        priority="2"
+        summary="Missing Reflection Annotation"
+        explanation="When methods are using reflection to access APIs, they should declare what APIs they are accessing using the new `@UsesReflectionToAccessMethod` and `@UsesReflectionToAccessField` annotations. This makes it possible for the shrinker (R8) to correctly remove unused code and resources without accidentally also removing reflectively accessed code, which can lead to program crashes."
+        errorLine1="class C079 { fun a(o: Any) { val c = o as Class&lt;Foo>; c.getMethod(&quot;m&quot;) } }"
+        errorLine2="                                                        ~~~~~~~~~">
+        <location
+            file="src/narrowed/Narrowed.kt"
+            line="88"
+            column="57"/>
+    </issue>
+
+</issues>

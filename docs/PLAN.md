@@ -16,7 +16,7 @@ Measured on this branch, release build, 12 cores:
 
 What is missing (`greenlight rules --unported`, 40 entries after #80–#125, #64, #144, Batch 3,
 `Deprecation` and the lint 9.6 batch below, all of them lint; it was 377 when this plan was written;
-1,000 rules are ported: 619 lint, 279 detekt, 102 ktlint):
+1,006 rules are ported: 625 lint, 279 detekt, 102 ktlint):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,
@@ -36,8 +36,8 @@ What is missing (`greenlight rules --unported`, 40 entries after #80–#125, #64
   and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle,
   `MemberExtensionConflict` its certain subset after, and `CoreLibDesugaringV1`,
   `SimilarGradleDependency` and `UElementAsPsi` (#50) were ported; then the lint 9.6 batch: `GuardedBy`, `ReflectionAnnotation`, `MipmapIcons`,
-  `BomWithoutPlatform`, `GradleDeprecatedConfiguration` and `InstantAppCall` from this list, and 18
-  issues of library `lint.jar`s that were not on it; 619 ported). The 40 are triaged by blocker in
+  `BomWithoutPlatform`, `GradleDeprecatedConfiguration`, `InstantAppCall` and `CoilErrorFunction` from this list, and 23
+  issues of library `lint.jar`s that were not on it; 625 ported). The 40 are triaged by blocker in
   `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 6 AGP build state or
   build-script-only, 6 Java-only, 4 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 SDK-data,
   2 other. All feasible lint-8.9-verifiable

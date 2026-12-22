@@ -91,6 +91,7 @@ pub mod compose_ui;
 pub mod composable_flow_operator;
 pub mod composable_state_flow_value;
 pub mod constraint_layout;
+pub mod constraintlayout_compose;
 pub mod credential_manager_dependency;
 pub mod credential_manager_digital_asset_link;
 pub mod credential_manager_misuse;
@@ -462,6 +463,7 @@ checks! {
     composable_flow_operator,
     composable_state_flow_value,
     constraint_layout,
+    constraintlayout_compose,
     credential_manager_dependency,
     credential_manager_digital_asset_link,
     credential_manager_misuse,

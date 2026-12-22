@@ -1,0 +1,1248 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;match_parent&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="match_parent"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="24"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="33"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="38"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="    height = Dimension.matchParent"
+        errorLine2="             ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="54"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="67"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="75"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="79"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="84"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="95"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="102"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="109"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="116"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Casts.kt"
+            line="124"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="25"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="30"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="35"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="40"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="51"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="56"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="66"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="76"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="81"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="86"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="91"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="104"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="124"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="129"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="135"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="140"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="150"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="155"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="176"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="180"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="181"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        if (id > 1) width = Dimension.matchParent"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="189"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="202"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="206"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="                width = Dimension.matchParent"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="213"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            2 -> width = Dimension.matchParent"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="216"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="234"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="238"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="242"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="246"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="249"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="252"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="267"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        val full = width == Dimension.matchParent"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="317"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        if (width == Dimension.matchParent) start.linkTo(button.start)"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="322"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        if (width === Dimension.matchParent) start.linkTo(button.start)"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="327"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        if (width != Dimension.matchParent) start.linkTo(button.start)"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="328"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        val pair = width to Dimension.matchParent"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="329"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent;start.linkTo(button.start);Unit"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="340"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="358"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="363"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="368"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="373"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="378"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="379"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="384"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="    width = Dimension.matchParent"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="392"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="    width = Dimension.matchParent"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="398"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="    width = Dimension.matchParent"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="402"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="    return width == Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="411"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="416"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="429"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="436"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="441"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/MatchParent.kt"
+            line="446"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="34"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="66"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="71"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="91"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerVerticallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        height = Dimension.matchParent"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="103"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="111"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="116"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="            width = Dimension.matchParent"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="136"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="IncorrectMatchParentUsage"
+        severity="Warning"
+        message="`Dimension.matchParent` will override constraints to an equivalent of `centerHorizontallyTo(parent)`.&#xA;Use `Dimension.percent(1f)` to respect constraints."
+        category="Correctness"
+        priority="5"
+        summary="Prefer using `Dimension.percent(1f)` when defining custom constraints."
+        explanation="`Dimension.matchParent` forces the constraints to be an equivalent of `centerHorizontallyTo(parent)` or `centerVerticallyTo(parent)` according to the assigned dimension which can lead to unexpected behavior. To avoid that, prefer using `Dimension.percent(1f)`"
+        errorLine1="        width = Dimension.matchParent"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="143"
+            column="17"/>
+    </issue>
+
+</issues>

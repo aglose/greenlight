@@ -351,6 +351,40 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
   integers and characters: `AutoboxingStateCreation` misses a value built with any other infix
   call.
 
+## constraintlayout-compose's checks (`constraintlayout_compose.rs`)
+
+Measured against lint 9.6 with constraintlayout-compose 1.1.2: 811 of 1011 findings, none that lint
+does not report. What is left to lint (`missed.txt` in the cases) is mostly where a type or a callee
+is not known:
+
+- **IncorrectReferencesDeclaration** (508 of 643) reports only where every argument is known to be
+  a `String`. Not known are, among others, a delegated property (`val id by lazy { "a" }`), a call
+  of an infix function or of a declared unary operator, a call of a lambda (`{ "a" }()`),
+  `this@function`, `super.toString()`, and a destructured variable whose `componentN` is an
+  extension or that of a data class of the project, or that is a loop's or a lambda's parameter;
+  and an unqualified name that is a Java getter of a receiver around
+  (`activity.run { scope.createRefsFor(title) }`). A
+  call in a `run { … }` that is a property's value in a local class, an anonymous object or an enum
+  entry is not resolved either.
+- **IncorrectMatchParentUsage** (144 of 164) and **IncorrectChainMarginsUsage** (159 of 204) need the
+  references' types too, to know which `constrain` is called: destructuring a `List` or an `Array`
+  of references (`val (a, b) = references`) hides them. `this@function.createHorizontalChain(…)` is
+  not resolved. A chain of a variable declared as `LayoutReference` is not judged where the
+  function asks for the type of anything (`r is ConstrainedLayoutReference`).
+- **All three** say nothing where the declaration around asks for the type of a `this` or of a
+  variable that is one (`val self = this`), casts it or compares it (`this === other`): by the
+  smart cast, a call may be of another class.
+- They say nothing either in a lambda with a receiver that a generic function gives it, where that is not
+  known (`with(this@Outer) { … }`, a scope function of the project's own), or where the value the
+  receiver comes from is smart cast.
+- lint reports a finding in the default value of a `val` parameter of a constructor, or in the
+  arguments of an anonymous object's superclass, twice at one place; greenlight once.
+- A property's accessor is left to lint where the light class may not have it: in a value class,
+  with `@JvmSynthetic` or `@SinceKotlin`, or itself deprecated as `HIDDEN`; so are a value class's
+  secondary constructors and a property's initializer in the body of an enum entry.
+- Code that does not compile (a name or an overload that does not resolve, an argument of another
+  type than the parameter's) is not judged.
+
 ## navigation-compose's checks (`androidx_navigation_compose.rs`)
 
 `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope` and

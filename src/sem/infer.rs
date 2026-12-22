@@ -9,7 +9,7 @@ use super::stub::{flag, DeclKind};
 use super::ty::{self, cls, subst, Env, Null, Ty};
 use super::{name_str, Cls, Level, Local, Mem, Recv, Sem, Sig, SigKind, SParam, Why};
 use crate::classpath as cp;
-use crate::kotlin::{K, T};
+use crate::kotlin::{Soft, K, T};
 use crate::rules::psi;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -52,6 +52,15 @@ pub struct Cand {
     pub env: Env,
     /// The receiver an extension was found applicable to (explicit or implicit).
     pub recv: Option<Ty>,
+}
+
+/// The getter behind the synthetic property `n` of a Java class: `getX()` of `x`, `isX()` itself.
+fn java_getter_name(n: &str) -> Option<String> {
+    match n.as_bytes() {
+        [b'i', b's', c, ..] if c.is_ascii_uppercase() => Some(n.to_string()),
+        [c, ..] if c.is_ascii_lowercase() => Some(format!("get{}{}", (*c as char).to_ascii_uppercase(), &n[1..])),
+        _ => None,
+    }
 }
 
 enum Tri<X> {
@@ -333,6 +342,10 @@ impl<'a> Sem<'a> {
                     }
                     if !complete && !self.ignore_unresolved_supers {
                         return Val::Unknown(self.why(Why::Supertype));
+                    }
+                    // `width` in `with(view) { … }` is `view.getWidth()`, not a `width` further out.
+                    if self.may_be_java_property(&r, n) {
+                        return Val::Unknown(self.why(Why::Unresolved));
                     }
                     let (exts, known) = self.exts(name);
                     if !known {
@@ -853,7 +866,7 @@ impl<'a> Sem<'a> {
                 }
                 K::DestructuringEntry => match f.tree.child(n, K::TypeReference) {
                     Some(t) => self.type_of_ref(t),
-                    None => Ty::Unknown,
+                    None => self.component_type(n),
                 },
                 _ => Ty::Unknown,
             },
@@ -866,6 +879,24 @@ impl<'a> Sem<'a> {
                 }
             }
             Local::Fun(_) | Local::Class(_) | Local::Field => Ty::Unknown,
+        }
+    }
+
+    /// The type of a variable of `val (a, b) = value`: what the `componentN` of `value`'s class
+    /// returns, where that is a member that is declared. Those the compiler makes for a data class
+    /// of the project, and extensions (`List`'s), are left unknown.
+    fn component_type(&mut self, entry: u32) -> Ty {
+        let f = self.f;
+        let Some(value) = psi::destructured(f, entry) else { return Ty::Unknown };
+        let Some(i) = f.tree.parent_of(entry).and_then(|d| f.tree.children(d).filter(|&c| f.tree.k(c) == K::DestructuringEntry).position(|c| c == entry)) else { return Ty::Unknown };
+        let t = self.type_of(value);
+        if !matches!(t, Ty::Class { null: Null::NotNull, .. }) {
+            return Ty::Unknown;
+        }
+        let (mems, complete) = self.members(&t, &format!("component{}", i + 1));
+        match mems.as_slice() {
+            [m] if complete && m.sig.kind == SigKind::Fun && m.sig.recv.is_none() && m.sig.params.is_empty() && m.sig.tparams.is_empty() => ty::subst(&m.sig.ret, &m.env),
+            _ => Ty::Unknown,
         }
     }
 
@@ -1031,11 +1062,7 @@ impl<'a> Sem<'a> {
     fn java_getter_inner(&mut self, recv: u32, sel: u32) -> Result<Option<Cand>, Why> {
         let f = self.f;
         let n = name_str(f.text(sel));
-        let getter = match n.as_bytes() {
-            [b'i', b's', c, ..] if c.is_ascii_uppercase() => n.to_string(),
-            [c, ..] if c.is_ascii_lowercase() => format!("get{}{}", (*c as char).to_ascii_uppercase(), &n[1..]),
-            _ => return Ok(None),
-        };
+        let Some(getter) = java_getter_name(n) else { return Ok(None) };
         match self.qualifier(recv) {
             Qual::Unknown(w) => return Err(w),
             Qual::Package(_) | Qual::Class(_) => return Ok(None),
@@ -1113,15 +1140,20 @@ impl<'a> Sem<'a> {
         None
     }
 
+    /// Whether `n`, no declared property of the implicit receiver `r`, is or may be a synthetic
+    /// one: a getter that Java declares, or that overrides one that may be Java's.
+    fn may_be_java_property(&mut self, r: &Recv, n: &str) -> bool {
+        let Some(getter) = java_getter_name(n) else { return false };
+        let (getters, nodes, complete) = self.recv_members(r, getter.as_bytes());
+        !complete && !self.ignore_unresolved_supers
+            || nodes.iter().any(|&g| self.f.tree.k(g) == K::Fun && self.f.has_modifier(g, Soft::Override))
+            || getters.iter().any(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty() && m.sig.flags & flag::STATIC == 0 && (m.sig.flags & flag::OVERRIDE != 0 || self.is_java(&m.sig.owner)))
+    }
+
     /// The Java accessor of the synthetic property `n` on `t`: the getter (`getX()`, `isX()`),
     /// or with `set` the setter `setX(v)` of a property that has a getter.
     fn java_accessor_of(&mut self, t: &Ty, n: &str, set: bool) -> Result<Option<Cand>, Why> {
-        let bytes = n.as_bytes();
-        let getter = match bytes {
-            [b'i', b's', c, ..] if c.is_ascii_uppercase() => n.to_string(),
-            [c, ..] if c.is_ascii_lowercase() => format!("get{}{}", (*c as char).to_ascii_uppercase(), &n[1..]),
-            _ => return Ok(None),
-        };
+        let Some(getter) = java_getter_name(n) else { return Ok(None) };
         let (mems, complete) = self.members(t, n);
         if mems.iter().any(|m| m.sig.kind == SigKind::Prop) {
             return Ok(None);
@@ -1420,8 +1452,15 @@ impl<'a> Sem<'a> {
         }
         // Java parameter names are not part of a call; Kotlin ones must exist. (A library's
         // top-level function is Kotlin's.)
-        if (sig.decl.is_some() || !sig.member) && a.named.iter().any(|n| !sig.params.iter().any(|p| p.name == *n)) {
-            return false;
+        if sig.decl.is_some() || !sig.member {
+            if a.named.iter().any(|n| !sig.params.iter().any(|p| p.name == *n)) {
+                return false;
+            }
+            // Nor can one be called without a parameter it requires, however many are given.
+            let unnamed = sig.params.iter().enumerate().filter(|(i, p)| !p.has_default && !p.vararg && !a.named.contains(&p.name) && !(a.trailing && i + 1 == sig.params.len())).count();
+            if unnamed > a.positional {
+                return false;
+            }
         }
         if a.trailing {
             match sig.params.last() {

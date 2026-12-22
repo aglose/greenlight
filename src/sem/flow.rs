@@ -2925,7 +2925,13 @@ impl<'a> Sem<'a> {
                 if f.tree.parent_of(n).is_some_and(|p| f.own_token(p, T::Var).is_some()) {
                     var_decl = n;
                 }
-                FlowTy::of(self.local_type(Local::Var(n)))
+                match psi::destructured(f, n).filter(|_| f.tree.child(n, K::TypeReference).is_none()) {
+                    Some(value) if !self.reliable(value, 0) => {
+                        loose = true;
+                        FlowTy::unknown()
+                    }
+                    _ => FlowTy::of(self.local_type(Local::Var(n))),
+                }
             }
             _ => {
                 if f.own_token(n, T::Var).is_some() {

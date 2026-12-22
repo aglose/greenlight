@@ -685,6 +685,10 @@ compiles to, resolves the text of each guard as lint does, and walks the methods
 guarded with the locks held on the way. On its fixtures it finds 2,565 of lint's 2,835
 (`tests/fixtures/lint-types/guarded_by/`, 270 in the cases' `missed.txt`), with no extra. A lock it
 cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
+guarded with the locks held on the way. On its fixtures it finds 3,819 of lint's 4,824
+(`tests/fixtures/lint-types/guarded_by/`, 1,005 in the cases' `missed.txt`), with no extra. A lock it
+cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint. After
+a use of a guarded name it does not settle, it no longer reports a lock that is still open.
 Left to lint:
 
 - **`.java` files:** their own guards and uses, and Kotlin's uses of members Java guards. A guard
@@ -709,13 +713,39 @@ Left to lint:
 - **Names the compiler may take for something else than the resolver:** a use where a Java property
   of an implicit receiver, a private member, a member of a class around a nested class or one of a
   superclass's companion object has the name, and a use of anything whose type hangs on such a
-  name; a property read with `.` from a value that may be null when an extension has the name.
+  name; a property read with `.` from a value that may be null when an extension has the name; a
+  member of an implicit receiver that may be null, and a private or protected one of a value the
+  class does not see it in (`shown`).
+- **Guards that name a constructor** (`@GuardedBy("Foo()")`), or a method the class has by
+  delegation (`class Foo(b: Bar) : Bar by b`), which lint finds twice (`taken`).
+- **The project's own annotations named like the compiler's** (`JvmStatic`, `JvmField`, `JvmName`,
+  `JvmSynthetic`, `Synchronized`): what they are on.
+- **Calls that a function with a `vararg` or with defaults takes,** when another function of the
+  name takes them too, and references to a name that a member extension has. So is a
+  call of a function that takes `Int?` beside one that takes `Int`.
+- **The project's own `synchronized` or `withLock`:** what is in a call of the name when it is not
+  known that the function takes the arguments.
 - **Smart casts of an implicit receiver, by `===` or by a contract** (`if (this is Dog) bark()`):
-  the uses in such a function of a member that a class of the project overrides, or of what a
-  receiver further in could hide.
+  the uses in such a function of a member that a class of the project overrides or overloads, or
+  of what a receiver further in could hide, and those where what `this` is cast to has a member of
+  the name.
+  So are uses where `a.b` or an object is cast to a type with a member of the name, or where an
+  `as?` or a `when (val x = a)` tells what a value is, and, with `===` or a contract in the
+  function, uses of an extension. What a call infers from such a `this` (`apply { }`, `also { }`)
+  counts as unknown.
+- **Local variables given a value of another class than their own** (`var a: Dog = make()`, then
+  `a = Puppy()`) or `null`, and what is taken from them: from there on they are of that class, or
+  `Nothing` (`assigned`). So is what is compared with `null` in the function and cannot be it.
+- **Extensions on an implicit receiver that may be null**, also where a check for null is before
+  them.
+- **References to one of several overloads**, and `forEach` with a function reference when a type it
+  takes is not found.
 - **Calls of guarded functions with arguments the resolver does not type**, when another function
   of the name takes as many: an overload, an extension, a top-level function or a member of a
   receiver further out.
+- **Calls of an `override fun`** with a type in its signature that has one inside which is not found
+  (`List<Missing>`): lint reports those that override nothing. A call that leaves out arguments and
+  means an override of a generic class's function.
 - **Lambdas in an `inline fun`** given to a function that is not inline.
 - **Locks of a type that is not known** or that is a library's value class (`synchronized(uint)`).
 - **Members of object literals and local classes:** calls of their guarded functions, and the
@@ -724,10 +754,23 @@ Left to lint:
   extensions declared as members with a receiver that is a literal (`1.extension`).
 - **Value classes:** the default accessors of a guarded property of such a type, and uses whose
   guard is a function or getter that leaves such a type to be inferred.
+- **Accessors with a name of their own** (`accessors`): a property with one renamed (`@get:JvmName`)
+  where it is of a value class, is locked on, or is used through its other accessor, and one with an
+  accessor that `@Deprecated(level = HIDDEN)` hides. A guard that names an `@JvmOverloads` function
+  with a value class among its parameters.
+- **Properties called `field`** with a guard on an accessor, a `field` in the accessors of an
+  interface's companion object, and guards there that name one of its constants: it is in both
+  classes.
+- **Enum entries with a body:** the members with a value class in their signature.
+- **Files that lint fails on** (`failing`): one of a companion object's members has two guards, of
+  which one ends in `this`. lint reports some of the file's uses, and then the failure.
 - **Members Java does not see:** `@JvmSynthetic` and `@Deprecated(level = HIDDEN)` properties and
   functions, as what is guarded or as a guard, and `expect`, `actual` and `external` ones and the
-  members of an `expect` class. An `internal` function as a guard (`itself`): lint's message has
-  the module's name in it.
+  members of an `expect` class or of an `actual` one with the `expect` one beside it, and uses whose
+  type is inferred from an `expect` function (`unsure`, `inferred`). An `internal` function as a
+  guard (`itself`): lint's message has the module's name in it.
+- **Guards that name a method `java.lang.Object` has or the compiler makes** (`finalize()`, a data
+  class's `toString()`, `copy()`, `component1()`): lint finds none, one or two of the name.
 - **`@JvmMultifileClass` files:** the guards and uses of their top-level declarations.
 - **Classes a Kotlin library declares:** a method or getter of a superclass as a guard, whose name
   in the class file may be another (`@JvmName`), and what a companion object there declares.

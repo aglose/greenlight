@@ -980,6 +980,13 @@ impl<'s, 'a> Typed<'s, 'a> {
         e.project.all || e.lib.may_have(name) || e.project.names.contains(name)
     }
 
+    /// `may_be_annotated`, of the project's declarations only.
+    pub fn may_be_annotated_in_project(&mut self, name: &str, wanted: &'static [&'static str]) -> bool {
+        let at = self.reach_index(wanted);
+        let project = &self.cache.reach[at].project;
+        project.all || project.names.contains(name)
+    }
+
     // --- callees --------------------------------------------------------------------------
 
     /// Cached slice of declarations a call can mean (`callees`), avoiding repeated resolution and

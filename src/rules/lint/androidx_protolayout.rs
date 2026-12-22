@@ -17,7 +17,7 @@
 //! `setResponsiveContentInsetEnabled(true)` is not called, following the value (`dataflow`)
 //! inside the innermost call around it, else the function or property.
 
-use super::api::{guarded_at, int_literal, staying_branches, unsure_names};
+use super::api::{guarded_at, int_literal, min_sdk_from_method_name, staying_branches, unsure_names};
 use super::bidirectional_text::use_site;
 use super::chrome_os_source::{call_arg_count, call_start, first_arg};
 use super::dataflow::{self, DataFlowHandler};
@@ -27,7 +27,7 @@ use super::types::Typed;
 use crate::rules::prelude::*;
 use crate::sem::infer::Val;
 use crate::sem::stub::{flag, DeclId, DeclKind, Hint};
-use crate::sem::ty::{self, Ty};
+use crate::sem::ty::{self, Null, Ty};
 use crate::sem::{Cls, Local, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
@@ -211,7 +211,7 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
     if times == 0 {
         return;
     }
-    if is_under_alias(cx, call) {
+    if is_under_alias(cx, call) || silenced_on_constructor(f, call, &MIN_SCHEMA) {
         return;
     }
     let newest = newest_schema(cx);
@@ -267,6 +267,20 @@ fn leaves(cx: &mut Typed, e: u32) -> Option<bool> {
     }
 }
 
+/// Whether the primary constructor silences `issue` in an `init` block or a superclass's arguments
+/// around `node`: they are in the constructor to UAST.
+fn silenced_on_constructor(f: &KtFile, node: u32, issue: &RuleMeta) -> bool {
+    let tree = f.tree;
+    std::iter::successors(Some(node), |&n| tree.parent_of(n)).filter(|&n| matches!(tree.k(n), K::ClassInitializer | K::SuperTypeCallEntry)).any(|n| {
+        let class = tree.parent_of(n).and_then(|l| tree.parent_of(l));
+        let Some(constructor) = class.and_then(|c| tree.child(c, K::PrimaryConstructor)) else { return false };
+        f.annotations(constructor).filter(|&a| matches!(f.annotation_name(a), b"Suppress" | b"SuppressLint" | b"SuppressWarnings")).any(|a| {
+            let written = tree.child(a, K::ValueArgumentList).into_iter().flat_map(|l| tree.descendants(l));
+            written.filter(|&s| tree.k(s) == K::LiteralStringEntry).any(|s| crate::engine::lint_suppresses(f.text(s), issue))
+        })
+    })
+}
+
 /// Whether an annotation around `node` that silences lint or raises the level goes by another name
 /// here (an alias of an import, a typealias): `guarded_at` and the suppressions go by the names.
 fn is_under_alias(cx: &mut Typed, node: u32) -> bool {
@@ -298,10 +312,11 @@ fn is_under_alias(cx: &mut Typed, node: u32) -> bool {
     false
 }
 
-/// Whether what a name `guarded_at` notes stands for around `call` is certain not to say, by a
-/// `@ChecksSdkIntAtLeast` on a library's declaration, which level it checks for: lint reads that.
-/// Each use of the name is resolved, whatever `may_be_annotated` says: that depends on whether the
-/// run keeps what it reads of the libraries. The project's declarations are left to `unsure_names`.
+/// Whether what a name `guarded_at` notes stands for around `call` is certain not to say which level
+/// it checks for: lint reads that from a `@ChecksSdkIntAtLeast`, from a method's own name
+/// (`isAtLeastT`) and from the body of a project's function or constructor. Each use of the name is
+/// resolved, whatever `may_be_annotated` says: that depends on whether the run keeps what it reads
+/// of the libraries. The project's functions called by their own name are left to `unsure_names`.
 fn says_no_level(cx: &mut Typed, call: u32, noted: &[u8]) -> bool {
     let f = cx.f;
     let tree = f.tree;
@@ -314,13 +329,14 @@ fn says_no_level(cx: &mut Typed, call: u32, noted: &[u8]) -> bool {
         top = p;
     }
     let silent = |cx: &mut Typed, sig: &Sig| match sig.decl {
-        Some(_) => Some(()),
+        Some(_) => (kind != b'p' && sig.kind != SigKind::Ctor && sig.name.as_bytes() == name).then_some(()),
+        None if min_sdk_from_method_name(&sig.name).is_some() => None,
         // The annotation is not for constructors (`Runnable { … }` is one to the resolver).
         None if sig.kind == SigKind::Ctor => Some(()),
         None => cx.own_method_anns(sig)?.iter().all(|a| *a.fq != *CHECKS_SDK).then_some(()),
     };
     tree.descendants(top).all(|n| match (kind, tree.k(n)) {
-        (b'f', K::Call) if callee_name(f, n) == Some(name) => cx.for_all_callees(n, |cx, c| silent(cx, &c.sig)).is_some(),
+        (b'f' | b'c', K::Call) if callee_name(f, n) == Some(name) => cx.for_all_callees(n, |cx, c| silent(cx, &c.sig)).is_some(),
         // Of a library's properties only a Java getter's annotations are read.
         (b'p', K::NameRef) if f.text(n) == name => match cx.getter(n) {
             Some(c) => silent(cx, &c.sig).is_some(),
@@ -377,6 +393,7 @@ fn on_method(cx: &mut Typed, call: u32, sig: &Sig, depth: u32) -> Option<OnMetho
     for s in cx.direct_overridden(sig)? {
         match on_method(cx, call, &s, depth + 1)? {
             OnMethod::Nothing => {}
+            OnMethod::Is(_) if !overrides_in_java(sig, &s) => return None,
             x if found == OnMethod::Nothing || found == x => found = x,
             _ => return None,
         }
@@ -385,6 +402,33 @@ fn on_method(cx: &mut Typed, call: u32, sig: &Sig, depth: u32) -> Option<OnMetho
         return Some(OnMethod::Nothing);
     }
     Some(found)
+}
+
+/// Whether the method `sig` is certain to override `of` to Java too, as lint asks it. It does not
+/// (measured) where a class gives a type parameter a type Java writes in two ways: `Int`, a function
+/// type, `List<Int>` (`List<? extends Integer>` as a parameter, `List<Integer>` as an argument).
+fn overrides_in_java(sig: &Sig, of: &Sig) -> bool {
+    fn names_param(t: &Ty, own: &[Box<str>]) -> bool {
+        match t {
+            Ty::Param { name, .. } => !own.iter().any(|o| **o == **name),
+            Ty::Class { args, .. } => args.iter().any(|a| names_param(&a.ty, own)),
+            Ty::Unknown => true,
+        }
+    }
+    let types = |s: &Sig| s.recv.iter().chain(s.params.iter().map(|p| &p.ty)).cloned().collect::<Vec<Ty>>();
+    let (here, there) = (types(sig), types(of));
+    here.len() == there.len()
+        && here.iter().zip(&there).all(|(h, t)| {
+            !names_param(t, &of.tparams)
+                || match h {
+                    Ty::Param { .. } => matches!(t, Ty::Param { .. }),
+                    Ty::Class { fq, args, null, .. } => {
+                        let primitive = matches!(&**fq, "kotlin.Boolean" | "kotlin.Byte" | "kotlin.Char" | "kotlin.Double" | "kotlin.Float" | "kotlin.Int" | "kotlin.Long" | "kotlin.Short");
+                        matches!(t, Ty::Param { .. }) && args.is_empty() && &**fq != "kotlin.Nothing" && !(primitive && *null == Null::NotNull)
+                    }
+                    Ty::Unknown => false,
+                }
+        })
 }
 
 /// `on_method` for the constructor that a superclass's call (`class A : B(1)`) or `this(…)` and
@@ -756,7 +800,7 @@ fn responsive(cx: &mut Typed, call: u32, out: &mut Sink) {
             return;
         }
     }
-    if is_under_alias(cx, call) {
+    if is_under_alias(cx, call) || silenced_on_constructor(f, call, issue) {
         return;
     }
     let Some(visits) = callers(cx, call) else { return };

@@ -496,7 +496,7 @@ fn parse_opt_u32(b: &[u8]) -> Option<u32> {
 }
 
 /// Whether the project declares one of the `,`-separated names a fact notes (`f` + a function,
-/// `p` + a property): lint would have looked into that declaration.
+/// `c` + a class, `p` + a property): lint would have looked into that declaration.
 pub(super) fn unsure_names(p: &Project, names: &[u8]) -> bool {
     names.split(|&b| b == b',').filter(|s| !s.is_empty()).any(|s| match s[0] {
         b'f' => p.declares_function(&s[1..]),
@@ -903,7 +903,7 @@ enum Sdk {
 struct Cx<'f, 'a> {
     f: &'f KtFile<'a>,
     /// Names whose declarations elsewhere in the project could change the answer: `f` + a
-    /// function, `p` + a property.
+    /// function, `c` + a class (or function), `p` + a property.
     names: Vec<(u8, Vec<u8>)>,
     /// An API level of 100000 or more was read: lint takes it for a full SDK int (major and minor
     /// version, `ApiLevel.isFullSdkInt`), which greenlight does not decode, so the constraints
@@ -1213,6 +1213,8 @@ impl<'f, 'a> Cx<'f, 'a> {
                             }
                             match initializer(f, d) {
                                 Some(i) => self.constraint(deparenthesize(f, i), None, depth + 1),
+                                // An abstract one is its getter to lint, which goes by the name.
+                                None if min_sdk_from_method_name(f.text_str(e)).is_some() => Err(()),
                                 None => Ok(None),
                             }
                         }
@@ -1309,15 +1311,50 @@ impl<'f, 'a> Cx<'f, 'a> {
                 }
                 _ => Ok(None),
             },
-            K::Prefix | K::Binary => {
-                // Constant folding of literals (`!true`, `1 > 2`): not decided.
-                if tree.descendants(e).all(|d| !matches!(tree.k(d), K::NameRef | K::Call)) {
+            K::Prefix | K::Binary | K::If | K::BinaryWithType => {
+                // Constant folding of literals (`!true`, `1 > 2`) and of what holds one (`!on` with
+                // `val on = true`): not decided.
+                if self.may_be_constant(e) {
                     Err(())
                 } else {
                     Ok(None)
                 }
             }
             _ => Ok(None),
+        }
+    }
+
+    /// Whether `ConstantEvaluator` may have a value for an expression: of a variable of this file,
+    /// its initializer's; a name from elsewhere is noted.
+    fn may_be_constant(&mut self, e: u32) -> bool {
+        let f = self.f;
+        let tree = f.tree;
+        let e = deparenthesize(f, e);
+        match tree.k(e) {
+            K::NameRef => match self.resolve(e, f.text(e)) {
+                Some(d) => tree.k(d) != K::ValueParameter || f.own_token(d, T::Eq).is_some(),
+                None => {
+                    self.note(b'p', f.text(e));
+                    false
+                }
+            },
+            K::DotQualified | K::SafeQualified => {
+                let Some((recv, sel)) = qualified_parts(f, e) else { return true };
+                if tree.k(sel) == K::NameRef {
+                    self.note(b'p', f.text(sel));
+                }
+                self.may_be_constant(recv)
+            }
+            K::Prefix => tree.last_child(e).is_none_or(|x| self.may_be_constant(x)),
+            K::BinaryWithType => tree.first_child(e).is_none_or(|x| self.may_be_constant(x)),
+            K::Binary => {
+                let (Some(l), Some(r)) = (tree.first_child(e), tree.last_child(e)) else { return true };
+                let (l, r) = (self.may_be_constant(l), self.may_be_constant(r));
+                // One side can decide these.
+                if matches!(f.op_kind(e), T::AndAnd | T::OrOr) { l || r } else { l && r }
+            }
+            K::Call | K::When | K::Try | K::IsExpr | K::Postfix | K::ArrayAccess | K::This | K::Null => false,
+            _ => true,
         }
     }
 
@@ -1396,8 +1433,17 @@ impl<'f, 'a> Cx<'f, 'a> {
                     // invocation in the function's body.
                     if from_lambda && matches!(tree.k(prev), K::LambdaArgument | K::ValueArgumentList) {
                         if let Some(name) = callee_name(f, c) {
-                            self.note(b'f', name);
+                            // Or in the constructor's.
+                            self.note(if name[0].is_ascii_uppercase() { b'c' } else { b'f' }, name);
                         }
+                    }
+                }
+                // The same of a constructor called for a superclass, by `this(…)` or for an enum entry.
+                K::SuperTypeCallEntry | K::ConstructorDelegationCall | K::EnumEntry if from_lambda && tree.k(prev) == K::ValueArgumentList => {
+                    let class = tree.child(c, K::TypeReference).map(|t| f.text(t)).filter(|t| t.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_'));
+                    match class {
+                        Some(name) if !imports(f).any(|i| i.alias.is_some() && i.local_name() == name) => self.note(b'c', name),
+                        _ => return Err(()),
                     }
                 }
                 _ => {}
@@ -1529,7 +1575,7 @@ pub(super) fn int_literal(t: &[u8]) -> Option<i64> {
 
 /// `VersionChecks.getMinSdkVersionFromMethodName`: `Some` when a method's name reads as a version
 /// check (`isAtLeastQ`, `isRunningSOrLater`, `hasApi30`).
-fn min_sdk_from_method_name(name: &str) -> Option<i64> {
+pub(super) fn min_sdk_from_method_name(name: &str) -> Option<i64> {
     const PREFIXES: &[&str] = &["isAtLeast", "isRunning", "is", "runningOn", "running", "has"];
     const SUFFIXES: &[&str] = &["OrLater", "OrAbove", "OrHigher", "OrNewer", "Sdk"];
     let prefix = PREFIXES.iter().find(|p| name.starts_with(**p))?;
@@ -1741,6 +1787,28 @@ fn when_entry_body(f: &KtFile, entry: u32) -> Option<u32> {
     f.tree.last_child(entry).filter(|&b| !matches!(f.tree.k(b), K::WhenConditionExpr | K::WhenConditionInRange | K::WhenConditionIsPattern | K::WhenGuard))
 }
 
+/// What a constructor runs before `at`, an `init` block or a secondary constructor come through
+/// from `child`: to UAST its body is the superclass's call, every `init` block and its own block in one.
+fn initialized_before(f: &KtFile, at: u32, child: u32) -> Vec<u32> {
+    let tree = f.tree;
+    let Some(body) = tree.parent_of(at).filter(|&b| tree.k(b) == K::ClassBody) else { return Vec::new() };
+    let Some(class) = tree.parent_of(body) else { return Vec::new() };
+    match tree.k(at) {
+        K::ClassInitializer => {}
+        // The `init` blocks are in the primary constructor, else in each one that calls no other
+        // of the class.
+        K::SecondaryConstructor => {
+            let to_this = tree.child(at, K::ConstructorDelegationCall).is_some_and(|d| f.tok(f.tok_range(d).start).kind == T::This);
+            if to_this || tree.k(child) == K::ConstructorDelegationCall || tree.child(class, K::PrimaryConstructor).is_some() {
+                return Vec::new();
+            }
+        }
+        _ => return Vec::new(),
+    }
+    let supers = tree.child(class, K::SuperTypeList).into_iter().flat_map(|l| tree.children(l)).filter(|&s| tree.k(s) == K::SuperTypeCallEntry);
+    supers.chain(tree.children(body).take_while(|&m| tree.k(at) != K::ClassInitializer || m != at).filter(|&m| tree.k(m) == K::ClassInitializer)).collect()
+}
+
 /// Every `if` and `when` that ends before `node`, however deep, in the outermost function,
 /// accessor, initializer or property around it.
 fn checks_before(f: &KtFile, node: u32) -> Vec<u32> {
@@ -1760,6 +1828,7 @@ fn checks_before(f: &KtFile, node: u32) -> Vec<u32> {
     let mut cur = tree.parent_of(node);
     while let Some(p) = cur {
         let mut earlier: Vec<u32> = tree.children(p).take_while(|&s| s != child).collect();
+        earlier.extend(initialized_before(f, p, child));
         earlier.reverse();
         // Depth first, in source order: every `if` and `when` of what comes before.
         while let Some(n) = earlier.pop() {

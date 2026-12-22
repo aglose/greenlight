@@ -976,16 +976,11 @@ fn suggest_api(p: &Project, fact: &Fact) -> Option<bool> {
 /// of greenlight's sight, as a plugin that is not Android's, Google's or Kotlin's may, a script or
 /// plugin that its script applies, or the root project's script.
 fn has_no_dynamic_features(p: &Project, application: u32) -> bool {
+    const VENDORS: &[&str] = &["com.android.", "com.google.", "androidx.", "org.jetbrains.kotlin.", "kotlin-"];
     let Some(dir) = p.modules.get(application as usize) else { return false };
-    has_vendor_plugins_only(p, application)
+    p.module_info[application as usize].plugins.iter().all(|id| VENDORS.iter().any(|v| id.starts_with(v)))
         && std::fs::read(p.root.join(dir).join("build.gradle.kts")).is_ok_and(|script| !dsl::may_set_dynamic_features(&script, false))
         && !scripts(p, "").any(|script| dsl::may_set_dynamic_features(&script, true))
-}
-
-/// Whether every plugin a module's script names is Android's, Google's or Kotlin's.
-fn has_vendor_plugins_only(p: &Project, module: u32) -> bool {
-    const VENDORS: &[&str] = &["com.android.", "com.google.", "androidx.", "org.jetbrains.kotlin.", "kotlin-"];
-    p.module_info.get(module as usize).is_some_and(|m| m.plugins.iter().all(|id| VENDORS.iter().any(|v| id.starts_with(v))))
 }
 
 /// Whether an application lists a dynamic feature: its script, or the root project's, has the name

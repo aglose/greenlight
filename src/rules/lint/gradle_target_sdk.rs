@@ -14,6 +14,7 @@
 //! its merged manifest: see [`Wear`]. Where greenlight cannot tell, it reports nothing.
 
 use super::{dsl, module_kind, MANIFEST_TARGET, SCRIPT_TARGET, WATCH};
+use crate::project::WATCH_LIBRARIES;
 use crate::rules::prelude::*;
 use std::borrow::Cow;
 
@@ -68,10 +69,11 @@ pub(super) fn codename_level(name: &[u8]) -> Option<i32> {
         return None;
     }
     if name.starts_with(|c: char| c.is_ascii_digit()) {
-        // `30-ext8`, `30.0`; a plain number is not for a string to say.
+        // `30-ext8`, `30.1`; a plain number is not for a string to say.
         let digits = name.find(|c: char| !c.is_ascii_digit())?;
         let extension = name[digits..].strip_prefix("-ext").is_some_and(|e| !e.is_empty() && e.bytes().all(|b| b.is_ascii_digit()));
-        return if extension || &name[digits..] == ".0" { name[..digits].parse().ok() } else { None };
+        let minor = name[digits..].strip_prefix('.').is_some_and(|m| m.len() == 1 && m.as_bytes()[0].is_ascii_digit());
+        return if extension || minor { name[..digits].parse().ok() } else { None };
     }
     crate::rules::lint::api::api_by_preview_name(name).and_then(|level| i32::try_from(level).ok())
 }
@@ -92,7 +94,7 @@ pub(super) fn check(p: &Project, out: &mut ProjectSink, today: i64, runs_lint: i
             report(fact, version);
         }
     }
-    for fact in p.own(MANIFEST_TARGET).iter().filter(|f| in_debug_variant(p, f.file) == Some(true)).filter(&runs_lint) {
+    for fact in p.own(MANIFEST_TARGET).iter().filter(|f| source_set(p, f.file).and_then(|set| in_variant(set, analyses_debug(p, p.module(f.file)))) == Some(true)).filter(&runs_lint) {
         report(fact, fact.n as u32 as i32);
     }
     check_catalogs(p, out, today, &wear);
@@ -139,51 +141,143 @@ fn names_target_sdk(alias: &str) -> bool {
     })
 }
 
-/// Whether the debug variant, the one lint analyses, has this manifest: `None` where greenlight
-/// cannot tell (a product flavor's, one at a place the build script gives).
-fn in_debug_variant(p: &Project, file: u32) -> Option<bool> {
+/// A source set whose manifests the variant lint analyses may have, by the variant.
+#[derive(Clone, Copy, PartialEq)]
+enum Set {
+    /// Every variant's (`main`).
+    Main,
+    Debug,
+    Release,
+    /// Of some variants (a product flavor's), or at a place the build script gives.
+    Unsure,
+}
+
+/// The source set of a manifest; `None` for one that no variant has.
+fn source_set(p: &Project, file: u32) -> Option<Set> {
     if p.in_test_sources(file) {
-        return Some(false);
+        return None;
     }
     let rel = p.path(file);
     if let Some((_, dir)) = p.model.as_deref().and_then(|m| m.source_dir_for_file(rel)) {
-        return set_in_debug_variant(&dir.set);
+        return Some(named_set(&dir.set));
     }
     let Some(module) = p.modules.get(p.module(file) as usize) else {
         // The command line's layout has no variants; in a Gradle build, a file of no module.
-        return Some(p.modules.is_empty());
+        return Some(if p.modules.is_empty() { Set::Main } else { Set::Unsure });
     };
+    if p.module_info(file).is_some_and(|m| m.manifest_moved) {
+        return Some(Set::Unsure);
+    }
     let inner = rel.strip_prefix(module.as_str()).unwrap_or(rel).trim_start_matches('/');
-    set_in_debug_variant(inner.strip_prefix("src/")?.strip_suffix("/AndroidManifest.xml")?)
+    let set = inner.strip_prefix("src/").and_then(|inner| inner.strip_suffix("/AndroidManifest.xml"));
+    Some(set.map_or(Set::Unsure, named_set))
 }
 
-fn set_in_debug_variant(set: &str) -> Option<bool> {
+fn named_set(set: &str) -> Set {
     match set {
-        "main" | "androidMain" | "debug" => Some(true),
-        "release" => Some(false),
+        "main" | "androidMain" => Set::Main,
+        "debug" => Set::Debug,
+        "release" => Set::Release,
+        _ => Set::Unsure,
+    }
+}
+
+/// Whether the variant lint analyses has what is a source set's; `debug`: that variant is the debug
+/// one for certain ([`analyses_debug`]).
+fn in_variant(set: Set, debug: bool) -> Option<bool> {
+    match set {
+        Set::Main => Some(true),
+        Set::Debug if debug => Some(true),
+        Set::Release if debug => Some(false),
         _ => None,
     }
 }
 
-/// Whether a dependency in this configuration is on the debug variant's runtime classpath, whose
-/// manifests an application's is merged with: `None` for a product flavor's or another build
-/// type's, and for what is no configuration greenlight knows (`"api"(…)`, `add("api", …)`).
-fn runs_in_debug_variant(configuration: &str) -> Option<bool> {
+/// Whether the variant of a module lint analyses is the debug one: AGP's default, unless the build
+/// makes another it (`isDefault`), or leaves the debug one out.
+fn analyses_debug(p: &Project, module: u32) -> bool {
+    const OTHERS: &[&[u8]] = &[b"isDefault", b"setDefault", b"testBuildType", b"beforeVariants", b"variantFilter"];
+    let Some(dir) = p.modules.get(module as usize) else { return true };
+    !super::scripts(p, dir).chain(super::scripts(p, "")).any(|text| OTHERS.iter().any(|name| super::contains(&text, name)))
+}
+
+/// The variants on whose runtime classpath a dependency in this configuration is, whose manifests an
+/// application's is merged with: `Unsure` for a product flavor's or another build type's, and for
+/// what is no configuration greenlight knows (`"api"(…)`, `add("api", …)`); `None` for no variant's.
+fn runtime_set(configuration: &str) -> Option<Set> {
     match configuration {
-        "implementation" | "api" | "runtimeOnly" | "debugImplementation" | "debugApi" | "debugRuntimeOnly" => Some(true),
-        "compileOnly" | "compileOnlyApi" | "debugCompileOnly" | "releaseImplementation" | "releaseApi" | "releaseRuntimeOnly" | "releaseCompileOnly" => Some(false),
-        "ksp" | "kapt" | "annotationProcessor" | "lintChecks" | "lintPublish" | "coreLibraryDesugaring" => Some(false),
+        "implementation" | "api" | "runtimeOnly" => Some(Set::Main),
+        "debugImplementation" | "debugApi" | "debugRuntimeOnly" => Some(Set::Debug),
+        "releaseImplementation" | "releaseApi" | "releaseRuntimeOnly" => Some(Set::Release),
+        "compileOnly" | "compileOnlyApi" | "debugCompileOnly" | "releaseCompileOnly" => None,
+        "ksp" | "kapt" | "annotationProcessor" | "lintChecks" | "lintPublish" | "coreLibraryDesugaring" => None,
         _ => {
             let test = ["Implementation", "Api", "RuntimeOnly", "CompileOnly"].iter().filter_map(|base| configuration.strip_suffix(base)).any(|set| ["test", "androidTest", "testDebug", "androidTestDebug", "testRelease"].contains(&set));
-            test.then_some(false)
+            (!test).then_some(Set::Unsure)
         }
     }
 }
 
+/// The Gradle plugins greenlight knows to add no dependency on a module or on one of
+/// [`WATCH_LIBRARIES`]: an id, or a prefix of ids when it ends in a dot. Not `com.google.` or
+/// `androidx.`, under which a build may name its own.
+const KNOWN_PLUGINS: &[&str] = &[
+    "com.android.application",
+    "com.android.library",
+    "com.android.dynamic-feature",
+    "com.android.test",
+    "com.android.compose.screenshot",
+    "com.android.built-in-kotlin",
+    "com.android.legacy-kapt",
+    "com.android.asset-pack",
+    "com.google.gms.",
+    "com.google.firebase.",
+    "com.google.devtools.ksp",
+    "com.google.dagger.hilt.android",
+    "com.google.protobuf",
+    "com.google.android.gms.oss-licenses-plugin",
+    "com.google.android.libraries.mapsplatform.secrets-gradle-plugin",
+    "androidx.navigation.safeargs",
+    "androidx.navigation.safeargs.kotlin",
+    "androidx.room",
+    "androidx.baselineprofile",
+    "org.jetbrains.kotlin.",
+    "kotlin-android",
+    "kotlin-android-extensions",
+    "kotlin-kapt",
+    "kotlin-parcelize",
+];
+
+fn is_known_plugin(id: &str) -> bool {
+    KNOWN_PLUGINS.iter().any(|known| id == *known || known.ends_with('.') && id.starts_with(known))
+}
+
+/// Whether a script may apply what greenlight does not follow: the word `apply` but for `apply false`
+/// and `apply(plugin = "…")` of a known plugin.
+fn may_apply_another(script: &[u8]) -> bool {
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    words(script, b"apply").any(|at| {
+        let rest = script[at..].trim_ascii_start();
+        if script.get(at).is_some_and(|&c| word(c)) || at > 5 && word(script[at - 6]) || rest.starts_with(b"false") || rest.starts_with(b"(false)") {
+            return false;
+        }
+        let plugin = rest.strip_prefix(b"(plugin = \"").and_then(|r| std::str::from_utf8(&r[..r.iter().position(|&c| c == b'"')?]).ok());
+        !plugin.is_some_and(is_known_plugin)
+    })
+}
+
+/// How often a script says `project(…)`, `findProject(…)`, or names several (`projects.x`,
+/// `subprojects`).
+fn mentions_projects(script: &[u8]) -> usize {
+    words(script, b"roject").filter(|&at| script.get(at) == Some(&b's') || script[at..].trim_ascii_start().starts_with(b"(")).count()
+}
+
+/// Where each occurrence of `word` in a script ends.
+fn words<'s>(script: &'s [u8], word: &'s [u8]) -> impl Iterator<Item = usize> + 's {
+    script.windows(word.len()).enumerate().filter(move |(_, w)| *w == word).map(move |(at, _)| at + word.len())
+}
+
 const WATCH_FEATURE: &[u8] = b"android.hardware.type.watch";
-/// The group of the external libraries known to name the feature in their manifests: most of
-/// Horologist's do (0.8.4-alpha), none of `androidx.wear`'s.
-const WATCH_LIBRARIES: &str = "com.google.android.horologist";
 
 /// How a manifest names the watch feature (`WATCH`'s `n`).
 const DECLARES: u64 = 0;
@@ -219,25 +313,22 @@ pub(super) fn watch_feature(f: &XmlFile, e: u32, out: &mut Sink) {
 /// feature's its own and the libraries', not the application's; a library's only its own.
 struct Wear<'a, 'p> {
     p: &'a Project<'p>,
-    /// The manifests that name the feature: the module, whether the debug variant has the manifest
-    /// for certain, and how it names it.
-    named: Vec<(u32, bool, u64)>,
-    /// The version catalogs' accessors of [`WATCH_LIBRARIES`] and of the bundles with one.
+    /// The manifests that name the feature: the module, the source set, and how the manifest names it.
+    named: Vec<(u32, Set, u64)>,
+    /// What a script names [`WATCH_LIBRARIES`] in a version catalog and the bundles with one by: the
+    /// accessor, and the alias as a string (`findLibrary("…")`).
     watch_accessors: Vec<String>,
 }
 
 impl<'a, 'p> Wear<'a, 'p> {
     fn new(p: &'a Project<'p>) -> Self {
-        let named = p.own(WATCH).iter().filter_map(|f| match in_debug_variant(p, f.file) {
-            Some(false) => None,
-            sure => Some((p.module(f.file), sure.is_some(), f.n)),
-        });
+        let named = p.own(WATCH).iter().filter_map(|f| Some((p.module(f.file), source_set(p, f.file)?, f.n)));
         let accessor = |alias: &str| alias.replace(['-', '_'], ".");
         let accessors = p.version_catalogs().iter().flat_map(|c| {
             let is_watch = |alias: &str| c.library(alias).is_some_and(|l| l.group == WATCH_LIBRARIES);
-            let libraries = c.libraries.iter().filter(|l| l.group == WATCH_LIBRARIES).map(move |l| format!("{}.{}", c.name, accessor(&l.alias)));
+            let libraries = c.libraries.iter().filter(|l| l.group == WATCH_LIBRARIES).flat_map(move |l| [format!("{}.{}", c.name, accessor(&l.alias)), format!("\"{}\"", l.alias)]);
             let bundles = c.bundles.iter().filter(move |b| b.libraries.iter().any(|l| is_watch(l)));
-            libraries.chain(bundles.map(move |b| format!("{}.bundles.{}", c.name, accessor(&b.alias))))
+            libraries.chain(bundles.flat_map(move |b| [format!("{}.bundles.{}", c.name, accessor(&b.alias)), format!("\"{}\"", b.alias)]))
         });
         Wear { p, named: named.collect(), watch_accessors: accessors.collect() }
     }
@@ -250,9 +341,11 @@ impl<'a, 'p> Wear<'a, 'p> {
             return Some(self.named.iter().any(|n| n.2 != MERGES));
         }
         let kind = module_kind(p, module);
-        let own = || self.named.iter().filter(|n| n.0 == module);
+        let debug = analyses_debug(p, module);
+        let has = |set: Set| in_variant(set, debug);
+        let own = || self.named.iter().filter(|n| n.0 == module && has(n.1) != Some(false));
         if own().next().is_some() {
-            return if own().any(|&(_, sure, how)| !sure || matches!(how, UNSURE | MERGES)) {
+            return if own().any(|&(_, set, how)| has(set).is_none() || matches!(how, UNSURE | MERGES)) {
                 None
             } else if own().all(|n| n.2 == DECLARES) {
                 Some(true)
@@ -267,29 +360,50 @@ impl<'a, 'p> Wear<'a, 'p> {
                 None
             };
         }
+        if self.has_moved_manifest(module) {
+            return None;
+        }
         if kind == Some("lib") {
             return Some(false);
         }
         if self.library_names_it(module) {
             return None;
         }
-        let merged = self.dependencies(module, false);
-        let names = |m: &u32| self.named.iter().any(|n| n.0 == *m);
+        let merged = self.dependencies(module, debug, false);
+        if merged.iter().any(|&m| self.has_moved_manifest(m)) {
+            return None;
+        }
+        let names = |m: &u32| self.named.iter().any(|n| n.0 == *m && has(n.1) != Some(false));
         if !merged.iter().any(names) {
-            if !self.is_modeled(module) && merged.iter().any(|&m| self.declares_watch_library(m)) {
+            if (!debug || !self.is_modeled(module)) && merged.iter().any(|&m| self.declares_watch_library(m)) {
                 return None;
             }
             // Unless one on the way may depend on another greenlight does not see.
-            let elsewhere = !self.named.is_empty() || !self.watch_accessors.is_empty();
+            let elsewhere = !self.named.is_empty() || !self.watch_accessors.is_empty() || p.unread_build().watch_libraries;
             return (!elsewhere || merged.iter().all(|&m| self.is_read(m))).then_some(false);
         }
-        let plain = self.named.iter().filter(|n| merged.contains(&n.0)).all(|&(_, sure, how)| sure && how == DECLARES);
-        (matches!(kind, Some("app" | "feature")) && plain && self.dependencies(module, true).iter().any(names)).then_some(true)
+        // `if (wear) implementation(…)`, `exclude(…)`: one of them may not be there after all.
+        const MAY_DROP: &[&[u8]] = &[b"exclude", b"isTransitive", b"ubstitut", b"clear(", b"remove", b"if (", b"if(", b"when", b"sourceSets"];
+        let dirs = merged.iter().filter_map(|&m| p.modules.get(m as usize)).map(|dir| dir.as_str());
+        if dirs.chain([""]).any(|dir| super::scripts(p, dir).any(|text| MAY_DROP.iter().any(|name| super::contains(&text, name)))) {
+            return None;
+        }
+        let plain = self.named.iter().filter(|n| merged.contains(&n.0) && has(n.1) != Some(false)).all(|&(_, set, how)| has(set) == Some(true) && how == DECLARES);
+        (matches!(kind, Some("app" | "feature")) && plain && self.dependencies(module, debug, true).iter().any(names)).then_some(true)
     }
 
-    /// The module and those its manifest is merged with in the debug variant; `sure`: without those
-    /// that may or may not be, and its dynamic features.
-    fn dependencies(&self, module: u32, sure: bool) -> Vec<u32> {
+    /// Whether the build script moves a manifest of the module, which may then be any file. The
+    /// model says which.
+    fn has_moved_manifest(&self, module: u32) -> bool {
+        const ADDS: &[&[u8]] = &[b"addStaticManifestFile", b"addGeneratedManifestFile"];
+        let dir = self.p.modules.get(module as usize).map_or("", |dir| dir.as_ref());
+        !self.is_modeled(module) && self.p.module_info.get(module as usize).is_some_and(|m| m.manifest_moved)
+            || super::scripts(self.p, dir).any(|text| ADDS.iter().any(|name| super::contains(&text, name)))
+    }
+
+    /// The module and those its manifest is merged with in the variant lint analyses (`debug`: see
+    /// [`in_variant`]); `sure`: without those that may or may not be, and its dynamic features.
+    fn dependencies(&self, module: u32, debug: bool, sure: bool) -> Vec<u32> {
         let mut seen = vec![module];
         if !sure && module_kind(self.p, module) != Some("feature") {
             // What depends on an application is a dynamic feature of it, or its tests.
@@ -302,7 +416,7 @@ impl<'a, 'p> Wear<'a, 'p> {
             let Some(info) = self.p.module_info.get(m as usize) else { continue };
             for &d in info.dependencies.iter().filter(|&&d| module_kind(self.p, d) != Some("app")) {
                 // One the model alone tells of has no configuration.
-                let configurations = info.script_dependencies.iter().filter(|s| s.0 == d).map(|s| runs_in_debug_variant(self.p.str(s.1)));
+                let configurations = info.script_dependencies.iter().filter(|s| s.0 == d).map(|s| runtime_set(self.p.str(s.1)).map_or(Some(false), |set| in_variant(set, debug)));
                 let on = configurations.reduce(|a, b| if a == Some(true) || b == Some(true) { Some(true) } else { a.and(b) }).flatten();
                 if (on == Some(true) || on.is_none() && !sure) && !seen.contains(&d) {
                     seen.push(d);
@@ -313,26 +427,31 @@ impl<'a, 'p> Wear<'a, 'p> {
     }
 
     /// Whether greenlight knows every module this one depends on: from the model, or its Kotlin build
-    /// script, unless a plugin that is not Android's, Google's or Kotlin's, a script it applies or the
-    /// root project's script may add another.
+    /// script, unless a plugin that is not a known one, a script it applies, the sources of the build
+    /// or the root project's script may add another, or the script names one in a way greenlight does
+    /// not follow (`project(path)`, `rootProject.subprojects`).
     fn is_read(&self, module: u32) -> bool {
+        // In the settings: what configures every project, or a catalog written there.
+        const HOOKS: &[&[u8]] = &[b"beforeProject", b"afterProject", b"allprojects", b"projectsLoaded", b"projectsEvaluated", WATCH_LIBRARIES.as_bytes()];
         let p = self.p;
         if self.is_modeled(module) {
             return true;
         }
-        let Some(dir) = p.modules.get(module as usize) else { return false };
-        let script = std::fs::read(p.root.join(dir).join("build.gradle.kts"));
-        // `apply(from = "x")`, `apply { from("x") }`.
-        let applies = |text: &[u8]| super::contains(text, b"apply") && super::contains(text, b"from");
-        super::has_vendor_plugins_only(p, module)
-            && script.is_ok_and(|text| !applies(&text))
-            && !super::scripts(p, "").any(|text| super::contains(&text, b"project(") || applies(&text))
+        let (Some(dir), Some(info)) = (p.modules.get(module as usize), p.module_info.get(module as usize)) else { return false };
+        let hooks = || ["settings.gradle.kts", "settings.gradle"].iter().filter_map(|name| std::fs::read(p.root.join(name)).ok()).any(|text| HOOKS.iter().any(|name| super::contains(&text, name)));
+        // Its dynamic features are among the modules that depend on it, if greenlight reads theirs.
+        let has_features_read = |text: &[u8]| !super::contains(text, b"dynamicFeatures") || (0..p.modules.len() as u32).all(|m| m == module || module_kind(p, m).is_some());
+        info.plugins.iter().all(|id| is_known_plugin(id))
+            && std::fs::read(p.root.join(dir).join("build.gradle.kts")).is_ok_and(|text| !may_apply_another(&text) && mentions_projects(&text) == info.script_dependencies.len() && has_features_read(&text))
+            && (dir.is_empty() || !super::scripts(p, "").any(|text| may_apply_another(&text) || super::contains(&text, b"roject(") || super::contains(&text, b"projects.")))
+            && !hooks()
+            && !p.unread_build().dependencies
     }
 
-    /// Whether the build model tells of the module.
+    /// Whether the build model tells of the module, and of its build script as it is.
     fn is_modeled(&self, module: u32) -> bool {
         let dir = self.p.modules.get(module as usize);
-        dir.is_some_and(|dir| self.p.model.as_deref().is_some_and(|m| m.find_module(dir).is_some()))
+        dir.is_some_and(|dir| !self.p.stale_modules.contains(dir) && self.p.model.as_deref().is_some_and(|m| m.find_module(dir).is_some()))
     }
 
     /// Whether the module's build script, or the root project's, names one of [`WATCH_LIBRARIES`]
@@ -395,15 +514,32 @@ mod tests {
     }
 
     #[test]
-    fn debug_runtime_configurations() {
+    fn runtime_configurations() {
+        let set = |c: &str| runtime_set(c).map_or(Some(false), |set| in_variant(set, true));
         for c in ["implementation", "api", "runtimeOnly", "debugImplementation", "debugRuntimeOnly"] {
-            assert_eq!(runs_in_debug_variant(c), Some(true), "{c}");
+            assert_eq!(set(c), Some(true), "{c}");
         }
         for c in ["compileOnly", "compileOnlyApi", "debugCompileOnly", "releaseImplementation", "testImplementation", "testDebugImplementation", "androidTestApi", "ksp", "lintChecks"] {
-            assert_eq!(runs_in_debug_variant(c), Some(false), "{c}");
+            assert_eq!(set(c), Some(false), "{c}");
         }
         for c in ["paidImplementation", "freeDebugApi", "stagingRuntimeOnly", "add", "testFixtures", ""] {
-            assert_eq!(runs_in_debug_variant(c), None, "{c}");
+            assert_eq!(set(c), None, "{c}");
         }
+        // Where the variant may be another than the debug one.
+        for c in ["debugImplementation", "releaseImplementation"] {
+            assert_eq!(runtime_set(c).and_then(|set| in_variant(set, false)), None, "{c}");
+        }
+    }
+
+    #[test]
+    fn what_a_script_may_reach() {
+        for s in ["apply(plugin = \"wear\")", "apply(from = \"x.gradle\")", "apply { from(\"x\") }", "apply<WearPlugin>()", "plugins.apply(\"wear\")", "apply plugin: 'wear'"] {
+            assert!(may_apply_another(s.as_bytes()), "{s}");
+        }
+        for s in ["id(\"x\") version \"1\" apply false", "id(\"x\").apply(false)", "apply(plugin = \"com.android.application\")", "applyDefault()", "reapply(x)", ""] {
+            assert!(!may_apply_another(s.as_bytes()), "{s}");
+        }
+        assert_eq!(mentions_projects(b"project(\":a\"); projects.a; project (x); findProject(x); rootProject.subprojects; project.name; Project"), 5);
+        assert!(is_known_plugin("com.google.gms.google-services") && !is_known_plugin("com.google.samples.wear") && !is_known_plugin("com.android.application.wear"));
     }
 }

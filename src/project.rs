@@ -882,7 +882,16 @@ pub struct UnreadBuild {
     pub res_configs: bool,
     /// `androidResources`.
     pub android_resources: bool,
+    /// `WATCH_LIBRARIES`, in any script but a module's own, which only that module goes by.
+    pub watch_libraries: bool,
+    /// A call `project(…)` or `WATCH_LIBRARIES` in the sources of `buildSrc` or an included build: a
+    /// module may depend on another, or on such a library, by it.
+    pub dependencies: bool,
 }
+
+/// The group of the external libraries known to name `android.hardware.type.watch` in their
+/// manifests: most of Horologist's do (0.8.4-alpha), none of `androidx.wear`'s.
+pub const WATCH_LIBRARIES: &str = "com.google.android.horologist";
 
 impl UnreadBuild {
     fn read(root: &std::path::Path, files: &[SourceFile]) -> UnreadBuild {
@@ -900,15 +909,21 @@ impl UnreadBuild {
                     if !name.starts_with('.') && !crate::engine::SKIP_DIRS.contains(&&*name) && (build || name != "src") {
                         dirs.push((rel, build));
                     }
-                } else if name.ends_with(".gradle")
+                    continue;
+                }
+                let unread = name.ends_with(".gradle")
                     || name.ends_with(".gradle.kts") && !scripts.contains(rel.as_str())
-                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x))
-                {
+                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x));
+                // `settings.gradle.kts`, `dependencies.gradle.kts`: read, but not for what they name.
+                let shared = build || !matches!(&*name, "build.gradle" | "build.gradle.kts");
+                if unread || shared && name.ends_with(".gradle.kts") {
                     let text = std::fs::read(&path).unwrap_or_default();
                     let text = String::from_utf8_lossy(&text);
                     // Java's `getResourceConfigurations()` too.
-                    found.res_configs |= ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
-                    found.android_resources |= text.contains("ndroidResources");
+                    found.res_configs |= unread && ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
+                    found.android_resources |= unread && text.contains("ndroidResources");
+                    found.watch_libraries |= shared && text.contains(WATCH_LIBRARIES);
+                    found.dependencies |= build && (text.contains("project(") || text.contains(WATCH_LIBRARIES));
                 }
             }
         }

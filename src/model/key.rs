@@ -477,7 +477,7 @@ pub(crate) fn hash_text(name: &str, text: &[u8]) -> String {
 
 /// The entries of a Java properties file, comments and blank lines left out. A key set twice has
 /// its last value, once.
-fn properties(text: &[u8]) -> Vec<(String, String)> {
+pub(crate) fn properties(text: &[u8]) -> Vec<(String, String)> {
     let text = String::from_utf8_lossy(text);
     let mut out: Vec<(String, String)> = Vec::new();
     let mut lines = text.lines();

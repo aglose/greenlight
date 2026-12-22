@@ -29,7 +29,7 @@ fn s(p: &Path) -> &str {
 
 /// One Kotlin file: an empty function (detekt's `EmptyFunctionBlock`, which greenlight runs), a
 /// line where lint's `DefaultLocale` (ported, on) reports nothing natively, and a line lint's
-/// `GuardedBy` (not ported) reports on. `lint.xml` is a lint report of the last two.
+/// `GuardedBy` (off by default) reports on. `lint.xml` is a lint report of the last two.
 fn project(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("greenlight-two-tier-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -118,7 +118,7 @@ fn with_the_report_a_fixed_imported_finding_is_gone_and_pruned() {
     let dir = project("fixed");
     let bl = dir.join("greenlight-baseline.txt");
     let report = dir.join("lint-now.xml");
-    // GuardedBy (not ported) fixed; then DefaultLocale (ported, silent natively there) fixed.
+    // GuardedBy (off by default) fixed; then DefaultLocale (ported, silent natively there) fixed.
     for (left, kept) in [(DEFAULT_LOCALE, "  DefaultLocale @lint a88e0454\n"), (GUARDED_BY, "  GuardedBy @lint 1033cc4f\n")] {
         std::fs::write(&report, lint_report(&[left])).unwrap();
         let after = NATIVE_ONLY.to_string() + kept;
@@ -560,7 +560,7 @@ fn lint_handoff_formats_match_their_golden_files() {
     let cp = dir.join("classpath.txt");
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-handoff");
     for (format, file) in [("init-script", "greenlight-lint.init.gradle"), ("gradle-kts", "lint.gradle.kts"), ("ids", "ids.txt")] {
-        let o = run(&["rules", "--lint-handoff", s(&dir), "--format", format, "--classpath", s(&cp), "--only", "HardcodedText,CommitPrefEdits,DefaultLocale,GuardedBy", "--keep", "DefaultLocale"]);
+        let o = run(&["rules", "--lint-handoff", s(&dir), "--format", format, "--classpath", s(&cp), "--only", "HardcodedText,CommitPrefEdits,DefaultLocale,TrulyRandom", "--keep", "DefaultLocale"]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
         let got = versionless(&o);
         if std::env::var_os("GREENLIGHT_BLESS").is_some() {
@@ -570,7 +570,7 @@ fn lint_handoff_formats_match_their_golden_files() {
     }
     // The default is the init script; --output writes it to a file.
     let out = dir.join("out.gradle");
-    let o = run(&["rules", "--lint-handoff", s(&dir), "--classpath", s(&cp), "--only", "HardcodedText,CommitPrefEdits,DefaultLocale,GuardedBy", "--keep", "DefaultLocale", "--output", s(&out)]);
+    let o = run(&["rules", "--lint-handoff", s(&dir), "--classpath", s(&cp), "--only", "HardcodedText,CommitPrefEdits,DefaultLocale,TrulyRandom", "--keep", "DefaultLocale", "--output", s(&out)]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let written = std::fs::read_to_string(&out).unwrap().replace(&format!("greenlight {} lint hand-off", env!("CARGO_PKG_VERSION")), "greenlight VERSION lint hand-off");
     assert_eq!(written, std::fs::read_to_string(golden.join("greenlight-lint.init.gradle")).unwrap());

@@ -506,7 +506,7 @@ fn direct_supers(cx: &mut Typed, fq: &str) -> Option<Vec<Ty>> {
 }
 
 /// The Java class lint sees for a Kotlin builtin.
-fn java_name(fq: &str) -> Option<&str> {
+pub(super) fn java_name(fq: &str) -> Option<&str> {
     Some(match fq {
         "kotlin.Any" => "java.lang.Object",
         "kotlin.String" => "java.lang.String",

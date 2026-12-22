@@ -25,6 +25,23 @@ tools, run off the pull request path) still catches.
   file("…")` (or `File("…")`) with double quotes, every directory with a build script counts as a
   project, so a left-over module the settings leave out is still checked. A `src/` folder of a
   directory that is no project is left out either way.
+- **`com.android.test` modules.** The Android Gradle plugin (measured with 9.6.0-alpha02) gives such
+  a module no lint task, so lint reports nothing in it; greenlight's lint checks do run there
+  (`MipmapIcons` does not).
+- **Densities a published plugin sets.** Without a model, `IconDensities` and
+  `IconMissingDensityFolder` ask a module for every usual density folder, though a plugin the build
+  takes from a repository, or from a build included from outside the project, may keep only some
+  ("The densities a build keeps", below).
+- **A library whose resources are off** (`androidResources { enable = false }`, `buildFeatures {
+  androidResources = false }`, or `android.library.defaults.buildfeatures.androidresources=false`): lint
+  has none of its `res` directories. The icon checks and `MipmapIcons` know that where a build
+  script or `gradle.properties` says so; the other resource checks still read a `res` directory left
+  there, and the icon checks one a convention plugin turned off.
+- **Resources of a source set lint's variant does not have.** `gradle lint` takes one variant (the
+  debug one unless the build says otherwise) and reads none of `src/release/res`; the icon checks
+  look at every `res` directory outside the test source sets.
+- **`build.gradle` beside `build.gradle.kts`.** Gradle takes the Groovy script; greenlight takes what
+  the Kotlin one says (SDK levels, plugins, dependencies), but for `MipmapIcons` and the densities.
 - **`<uses-sdk>` values with spaces.** `" 34"` is trimmed by greenlight and not by lint.
 - **`SimilarGradleDependency` and the module that reads the catalogs.** lint reads
   `gradle/*.versions.toml` in one project's run (`isDesignatedGradleRootHolder`: the first
@@ -269,6 +286,41 @@ checks measured against AGP 9.3.2 (`tests/fixtures/lint-model/check_dependencies
 - **FragmentLiveDataObserve** with the receiver lint 9.6 names `null.onViewCreated`
   (`androidx_activity_fragment/unsafe_observer`: 1 missed).
 
+## LaunchActivityFromNotification beside Java receivers (`notification_trampoline.rs`)
+
+lint 9.6 reports `NotificationTrampoline` only for a receiver or service whose Java source it has,
+and `LaunchActivityFromNotification` for every other one, Kotlin classes included. greenlight does
+not read the Java class, so it says nothing where the `Intent` may name one
+(`notification_trampoline/java_receivers`: 4 missed): a class it cannot resolve at all (a Java one
+of another module too, which lint has only compiled and reports), an `Intent` in a property of
+another file, and a variable set to a Java class's `Intent` in one place and to another in the last.
+A class that only a star import or a default one gives (`String::class.java`), or a typealias of
+one, is among them, because a Java class of the file's own package would hide it (`java_hidden`: 1
+missed; `java_names`: 11 missed, with the `Intent`s of other files and of Java superclasses). It
+also leaves to lint a receiver class declared inside a function (`kotlin_receivers`: 1 missed), a
+`PendingIntent` kept in a `@JvmField` property (`properties`: 1 missed), a variable assigned in the
+methods of a local class or in the body of a `do … while` whose condition reads it, and
+`super.setContentIntent(…)` in a subclass of `NotificationCompat.Builder`.
+
+A `var` of a constructor that an `init` block sets, `r.copy().pi`, `super.pi`, `this.pi` in a
+lambda with a receiver and the property that overrides an interface's are left to lint too
+(`class_members`: 13 missed, `assignments`: 6). Some of these are second reports: lint visits a
+constructor whose parameters all have default values twice, and so a `@JvmStatic` function of a
+companion object, and reports what is in it twice. greenlight reports it once.
+
+## InstantAppCall (`instant_app.rs`)
+
+A call through a `typealias` of `InstantApps`, or with the class in parentheses
+(`(InstantApps).showInstallPrompt(…)`), is left to lint: the resolver does not name the method.
+
+lint does not visit the code `is_visited` (`intent_null_action.rs`) names: the guard of a `when`
+branch, an `init` block or a class in an enum entry's body, a value class's `init` blocks and
+accessors, what sets a top-level property of a `@JvmMultifileClass` file, and what `@JvmSynthetic`
+or a hidden constructor leaves out of the light class. greenlight reports nothing there, nor where
+lint does reach such code by another way, as through the constructor without parameters
+(`instant_app/unvisited`: 13 missed, with lint's second reports). Only this check and
+LaunchActivityFromNotification ask it so far.
+
 ## UnsafeOptInUsage (annotation-experimental's `ExperimentalDetector`)
 
 Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
@@ -318,6 +370,102 @@ lint's 489 findings, no extra). What they leave to lint:
 
 `WearWidgetEmptyBackground` is not ported: the detector in alpha24's and alpha25's `lint.jar` holds the issue
 and visits nothing. Androidx has a new one that no release has yet.
+## navigation-compose's checks (`androidx_navigation_compose.rs`)
+
+`ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope` and
+`UnrememberedGetBackStackEntry`, against lint 9.6 with navigation-compose 2.10.2's lint.jar:
+693 of 960 findings of `tests/fixtures/lint-types/androidx_navigation_compose/*`, none extra (of the
+267, 161 are of the three cases written about smart casts, and 28 are `wrong_arguments`', code that
+does not compile). Left to lint:
+
+- **A `remember` key whose type is not known**, where no other key is a `NavBackStackEntry`: a
+  value of a delegated property (`val current by nav.currentBackStackEntryAsState()`, then
+  `remember(current?.destination) { … }`), the first component of a map entry in a `for`, an infix
+  call (`entry to 1`), a star projection, a value typed by a type parameter (lint reports it, its
+  bound notwithstanding).
+- **Smart casts** (`smart_casts.rs`). The resolver follows them for a plain name, not for a chain
+  (`if (x.y is T) x.y.f()`), an implicit receiver (`if (this is T) f()`) or a `var` after an
+  assignment, and the flow is wrong for some ways of asking (`(x is T).not()`,
+  `when (x is T) { true -> … }`, `this@Class.x`). So where the function around the call checks,
+  casts, compares or assigns to a type before it, by which the receiver could have another function
+  of that name, or a key of `remember` could be a `NavBackStackEntry`, the call is left to lint. A
+  function with a contract counts as such a check. The other Compose checks ask the same of the
+  calls whose lambdas they walk up through (`composable::call_step`), not of the calls they report.
+- **A lambda that writes another number of parameters than the function takes**
+  (`map.forEach { k, v -> … }`): it is Java's `Map.forEach`, which the resolver does not see, and
+  that one is not inline.
+- **A call in a lambda inside a bare `Box { … }`** (`Box { Box { … } }`): the resolver does not
+  choose between the overloads of `Box { … }`, so what is in it has an unknown receiver.
+- **`this@function` as the receiver** (`this@graph.composable("a") { }`): the resolver does not type
+  it.
+- **Code that does not compile.** Mostly lint takes a candidate all the same (`remember(unknown)`,
+  `unknown.composable("a") { }`, `composable(1) { }`), but not always: it reports no
+  `getBackStackEntry(null)`, nor `composable(1) { }` in a package with a `composable` of its own. So
+  a call counts only where an overload takes its arguments, or where it has one overload and none of
+  its arguments is known not to fit (`wrong_arguments`: 28 of its 38).
+- **Arguments of a type the resolver does not know**, in a call with several overloads that take a
+  value there: the same rule leaves these out in code that does compile.
+- **A project's own overloads of `remember` in package `androidx.compose.runtime`** that the resolver
+  does not choose between.
+- **A project's own function in package `androidx.navigation.compose` with another JVM name**
+  (`@JvmName`, an `internal` member): the detector compares the method's JVM name, so lint reports a
+  renamed `composable` as `ComposableNavGraphInComposeScope`.
+- **Composable by a declaration not read as such**: a typealias of a composable function type or of
+  `@Composable` itself, `@get:Composable`, a context parameter as the receiver, a lambda passed to a
+  parameter with `@Composable` under an import alias in a file where the plain name is another class.
+- **navigation-compose before 2.10.** Its lint.jar ends the walk up at every lambda, also one passed
+  to an inline function (`forEach`, `runCatching`), and reads from Kotlin metadata whether a library
+  function takes a composable lambda: it sees none for an inline one (`composable<Home> { … }`), nor
+  where the library was compiled by a newer Kotlin than the lint.jar knows (measured with 2.7.7,
+  2.8.9 and 2.9.6 beside Compose 1.13). So with a navigation-compose that is not known to be 2.10's
+  (no `DefaultNavTransitions` in it), greenlight reports neither a call in a lambda passed to an
+  inline function, nor one in a composable lambda passed to a library function, other than a
+  non-inline one of navigation-compose. Before 2.7 it reports no `getBackStackEntry` at all: 2.4's
+  lint.jar has another message and does not look at the keys. No fixture holds this: the class path
+  the fixtures run with has one version of the library.
+## Remote Compose (`remote_compose.rs`, `wear_remote_material3.rs`)
+
+Measured against lint 9.6 with `remote-creation-compose` 1.0.0-alpha26 and Wear's
+`remote-material3` 1.0.0-alpha18, on androidx's own Remote Compose sources and samples, and on
+Compose's with their composables made remote. `RemoteCompositionLocalUsage` and
+`RemoteModifierParameter` reproduce every finding of `composition_local` and `modifier_parameter`.
+Left to lint (`parameter_types`: 38 missed, `imports`: 35, `scopes`: 25, `receivers`: 22,
+`shadows`: 9, `context_parameters`: 3, `counts`: 3):
+
+- **An annotation through a typealias of another file** (`typealias Remote = RemoteComposable`),
+  when the file itself never says `RemoteComposable`.
+- **What does not resolve:** a parameter before the modifier, or a function's inferred result,
+  whose type is unknown; a name in a class with a supertype that is local to a function
+  (`wear_remote_material3/object`: 1 missed); a name in the lambda of a call that does not resolve,
+  as its receiver may have a member called so.
+- **A name that something nearer may hide**, which the resolver does not look at: a context
+  parameter called so, any context receiver, and a class of that name in a superclass (lint lets
+  only one with an object of its own hide a value).
+- **A name that the project also declares inside a class or as an extension**, where an implicit
+  receiver may have it and greenlight cannot tell: a receiver that is cast (`this is A`, a contract,
+  a check of what `with` is given), and a lambda whose place does not say whether it has a receiver
+  (the last of a block, a `fun interface` with one, a cast, a type argument).
+- **A parameter before the modifier, or the modifier, of a nullable or generic value class**, which
+  UAST sees as what the class wraps or as the class, and a type parameter bounded by another.
+- **An import that does not resolve, or brings in a class where only a value will do**, and any
+  import of one name for two classes, which silences the file (it does not compile). For the Wear
+  pair also an object through a typealias (`wear_remote_material3/imports`: 16 missed).
+- **An inferred result** of a call through `invoke`, of an operator a class declares and of a lambda
+  that returns `Unit` early.
+- **The arguments of an annotation.** lint reads those of an annotation that resolves, in some
+  places; a `CompositionLocal` there does not compile.
+- **Files greenlight cannot parse in full**: the context parameters of an anonymous function
+  (`context(a: A) fun() { … }`), an explicit backing field.
+- **How often lint repeats a finding** (a `@JvmStatic` function of a companion is two methods to
+  it): once where a type in the signature is unknown, as a value class there makes it one. Not at
+  all in an accessor whose context parameter's type is unknown.
+- **`LocalContentColorUsage` and `LocalTextStyleUsage` never fire on the published library**, in
+  lint 9.6 as here (`wear_remote_material3/library`, `source`: 0 findings): the detectors ask for an
+  element *named* `LocalContentColor`, and Wear Material's is a property, to lint its getter
+  `getLocalContentColor`. Only an object of that name is reported (`object`), which is what the
+  detectors' own tests declare. lint also reports private properties, locals and parameters called
+  so in a file of the library's own package, and the construction of a class called so; greenlight
+  does not (5 missed).
 
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 
@@ -376,6 +524,65 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
   builds where the project lint reads them in is not an Android module greenlight recognises
   (above, and `similar_deps_holder_*`).
 
+## `GuardedBy` (`guarded_by.rs`)
+
+Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
+compiles to, resolves the text of each guard as lint does, and walks the methods that use something
+guarded with the locks held on the way. On its fixtures it finds 2,554 of lint's 2,824
+(`tests/fixtures/lint-types/guarded_by/`, 270 in the cases' `missed.txt`), with no extra. A lock it
+cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
+Left to lint:
+
+- **`.java` files:** their own guards and uses, and Kotlin's uses of members Java guards. A guard
+  that names a class (`Foo.class`) which no Kotlin file or library has in the file's package is
+  reported as unresolved only when another package has a class of that name and no `.java` file may
+  declare it.
+- **Other Gradle modules:** the uses of what another module guards. lint reads it from the
+  compiled classes. There a property is its getter, so that `synchronized(lock)` does not hold what
+  the guard `lock` names, the field, and lint reports the use inside. greenlight takes a lock that
+  is another module's property for any lock (`modules`, recorded with `gradle lint`).
+- **Names of other files' classes:** a use of a top-level declaration whose guard is a top-level
+  lock of another file (`FooKt.lock`), and `FooKt.class` for another file.
+- **Receivers and locks the resolver does not type:** an element of a list or map whose type is
+  inferred from a call (`listOf(ReentrantLock())[i].withLock { }`), a `for` variable, a variable
+  that holds an object literal, `this@function` in an extension function, a member of a
+  companion object that a superclass has.
+- **Calls the resolver does not settle:** what a lambda does in a call of a Java method on a Kotlin
+  collection (`mutableMap.computeIfAbsent(k) { }`, `list.removeIf { }`, `list.stream()`), or of
+  overloads of which one is `inline` and another is not (`compareBy { }`, a constructor with a
+  function parameter beside another). If the call were inline, the lambda would run with the locks
+  held, and lint would not look at the other arguments.
+- **Names the compiler may take for something else than the resolver:** a use where a Java property
+  of an implicit receiver, a private member, a member of a class around a nested class or one of a
+  superclass's companion object has the name, and a use of anything whose type hangs on such a
+  name; a property read with `.` from a value that may be null when an extension has the name.
+- **Smart casts of an implicit receiver, by `===` or by a contract** (`if (this is Dog) bark()`):
+  the uses in such a function of a member that a class of the project overrides, or of what a
+  receiver further in could hide.
+- **Calls of guarded functions with arguments the resolver does not type**, when another function
+  of the name takes as many: an overload, an extension, a top-level function or a member of a
+  receiver further out.
+- **Lambdas in an `inline fun`** given to a function that is not inline.
+- **Locks of a type that is not known** or that is a library's value class (`synchronized(uint)`).
+- **Members of object literals and local classes:** calls of their guarded functions, and the
+  second report lint makes of a use in them when the function around is looked at too.
+- **A guarded `operator fun invoke`** called on `this` or on an object (`this(1)`, `Foo(1)`), and
+  extensions declared as members with a receiver that is a literal (`1.extension`).
+- **Value classes:** the default accessors of a guarded property of such a type, and uses whose
+  guard is a function or getter that leaves such a type to be inferred.
+- **Members Java does not see:** `@JvmSynthetic` and `@Deprecated(level = HIDDEN)` properties and
+  functions, as what is guarded or as a guard, and `expect`, `actual` and `external` ones and the
+  members of an `expect` class. An `internal` function as a guard (`itself`): lint's message has
+  the module's name in it.
+- **`@JvmMultifileClass` files:** the guards and uses of their top-level declarations.
+- **Classes a Kotlin library declares:** a method or getter of a superclass as a guard, whose name
+  in the class file may be another (`@JvmName`), and what a companion object there declares.
+- **Annotations of the project or another library called `GuardedBy`** whose value is a default, an
+  array or one of several arguments.
+- **`@JvmStatic` functions guarded by `this`** called elsewhere: lint looks at one of the two
+  methods they compile to, by the call.
+- **Guards on the parameters of functions**, which the annotation does not allow.
+
 ## MemberExtensionConflict (`member_extension_conflict.rs`)
 
 lint asks the K2 resolver for every applicable candidate of a call or a name and reports when a
@@ -416,6 +623,112 @@ classpath as lint), with no extra. What it leaves to lint:
 - **Unknowns:** no classpath, an unknown import or supertype, a Java member visible in its
   package only, named arguments to a Java method.
 
+## `ReflectionAnnotation` and `ReflectionWithoutKeepAnnotations` (`keep_rule.rs`)
+
+lint's `KeepRuleDetector` is there twice: lint's own (`ReflectionAnnotation`, off by default) and
+a later one in the `lint.jar` of `androidx.annotation.keep:keep-android` (measured with
+1.0.0-alpha01; `ReflectionWithoutKeepAnnotations`, an error). Both look for reflection without the
+annotations of that library, and report nothing where the class path does not have them. The name
+of the class in the message is worked out from constants, casts, assignments and types, so
+greenlight reports only where it comes to the same name. On the fixtures, most of them written to
+break it, it finds 2610 of the 3257 findings of lint's own and 1239 of the library's 1447
+(`missed.txt`), with no extra. In a Gradle build the model says which modules have the library. What
+it leaves to lint:
+
+- **`x::class.java`, `this::class.java`, `T::class.java`**, and `X::class.java` of a generic class
+  or a type alias: the resolver has no type for these literals (`X::class.java` of any other
+  class, `javaClass`, `Class<X>` and `Class.forName("…")` are followed). Neither has it one for the
+  `Class` of an inferred property of another file.
+- **A `Class` property of another file, in the library's version:** that one names what a field or a
+  constructor's default was made with before it goes by the type, and greenlight does not see
+  whether there is such a value. It reports where the property has a getter of its own, a delegate
+  or is abstract. A type with a class in it that is not on the class path is an error type to both,
+  so `Class<out Handler<Missing>>` is not reported either.
+- **Constructors' code outside `init`:** defaults of the primary constructor's parameters,
+  arguments of the super type's constructor and of enum entries, class delegation. lint sees that
+  code more than once, and reports it so.
+- **Constants:** a local variable that is assigned again, one joined from constants of other files,
+  properties of other files that are not `const val` at the top level, `trimIndent()`,
+  `toString()`, `plus()` and casts of a constant, constants of libraries, an `if` whose branch is in
+  braces, and what an array was made with (`arrayOf("a.b.X")[0]`, which lint reads). Neither is a
+  function of a constant the compiler works out (`4L.toInt()`, `5.rem(2)`), nor a string joined to a
+  number that is no literal or `const val` (`"a.b.V" + n`): lint names the class for some of them and
+  only says "code" for others.
+- **A local variable in the initializer or delegate of a property**
+  (`by lazy { val c = Class.forName("a.b.X"); c.getMethod("m") }`): lint does not follow it there, and
+  mostly reports nothing. greenlight is silent too where the value is part of a longer constant.
+- **Names Java cannot write:** a class in backticks with a space, a `$` or a leading digit has no name
+  in lint's message, and greenlight does not report it.
+- **An `init` block of a class with `@Suppress` or `@SuppressLint` on a constructor:** the block is
+  part of the constructor to lint. greenlight reports nothing there, whatever the annotation names.
+- **Where a looked-up member goes:** the finding is at the `invoke`, `get` or `newInstance` of the
+  member if there is one, so where one may be and greenlight cannot follow the value to it
+  (`runCatching { … }.getOrNull()`, `synchronized { … }`, a call it does not resolve), it reports
+  nothing.
+- **Classes lint's own version writes with type arguments** (`recv.Gen<java.lang.String>`), and a
+  `Class` of a type parameter on an implicit receiver or in a list (`Class<T>.f() { getMethod(…) }`).
+  A `Class<T>` property of `class C<T>` is followed only by its bare name, in `C` itself and not in
+  a lambda with a receiver.
+- **`kotlin.reflect.full`:** its properties are reported with the library on the class path, not for
+  a stub of them in the project (as lint), and `members` not on an implicit receiver.
+- **Annotations with arguments by position** (`@UsesReflectionToConstruct(Foo::class)`): taken to
+  cover what they are on.
+- **An `ObjectAnimator`'s property:** with these annotations on the class path lint asks for
+  `@UsesReflectionToAccessMethod` there too, as `ReflectionAnnotation`, in place of `AnimatorKeep`.
+  greenlight reports neither there.
+- **Files lint itself fails on:** a `Class.forName` of a name that is no type with a member looked up
+  on it (`"[La.b.X;"`, `""`), and for the library's version a parameter assigned to the property of
+  its name (`this.clazz = clazz`), end lint's work on the file with a `LintError`. greenlight
+  reports nothing of the issue in such a file; lint keeps what it had found until then, and loses
+  what its other checks had yet to find there.
+## Wear widget providers (`glance_wear_xml.rs`)
+
+Exact in lint's command-line layout (`tests/fixtures/lint/glance_wear_xml/`), but for the gaps at
+the end. In a Gradle build a container's `type`, a provider's `configIntentAction` or an `<action>`'s
+name may refer to a resource whose value lint takes from the module's repository: its variant's source
+sets (`main` first), generated values, the project modules it depends on, then the libraries.
+greenlight follows a reference only to a default (`values/`) definition in the module's own
+`src/main/res`, which lint takes before any other (`gradle-modules` and `gradle-source_sets`, all 23 of
+lint's findings). What it leaves to lint (`gap-gradle` and `gap-gradle-source_sets`, which hold little
+else: 24 of lint's 36 findings missed, no extra):
+
+- **WearWidgetUnrecognizedContainerType, WearWidgetUnsupportedContainerType and
+  WearWidgetDuplicateContainerType** of a type that refers to a resource the module's `main` does not
+  define: one of another module, of `src/debug/res`, of a `resValue`, one only a configuration has
+  (`values-round`), or one nothing defines (a library might). Such a type is a duplicate only of one
+  with the same text. wear-core's own `glance_wear_container_type_large` and `…_small` are known.
+- **WearWidgetMissingProviderConfigCategory** where the action is such a reference; where the provider
+  is in another source set than `main` and the filter is not in the same one (`src/debug/res/xml` with
+  `src/main/AndroidManifest.xml`: not every variant has both); where a filter of any source set of
+  the module has the action and the category, in a variant lint may not be analysing; and, without a
+  project model, in every manifest of a module that has one outside `src/`, which the build script may
+  name in place of `src/main`'s (`manifest.srcFile`).
+- **Modules whose build scripts have names of their own** (`buildFileName`, `gap-gradle-build_file`), with no
+  `build.gradle(.kts)` anywhere: greenlight does not know the modules, so it follows no reference and
+  reports no filter there.
+
+A test source set's resources and manifests are not judged (`androidTestFree`, `screenshotTest`), as in
+lint, which reads none even with `checkTestSources`; nor are those of a Kotlin Multiplatform module outside
+`src/androidMain`, nor, with a project model, those in no source directory it has. Those of any other
+source set are, whichever variant lint runs for: what greenlight reports in `src/paid`, `lintPaidDebug`
+does and `lint`, which takes `freeDebug`, does not.
+
+In either layout:
+
+- **A document type** (`<!DOCTYPE … [<!ENTITY …>]>`, `gap-document_type`): greenlight expands no entities
+  and adds no default attributes. It reports nothing in such a provider file or manifest, does not
+  know the action of a filter there, nor a resource whose value is written with an `&` in such a file.
+- **Several projects in one command-line run** (`gap-libraries`): `project.properties` may make one the
+  other's library, whose resources and manifests lint then reads with its own. A reference that another
+  directory's `res` (also) defines, and a filter that another manifest satisfies, are left alone, as
+  is a provider in one directory for an activity in the other.
+- **Values lint reads and aapt2 does not** (`gap-prefixed_values`): one whose element has a prefix
+  (`<x:string name="a">`), and one in a `<declare-styleable>`. A reference to a resource of that name is not
+  followed.
+- **Files the run leaves out** (`exclude`, `include`): greenlight does not follow a reference to a resource
+  that only a values file it did not read could define, and reports no filter in a module where it did
+  not read a manifest.
+
 ## `CoreLibDesugaringV1` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/desugar` and
@@ -446,6 +759,77 @@ repository (online, or its cached index; lint is silent when it has neither). gr
 `LATEST_DESUGAR_JDK_LIBS` (`src/rules/lint/gradle.rs`, 2.1.5): when Google publishes a newer one,
 the message differs until that constant is updated from
 `https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
+
+## `BomWithoutPlatform`, `GradleDeprecatedConfiguration` (`gradle_dsl.rs`)
+
+Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom`,
+`deprecated-config`, `names-forms`, `names-plugins` and `names-conventions`, exact), for a
+module's `build.gradle.kts`. `gap-names` and `gap-dynamic-features` beside them show what is left to
+lint:
+
+- **A coordinate that needs evaluating.** A template or an escape before the last colon
+  (`"$group:core:1.0"`), or for a BOM a version that may bring a colon of its own (`":"` in the
+  initializer of what it names, `\u003a`).
+- **A dependency in `return@label …`, or in an anonymous function** (`dependencies(fun … { … })`).
+- **`GradleDeprecatedConfiguration` of a `compile` configuration outside tests**, where greenlight
+  does not know the module's type: lint's message offers `api` as well when another module can
+  consume the module (a library, a dynamic feature, an application whose `dynamicFeatures` are not
+  empty). Without a build model (`.greenlight/model`) they are empty when nothing can set them out of
+  greenlight's sight: not the application's script, a script or plugin it applies with `apply(…)`, a
+  plugin that is not Android's, Google's or Kotlin's, nor the root project's script (one that
+  configures other projects or applies a script may). They are also empty when no
+  `com.android.dynamic-feature` module depends on the application in the model. They are not when one
+  depends on it and the script gives them a literal in a statement that always runs. A library's or
+  a feature's type is its plugin's, or the model's.
+- **A dynamic feature whose application lists it out of greenlight's sight.** lint reports a
+  feature's script with the application that lists it in `dynamicFeatures`, and nowhere when none
+  does. greenlight reports it when the script of a module it depends on, or the root project's, has
+  that name.
+- **A multiplatform module whose convention plugin applies `com.android.lint`.** Without that
+  plugin a `com.android.kotlin.multiplatform.library` module has no lint task, so greenlight is
+  silent unless the script applies both. (A `com.android.test`, fused library, asset pack or AI pack
+  module has no lint task either. Where a convention plugin makes a module a test module, the
+  script's `targetProjectPath` says so, else the build model.)
+- **A BOM in a string of several dollars** (`$$"androidx.compose:compose-bom:1.0"`), and a finding
+  under `@SuppressLint`: lint ignores the annotation in a build script, greenlight honours it.
+
+## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
+
+lint's `Project.getApplicableDensities()` is the densities (`ldpi` … `xxxhdpi`) its variant's
+`resourceConfigurations` (`resConfigs`) name: the `defaultConfig`'s and those of the variant's product
+flavors. `MipmapIcons` reports only when there is one; the two icon checks then ask for those
+folders in place of `mdpi` to `xxhdpi`. Measured with lint 9.6 run by `./gradlew lint`
+(`tests/fixtures/lint/manifest/gradle`, `tests/fixtures/lint/icon/gradle`). greenlight reads them
+(`ModuleInfo::densities`) from the model, or without one from what the module's
+`build.gradle.kts` says of `android { defaultConfig { } }`: `+=`, `add` and `addAll` of string
+literals and `listOf(…)` / `setOf(…)` of them, `resConfigs(…)` and `resConfig(…)`. What it leaves
+to lint:
+
+- **A density of a product flavor only.** Which flavors lint's variant has depends on the task
+  (`lint` takes the default variant, `lintPaidDebug` another), so the three checks say nothing for
+  such a module (`gap-mipmap_flavors`). The model lists the flavors' values with the
+  `defaultConfig`'s: for a module with flavors only what the script says of the `defaultConfig`
+  counts.
+- **The manifest of a build type or a flavor** (`src/debug/AndroidManifest.xml`), for the same reason:
+  `isDefault`, `testBuildType` and a `beforeVariants` filter choose the variant too
+  (`mipmap_script`). `MipmapIcons` looks at `main`'s only, and without a model at none where the
+  script moves one (`manifest.srcFile(…)`, `setRoot(…)`).
+- **What is no literal** (a variable, a value set under an `if` or after a `return@…`).
+- **A script that may take values away**, anywhere: `clear()`, `-=`, or another use of
+  `resourceConfigurations` greenlight does not follow (a script's `finalizeDsl { }` runs last,
+  wherever it is written), or a declaration of the script's own by that name.
+- **What another script or a plugin sets or takes away, without a model.** `MipmapIcons` does not see a
+  convention plugin's or a Groovy script's values, nor a module whose Android plugin a convention
+  plugin applies. All three checks say nothing for a module without a model as soon as a Groovy
+  script (anywhere but in a `src` directory), a build script the run leaves out (`exclude`), or the
+  sources of `buildSrc` or of an included build name `resourceConfigurations`, nor for any module
+  once a build script changes other projects' (the root's, `subprojects { }`, `project(":x") { }`):
+  `gap-densities_elsewhere`, `gap-mipmap_elsewhere`.
+  They cannot know of a published plugin's, and the icon checks can then report folders lint does
+  not ask for: run `greenlight model`.
+- **A library whose resources are off** has no `resourceConfigurations` in lint's eyes. The model does
+  not say whether they are, so `MipmapIcons` says nothing in a library when a part of the build that
+  is not followed names `androidResources`.
 
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 

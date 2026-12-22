@@ -1,0 +1,17 @@
+<widgets xmlns:tools="http://schemas.android.com/tools" xmlns:t="http://schemas.android.com/tools">
+    <wearwidget-provider tools:ignore="WearWidgetMissingContainer" />
+    <wearwidget-provider t:ignore="WearWidgetMissingContainerType">
+        <container />
+        <container type="x" tools:ignore="WearWidgetMissingPreviewImage,WearWidgetUnrecognizedContainerType" />
+        <container type="x" tools:ignore="all" />
+        <container type="x" previewImage="a" tools:ignore="WearWidgetDuplicateContainerType" />
+        <!--suppress WearWidgetUnrecognizedContainerType -->
+        <container type="x" previewImage="a" />
+        <container type="0" previewImage="a" tools:ignore="WearWidgetUnsupportedContainerType" />
+        <container type="tile_compat" previewImage="a" />
+    </wearwidget-provider>
+    <!--suppress AndroidLintWearWidgetMissingContainer -->
+    <wearwidget-provider />
+    <wearwidget-provider tools:ignore="Correctness" />
+    <wearwidget-provider ignore="WearWidgetMissingContainer" />
+</widgets>

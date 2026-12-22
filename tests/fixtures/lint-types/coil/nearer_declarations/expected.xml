@@ -1685,11 +1685,123 @@
         priority="6"
         summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
         explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="    fun result(view: ImageView, any: Any) { find(any) as Image; view.load(1) { error(any) } }"
+        errorLine2="                                                                               ~~~~~~~~~~">
+        <location
+            file="src/test/SmartCasts.kt"
+            line="119"
+            column="80"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="    fun checkedResult(view: ImageView, any: Any) { if (any.let { it } is Image) view.load(1) { error(any) } }"
+        errorLine2="                                                                                               ~~~~~~~~~~">
+        <location
+            file="src/test/SmartCasts.kt"
+            line="120"
+            column="96"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="    fun subject(view: ImageView, any: Any) { when (val found = find(any)) { is Image -> view.load(1) { error(found) }; else -> view.load(1) { error(any) } } }"
+        errorLine2="                                                                                                                                              ~~~~~~~~~~">
+        <location
+            file="src/test/SmartCasts.kt"
+            line="122"
+            column="143"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="    fun chain(p: Pictures) { (p.view.parent as Tool).fine(); p.view.load(1) { error(&quot;text&quot;) } }"
+        errorLine2="                                                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/SmartCasts.kt"
+            line="123"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="    fun inside(view: ImageView, any: Any) { find(any).run { this as Image; view.load(1) { error(this) } } }"
+        errorLine2="                                                                                          ~~~~~~~~~~~">
+        <location
+            file="src/test/SmartCasts.kt"
+            line="124"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="    fun receiver(any: Any) { (find(any) as ImageView).load(1) { error(&quot;text&quot;) } }"
+        errorLine2="                                                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/SmartCasts.kt"
+            line="125"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="    fun operand(view: ImageView, any: Any) { view.load(1) { error((find(any) as? Image) ?: any) } }"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/SmartCasts.kt"
+            line="126"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
         errorLine1="    fun chain(p: Pictures) { if (p.view is Custom) p.view.load(1) { error(&quot;text&quot;) } }"
         errorLine2="                                                                    ~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="118"
+            line="130"
             column="69"/>
     </issue>
 
@@ -1705,7 +1817,7 @@
         errorLine2="                                                                    ~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="119"
+            line="131"
             column="69"/>
     </issue>
 
@@ -1721,7 +1833,7 @@
         errorLine2="                                                                          ~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="122"
+            line="134"
             column="75"/>
     </issue>
 
@@ -1737,7 +1849,7 @@
         errorLine2="                                                                                   ~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="124"
+            line="136"
             column="84"/>
     </issue>
 
@@ -1753,7 +1865,7 @@
         errorLine2="                                                                                   ~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="127"
+            line="139"
             column="84"/>
     </issue>
 
@@ -1769,7 +1881,7 @@
         errorLine2="                                                                                              ~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="128"
+            line="140"
             column="95"/>
     </issue>
 
@@ -1785,7 +1897,7 @@
         errorLine2="                                                                                                            ~~~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="129"
+            line="141"
             column="109"/>
     </issue>
 
@@ -1801,7 +1913,7 @@
         errorLine2="                                                                                                               ~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="130"
+            line="142"
             column="112"/>
     </issue>
 
@@ -1817,7 +1929,7 @@
         errorLine2="                                                                                                    ~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="131"
+            line="143"
             column="101"/>
     </issue>
 
@@ -1833,7 +1945,7 @@
         errorLine2="                                                                                                 ~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="132"
+            line="144"
             column="98"/>
     </issue>
 
@@ -1849,7 +1961,7 @@
         errorLine2="                                                                                                  ~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="133"
+            line="145"
             column="99"/>
     </issue>
 
@@ -1865,7 +1977,7 @@
         errorLine2="                                                                     ~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="134"
+            line="146"
             column="70"/>
     </issue>
 
@@ -1881,7 +1993,7 @@
         errorLine2="                                                                                   ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/test/SmartCasts.kt"
-            line="135"
+            line="147"
             column="84"/>
     </issue>
 

@@ -114,6 +114,18 @@ class ImageViewLoading : Loading() {
     fun fetch(block: () -> Unit) = Unit
 }
 
+class CallCasts {
+    private fun find(any: Any): Any = any
+    fun result(view: ImageView, any: Any) { find(any) as Image; view.load(1) { error(any) } }
+    fun checkedResult(view: ImageView, any: Any) { if (any.let { it } is Image) view.load(1) { error(any) } }
+    fun kept(view: ImageView, any: Any) { val found = find(any) as Image; view.load(1) { error(found) } }
+    fun subject(view: ImageView, any: Any) { when (val found = find(any)) { is Image -> view.load(1) { error(found) }; else -> view.load(1) { error(any) } } }
+    fun chain(p: Pictures) { (p.view.parent as Tool).fine(); p.view.load(1) { error("text") } }
+    fun inside(view: ImageView, any: Any) { find(any).run { this as Image; view.load(1) { error(this) } } }
+    fun receiver(any: Any) { (find(any) as ImageView).load(1) { error("text") } }
+    fun operand(view: ImageView, any: Any) { view.load(1) { error((find(any) as? Image) ?: any) } }
+}
+
 class ReceiverCasts {
     fun chain(p: Pictures) { if (p.view is Custom) p.view.load(1) { error("text") } }
     fun plain(view: ImageView) { if (view is Custom) view.load(1) { error("text") } }

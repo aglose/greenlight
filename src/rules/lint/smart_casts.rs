@@ -55,6 +55,12 @@ pub fn checked(cx: &mut Typed, at: u32) -> Vec<Checked> {
         let n = if tree.k(n) == K::Annotated { tree.last_child(n).unwrap_or(n) } else { n };
         matches!(tree.k(n), K::Lambda | K::ObjectLiteral)
     };
+    // What a call returns: no name stands for it either (the subject of a `when` may give it one).
+    let is_result = |n: u32| {
+        let n = psi::deparenthesize(f, n);
+        let last = if matches!(tree.k(n), K::DotQualified | K::SafeQualified) { tree.last_child(n) } else { Some(n) };
+        last.is_some_and(|n| tree.k(n) == K::Call)
+    };
     // The value a condition of `when (value) { … }` is about.
     let subject = |condition: u32| {
         let first = tree.parent_of(condition).and_then(|entry| tree.parent_of(entry)).and_then(|when| tree.first_child(when))?;
@@ -69,7 +75,7 @@ pub fn checked(cx: &mut Typed, at: u32) -> Vec<Checked> {
         let sides = match tree.k(n) {
             K::IsExpr | K::BinaryWithType | K::WhenConditionIsPattern => {
                 let value = if tree.k(n) == K::WhenConditionIsPattern { subject(n) } else { tree.first_child(n) };
-                if value.is_some_and(is_new) {
+                if value.is_some_and(is_new) || (tree.k(n) != K::WhenConditionIsPattern && value.is_some_and(is_result)) {
                     continue;
                 }
                 let value = value.map_or(Ty::Unknown, |v| cx.sem.type_of(v));

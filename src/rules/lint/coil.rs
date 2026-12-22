@@ -19,6 +19,9 @@
 //! whatever an enclosing receiver calls so come before `kotlin.error`. The compiler goes past them when
 //! none takes the argument, and so does `Sem::past_inapplicable`.
 //!
+//! Smart casts can bring other functions in: one the flow does not follow (`if (x.y is Image)
+//! error(x.y)`) counts as one that may be, and the call is reported only where it changes nothing.
+//!
 //! Which call it is: the receiver's type is the one of the value, not the one the extension declares
 //! (`fun View.load` on an `ImageView`), smart casts applied for an extension, but not for a member that
 //! the declared type has too (`is_builder_call`). A labeled or parenthesized lambda has no call for a

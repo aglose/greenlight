@@ -21,6 +21,262 @@
         priority="5"
         summary="Redundant fontFamily parameter in Wear Widget"
         explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="    fun f() { it2.copy(fontFamily = null); mk().copy(fontFamily = null); pick(it2).copy(fontFamily = null) }"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="10"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="    fun f() { it2.copy(fontFamily = null); mk().copy(fontFamily = null); pick(it2).copy(fontFamily = null) }"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="10"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="    class N { fun f() { it2.copy(fontFamily = null); mk().copy(fontFamily = null); pick(it2).copy(fontFamily = null); K.it2.copy(fontFamily = null) } }"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="11"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="    class N { fun f() { it2.copy(fontFamily = null); mk().copy(fontFamily = null); pick(it2).copy(fontFamily = null); K.it2.copy(fontFamily = null) } }"
+        errorLine2="                                                               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="11"
+            column="64"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="    class N { fun f() { it2.copy(fontFamily = null); mk().copy(fontFamily = null); pick(it2).copy(fontFamily = null); K.it2.copy(fontFamily = null) } }"
+        errorLine2="                                                                                                                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="11"
+            column="130"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="    companion object : Own() { fun g() { it2.copy(fontFamily = null); mk().copy(fontFamily = null) } }"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="12"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="    companion object : Own() { fun g() { it2.copy(fontFamily = null); mk().copy(fontFamily = null) } }"
+        errorLine2="                                                                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="12"
+            column="81"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K1 { fun f() { it2.copy(fontFamily = null); mk().copy(fontFamily = null) }; val o = object : Own() { val z = it2.copy(fontFamily = null); fun g() = mk().copy(fontFamily = null) } ; fun g() = object : Own() { inner class I { fun f() = it2.copy(fontFamily = null) } } }"
+        errorLine2="                                                                                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="14"
+            column="125"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K1 { fun f() { it2.copy(fontFamily = null); mk().copy(fontFamily = null) }; val o = object : Own() { val z = it2.copy(fontFamily = null); fun g() = mk().copy(fontFamily = null) } ; fun g() = object : Own() { inner class I { fun f() = it2.copy(fontFamily = null) } } }"
+        errorLine2="                                                                                                                                                                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="14"
+            column="165"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K1 { fun f() { it2.copy(fontFamily = null); mk().copy(fontFamily = null) }; val o = object : Own() { val z = it2.copy(fontFamily = null); fun g() = mk().copy(fontFamily = null) } ; fun g() = object : Own() { inner class I { fun f() = it2.copy(fontFamily = null) } } }"
+        errorLine2="                                                                                                                                                                                                                                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="14"
+            column="250"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="object O : Own() { fun f() = it2.copy(fontFamily = null); class N { fun f() = it2.copy(fontFamily = null) } }"
+        errorLine2="                                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="15"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="object O : Own() { fun f() = it2.copy(fontFamily = null); class N { fun f() = it2.copy(fontFamily = null) } }"
+        errorLine2="                                                                                       ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="15"
+            column="88"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K2 : Own() { companion object { fun g(k: K2) = k.it2.copy(fontFamily = null); fun h() = it2.copy(fontFamily = null) } ; class N { fun f(k: K2, o: Own) { k.it2.copy(fontFamily = null) ; k.run { it2.copy(fontFamily = null) } } } }"
+        errorLine2="                                                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="16"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K2 : Own() { companion object { fun g(k: K2) = k.it2.copy(fontFamily = null); fun h() = it2.copy(fontFamily = null) } ; class N { fun f(k: K2, o: Own) { k.it2.copy(fontFamily = null) ; k.run { it2.copy(fontFamily = null) } } } }"
+        errorLine2="                                                                                                                                                                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="16"
+            column="171"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K2 : Own() { companion object { fun g(k: K2) = k.it2.copy(fontFamily = null); fun h() = it2.copy(fontFamily = null) } ; class N { fun f(k: K2, o: Own) { k.it2.copy(fontFamily = null) ; k.run { it2.copy(fontFamily = null) } } } }"
+        errorLine2="                                                                                                                                                                                                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="16"
+            column="209"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun RemoteTextStyle.x(o: Own) = o.run { merge(fontFamily = null) }"
+        errorLine2="                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Companion.kt"
+            line="17"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
         errorLine1="class K3 : B { val style = RemoteTextStyle(); fun mk() = RemoteTextStyle(); constructor(a: Int) : super(style.copy(fontFamily = null)); constructor(a: String) : super(mk().copy(fontFamily = null)) ; constructor(a: Long) : super(run { style.copy(fontFamily = null) }) ; constructor(a: Char) : super(rstyle.copy(fontFamily = null)) }"
         errorLine2="                                                                                                                                                                                                                                                                                                                      ~~~~~~~~~~~~~~~~~">
         <location
@@ -325,6 +581,70 @@
         priority="5"
         summary="Redundant fontFamily parameter in Wear Widget"
         explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="        constructor(q: Int) : this(ctors.style, rstyle.copy(fontFamily = null))"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Constructors.kt"
+            line="25"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="        fun f() { rstyle.copy(fontFamily = null); style.copy(fontFamily = null) }"
+        errorLine2="                                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Constructors.kt"
+            line="27"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun outer(style: RemoteTextStyle) { Holder.run { style.copy(fontFamily = null) }; Holder.run { mk().copy(fontFamily = null) } }"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Constructors.kt"
+            line="31"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun outer(style: RemoteTextStyle) { Holder.run { style.copy(fontFamily = null) }; Holder.run { mk().copy(fontFamily = null) } }"
+        errorLine2="                                                                                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/Constructors.kt"
+            line="31"
+            column="106"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
         errorLine1="    } while (r.copy(fontFamily = null) == null || t.copy(fontFamily = null) == null)"
         errorLine2="                                                         ~~~~~~~~~~~~~~~~~">
         <location
@@ -443,6 +763,310 @@
             file="src/main/kotlin/Locals.kt"
             line="29"
             column="12"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun u() { style.copy(fontFamily = null); other.copy(fontFamily = null); third.copy(fontFamily = null); fourth.copy(fontFamily = null); fifth.copy(fontFamily = null); sixth.copy(fontFamily = null); fourth2.copy(fontFamily = null); fourth3.copy(fontFamily = null) }"
+        errorLine2="                                                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="7"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun u() { style.copy(fontFamily = null); other.copy(fontFamily = null); third.copy(fontFamily = null); fourth.copy(fontFamily = null); fifth.copy(fontFamily = null); sixth.copy(fontFamily = null); fourth2.copy(fontFamily = null); fourth3.copy(fontFamily = null) }"
+        errorLine2="                                                                                                                                                                                                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="7"
+            column="211"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K2 { object other { fun copy(fontFamily: Any?) = 1 }; val other = RemoteTextStyle(); fun f() = other.copy(fontFamily = null); class N { fun f() = other.copy(fontFamily = null) } }"
+        errorLine2="                                                                                                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="9"
+            column="113"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K5 { companion object { val style = RemoteTextStyle() }; class N { fun f() = style.copy(fontFamily = null) }; object O { val style = 1; fun f() = style.hashCode() } }"
+        errorLine2="                                                                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="12"
+            column="95"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K9 { interface third; class other; fun f() = other.copy(fontFamily = null); fun g() = third.copy(fontFamily = null) }"
+        errorLine2="                                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="16"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class K10&lt;style, T : RemoteTextStyle>(val t: T) { fun f() = style.copy(fontFamily = null); fun &lt;fourth> g() = objpkg.fourth.copy(fontFamily = null) }"
+        errorLine2="                                                                                                                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="17"
+            column="130"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun &lt;other> v1() = other.copy(fontFamily = null)"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="18"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun v2() { class other; other.copy(fontFamily = null) }"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="19"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun v3() { val objpkg = 1; objlib.third.copy(fontFamily = null) }"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="20"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun v4(objlib: objlib2) = objlib.third.copy(fontFamily = null)"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="22"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="class objpkg2 : objlib.Shared { fun f() = objlib.Shared.style.copy(fontFamily = null) }"
+        errorLine2="                                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="24"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="data class Style(val inner: RemoteTextStyle, val fontFamily: Any? = null) { fun g() = copy(fontFamily = null); fun h() = inner.copy(fontFamily = null); fun i() = inner.run { copy(fontFamily = null) }; fun j() = copy(inner = inner.copy(fontFamily = null), fontFamily = null) }"
+        errorLine2="                                                                                                                                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="25"
+            column="133"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="data class Style(val inner: RemoteTextStyle, val fontFamily: Any? = null) { fun g() = copy(fontFamily = null); fun h() = inner.copy(fontFamily = null); fun i() = inner.run { copy(fontFamily = null) }; fun j() = copy(inner = inner.copy(fontFamily = null), fontFamily = null) }"
+        errorLine2="                                                                                                                                                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="25"
+            column="180"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="data class Style(val inner: RemoteTextStyle, val fontFamily: Any? = null) { fun g() = copy(fontFamily = null); fun h() = inner.copy(fontFamily = null); fun i() = inner.run { copy(fontFamily = null) }; fun j() = copy(inner = inner.copy(fontFamily = null), fontFamily = null) }"
+        errorLine2="                                                                                                                                                                                                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="25"
+            column="236"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun v6(s: Style) { s.copy(fontFamily = null); s.inner.copy(fontFamily = null); s.copy(fontFamily = null).inner.copy(fontFamily = null); with(s) { copy(fontFamily = null); inner.copy(fontFamily = null) }; val (a, b) = s; a.copy(fontFamily = null) }"
+        errorLine2="                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="26"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun v6(s: Style) { s.copy(fontFamily = null); s.inner.copy(fontFamily = null); s.copy(fontFamily = null).inner.copy(fontFamily = null); with(s) { copy(fontFamily = null); inner.copy(fontFamily = null) }; val (a, b) = s; a.copy(fontFamily = null) }"
+        errorLine2="                                                                                                                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="26"
+            column="117"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun v6(s: Style) { s.copy(fontFamily = null); s.inner.copy(fontFamily = null); s.copy(fontFamily = null).inner.copy(fontFamily = null); with(s) { copy(fontFamily = null); inner.copy(fontFamily = null) }; val (a, b) = s; a.copy(fontFamily = null) }"
+        errorLine2="                                                                                                                                                                                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="26"
+            column="183"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun v6(s: Style) { s.copy(fontFamily = null); s.inner.copy(fontFamily = null); s.copy(fontFamily = null).inner.copy(fontFamily = null); with(s) { copy(fontFamily = null); inner.copy(fontFamily = null) }; val (a, b) = s; a.copy(fontFamily = null) }"
+        errorLine2="                                                                                                                                                                                                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="26"
+            column="228"/>
+    </issue>
+
+    <issue
+        id="WearWidgetCustomFontFamily"
+        severity="Warning"
+        message="The fontFamily parameter is a no-op in Wear widgets and should be removed."
+        category="Correctness"
+        priority="5"
+        summary="Redundant fontFamily parameter in Wear Widget"
+        explanation="The Wear Widget host displays all text elements strictly in system font. Modifying fontFamily parameters in Remote Compose layouts serves as a no-op, which leads to redundant code configurations."
+        errorLine1="fun RemoteTextStyle.v7(s: Style) { with(s) { copy(fontFamily = null) }; s.apply { copy(fontFamily = null); this@v7.copy(fontFamily = null) } }"
+        errorLine2="                                                                                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/ObjUse.kt"
+            line="27"
+            column="121"/>
     </issue>
 
     <issue

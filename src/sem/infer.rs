@@ -140,37 +140,44 @@ impl<'a> Sem<'a> {
         let f = self.f;
         let around: Vec<u32> = std::iter::successors(Some(at), |&n| f.tree.parent_of(n)).filter(|&n| matches!(f.tree.k(n), K::Class | K::ObjectDeclaration | K::EnumEntry)).collect();
         let on_super = qualified.is_some_and(|q| f.tree.k(q) == K::Super);
+        // A companion's members are seen in the class it belongs to.
+        let companion_of = ty::fq_of(&r.ty).and_then(|fq| self.companion_owner(fq));
         mems.retain(|m| {
-            if !private(&m.sig) && !protected(&m.sig) {
-                return true;
-            }
-            // A companion's members are seen in the class it belongs to.
-            let companion = match m.sig.decl {
-                Some(id) => self.w.files[id.0 as usize].decls.iter().any(|d| d.kind == DeclKind::Companion && d.fq == m.sig.owner),
-                None => matches!(self.class(&m.sig.owner), Some(Cls::Lib(l)) if l.kind == cp::ClassKind::CompanionObject),
-            };
-            let owner = m.sig.owner.rsplit_once('.').filter(|_| companion).map_or(&*m.sig.owner, |(class, _)| class);
             if private(&m.sig) {
-                return around.iter().any(|&c| self.class_fq_of_node_str(c) == Some(owner));
+                let class = self.companion_owner(&m.sig.owner);
+                return around.iter().any(|&c| self.class_fq_of_node_str(c) == Some(class.unwrap_or(&m.sig.owner)));
             }
             // A Java class's package sees them too, and its protected field may have a public getter
             // that makes a property of the name (`URLConnection.url`).
-            m.sig.decl.is_none() && self.is_java(owner) || around.iter().any(|&c| self.sees_protected(c, owner, r, companion || on_super))
+            !protected(&m.sig) || m.sig.decl.is_none() && self.is_java(&m.sig.owner) || around.iter().any(|&c| companion_of.is_some_and(|class| self.node_inherits(c, class)) || self.sees_protected(c, &m.sig.owner, r, on_super))
         });
     }
 
+    /// The class the companion object `fq` belongs to.
+    fn companion_owner<'n>(&mut self, fq: &'n str) -> Option<&'n str> {
+        let companion = match self.class(fq)? {
+            Cls::Proj(id) => self.w.decl(id).kind == DeclKind::Companion,
+            Cls::Lib(l) => l.kind == cp::ClassKind::CompanionObject,
+        };
+        fq.rsplit_once('.').filter(|_| companion).map(|(class, _)| class)
+    }
+
     /// Whether the class `c` sees what its superclass `owner` declares protected, on the receiver
-    /// `r`: only on itself and its own subclasses. `true` where that cannot be told.
-    fn sees_protected(&mut self, c: u32, owner: &str, r: &Recv, any_receiver: bool) -> bool {
-        let class = self.class_fq_of_node_str(c);
-        let inherits = match class {
-            Some(fq) => self.inherits(fq, owner),
+    /// `r`: only on itself and its own subclasses, and on `super`. `true` where that cannot be told.
+    fn sees_protected(&mut self, c: u32, owner: &str, r: &Recv, on_super: bool) -> bool {
+        self.node_inherits(c, owner)
+            && (on_super || r.node == Some(c) || self.class_fq_of_node_str(c).is_some_and(|fq| ty::fq_of(&r.ty).is_none_or(|t| self.inherits(t, fq))))
+    }
+
+    /// `inherits`, of a class-like node of this file.
+    fn node_inherits(&mut self, c: u32, of: &str) -> bool {
+        match self.class_fq_of_node_str(c) {
+            Some(fq) => self.inherits(fq, of),
             None => {
                 let (supers, complete) = self.node_supers(c);
-                !complete || supers.iter().filter_map(ty::fq_of).any(|s| self.inherits(s, owner))
+                !complete || supers.iter().filter_map(ty::fq_of).any(|s| self.inherits(s, of))
             }
-        };
-        inherits && (any_receiver || r.node == Some(c) || class.is_some_and(|fq| ty::fq_of(&r.ty).is_none_or(|t| self.inherits(t, fq))))
+        }
     }
 
     /// Whether the class `fq` is `of` or below it, or may be.

@@ -18,3 +18,14 @@ class K10 { val style = RemoteTextStyle(); companion object { val style = TextSt
 class K11(p: RemoteTextStyle) { val p = TextStyle(); val q = p.copy(fontFamily = null); init { p.copy(fontFamily = null); this.p.copy(fontFamily = null); run { p.copy(fontFamily = null) } }; fun f() = p.copy(fontFamily = null); val g get() = p.copy(fontFamily = null); val h by lazy { p.copy(fontFamily = null) } }
 class K12(p: TextStyle) { val p = RemoteTextStyle(); val q = p.copy(fontFamily = null); init { p.copy(fontFamily = null); this.p.copy(fontFamily = null) }; fun f() = p.copy(fontFamily = null); val g get() = p.copy(fontFamily = null); val o = object { val x = p.copy(fontFamily = null); fun y() = p.copy(fontFamily = null) }; var s: Any? = p.copy(fontFamily = null); set(v) { p.copy(fontFamily = null) } }
 enum class E1(val a: Any?) { A(style.copy(fontFamily = null)), B(A.style.copy(fontFamily = null)), C(1) { val x = style.copy(fontFamily = null); fun y() = mk().copy(fontFamily = null) }; val style = RemoteTextStyle(); fun mk() = RemoteTextStyle() }
+fun local(widget: Any?) {
+    class L(style: TextStyle, val z: Any? = style) {
+        val rstyle = TextStyle()
+        val style = RemoteTextStyle()
+        constructor(q: Int) : this(ctors.style, rstyle.copy(fontFamily = null))
+        constructor(q: Int, a: Any? = style.copy(fontFamily = null)) : this(q)
+        fun f() { rstyle.copy(fontFamily = null); style.copy(fontFamily = null) }
+    }
+}
+object Holder { val style = TextStyle(); fun mk() = RemoteTextStyle() }
+fun outer(style: RemoteTextStyle) { Holder.run { style.copy(fontFamily = null) }; Holder.run { mk().copy(fontFamily = null) } }

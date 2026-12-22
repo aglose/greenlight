@@ -1053,8 +1053,8 @@ impl<'a> Sem<'a> {
 
     /// What the simple name `name` means as a classifier inside the body of the class `fq`:
     /// what the class declares, else what its companion object declares or one of its
-    /// superclasses declares (not its interfaces, nor its superclasses' companions). `Err` when
-    /// that cannot be told.
+    /// superclasses declares (not its interfaces, nor its superclasses' companions, nor what is
+    /// private in a superclass). `Err` when that cannot be told.
     fn scope_nested(&mut self, class_fq: &str, name: &str) -> Result<Option<String>, ()> {
         if self.declares_nested(class_fq, name) {
             return Ok(Some(format!("{class_fq}.{name}")));
@@ -1074,9 +1074,14 @@ impl<'a> Sem<'a> {
             }
         }
         let lin = self.lin(class_fq);
+        let mut private = false;
         for item in lin.items.iter().skip(1) {
             let Some(fq) = ty::fq_of(item) else { continue };
             if !self.declares_nested(fq, name) {
+                continue;
+            }
+            if self.is_hidden_class(&format!("{fq}.{name}")) {
+                private = true;
                 continue;
             }
             let interface = match self.class(fq) {
@@ -1093,7 +1098,7 @@ impl<'a> Sem<'a> {
             if interface {
                 continue;
             }
-            if found.is_some() {
+            if found.is_some() || private {
                 return Err(());
             }
             found = Some(format!("{fq}.{name}"));
@@ -2046,6 +2051,15 @@ impl<'a> Sem<'a> {
         r
     }
 
+    /// Whether a class is private, or internal to a library.
+    fn is_hidden_class(&mut self, fq: &str) -> bool {
+        match self.class(fq) {
+            Some(Cls::Proj(id)) => self.w.decl(id).flags & flag::PRIVATE != 0,
+            Some(Cls::Lib(l)) => l.flags & (cp::class_flags::PRIVATE | cp::class_flags::INTERNAL) != 0,
+            None => false,
+        }
+    }
+
     /// The companion object of the nearest superclass of a class-like node of this file whose
     /// companion has a member `name`: those are in scope in the class too.
     fn inherited_companion(&mut self, class: u32, name: &[u8]) -> Option<Recv> {
@@ -2066,11 +2080,7 @@ impl<'a> Sem<'a> {
                     continue;
                 }
                 let companion = self.object_type(fq);
-                let hidden = match ty::fq_of(&companion).and_then(|c| self.class(c)) {
-                    Some(Cls::Proj(id)) => self.w.decl(id).flags & flag::PRIVATE != 0,
-                    Some(Cls::Lib(l)) => l.flags & (cp::class_flags::PRIVATE | cp::class_flags::INTERNAL) != 0,
-                    None => true,
-                };
+                let hidden = ty::fq_of(&companion).is_none_or(|c| self.class(c).is_none() || self.is_hidden_class(c));
                 if !hidden && !self.members(&companion, name_str(name)).0.is_empty() {
                     return Some(Recv { ty: companion, node: None });
                 }
@@ -2130,15 +2140,19 @@ impl<'a> Sem<'a> {
                         cur.stage = 2;
                         let r = self.class_recv(n);
                         let no_instance = std::mem::take(&mut cur.unbuilt) || cur.statics;
-                        if let Some(fq) = ty::fq_of(&r.ty).filter(|_| no_instance && f.tree.k(n) == K::Class) {
-                            let name = name_str(name);
-                            let (members, complete) = self.members(&r.ty, name);
+                        if no_instance && f.tree.k(n) == K::Class {
+                            let (members, _, complete) = self.recv_members(&r, name);
+                            let nested = ty::fq_of(&r.ty).is_some_and(|fq| self.static_value(fq, name_str(name)).is_some());
                             // What a Java superclass declares static is inherited.
-                            if self.static_value(fq, name).is_none() && !members.iter().any(|m| m.sig.flags & flag::STATIC != 0) {
+                            if !nested && !members.iter().any(|m| m.sig.flags & flag::STATIC != 0) {
                                 if complete || self.ignore_unresolved_supers {
                                     continue;
                                 }
                                 return Some(Level::Unknown(self.why(Why::Supertype)));
+                            }
+                            // The receiver would give an instance member of the name instead.
+                            if members.iter().any(|m| m.sig.flags & flag::STATIC == 0) {
+                                return Some(Level::Unknown(self.why(Why::Unsupported)));
                             }
                         }
                         return Some(Level::Recv(r));

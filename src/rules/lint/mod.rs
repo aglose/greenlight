@@ -31,6 +31,7 @@ pub mod android_auto;
 pub mod android_tv;
 pub mod androidx_activity_fragment;
 pub mod androidx_annotation_experimental;
+pub mod androidx_annotation_keep;
 pub mod androidx_appcompat;
 pub mod androidx_lifecycle;
 pub mod androidx_navigation;
@@ -148,6 +149,7 @@ pub mod item_decorator;
 pub mod java_performance;
 pub mod javascript_interface;
 pub mod job_scheduler;
+pub mod keep_rule;
 pub mod keyboard_navigation;
 pub mod kotlin_nullness_annotation;
 pub mod label_for;
@@ -395,6 +397,7 @@ checks! {
     android_tv,
     androidx_activity_fragment,
     androidx_annotation_experimental,
+    androidx_annotation_keep,
     androidx_appcompat,
     androidx_lifecycle,
     androidx_navigation,
@@ -512,6 +515,7 @@ checks! {
     java_performance,
     javascript_interface,
     job_scheduler,
+    keep_rule,
     keyboard_navigation,
     kotlin_nullness_annotation,
     label_for,

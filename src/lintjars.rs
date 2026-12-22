@@ -35,6 +35,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "unremembered_state",
     "androidx_activity_fragment",
     "androidx_annotation_experimental",
+    "androidx_annotation_keep",
     "androidx_appcompat",
     "androidx_lifecycle",
     "androidx_navigation",

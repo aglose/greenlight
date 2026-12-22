@@ -15,8 +15,8 @@
 //!
 //! The AARs are where the model says their manifests are: Gradle unpacks an AAR into one directory,
 //! lint's `LintModelAndroidLibrary.folder`. Without a model there is nothing to open. A library
-//! counts only when every variant of the module has it, since the model does not say which variant
-//! lint analyses. Where greenlight cannot read a library, what depends on it is left to lint: the
+//! with a problem counts only when every variant of the module has it, since the model does not say
+//! which variant lint analyses. Where greenlight cannot read a library, what depends on it is left to lint: the
 //! catalog's finding may be about it, and no entry after it is reported.
 
 use crate::engine::FileKind;
@@ -53,8 +53,11 @@ pub enum Contents {
 struct Library<'a> {
     /// `group:name:version`, as Gradle resolved it.
     coordinates: &'a str,
-    /// Its unpacked AAR; `None` when greenlight does not know where that is, or variants differ.
+    /// Its unpacked AAR; `None` when greenlight does not know where that is, or variants have
+    /// different versions of it.
     folder: Option<&'a Path>,
+    /// Every variant has it.
+    everywhere: bool,
 }
 
 /// The AARs (`group:name`) on a module's compile classpaths, tests' left out: lint's
@@ -63,11 +66,12 @@ struct Library<'a> {
 fn libraries<'a>(model: &'a Model, dir: &str) -> Option<HashMap<&'a str, Library<'a>>> {
     let module = model.find_module(dir)?;
     let own = format!("{} ", module.path);
-    let failed = |what: &str| !what.starts_with(':') || what.strip_prefix(&own).is_some_and(|w| !w.to_ascii_lowercase().contains("test"));
+    // Not a flavor whose name holds the letters (`latest`): its variant may be the one lint analyses.
+    let main = |cfg: &str| !super::missing_class::is_test_name(cfg);
+    let failed = |what: &str| !what.starts_with(':') || what.strip_prefix(&own).is_some_and(|w| main(w.split(':').next().unwrap_or(w)));
     if module.manifests.is_empty() || model.failed.iter().any(|(what, _)| failed(what)) {
         return None;
     }
-    let main = |cfg: &str| !cfg.to_ascii_lowercase().contains("test");
     let mut unpacked: HashMap<&str, &Path> = HashMap::new();
     for &id in module.manifests.iter().filter(|(cfg, _)| main(cfg)).flat_map(|(_, ids)| ids) {
         let art = model.lib_manifests.get(id)?;
@@ -85,7 +89,7 @@ fn libraries<'a>(model: &'a Model, dir: &str) -> Option<HashMap<&'a str, Library
             if folder.is_none() && !art.path.components().any(|c| c.as_os_str() == "transforms") {
                 continue;
             }
-            let (known, count) = all.entry(library).or_insert((Library { coordinates: &art.coordinates, folder }, 0));
+            let (known, count) = all.entry(library).or_insert((Library { coordinates: &art.coordinates, folder, everywhere: false }, 0));
             // One of two artifacts, or of two versions.
             if known.coordinates != art.coordinates || here.contains(&library) {
                 known.folder = None;
@@ -95,11 +99,8 @@ fn libraries<'a>(model: &'a Model, dir: &str) -> Option<HashMap<&'a str, Library
             }
         }
     }
-    // One that not every variant has.
     for (library, count) in all.values_mut() {
-        if *count != variants.len() {
-            library.folder = None;
-        }
+        library.everywhere = *count == variants.len();
     }
     Some(all.into_iter().map(|(name, (library, _))| (name, library)).collect())
 }
@@ -147,7 +148,9 @@ pub fn report(
                 (Some(true), _) => Contents::Clean,
                 (None, _) | (_, None) => Contents::Unknown,
                 (Some(false), Some(folder)) => {
-                    inspected.entry(folder.to_path_buf()).or_insert_with(|| if folder.join("jars").is_dir() { inspect(folder, lib.coordinates) } else { Contents::Unknown }).clone()
+                    let found = inspected.entry(folder.to_path_buf()).or_insert_with(|| if folder.join("jars").is_dir() { inspect(folder, lib.coordinates) } else { Contents::Unknown });
+                    // Without a problem it does not matter whether lint's variant has it.
+                    if lib.everywhere || *found == Contents::Clean { found.clone() } else { Contents::Unknown }
                 }
             }
         };

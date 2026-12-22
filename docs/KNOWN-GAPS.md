@@ -756,11 +756,13 @@ the build model (`.greenlight/model`), whose AAR directories they read. What the
 - **A library that not every variant has** (`debugImplementation`), has in two versions, or that is
   on the compile classpath alone (`compileOnly`): the model does not say which variant lint
   analyses, or where the AAR is unpacked. When such a library is in the catalog before the first one
-  with a problem, no library of the catalog is reported.
+  with a problem, no library of the catalog is reported, unless its AAR can be read and is fine.
 - **A declaration that has to be evaluated** (`"com.acme:$name:1.0"`), and every one after it in that
   script, as lint reports only the first that names the library.
 - **Several catalogs with a problem**, a catalog greenlight cannot read whole, and one where it does
   not know which project's run reads it: then no library of a catalog is reported, in scripts either.
+- **A script the build script applies** (`apply(from = "deps.gradle.kts")`): lint looks for
+  declarations there too, after the module's own script.
 - **Test artifacts.** Unless `ignoreTestSources` is set, lint reports the libraries again for the
   tests, in the cache.
 - **Dynamic features, Groovy build scripts, a module whose dependencies the model does not have**, and
@@ -776,7 +778,8 @@ Both read compiled classes, so lint's command line on sources reports neither. M
   `files("libs/foo.jar")` is at that file, but the message names it with the machine's path
   (`Invalid package reference in __local_aars__:/home/…/app/libs/foo.jar; …`). Each package is
   reported once, for the first jar on the runtime classpath that uses it: with a jar of a repository
-  and a local one that both use `java.awt`, only the local one was reported.
+  and a local one that both use `java.awt`, only the local one was reported. The build model does not
+  have the jars of the runtime classpath, so greenlight could not tell which comes first.
 - **`TrulyRandom`** is reported in the source, at a line of the class's debug information
   (`KeyGenerator.getInstance(…)`, `SecureRandom()`, `Cipher.init(Cipher.ENCRYPT_MODE, …)`), but
   only in a module whose `minSdk` is 18 or less or not set, and once: for the first such call in the

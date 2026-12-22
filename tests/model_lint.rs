@@ -4597,6 +4597,7 @@ fn the_contents_of_libraries_are_judged_as_agp_lint_does() {
         ("two-catalogs", vec![("gradle/libs.versions.toml", 2), ("gradle/more.versions.toml", 2)]),
         ("unread-entry", vec![("gradle/libs.versions.toml", 4), ("lib/build.gradle.kts", 21)]),
         ("catalog-order", vec![]),
+        ("variants", vec![("flavors/build.gradle.kts", 25), ("gradle/libs.versions.toml", 4)]),
     ] {
         let fixture = fixtures.join(case);
         let dir = base.join(case);
@@ -4628,8 +4629,8 @@ fn the_contents_of_libraries_are_judged_as_agp_lint_does() {
         got.sort();
         let mut want: Vec<(String, u32, u32, String)> = greenlight::oracle::read_lint(&fixture.join("expected.xml"), &dir, Some("")).unwrap().into_iter().map(|e| (e.file, e.line, e.col, e.msg)).filter(|(file, ..)| !Path::new(file).is_absolute()).collect();
         want.sort();
-        let (left, both): (Vec<_>, Vec<_>) = want.into_iter().partition(|w| missed.contains(&(w.0.as_str(), w.1)));
-        assert_eq!(left.len(), missed.len(), "{case}: {left:?}");
+        let (left, both): (Vec<_>, Vec<_>) = want.into_iter().partition(|w| !got.contains(w));
+        assert_eq!(left.iter().map(|w| (w.0.as_str(), w.1)).collect::<Vec<_>>(), missed, "{case}: {left:?}");
         assert_eq!(got, both, "{case}");
     }
     let _ = std::fs::remove_dir_all(&base);

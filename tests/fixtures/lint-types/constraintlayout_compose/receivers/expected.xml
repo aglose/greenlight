@@ -437,6 +437,118 @@
         priority="5"
         summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
         explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(c1, r)"
+        errorLine2="                                  ~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="46"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(p1, r)"
+        errorLine2="                                  ~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="51"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    run { createHorizontalChain(q1, r1, r); constrain(q1) { end.linkTo(r1.start, 8.dp); Unit }; constrain(r1) { start.linkTo(q1.end, 8.dp); end.linkTo(r.start, 8.dp); Unit }; Unit }"
+        errorLine2="                                ~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="55"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    run { createHorizontalChain(q1, r1, r); constrain(q1) { end.linkTo(r1.start, 8.dp); Unit }; constrain(r1) { start.linkTo(q1.end, 8.dp); end.linkTo(r.start, 8.dp); Unit }; Unit }"
+        errorLine2="                                    ~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="55"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    run { createHorizontalChain(n1, r); constrain(n1) { end.linkTo(r.start, 8.dp); Unit }; Unit }"
+        errorLine2="                                ~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="57"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    run { createHorizontalChain(v1, r); constrain(v1) { end.linkTo(r.start, 8.dp); Unit }; Unit }"
+        errorLine2="                                ~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="62"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    run { createHorizontalChain(t1, r); constrain(t1) { end.linkTo(r.start, 8.dp); Unit }; Unit }"
+        errorLine2="                                ~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="64"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
         errorLine1="    createHorizontalChain(a, b)"
         errorLine2="                          ~">
         <location
@@ -2203,6 +2315,310 @@
             file="src/test/pkg/Marker.kt"
             line="69"
             column="100"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    run { val (a, b) = createRefsFor(p3) }"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="33"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    run { val (a, b) = createRefsFor(q2) }"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="34"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    run { val (a, b) = createRefsFor(g1) }"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="35"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    run { val (a, b) = createRefsFor(g4!!) }"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="36"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    run { val (a, b) = createRefsFor(g5) }"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="37"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    run { val (a, b) = createRefsFor(s1) }"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="39"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    run { val (a, b) = createRefsFor(m1) }"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="41"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="        run { val (a, b) = createRefsFor(c2) }"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="45"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    run { val (a, b) = createRefsFor(v2) }"
+        errorLine2="                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="60"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    f(set = any) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="69"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    f(x = 1, set = &quot;a&quot;) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="72"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    f(&quot;a&quot;, x = 1) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="74"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    f(any, 1) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                             ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="76"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    h(1) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                        ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="77"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    h(1, 2, 3) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="78"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    h(x = 1, 2) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="80"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    h(x = 1, y = intArrayOf(1)) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="83"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    k(b = 1, a = 1) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="86"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="IncorrectReferencesDeclaration"
+        severity="Error"
+        message="Arguments of `createRefsFor` (1) do not match assigned variables (2)"
+        category="Correctness"
+        priority="5"
+        summary="`createRefsFor(vararg ids: Any)` should have at least one argument and match assigned variables"
+        explanation="`createRefsFor(vararg ids: Any)` conveniently allows creating multiple references using destructuring. However, providing an un-equal amount of arguments to the assigned variables will result in unexpected behavior since the variables may reference a ConstrainedLayoutReference with unknown ID."
+        errorLine1="    k(1, 2) { val (a, b) = createRefsFor(&quot;a&quot;) }"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Overloads.kt"
+            line="87"
+            column="28"/>
     </issue>
 
     <issue

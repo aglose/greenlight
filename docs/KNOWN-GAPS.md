@@ -353,18 +353,18 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 
 ## constraintlayout-compose's checks (`constraintlayout_compose.rs`)
 
-Measured against lint 9.6 with constraintlayout-compose 1.1.2: 751 of 921 findings, none that lint
+Measured against lint 9.6 with constraintlayout-compose 1.1.2: 765 of 947 findings, none that lint
 does not report. What is left to lint (`missed.txt` in the cases) is mostly where a type or a callee
 is not known:
 
-- **IncorrectReferencesDeclaration** (463 of 583) reports only where every argument is known to be
+- **IncorrectReferencesDeclaration** (475 of 602) reports only where every argument is known to be
   a `String`. Not known are, among others, a delegated property (`val id by lazy { "a" }`), a call
   of an infix function or of a declared unary operator, a call of a lambda (`{ "a" }()`),
   `this@function`, `super.toString()`, and a destructured variable whose `componentN` is an
   extension or that of a data class of the project, or that is a loop's or a lambda's parameter. A
   call in a `run { … }` that is a property's value in a local class, an anonymous object or an enum
   entry is not resolved either.
-- **IncorrectMatchParentUsage** (140 of 158) and **IncorrectChainMarginsUsage** (148 of 180) need the
+- **IncorrectMatchParentUsage** (140 of 158) and **IncorrectChainMarginsUsage** (150 of 187) need the
   references' types too, to know which `constrain` is called: destructuring a `List` or an `Array`
   of references (`val (a, b) = references`) hides them. `this@function.createHorizontalChain(…)` is
   not resolved. A chain of a variable declared as `LayoutReference` is not judged where the

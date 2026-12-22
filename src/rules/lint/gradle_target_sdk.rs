@@ -402,6 +402,9 @@ impl<'a, 'p> Wear<'a, 'p> {
         let kind = module_kind(p, module);
         let debug = analyses_debug(p, module);
         let has = |set: Set| in_variant(set, debug);
+        if self.has_moved_manifest(module) {
+            return None;
+        }
         let own = || self.named.iter().filter(|n| n.0 == module && has(n.1) != Some(false));
         if own().next().is_some() {
             return if own().any(|&(_, set, how)| has(set).is_none() || matches!(how, UNSURE | MERGES)) {
@@ -418,9 +421,6 @@ impl<'a, 'p> Wear<'a, 'p> {
             } else {
                 None
             };
-        }
-        if self.has_moved_manifest(module) {
-            return None;
         }
         if kind == Some("lib") {
             return Some(false);

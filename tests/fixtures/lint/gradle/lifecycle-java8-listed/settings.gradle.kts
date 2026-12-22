@@ -12,5 +12,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "fixture"
-include(":app")
+listOf("app").forEach { include(":$it") }
 includeBuild("other")

@@ -134,6 +134,9 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
     // A module whose plugins greenlight does not follow may be one lint does not run in.
     let Some(kind) = super::module_kind(p, module) else { return false };
     let Some(settings) = ["settings.gradle.kts", "settings.gradle"].iter().find_map(|name| std::fs::read(p.root.join(name)).ok()) else { return false };
+    if p.model.as_deref().and_then(|m| m.find_module(dir)).is_none() && !includes(&String::from_utf8_lossy(&settings), dir) {
+        return false;
+    }
     // The settings can give the catalog other versions.
     let catalog = p.version_catalog().filter(|_| !contains(&settings, b"ersionCatalogs") && !super::target_sdk::may_apply_another(&settings));
     let version = |alias: &str| catalog.and_then(|c| super::plain_version(c, alias));
@@ -150,7 +153,7 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
             applies |= super::target_sdk::may_apply_another(&text);
         }
     }
-    if all.old || all.unread || includes_unseen(&settings, &p.root) {
+    if all.old || all.unread || includes_unseen(&settings, &p.root) || applies_unseen(&settings, &p.root, "") {
         return false;
     }
     if flags & if kind == "jvm" { SETS_JAVA } else { SETS_ANDROID } != 0 {
@@ -168,6 +171,14 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
         && plugins(module as usize).iter().all(is_known)
         && p.modules.iter().position(|d| d.is_empty()).is_none_or(|root| plugins(root).iter().all(is_known))
         && !super::target_sdk::reaches_outside(&settings)
+}
+
+/// Whether the settings may include the project in `dir`. Where greenlight cannot read which they
+/// include, any directory with a build script is a module to it: they must at least say its name.
+fn includes(settings: &str, dir: &str) -> bool {
+    let name = dir.rsplit('/').next().unwrap_or(dir);
+    let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.');
+    name.is_empty() || crate::project::settings_project_dirs(settings).is_some() || settings.split(|c| !word(c)).any(|w| w == name)
 }
 
 /// Whether a build script may set up projects other than its own.

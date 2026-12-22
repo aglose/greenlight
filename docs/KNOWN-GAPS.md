@@ -798,6 +798,8 @@ toolchain's version, else the plugin's default (11). greenlight takes the level 
 - **Scripts and builds out of greenlight's sight, without a model**: `apply(from = …)` of anything but a
   literal path to a script it reads, and `includeBuild` of a build outside the root or without a
   settings script.
+- **A module the settings do not name, without a model**, where greenlight cannot read which they include
+  (`rootDir.walk()…`): it may be no part of the build.
 - **A module whose convention plugin alone makes it an Android module, without a model**: it may be a
   module of tests, in which lint does not run.
 - **A module that states no level of its own in a statement that always runs, without a model**, where

@@ -1439,6 +1439,11 @@ impl<'a> Sem<'a> {
                     Some(o) => *o == t,
                 }
             };
+            // An `expect` function and its `actual`, all in one module here: the call is ambiguous.
+            let twice = |a: &Sig, b: &Sig| a.decl.is_some() && b.decl.is_some() && a.owner == b.owner && a.params.len() == b.params.len() && a.params.iter().zip(&b.params).all(|(x, y)| x.ty == y.ty && x.vararg == y.vararg);
+            if funs.iter().enumerate().any(|(i, a)| funs[i + 1..].iter().any(|b| twice(a, b))) {
+                return Ty::Unknown;
+            }
             for f in funs {
                 if !put(f.ret.clone()) {
                     return Ty::Unknown;

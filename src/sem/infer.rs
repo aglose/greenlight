@@ -2182,6 +2182,11 @@ impl<'a> Sem<'a> {
                                 None => return Err(self.why(Why::Unsupported)),
                             }
                         }
+                        // One that it inherits and does not override is an overload: not chosen between.
+                        let overridden = |m: &Mem| out.iter().any(|c| c.sig.params.len() == m.sig.params.len() && c.sig.params.iter().zip(&m.sig.params).all(|(x, y)| x.ty == subst(&y.ty, &m.env)));
+                        if any && mems.iter().any(|m| m.sig.kind == SigKind::Fun && m.sig.recv.is_none() && self.fits(&m.sig, shape) && !overridden(m)) {
+                            return Err(self.why(Why::Overload));
+                        }
                         if any {
                             return Ok(());
                         }

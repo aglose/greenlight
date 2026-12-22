@@ -123,29 +123,60 @@ impl<'a> Sem<'a> {
         (mems, nodes, complete)
     }
 
-    /// Drops the members the code at `at` cannot see: the private ones of a class of this file that
-    /// is not around it. The compiler goes on to an extension, or to a declaration further out. A
-    /// call or property with its receiver written can only be an extension: without one of the name
-    /// the private member stays, as the compiler's error names it.
-    fn retain_reachable(&mut self, at: u32, name: &[u8], qualified: bool, mems: &mut Vec<Mem>) {
+    /// Drops the members of `r` the code at `at` cannot see: the private ones of a class of this
+    /// file that is not around it, and protected ones ([`Self::sees_protected`]). The compiler goes
+    /// on to an extension, or to a declaration further out. A call or property with its receiver
+    /// written (`qualified`) can only be an extension: without one of the name the member stays, as
+    /// the compiler's error names it.
+    fn retain_reachable(&mut self, at: u32, name: &[u8], r: &Recv, qualified: Option<u32>, mems: &mut Vec<Mem>) {
         let private = |s: &Sig| s.decl.is_some() && s.member && s.flags & flag::PRIVATE != 0;
-        if !mems.iter().any(|m| private(&m.sig)) || qualified && self.exts(name).0.is_empty() {
+        let declared = |s: &Sig| s.member && s.flags & flag::PROTECTED != 0;
+        // An `override` is as visible as what it overrides, where it does not say otherwise.
+        let kinds: Vec<SigKind> = mems.iter().filter(|m| declared(&m.sig)).map(|m| m.sig.kind).collect();
+        let protected = |s: &Sig| declared(s) || s.flags & flag::OVERRIDE != 0 && s.flags & (flag::PUBLIC | flag::INTERNAL) == 0 && kinds.contains(&s.kind);
+        if !mems.iter().any(|m| private(&m.sig) || protected(&m.sig)) || qualified.is_some() && self.exts(name).0.is_empty() && self.member_exts(at, name).is_ok_and(|m| m.is_empty()) {
             return;
         }
+        let f = self.f;
+        let around: Vec<u32> = std::iter::successors(Some(at), |&n| f.tree.parent_of(n)).filter(|&n| matches!(f.tree.k(n), K::Class | K::ObjectDeclaration | K::EnumEntry)).collect();
+        let on_super = qualified.is_some_and(|q| f.tree.k(q) == K::Super);
         mems.retain(|m| {
-            let Some(id) = m.sig.decl.filter(|_| private(&m.sig)) else { return true };
-            let fsd = &self.w.files[id.0 as usize];
-            // A companion's private members are seen in the class it belongs to.
-            let owner = fsd.decls.iter().find(|d| d.kind == DeclKind::Companion && d.fq == m.sig.owner).and_then(|d| d.fq.rsplit_once('.')).map_or(&*m.sig.owner, |(class, _)| class);
-            let mut p = Some(at);
-            while let Some(n) = p {
-                if self.class_fq_of_node_str(n) == Some(owner) {
-                    return true;
-                }
-                p = self.f.tree.parent_of(n);
+            if !private(&m.sig) && !protected(&m.sig) {
+                return true;
             }
-            false
+            // A companion's members are seen in the class it belongs to.
+            let companion = match m.sig.decl {
+                Some(id) => self.w.files[id.0 as usize].decls.iter().any(|d| d.kind == DeclKind::Companion && d.fq == m.sig.owner),
+                None => matches!(self.class(&m.sig.owner), Some(Cls::Lib(l)) if l.kind == cp::ClassKind::CompanionObject),
+            };
+            let owner = m.sig.owner.rsplit_once('.').filter(|_| companion).map_or(&*m.sig.owner, |(class, _)| class);
+            if private(&m.sig) {
+                return around.iter().any(|&c| self.class_fq_of_node_str(c) == Some(owner));
+            }
+            // A Java class's package sees them too, and its protected field may have a public getter
+            // that makes a property of the name (`URLConnection.url`).
+            m.sig.decl.is_none() && self.is_java(owner) || around.iter().any(|&c| self.sees_protected(c, owner, r, companion || on_super))
         });
+    }
+
+    /// Whether the class `c` sees what its superclass `owner` declares protected, on the receiver
+    /// `r`: only on itself and its own subclasses. `true` where that cannot be told.
+    fn sees_protected(&mut self, c: u32, owner: &str, r: &Recv, any_receiver: bool) -> bool {
+        let class = self.class_fq_of_node_str(c);
+        let inherits = match class {
+            Some(fq) => self.inherits(fq, owner),
+            None => {
+                let (supers, complete) = self.node_supers(c);
+                !complete || supers.iter().filter_map(ty::fq_of).any(|s| self.inherits(s, owner))
+            }
+        };
+        inherits && (any_receiver || r.node == Some(c) || class.is_some_and(|fq| ty::fq_of(&r.ty).is_none_or(|t| self.inherits(t, fq))))
+    }
+
+    /// Whether the class `fq` is `of` or below it, or may be.
+    fn inherits(&mut self, fq: &str, of: &str) -> bool {
+        let lin = self.lin(fq);
+        fq == of || !lin.complete || lin.items.iter().any(|t| ty::fq_of(t) == Some(of))
     }
 
     fn inner_ext_names(&mut self) -> &Vec<Box<[u8]>> {
@@ -336,7 +367,7 @@ impl<'a> Sem<'a> {
                 Level::Unknown(w) => return Val::Unknown(w),
                 Level::Recv(r) => {
                     let (mut mems, nodes, complete) = self.recv_members(&r, name);
-                    self.retain_reachable(at, name, false, &mut mems);
+                    self.retain_reachable(at, name, &r, None, &mut mems);
                     // Which receiver it is, for `flow`: the class itself (its stage is not over)
                     // or its companion.
                     let companion = matches!(cur.stage, 0 | 3) && matches!(self.f.tree.k(cur.n), K::Class | K::ObjectDeclaration | K::EnumEntry);
@@ -1227,7 +1258,7 @@ impl<'a> Sem<'a> {
             return Ty::Unknown;
         }
         let (mut mems, complete) = self.members(&t, n);
-        self.retain_reachable(recv, name, true, &mut mems);
+        self.retain_reachable(recv, name, &Recv { ty: t.clone(), node: None }, Some(recv), &mut mems);
         let props: Vec<Mem> = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).cloned().collect();
         if let Some(first) = props.first() {
             // The most derived declaration comes first; overrides may only narrow the type.
@@ -1304,7 +1335,7 @@ impl<'a> Sem<'a> {
             return Err(self.why(Why::Receiver));
         }
         let (mut mems, complete) = self.members(&t, n);
-        self.retain_reachable(recv, name, true, &mut mems);
+        self.retain_reachable(recv, name, &Recv { ty: t.clone(), node: None }, Some(recv), &mut mems);
         let props: Vec<Arc<Sig>> = mems.iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0).map(|m| m.sig.clone()).collect();
         if !props.is_empty() {
             if !complete {
@@ -1749,7 +1780,7 @@ impl<'a> Sem<'a> {
                 };
                 if let Some(t) = t {
                     let (mut mems, complete) = self.members(&t, n);
-                    self.retain_reachable(call, name, true, &mut mems);
+                    self.retain_reachable(call, name, &Recv { ty: t.clone(), node: None }, Some(recv), &mut mems);
                     if !complete {
                         return Err(self.why(Why::Supertype));
                     }
@@ -2147,7 +2178,7 @@ impl<'a> Sem<'a> {
                 Level::Unknown(w) => return Err(w),
                 Level::Recv(r) => {
                     let (mut mems, nodes, complete) = self.recv_members(&r, name);
-                    self.retain_reachable(call, name, false, &mut mems);
+                    self.retain_reachable(call, name, &r, None, &mut mems);
                     if !nodes.is_empty() {
                         // A function of a local or anonymous class.
                         let mut any = false;

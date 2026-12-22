@@ -316,6 +316,9 @@ pub struct Cursor {
     /// instances are no receivers (an object still is), only what is nested in them and their
     /// companions are in scope.
     statics: bool,
+    /// Whether the place is in the parameters of a secondary constructor, or in what it passes to
+    /// another one: the class it is of has no instance yet.
+    unbuilt: bool,
     done: bool,
 }
 
@@ -1954,13 +1957,13 @@ impl<'a> Sem<'a> {
     // --- the scopes around a place in the file --------------------------------------------
 
     pub fn cursor(&self, at: u32) -> Cursor {
-        Cursor { origin: at, n: at, below: at, stage: 0, phase: 0, statics: false, done: false }
+        Cursor { origin: at, n: at, below: at, stage: 0, phase: 0, statics: false, unbuilt: false, done: false }
     }
 
     /// A cursor that starts directly at phase 1 (implicit receivers and file), skipping local
     /// declarations when the caller only inspects receivers.
     pub(crate) fn recv_cursor(&self, at: u32) -> Cursor {
-        Cursor { origin: at, n: at, below: at, stage: 0, phase: 1, statics: false, done: false }
+        Cursor { origin: at, n: at, below: at, stage: 0, phase: 1, statics: false, unbuilt: false, done: false }
     }
 
     fn decl_index(&mut self) -> &FxMap<u32, u32> {
@@ -2126,7 +2129,8 @@ impl<'a> Sem<'a> {
                     (K::Class | K::ObjectDeclaration | K::EnumEntry, 1) => {
                         cur.stage = 2;
                         let r = self.class_recv(n);
-                        if let Some(fq) = ty::fq_of(&r.ty).filter(|_| cur.statics && f.tree.k(n) == K::Class) {
+                        let no_instance = std::mem::take(&mut cur.unbuilt) || cur.statics;
+                        if let Some(fq) = ty::fq_of(&r.ty).filter(|_| no_instance && f.tree.k(n) == K::Class) {
                             let name = name_str(name);
                             let (members, complete) = self.members(&r.ty, name);
                             // What a Java superclass declares static is inherited.
@@ -2203,6 +2207,7 @@ impl<'a> Sem<'a> {
                         K::ValueArgumentList => cur.statics = true,
                         _ => {}
                     },
+                    K::SecondaryConstructor => cur.unbuilt = matches!(f.tree.k(from), K::ValueParameterList | K::ConstructorDelegationCall),
                     _ => {}
                 }
                 continue;
@@ -2279,6 +2284,16 @@ impl<'a> Sem<'a> {
                                 }
                                 _ => {}
                             }
+                        }
+                    }
+                }
+                // The condition sees what the body declares.
+                K::DoWhile if f.tree.k(from) != K::Body => {
+                    if let Some(block) = f.tree.child(p, K::Body).and_then(|b| f.tree.child(b, K::Block)) {
+                        let mut ls = Vec::new();
+                        self.local_names(block, from, name, &mut ls);
+                        if !ls.is_empty() {
+                            return Some(Level::Locals(ls));
                         }
                     }
                 }

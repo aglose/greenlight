@@ -10,7 +10,7 @@
 
 use greenlight::config::Config;
 use greenlight::engine::Engine;
-use greenlight::model::{key, Artifact, Model, Module, MODEL_FILE};
+use greenlight::model::{key, Artifact, Model, Module, SourceDir, MODEL_FILE};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -432,6 +432,41 @@ fn target_sdk_asks_the_model_for_wear_libraries() {
     assert_eq!(run(None), [expired("phone")]);
     write_file(&dir, "build.gradle.kts", "subprojects { apply(from = rootProject.file(\"wear.gradle\")) }\n");
     assert_eq!(run(None), [] as [&str; 0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A manifest two modules share is each one's: an application that depends on the second is a Wear
+/// app as well.
+#[test]
+fn target_sdk_counts_a_shared_manifest_for_each_module() {
+    let dir = temp_dir("target-sdk-shared");
+    write_file(&dir, "settings.gradle.kts", "include(\":first\", \":app\", \":watch\")\n");
+    for m in ["first", "app"] {
+        write_file(&dir, &format!("{m}/build.gradle.kts"), "plugins { id(\"com.example.convention\") }\nandroid { defaultConfig { targetSdk = 31 } }\n");
+    }
+    write_file(&dir, "watch/build.gradle.kts", "plugins { id(\"com.example.convention\") }\nandroid { }\n");
+    let manifest = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
+    write_file(&dir, "watch/src/main/AndroidManifest.xml", manifest);
+    let source = || SourceDir { set: "main".into(), kind: "manifest".into(), path: "watch/src/main/AndroidManifest.xml".into() };
+    let module = |name: &str, kind: &str| Module { path: format!(":{name}"), dir: name.into(), kind: Some(kind.into()), ..Module::default() };
+    let run = |project_deps: Vec<String>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["ExpiredTargetSdkVersion".into()];
+        cfg.model = Some(Arc::new(Model {
+            key: key::staleness_key(&dir),
+            modules: vec![
+                Module { source_dirs: vec![source()], ..module("first", "app") },
+                Module { project_deps, ..module("app", "app") },
+                Module { source_dirs: vec![source()], ..module("watch", "lib") },
+            ],
+            ..Model::default()
+        }));
+        let r = Engine::new(cfg).run();
+        r.findings.iter().map(|f| r.files[f.file as usize].rel.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(run(vec![":watch".into()]), [] as [&str; 0]);
+    assert_eq!(run(vec![]), ["app/build.gradle.kts"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

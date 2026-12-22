@@ -321,7 +321,18 @@ struct Wear<'a, 'p> {
 
 impl<'a, 'p> Wear<'a, 'p> {
     fn new(p: &'a Project<'p>) -> Self {
-        let named = p.own(WATCH).iter().filter_map(|f| Some((p.module(f.file), source_set(p, f.file)?, f.n)));
+        let mut named = Vec::new();
+        for f in p.own(WATCH) {
+            let Some(set) = source_set(p, f.file) else { continue };
+            named.push((p.module(f.file), set, f.n));
+            // Modules may share a manifest: the model says whose it is besides.
+            for m in p.model.as_deref().map_or(&[][..], |m| &m.modules) {
+                for dir in m.source_dirs.iter().filter(|dir| dir.kind == "manifest" && dir.path == p.path(f.file)) {
+                    let at = p.modules.iter().position(|d| d == if m.dir == "." { "" } else { m.dir.as_str() });
+                    named.extend(at.map(|at| (at as u32, named_set(&dir.set), f.n)));
+                }
+            }
+        }
         let accessor = |alias: &str| alias.replace(['-', '_'], ".");
         let accessors = p.version_catalogs().iter().flat_map(|c| {
             let is_watch = |alias: &str| c.library(alias).is_some_and(|l| l.group == WATCH_LIBRARIES);
@@ -329,7 +340,7 @@ impl<'a, 'p> Wear<'a, 'p> {
             let bundles = c.bundles.iter().filter(move |b| b.libraries.iter().any(|l| is_watch(l)));
             libraries.chain(bundles.flat_map(move |b| [format!("{}.bundles.{}", c.name, accessor(&b.alias)), format!("\"{}\"", b.alias)]))
         });
-        Wear { p, named: named.collect(), watch_accessors: accessors.collect() }
+        Wear { p, named, watch_accessors: accessors.collect() }
     }
 
     /// `None` when greenlight cannot tell.
@@ -378,7 +389,8 @@ impl<'a, 'p> Wear<'a, 'p> {
                 return None;
             }
             // Unless one on the way may depend on another greenlight does not see.
-            let elsewhere = !self.named.is_empty() || !self.watch_accessors.is_empty() || p.unread_build().watch_libraries;
+            let moved = p.module_info.iter().any(|m| m.manifest_moved);
+            let elsewhere = moved || !self.named.is_empty() || !self.watch_accessors.is_empty() || p.unread_build().watch_libraries;
             return (!elsewhere || merged.iter().all(|&m| self.is_read(m))).then_some(false);
         }
         // `if (wear) implementation(…)`, `exclude(…)`: one of them may not be there after all.

@@ -14,6 +14,10 @@ agent's playbook built on it.
    git tag v1.2.3 && git push origin v1.2.3
    ```
 
+   A pull request with the new version builds every target unoptimized, to be quick; the tag's run
+   is the first to build them all as they ship. To try that before the tag, start `Release` by hand
+   on the branch: `gh workflow run release.yml --ref BRANCH`.
+
 2. Wait for the `Release` run of the tag. Each target is built in its own leg (the gnu and Apple
    Silicon ones with PGO) and checked as an installed copy runs: unpacked into a read-only folder,
    `greenlight --version`, then a `check` of a fixture. The Linux gnu legs also fail if the binary

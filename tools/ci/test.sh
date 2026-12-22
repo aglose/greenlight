@@ -6,7 +6,7 @@
 #
 # With no --part it runs every part, one after the other. CI runs them in jobs side by side:
 #   unit    the library's unit tests
-#   suite   every tests/*.rs but model_gradle, the binary's own tests and the doc tests
+#   suite   every integration test but model_gradle, the binary's own tests and the doc tests
 #   gradle  tests/model_gradle.rs, `greenlight model` against a real Gradle
 #
 # It makes the library list the type fixtures need (tools/ci/classpath.sh: fetches two jars on
@@ -50,7 +50,7 @@ export RUST_MIN_STACK
 
 # A part asked for by name must have what it is for: skipping would pass with nothing tested.
 case " $parts " in *' gradle '*)
-  if [ -n "$asked" ] && [ ! -x "${GREENLIGHT_TEST_GRADLE:-}" ]; then
+  if [ -n "$asked" ] && { [ ! -f "${GREENLIGHT_TEST_GRADLE:-}" ] || [ ! -x "${GREENLIGHT_TEST_GRADLE:-}" ]; }; then
     echo "test.sh: --part gradle needs GREENLIGHT_TEST_GRADLE, the path of a Gradle launcher" >&2
     exit 1
   fi ;;
@@ -109,10 +109,12 @@ optimized() {
     "$@"
 }
 
-# From the directory, so a new test file is in `suite` without being named here.
+# From the directory, so a new test is in `suite` without being named here: Cargo makes one of
+# each tests/NAME.rs and tests/NAME/main.rs.
 integration_tests() {
-  for t in tests/*.rs; do
-    t=$(basename "$t" .rs)
+  for t in tests/*.rs tests/*/main.rs; do
+    [ -f "$t" ] || continue
+    t=${t#tests/} t=${t%/main.rs} t=${t%.rs}
     [ "$t" = model_gradle ] || printf -- '--test %s ' "$t"
   done
 }

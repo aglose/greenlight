@@ -9,6 +9,7 @@ pub mod composable;
 #[allow(dead_code)]
 pub(crate) mod dataflow;
 pub(crate) mod resource_scope;
+pub(crate) mod smart_casts;
 pub mod types;
 
 // The checks: a `mod` line each here, and a line each in the list below, which registers them. The
@@ -31,9 +32,11 @@ pub mod android_auto;
 pub mod android_tv;
 pub mod androidx_activity_fragment;
 pub mod androidx_annotation_experimental;
+pub mod androidx_annotation_keep;
 pub mod androidx_appcompat;
 pub mod androidx_lifecycle;
 pub mod androidx_navigation;
+pub mod androidx_navigation_compose;
 pub mod androidx_recyclerview;
 pub mod androidx_startup;
 pub mod androidx_uiautomator;
@@ -122,8 +125,10 @@ pub mod frequently_changing_value;
 pub mod full_backup_content;
 pub mod gesture_back_nav;
 pub mod get_content_description_override;
+pub mod glance_wear_xml;
 pub mod gradle;
 pub mod grid_layout;
+pub mod guarded_by;
 pub mod half_float;
 pub mod handler;
 pub mod hardcoded_debug_mode;
@@ -149,6 +154,7 @@ pub mod item_decorator;
 pub mod java_performance;
 pub mod javascript_interface;
 pub mod job_scheduler;
+pub mod keep_rule;
 pub mod keyboard_navigation;
 pub mod kotlin_nullness_annotation;
 pub mod label_for;
@@ -231,6 +237,7 @@ pub mod registered;
 pub mod relative_class_attribute;
 pub mod relative_overlap;
 pub mod remember_in_composition;
+pub mod remote_compose;
 pub mod remote_view;
 pub mod required_attribute;
 pub mod required_feature;
@@ -322,6 +329,7 @@ pub mod wear_back_navigation;
 pub mod wear_material_theme;
 pub mod wear_password_input;
 pub mod wear_recents;
+pub mod wear_remote_material3;
 pub mod wear_splash_screen;
 pub mod wear_standalone_app;
 pub mod wearable_configuration_action;
@@ -396,9 +404,11 @@ checks! {
     android_tv,
     androidx_activity_fragment,
     androidx_annotation_experimental,
+    androidx_annotation_keep,
     androidx_appcompat,
     androidx_lifecycle,
     androidx_navigation,
+    androidx_navigation_compose,
     androidx_recyclerview,
     androidx_startup,
     androidx_uiautomator,
@@ -487,8 +497,10 @@ checks! {
     full_backup_content,
     gesture_back_nav,
     get_content_description_override,
+    glance_wear_xml,
     gradle,
     grid_layout,
+    guarded_by,
     half_float,
     handler,
     hardcoded_debug_mode,
@@ -514,6 +526,7 @@ checks! {
     java_performance,
     javascript_interface,
     job_scheduler,
+    keep_rule,
     keyboard_navigation,
     kotlin_nullness_annotation,
     label_for,
@@ -596,6 +609,7 @@ checks! {
     relative_class_attribute,
     relative_overlap,
     remember_in_composition,
+    remote_compose,
     remote_view,
     required_attribute,
     required_feature,
@@ -687,6 +701,7 @@ checks! {
     wear_material_theme,
     wear_password_input,
     wear_recents,
+    wear_remote_material3,
     wear_splash_screen,
     wear_standalone_app,
     wearable_configuration_action,

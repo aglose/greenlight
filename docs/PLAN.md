@@ -14,9 +14,9 @@ Measured on this branch, release build, 12 cores:
 | Element X | 4,462 Kotlin, 2,538 XML, 281 Gradle | 501k | 0.38 to 0.51 s | 1.2 s | 262 MB |
 | Large app (from #27) | about 12k Kotlin | | about 2 s | | |
 
-What is missing (`greenlight rules --unported`, 45 entries after #80–#125, #64, #144, Batch 3 and
-`Deprecation`, all of them lint; it was 377 when this plan was written; 976 rules are ported: 595
-lint, 279 detekt, 102 ktlint):
+What is missing (`greenlight rules --unported`, 40 entries after #80–#125, #64, #144, Batch 3,
+`Deprecation` and the lint 9.6 batch below, all of them lint; it was 377 when this plan was written;
+997 rules are ported: 616 lint, 279 detekt, 102 ktlint):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,
@@ -31,15 +31,16 @@ lint, 279 detekt, 102 ktlint):
   `Deprecation` last, as the certain subset of the compiler's `DEPRECATION`: calls and type
   references of project declarations and Java libraries; what it leaves to detekt is in
   `docs/KNOWN-GAPS.md`).
-- **lint**: 45 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
+- **lint**: 40 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
   `WrongSdkInt`, `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint`
   and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle,
   `MemberExtensionConflict` its certain subset after, and `CoreLibDesugaringV1`,
-  `SimilarGradleDependency` and `UElementAsPsi` (#50) were ported; 595 ported). The 45 are triaged by blocker in
-  `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 8 AGP build state or
-  build-script-only, 6 Java-only, 2 off-by-default lint-9.6-only type checks not attempted
-  (`GuardedBy`, `ReflectionAnnotation`),
-  4 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 SDK-data, 3 other. All feasible lint-8.9-verifiable
+  `SimilarGradleDependency` and `UElementAsPsi` (#50) were ported; then the lint 9.6 batch: `GuardedBy`, `ReflectionAnnotation`, `MipmapIcons`,
+  `BomWithoutPlatform`, `GradleDeprecatedConfiguration` and `InstantAppCall` from this list, and 15
+  issues of library `lint.jar`s that were not on it; 616 ported). The 40 are triaged by blocker in
+  `docs/CI-PARITY-PLAN.md` (B1.2): 14 need network or external data, 6 AGP build state or
+  build-script-only, 6 Java-only, 4 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 SDK-data,
+  2 other. All feasible lint-8.9-verifiable
   type checks from
   `CheckResult`, `UseCheckPermission`, `Range`, `WrongConstant`, `RestrictedApi`, `VisibleForTests`,
   `SetTextI18n`, `UnspecifiedRegisterReceiverFlag`, `UnusedAttribute`, `InlinedApi`, `NewApi`, `ResourceType`,
@@ -889,11 +890,11 @@ a lead from triage, to confirm against each tool's sources when the rule is port
 | #42 detekt standard-library | 24 | 24 | 0 | **Complete (24/24 ported, 0 remaining in `rules --unported` via #123).** |
 | #43 detekt style | 27 | 27 | 0 | **Complete (27/27 ported, 0 remaining in `rules --unported` via #124 and #125).** |
 | #44 detekt coroutines, exceptions, naming, complexity, performance | 19 | 19 | 0 | **Complete (19/19 ported, 0 remaining in `rules --unported` via #123).** |
-| #45 lint Correctness | 50 | 45 | 5 | All `lint 8.9.0`-supported `#45` checks now ported: MissingPermission (#84, #86), MissingSuperCall/EmptySuperCall (#90), PrivateApiDetector (#92), DeprecatedSinceApi..RequiresFeature (#93), DefaultEncoding..ValidFragment (#95), InnerclassSeparator (#100), ObjectAnimatorBinding (#101), ApplySharedPref/CommitPrefEdits/CommitTransaction (#102), Registered/Slices/ViewBindingType/WebViewApiAvailability/WrongThreadInterprocedural (#103), and HalfFloat/AppCompatMethod/DiffUtilEquals/OnClick (#104). `Immutable` is partially ported against the lint 9.6 oracle (non-final fields, field types that are certainly mutable, classes extending an `@Immutable` interface; 201 of 214 fixture findings). `GuardedBy` is deferred: it needs lock-set analysis over resolved Kotlin properties and accessors. The other checks of this row (`GuardedBy`, `MemberExtensionConflict`, `MissingExplicitUriGrant`, `ReflectionAnnotation`, `StaticInitializerThreadConstraint`, `ThreadConstraint`) live only in `lint 9.6` (`lint-checks:32.6.0-alpha02`) and are absent from `lint 8.9.0`. Since ported against lint 9.6: `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint` (#144) and `MemberExtensionConflict` (its certain subset, `docs/KNOWN-GAPS.md`) |
+| #45 lint Correctness | 50 | 50 | 0 | All `lint 8.9.0`-supported `#45` checks now ported: MissingPermission (#84, #86), MissingSuperCall/EmptySuperCall (#90), PrivateApiDetector (#92), DeprecatedSinceApi..RequiresFeature (#93), DefaultEncoding..ValidFragment (#95), InnerclassSeparator (#100), ObjectAnimatorBinding (#101), ApplySharedPref/CommitPrefEdits/CommitTransaction (#102), Registered/Slices/ViewBindingType/WebViewApiAvailability/WrongThreadInterprocedural (#103), and HalfFloat/AppCompatMethod/DiffUtilEquals/OnClick (#104). `Immutable` is partially ported against the lint 9.6 oracle (non-final fields, field types that are certainly mutable, classes extending an `@Immutable` interface; 201 of 214 fixture findings). The other checks of this row (`GuardedBy`, `MemberExtensionConflict`, `MissingExplicitUriGrant`, `ReflectionAnnotation`, `StaticInitializerThreadConstraint`, `ThreadConstraint`) live only in `lint 9.6` (`lint-checks:32.6.0-alpha02`) and are absent from `lint 8.9.0`. Since ported against lint 9.6: `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint` (#144) `MemberExtensionConflict`, `GuardedBy` and `ReflectionAnnotation` (their certain subsets, `docs/KNOWN-GAPS.md`) |
 | #46 lint Security, Performance, Accessibility | 19 | 17 | 2 | StaticFieldLeak (#85), JavascriptInterface/ExportedPreferenceActivity (#87), ClickableViewAccessibility (#88), Intent..Notification (#94), AccessibilityScrollActions/AnimatorKeep/SyntheticAccessor/UnsafeIntentLaunch (#101), and Recycle/Wakelock/WakelockTimeout (#102). Remaining 2: `NotificationTrampoline` (Java-receiver-only under lint 8.9.0 `PsiBinaryFile`) and `CompileTimeConstant` (lint 9.6 only, absent from `lint 8.9.0`) |
 | #47 lint Compose and Navigation | 29 | 17 | 12 | StateFlowValueCalledInComposition and FlowOperatorInvokedInComposition (#91), WrongNavigateRouteType and WrongStartDestinationType (#108), LaunchDuringComposition/LifecycleCurrentStateInComposition/ViewModelConstructorInComposable/ConflictingOnColor/ConstantContentStateKeyInItemsCall (#110), and ModifierFactory*/UnnecessaryComposedModifier/MultipleAwaitPointerEventScopes/SuspiciousModifierThen/ConfigurationScreenWidthHeight/UnusedBoxWithConstraintsScope/TextFieldBufferInternalAppend (#111). Remaining 12: 11 Compose runtime type checks claimed (`compose_runtime.rs`) + `ContextCastToActivity` (measured silent with activity-compose 1.13.0) |
 | #48 lint AndroidX | 24 | 22 | 2 | #82, #86, #88, #90, plus Wave 3 PRs #106–#108 (Fragment*, UseRequireInsteadOfGet, DetachAndAttachSameFragment, InvalidFragmentVersionForActivityResult, BadConfigurationProvider, IdleBatteryChargingConstraints, RemoveWorkManagerInitializer, SpecifyForegroundServiceType, SpecifyJobSchedulerIdRange, UseRxSetProgress2, PendingBindings, UseSupportActionBar, UnsafeLifecycleWhenUsage, NullSafeMutableLiveData, UnsafeOptInUsageWarning, MissingSerializableAnnotation, MissingKeepAnnotation). Remaining 2: `BadPeriodicWorkRequestEnqueue` (upstream `work-runtime 2.12.0` reports on `WorkManager.class` outside project) and `KtxExtensionAvailable` (requires online Google Maven index) |
-| #49 lint platform APIs and SDK levels | 29 | 26 | 3 | All feasible checks ported (#81, #86, #87, #88, #93, #96, #100, plus `DontUseAccessibilityNodeInfoGetText` in #107). Remaining 3: `FindViewByIdCast` (Java-only under lint 8.9.0 `Lint.getLanguageLevel`), `InstantAppCall` (removed in lint 8.9.0), and `WrongSdkInt` (waits on API 36) |
+| #49 lint platform APIs and SDK levels | 29 | 28 | 1 | All feasible checks ported (#81, #86, #87, #88, #93, #96, #100, plus `DontUseAccessibilityNodeInfoGetText` in #107). Since ported against lint 9.6: `WrongSdkInt` (#144) and `InstantAppCall`. Remaining 1: `FindViewByIdCast` (Java-only under lint 8.9.0 `Lint.getLanguageLevel`) |
 | #50 lint Wear, build, lint-implementation | 19 | 18 | 1 | WatchFaceForAndroidX (#88), WearableActionDuplicate and WearableConfigurationAction (#90), Wave 4 Part A #112 (NioDesugaring, WearRecents, KotlincFE10, UastImplementation, LintImplDollarEscapes, LintImplUseUast, LintImplPsiEquals, LintDocExample), Wave 4 Part B #116 (DuplicatePlatformClasses, GradleCompatible, KaptUsageInsteadOfKsp, WearableBindListener), `SimilarGradleDependency` (on the version catalogs, against lint 9.6), `CoreLibDesugaringV1` (against lint 9.6 via `./gradlew lint`) and `UElementAsPsi` (on by default in lint 9.6; measured with `tools/lint/oracle-jdk.sh`). Remaining 1: `GlobalOptionInConsumerRules` (reports mostly at AAR `proguard.txt` files in the Gradle transform cache or at catalog entries; see `docs/CI-PARITY-PLAN.md` B1.2) |
 
 The questions asked in their triage, as this plan answers them now:

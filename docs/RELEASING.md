@@ -8,25 +8,30 @@
 push, with your gh login). Its header lists the options; `.claude/skills/release/SKILL.md` is the
 agent's playbook built on it.
 
-1. Set `version` in `Cargo.toml` to the new version, commit it on `main`, and tag that commit:
+1. Set `version` in `Cargo.toml` to the new version and land it on `main`. A pull request with the new
+   version builds every target unoptimized, to be quick. To try the optimized builds before
+   merging, start `Release` by hand on the branch: `gh workflow run release.yml --ref BRANCH`.
+
+   On `main` the `Release` run builds what will ship, because that version has no tag yet: so does
+   each later push, until the tag. Each target is built in its own leg and checked as an installed
+   copy runs: unpacked into a read-only folder, `greenlight --version` (this version, of this commit),
+   then a `check` of a fixture.
+   The Linux gnu legs also fail if the binary needs a glibc newer than 2.28. The Linux legs then run
+   their archive in clean containers (gnu: `ubuntu:22.04`, `debian:12`; musl: `alpine:latest`,
+   `ubuntu:22.04`) with `tools/release/check-containers.sh`.
+
+2. When that commit's checks have passed, tag it:
 
    ```bash
-   git tag v1.2.3 && git push origin v1.2.3
+   tools/release/release.sh tag 1.2.3 --wait    # waits for the checks, then tags origin/main
    ```
 
-   A pull request with the new version builds every target unoptimized, to be quick; the tag's run
-   is the first to build them all as they ship. To try the optimized builds before the tag, start
-   `Release` by hand on the branch (`gh workflow run release.yml --ref BRANCH`): all but PGO, which
-   `tools/release/release.sh local --pgo` tries for the host's target.
-
-2. Wait for the `Release` run of the tag. Each target is built in its own leg (the gnu and Apple
-   Silicon ones with PGO) and checked as an installed copy runs: unpacked into a read-only folder,
-   `greenlight --version`, then a `check` of a fixture. The Linux gnu legs also fail if the binary
-   needs a glibc newer than 2.28. Then `containers` runs each Linux archive in clean
-   containers (gnu: `ubuntu:22.04`, `debian:12`; musl: `alpine:latest`, `ubuntu:22.04`) with
-   `tools/release/check-containers.sh`. Once all of that passes, `draft` makes a **draft** release
-   with the six archives, `install.sh` (with this version as its default),
-   `checksums.txt` and a build provenance attestation.
+   or `git fetch origin main && git tag v1.2.3 origin/main && git push origin v1.2.3`. The tag's
+   `Release` run takes the archives `main` built of that commit and `draft` makes a **draft** release
+   of the six of them, `install.sh` (with this version as its default), `checksums.txt` and a build
+   provenance attestation. That takes a minute or two. A tag pushed before `main` has finished waits
+   for it, up to two hours. A tag on a commit that `main` did not build, whose run failed, or whose
+   archives have expired (after 35 days) builds and checks every target first.
 
    The draft is protected. `draft` runs in the `release` environment, so with required reviewers
    set on it (Settings → Environments → `release`) nothing is drafted until one approves the run.
@@ -79,6 +84,9 @@ brew update && brew install --cask greenlight && greenlight --version   # macOS;
 cargo binstall --git https://github.com/aglose/greenlight greenlight
 ```
 
+The attestation names the tag's run, which made the release. That run's summary links the run on
+`main` that built the archives.
+
 Archive names are a contract, used by `action.yml`, `scripts/install.sh`, Cargo.toml's
 `[package.metadata.binstall]` and the cask: `greenlight-<target>.tar.gz` holds the bare
 `greenlight` at its root. Windows is paused from v0.3.0: no Windows archive, no `install.ps1`
@@ -86,8 +94,16 @@ Archive names are a contract, used by `action.yml`, `scripts/install.sh`, Cargo.
 
 ## Something went wrong
 
-- A leg failed on the tag: there is no draft. Fix it on `main`, then move the tag
-  (`git tag -f v1.2.3 <commit> && git push -f origin v1.2.3`), or tag the next patch version.
+- A leg failed on `main`: `release.sh tag --wait` prints the end of its log and the command to re-run
+  it, for when it was the runner. Else fix it on `main`, and tag the commit that passed.
+- A leg failed on the tag: there is no draft. If it was the runner (a leg cancelled before it started,
+  a network error), keep the tag and re-run the leg: `gh run rerun ID --failed`. Else delete the tag
+  (`git push origin :refs/tags/v1.2.3; git tag -d v1.2.3`) before the fix lands, because `main` builds
+  only a version that has no tag. Then fix it on `main` and tag again as in step 2, or go to the next
+  patch version. If the fix landed before the tag was deleted, re-run all of `main`'s `Release` run
+  for that commit (`gh run rerun ID`, without `--failed`).
+- `draft` found no archives (they expired while it waited for approval): re-run all of the tag's run,
+  not only its failed jobs, so that it looks for them again and builds.
 - `draft` failed with "release exists": the tag already has a release. If that release really
   is to go, delete it (`gh release delete v1.2.3`) and re-run the failed jobs of the tag's run.
 - The draft is wrong: delete it with its tag (`gh release delete v1.2.3 --cleanup-tag`), then tag

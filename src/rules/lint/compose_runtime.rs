@@ -1284,7 +1284,7 @@ fn is_annotation(f: &KtFile, entry: u32, target: &[u8], fqs: &[&str]) -> bool {
 }
 
 /// `get` of `@get:Composable` or `@get:[…]`; empty when there is none.
-fn use_site_target<'a>(f: &KtFile<'a>, entry: u32) -> &'a [u8] {
+pub(super) fn use_site_target<'a>(f: &KtFile<'a>, entry: u32) -> &'a [u8] {
     let r = f.tok_range(entry);
     if r.len() >= 3 && f.tok(r.start).kind == T::At && f.tok(r.start + 2).kind == T::Colon {
         f.tok_text(r.start + 1)

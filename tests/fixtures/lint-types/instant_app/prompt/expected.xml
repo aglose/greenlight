@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;prompt&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="prompt"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="    private val shown = InstantApps.showInstallPrompt(activity, null, 0, null)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="12"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        InstantApps.showInstallPrompt(activity, Intent(), 1, &quot;referrer&quot;)"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="15"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        showInstallPrompt(activity, null, 0, null)"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="19"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        Aliased.showInstallPrompt(activity, null, 0, null)"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="23"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        prompt(activity, null, 0, null)"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="27"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        com.google.android.gms.instantapps.InstantApps"
+        errorLine2="        ^">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="31"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        val first = (InstantApps.showInstallPrompt(activity, null, 0, null))"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="36"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        if (first &amp;&amp; !InstantApps.showInstallPrompt(activity, null, 0, null)) return"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="37"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        InstantApps.showInstallPrompt(activity, null, 0, null).also { println(it) }"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="38"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        listOf(activity).forEach { InstantApps.showInstallPrompt(it, null, 0, null) }"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="39"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        println(&quot;${InstantApps.showInstallPrompt(activity, null, 0, null)}&quot;)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="40"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="    fun default(shown: Boolean = InstantApps.showInstallPrompt(activity, null, 0, null)) = shown"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="43"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        host?.let { InstantApps.showInstallPrompt(it, null, 0, null) }"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="46"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="InstantAppCall"
+        severity="Warning"
+        message="Instant Apps support will be removed by Google Play in December 2025"
+        category="Correctness"
+        priority="5"
+        summary="Instant App call"
+        explanation="Instant Apps support will be removed by Google Play in December 2025. Publishing and all Google Play Instant APIs will no longer work. Tooling support will be removed in Android Studio Otter Feature Drop."
+        errorLine1="        InstantApps.showInstallPrompt(host!!, null, 0, null)"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Prompt.kt"
+            line="47"
+            column="9"/>
+    </issue>
+
+</issues>

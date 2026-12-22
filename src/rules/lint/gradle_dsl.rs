@@ -14,10 +14,10 @@
 //!
 //! What is left undecided (a miss, never an extra finding):
 //! - a coordinate, plugin id or suffix with a template (`"$group:name:1.0"`): lint's constant
-//!   evaluator and the build model give it a value, except `AnnotationProcessorOnCompilePath`,
-//!   which needs only the literal `group:name`;
-//! - version catalog references (`libs.…`), for SDK levels too, and a platform codename
-//!   (`targetSdkVersion("Q")`);
+//!   evaluator and the build model give it a value, except `AnnotationProcessorOnCompilePath` and
+//!   `BomWithoutPlatform`, which need only the literal `group:name`;
+//! - version catalog references (`libs.…`), for SDK levels too, except `BomWithoutPlatform`'s, and
+//!   a platform codename (`targetSdkVersion("Q")`);
 //! - `DataBindingWithoutKapt` where the `plugins { }` block has an `alias(…)`, which may be kapt.
 
 use super::contains;
@@ -28,11 +28,13 @@ const fn issue(id: &'static str, set: &'static str, severity: Severity, default_
 }
 
 pub static ANNOTATION_PROCESSOR_ON_COMPILE_PATH: RuleMeta = issue("AnnotationProcessorOnCompilePath", "Performance", Severity::Warning, true);
+pub static BOM_WITHOUT_PLATFORM: RuleMeta = issue("BomWithoutPlatform", "Correctness", Severity::Warning, true);
 pub static BUNDLED_GMS: RuleMeta = issue("UseOfBundledGooglePlayServices", "Performance", Severity::Warning, true);
 pub static CHROMEOS_ABI_SUPPORT: RuleMeta = issue("ChromeOsAbiSupport", "Correctness:Chrome OS", Severity::Warning, true);
 pub static CORE_LIB_DESUGARING_V1: RuleMeta = issue("CoreLibDesugaringV1", "Correctness", Severity::Error, true);
 pub static DATA_BINDING_WITHOUT_KAPT: RuleMeta = issue("DataBindingWithoutKapt", "Correctness", Severity::Warning, true);
 pub static DEPRECATED: RuleMeta = issue("GradleDeprecated", "Correctness", Severity::Warning, true);
+pub static DEPRECATED_CONFIGURATION: RuleMeta = issue("GradleDeprecatedConfiguration", "Correctness", Severity::Warning, true);
 pub static HIGH_APP_VERSION_CODE: RuleMeta = issue("HighAppVersionCode", "Correctness", Severity::Error, true);
 pub static INSTANT_APP_DEPRECATION: RuleMeta = issue("InstantAppDeprecation", "Correctness", Severity::Warning, true);
 pub static JAVA_PLUGIN_LANGUAGE_LEVEL: RuleMeta = issue("JavaPluginLanguageLevel", "Interoperability", Severity::Warning, true);
@@ -124,6 +126,38 @@ static ANNOTATION_PROCESSORS: &[&str] = &[
     "com.smile.gifshow.annotation:router_processor",
 ];
 
+/// lint's `commonBoms` (9.6).
+static BOMS: &[&str] = &[
+    "androidx.compose:compose-bom",
+    "com.google.firebase:firebase-bom",
+    "org.jetbrains.kotlin:kotlin-bom",
+    "org.jetbrains.kotlinx:kotlinx-coroutines-bom",
+    "io.ktor:ktor-bom",
+    "com.squareup.okio:okio-bom",
+    "com.squareup.okhttp3:okhttp-bom",
+    "com.squareup.wire:wire-bom",
+    "com.fasterxml.jackson:jackson-bom",
+    "io.grpc:grpc-bom",
+    "org.http4k:http4k-bom",
+    "org.http4k:http4k-connect-bom",
+    "org.junit:junit-bom",
+    "io.kotest:kotest-bom",
+    "io.cucumber:cucumber-bom",
+    "io.arrow-kt:arrow-stack",
+    "io.sentry:sentry-bom",
+    "dev.chrisbanes.compose:compose-bom",
+    "org.ow2.asm:asm-bom",
+    "software.amazon.awssdk:bom",
+    "com.walletconnect:android-bom",
+];
+
+pub const BOM_MESSAGE: &str = "BOM should be added with a call to platform()";
+
+/// Whether a version catalog's coordinate (`group:name:version`) is one of lint's common BOMs.
+pub fn is_bom(coordinate: &str) -> bool {
+    before_last_colon_in(coordinate.as_bytes(), BOMS)
+}
+
 /// What a script has said so far, in the order the visitor reads it (lint keeps these as fields of
 /// the detector).
 #[derive(Default)]
@@ -141,6 +175,9 @@ struct State {
     sdk_assignment: Option<(u32, u32)>,
     /// The script applies an Android plugin or configures `android { }`.
     linted: bool,
+    /// The Android plugins it applies with `apply(plugin = "…")`, which the project's list of a
+    /// module's plugins does not have.
+    applied_plugins: Vec<String>,
     /// The `compileSdk` the script sets in `android { }`: the last one read, whatever its form
     /// (`None` when it sets none).
     compile_sdk: Option<CompileSdk>,
@@ -162,6 +199,11 @@ enum Out {
     /// A `desugar_jdk_libs` 1.x dependency (`CoreLibDesugaringV1`), at its node, with the version
     /// for the message: whether it is reported depends on the module's compile SDK.
     Desugar(u32, Vec<u8>),
+    /// A BOM that is not in a `platform(…)` (`BomWithoutPlatform`), at its value; with an alias, a
+    /// library of the `libs` catalog, which says whether it is one.
+    Bom(u32, Vec<u8>),
+    /// A deprecated configuration, at its name: the message may depend on the module's type.
+    DeprecatedConfiguration(u32, Vec<u8>),
 }
 
 struct Visit<'a, 'f> {
@@ -214,8 +256,11 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
     if !v.state.linted {
         return false;
     }
+    // `targetProjectPath` is a `com.android.test` module's, whatever plugin of the build made it one.
+    let no_lint_task = !has_lint_task(v.state.applied_plugins.iter().map(String::as_str)) || contains(f.src, b"targetProjectPath");
     for (node, found) in v.found {
         match found {
+            Out::Bom(..) | Out::DeprecatedConfiguration(..) if no_lint_task => {}
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
             Out::Target(at) => out.fact(super::SCRIPT_TARGET, node, f.span(at).0, b"", b"", b"", 0),
             Out::Desugar(at, version) => {
@@ -226,6 +271,11 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
                     Some(CompileSdk::Unknown) => (b"", super::SCRIPT_SDK_UNREAD),
                 };
                 out.fact(super::SCRIPT_DESUGAR, node, f.span(at).0, &version, alias, b"", compile_sdk);
+            }
+            Out::Bom(at, alias) => out.fact(super::SCRIPT_BOM, node, f.span(at).0, &alias, b"", b"", 0),
+            Out::DeprecatedConfiguration(at, name) => {
+                let features = contains(f.src, b"dynamicFeatures") && (0..tree.len()).any(|n| sets_dynamic_features(f, n));
+                out.fact(super::SCRIPT_CONFIGURATION, node, f.span(at).0, &name, b"", b"", u64::from(features));
             }
         }
     }
@@ -242,13 +292,15 @@ impl Visit<'_, '_> {
 
     /// `getSurroundingNamedBlock`: the call whose lambda this node is a statement of, looking
     /// past the binary expressions and calls around it, and an annotation on the statement
-    /// (`@Suppress("X") implementation(…)`, which lint's visitor reaches all the same).
+    /// (`@Suppress("X") implementation(…)`, which lint's visitor reaches all the same). `a ?: b` is
+    /// no binary expression to UAST: a call in one is in no block.
     fn surrounding_call(&self, n: u32) -> Option<u32> {
         let tree = self.f.tree;
         let mut x = n;
         loop {
             let p = tree.parent_of(x)?;
             match tree.k(p) {
+                K::Binary if self.f.op_kind(p) == T::Elvis => return None,
                 K::Binary | K::Call | K::ValueArgument | K::ValueArgumentList | K::LambdaArgument => x = p,
                 K::Annotated if tree.last_child(p) == Some(x) => x = p,
                 K::Block => return self.lambda_call(p),
@@ -288,7 +340,8 @@ impl Visit<'_, '_> {
     fn is_statement_of_lambda(&self, call: u32) -> bool {
         let tree = self.f.tree;
         let mut x = call;
-        while let Some(p) = tree.parent_of(x).filter(|&p| tree.k(p) == K::Binary || tree.k(p) == K::Annotated && tree.last_child(p) == Some(x)) {
+        let is_binary = |p: u32| tree.k(p) == K::Binary && self.f.op_kind(p) != T::Elvis;
+        while let Some(p) = tree.parent_of(x).filter(|&p| is_binary(p) || tree.k(p) == K::Annotated && tree.last_child(p) == Some(x)) {
             x = p;
         }
         tree.parent_of(x).is_some_and(|b| tree.k(b) == K::Block && self.lambda_call(b).is_some())
@@ -349,11 +402,18 @@ impl Visit<'_, '_> {
         if name == b"android" {
             return tree.parent_of(call).is_some_and(|p| tree.k(p) == K::ScriptInitializer) && tree.child(call, K::LambdaArgument).is_some();
         }
-        if name == b"id" && parent == Some(b"plugins") || name == b"apply" && parent.is_none() {
-            let first = value_args(f, call).next().and_then(|a| arg_expression(f, a));
-            return first.and_then(|a| literal(f, a)).is_some_and(|id| id.starts_with(b"com.android.")) && !self.is_not_applied(call);
+        self.android_plugin(call, name, parent).is_some()
+    }
+
+    /// The Android plugin a call applies by its id.
+    fn android_plugin(&self, call: u32, name: &[u8], parent: Option<&[u8]>) -> Option<String> {
+        let f = self.f;
+        if !(name == b"id" && parent == Some(b"plugins") || name == b"apply" && parent.is_none()) {
+            return None;
         }
-        false
+        let first = value_args(f, call).next().and_then(|a| arg_expression(f, a))?;
+        let id = literal(f, first).filter(|id| id.starts_with(b"com.android.") && !self.is_not_applied(call))?;
+        String::from_utf8(id).ok()
     }
 
     /// The first of a call's parents (`call`'s `parents[0]`).
@@ -381,19 +441,23 @@ impl Visit<'_, '_> {
         // What makes this a module lint analyses.
         if self.says_android(call, name, parent.as_deref()) {
             self.state.linted = true;
+            if name == b"apply" {
+                self.state.applied_plugins.extend(self.android_plugin(call, name, parent.as_deref()));
+            }
         }
 
         let args: Vec<u32> = value_args(f, call).collect();
         let lambda = tree.child(call, K::LambdaArgument);
         self.method_call(call, name, parent.as_deref(), &args, lambda);
 
-        // "Some sort of DSL property": one unnamed argument that is no lambda.
+        // "Some sort of DSL property": one unnamed argument that is no lambda (nor, to UAST the
+        // same, an anonymous function).
         let (&[arg], None) = (&args[..], lambda) else { return };
         if is_named_arg(f, arg) {
             return;
         }
         let Some(value) = arg_expression(f, arg) else { return };
-        if tree.k(value) == K::Lambda || !self.is_statement_of_lambda(call) {
+        if matches!(tree.k(value), K::Lambda | K::Fun) || !self.is_statement_of_lambda(call) {
             return;
         }
         let property_at = tree.first_child(call).unwrap_or(call);
@@ -553,6 +617,13 @@ impl Visit<'_, '_> {
     fn dependency_value(&mut self, configuration: &[u8], value: u32, property_at: u32, statement: u32) {
         let f = self.f;
         let text = f.text(value);
+        // `checkDeprecatedConfigurations`. lint asks for the Android Gradle Plugin 3.0.0 or later,
+        // and lint 9.6 runs with no other.
+        if DEPRECATED_CONFIGURATIONS.iter().any(|(old, _)| replace_configuration(configuration, old, "").is_some()) {
+            // `@Suppress("X") fooCompile = …`: the annotation is around the name.
+            let name = if f.tree.k(property_at) == K::Annotated { f.tree.last_child(property_at).unwrap_or(property_at) } else { property_at };
+            self.found.push((name, Out::DeprecatedConfiguration(property_at, configuration.to_vec())));
+        }
         // `^files\(['"].*["']\)$`
         if text.starts_with(b"files(") && text.len() >= 9 && matches!(text[6], b'"' | b'\'') && text.ends_with(b")") && matches!(text[text.len() - 2], b'"' | b'\'') && !text.contains(&b'\n') {
             let path = &text[7..text.len() - 2];
@@ -572,8 +643,21 @@ impl Visit<'_, '_> {
         } else {
             value
         };
-        if is_annotation_processor(f, at) {
+        if names_one_of(f, at, ANNOTATION_PROCESSORS) {
             self.annotation_processor(configuration, property_at, statement);
+        }
+        // `checkForBomUsageWithoutPlatform`.
+        if (matches!(configuration, b"implementation" | b"api") || configuration.ends_with(b"Implementation") || configuration.ends_with(b"Api"))
+            && !text.starts_with(b"platform(")
+            && !text.starts_with(b"enforcedPlatform(")
+        {
+            if let Some(alias) = text.strip_prefix(b"libs.") {
+                if is_accessor(alias) {
+                    self.found.push((value, Out::Bom(value, alias.to_vec())));
+                }
+            } else if names_one_of(f, at, BOMS) {
+                self.found.push((value, Out::Bom(value, Vec::new())));
+            }
         }
         let Some(dependency) = literal(f, at).filter(|d| f.text(at).len() > 2 && !d.is_empty()) else { return };
         // `Dependency.parse`: `group:name[:version[:classifier]]`, after an `@extension`.
@@ -610,8 +694,8 @@ impl Visit<'_, '_> {
         }
     }
 
-    /// `checkDependency`, for the Google Play services issues and `CoreLibDesugaringV1`. `at` is
-    /// the version (or the whole coordinate), `statement` the declaration.
+    /// `checkDependency`, for the Google Play services issues and `CoreLibDesugaringV1`. `at` is the
+    /// version (or the whole coordinate), `statement` the declaration.
     fn dependency(&mut self, group: &[u8], artifact: &[u8], version: &[u8], at: u32, statement: u32) {
         if group == b"com.android.tools" && artifact == b"desugar_jdk_libs" {
             if let Some(lower) = desugar_v1(version) {
@@ -708,6 +792,36 @@ impl Visit<'_, '_> {
     }
 }
 
+/// `DeprecatedConfiguration`: the configurations the plugin's version 3.0.0 replaced, and by what.
+static DEPRECATED_CONFIGURATIONS: &[(&str, &str)] = &[("compile", "implementation"), ("provided", "compileOnly"), ("apk", "runtimeOnly")];
+
+/// `configuration` with `new` in the place of `old`, where it is `old` or ends in it
+/// (`debugCompile` for `compile`).
+fn replace_configuration(configuration: &[u8], old: &str, new: &str) -> Option<String> {
+    let configuration = std::str::from_utf8(configuration).ok()?;
+    if configuration == old {
+        return Some(new.to_string());
+    }
+    let capitalized = |name: &str| name.get(..1).map_or(String::new(), |c| c.to_ascii_uppercase() + &name[1..]);
+    configuration.strip_suffix(&capitalized(old)).map(|prefix| prefix.to_string() + &capitalized(new))
+}
+
+/// lint's message for a deprecated configuration. `suggest_api` says whether another module can
+/// consume the module (`suggestApiConfigurationUse`): then `compile` may as well become `api`,
+/// outside tests. `None` when that is not known.
+pub fn deprecated_configuration_message(configuration: &str, suggest_api: impl FnOnce() -> Option<bool>) -> Option<String> {
+    let name = configuration.as_bytes();
+    let (old, replacement) = DEPRECATED_CONFIGURATIONS.iter().find_map(|(old, new)| Some((*old, replace_configuration(name, old, new)?)))?;
+    let in_tests = configuration.starts_with("test") || configuration.starts_with("androidTest");
+    if old != "compile" || in_tests || !suggest_api()? {
+        return Some(format!("`{configuration}` is deprecated; replace with `{replacement}`"));
+    }
+    let api = replace_configuration(name, old, "api")?;
+    Some(format!(
+        "`{configuration}` is deprecated; replace with either `{api}` to maintain current behavior, or `{replacement}` to improve build performance by not sharing this dependency transitively."
+    ))
+}
+
 /// `checkCoreLibraryDesugaringCompatibility`: the version's lower bound, when its major version is
 /// 1, as lint writes it in the message: a plain version (`1.2.3`), one required strictly
 /// (`1.2.3!!`), or a dynamic one (`1.2.+`, whose lower bound lint names
@@ -767,39 +881,115 @@ fn append(f: &KtFile, e: u32, out: &mut Vec<u8>) -> bool {
     }
 }
 
-/// Whether the dependency string's `group:name` (all before its last `:`) is one of lint's common
-/// annotation processors. A template may stand for the version: whatever lint evaluates it to
-/// follows the last colon, so long as it brings no colon of its own.
-fn is_annotation_processor(f: &KtFile, e: u32) -> bool {
-    let tree = f.tree;
-    if tree.k(e) != K::StringTemplate || f.text(e).len() <= 2 {
-        return literal(f, e).is_some_and(|d| processor_before_last_colon(&d));
-    }
+/// Whether the dependency string's `group:name` (all before its last `:`) is one of a list. A
+/// template, or what is added to a string (`"…:" + version`), may stand for the version: whatever
+/// lint evaluates it to follows the last colon, so long as it brings no colon of its own.
+fn names_one_of(f: &KtFile, e: u32, list: &[&str]) -> bool {
     let mut rendered = Vec::new();
-    for entry in tree.children(e) {
-        match tree.k(entry) {
-            K::LiteralStringEntry => rendered.extend_from_slice(f.text(entry)),
-            K::ShortTemplateEntry | K::LongTemplateEntry => {
-                if f.text(entry).contains(&b':') || may_hold_colon(f, entry) {
-                    return false;
-                }
-                rendered.extend_from_slice(b"${}");
+    // lint takes a value for a string when it starts with a quote.
+    f.text(e).len() > 2 && f.text(e).starts_with(b"\"") && render(f, e, &mut rendered) && before_last_colon_in(&rendered, list)
+}
+
+/// A string as lint puts it together, with `${}` for what it would have to evaluate. `false` when
+/// that may have a colon.
+fn render(f: &KtFile, e: u32, out: &mut Vec<u8>) -> bool {
+    let tree = f.tree;
+    match tree.k(e) {
+        K::Binary if f.op_kind(e) == T::Plus => tree.children(e).filter(|&c| tree.k(c) != K::OperationRef).all(|c| render(f, c, out)),
+        K::StringTemplate => tree.children(e).all(|entry| match tree.k(entry) {
+            K::LiteralStringEntry => {
+                out.extend_from_slice(f.text(entry));
+                true
             }
-            _ => return false,
+            K::EscapeStringEntry => {
+                out.extend_from_slice(f.text(entry));
+                // `\u003a` is a colon.
+                !f.text(entry).starts_with(b"\\u")
+            }
+            _ => render(f, entry, out),
+        }),
+        _ => {
+            out.extend_from_slice(b"${}");
+            !f.text(e).contains(&b':') && !may_hold_colon(f, e)
         }
     }
-    processor_before_last_colon(&rendered)
 }
 
-fn processor_before_last_colon(dependency: &[u8]) -> bool {
+fn before_last_colon_in(dependency: &[u8], list: &[&str]) -> bool {
     let Some(i) = dependency.iter().rposition(|&b| b == b':') else { return false };
-    ANNOTATION_PROCESSORS.iter().any(|p| p.as_bytes() == &dependency[..i])
+    list.iter().any(|p| p.as_bytes() == &dependency[..i])
 }
 
-/// Whether a name a template uses is declared in the script with a value that has a colon.
-fn may_hold_colon(f: &KtFile, entry: u32) -> bool {
+/// Whether lint has a task in a module that applies these plugins: not where its Android plugin is
+/// one of another kind (`com.android.test`, a fused library, an asset pack), nor the multiplatform
+/// library's without `com.android.lint`.
+pub fn has_lint_task<'s>(plugins: impl Iterator<Item = &'s str>) -> bool {
+    let mut without = false;
+    for id in plugins {
+        match id {
+            "com.android.application" | "com.android.library" | "com.android.dynamic-feature" | "com.android.lint" => return true,
+            "com.android.test" | "com.android.fused-library" | "com.android.kotlin.multiplatform.library" => without = true,
+            "com.android.asset-pack" | "com.android.asset-pack-bundle" | "com.android.ai-pack" => without = true,
+            _ => {}
+        }
+    }
+    !without
+}
+
+/// Whether a node is the `dynamicFeatures` of a statement that gives them a literal module and
+/// always runs: `dynamicFeatures += setOf(":x")`, `android.dynamicFeatures.add(":x")`.
+fn sets_dynamic_features(f: &KtFile, n: u32) -> bool {
     let tree = f.tree;
-    tree.descendants(entry).filter(|&n| tree.k(n) == K::NameRef).any(|name| {
+    if tree.k(n) != K::NameRef || f.text(n) != b"dynamicFeatures" {
+        return false;
+    }
+    let mut property = n;
+    while let Some(q) = tree.parent_of(property).filter(|&q| tree.k(q) == K::DotQualified && tree.last_child(q) == Some(property)) {
+        property = q;
+    }
+    let Some(statement) = tree.parent_of(property).filter(|&p| tree.first_child(p) == Some(property)) else { return false };
+    let Some(value) = tree.last_child(statement) else { return false };
+    let sets = match tree.k(statement) {
+        K::Binary => matches!(f.op_kind(statement), T::Eq | T::PlusEq),
+        K::DotQualified => tree.k(value) == K::Call && matches!(callee_name(f, value), Some(b"add" | b"addAll")),
+        _ => false,
+    };
+    if !sets || !f.text(value).contains(&b'"') {
+        return false;
+    }
+    let mut at = statement;
+    while let Some(p) = tree.parent_of(at) {
+        let runs = match tree.k(p) {
+            K::Call => callee_name(f, p) == Some(b"android"),
+            K::LambdaArgument | K::Lambda | K::FunctionLiteral | K::Block | K::ScriptInitializer | K::Script | K::File => true,
+            _ => false,
+        };
+        if !runs {
+            return false;
+        }
+        at = p;
+    }
+    true
+}
+
+/// Whether an application's script may set its `dynamicFeatures`: it names them, or applies a
+/// script or plugin that may. The root project's may too when it configures other projects.
+pub fn may_set_dynamic_features(script: &[u8], root: bool) -> bool {
+    const OWN: [&[u8]; 5] = [b"dynamicFeatures", b"apply(", b"apply<", b"apply {", b"apply from"];
+    const OTHERS: [&[u8]; 4] = [b"subprojects", b"allprojects", b"childProjects", b"project("];
+    OWN.iter().any(|name| contains(script, name)) || root && OTHERS.iter().any(|name| contains(script, name))
+}
+
+/// Whether an alias as a script writes it is one lint looks up: it reads the catalog's `-` and `_`
+/// as `.`, not the script's.
+fn is_accessor(alias: &[u8]) -> bool {
+    !alias.iter().any(|b| matches!(b, b'-' | b'_'))
+}
+
+/// Whether a name an expression uses is declared in the script with a value that has a colon.
+fn may_hold_colon(f: &KtFile, e: u32) -> bool {
+    let tree = f.tree;
+    std::iter::once(e).chain(tree.descendants(e)).filter(|&n| tree.k(n) == K::NameRef).any(|name| {
         (0..tree.len()).any(|p| tree.k(p) == K::Property && f.name(p) == Some(f.text(name)) && initializer(f, p).is_some_and(|i| f.text(i).contains(&b':')))
     })
 }
@@ -852,7 +1042,7 @@ fn decode(token: &[u8]) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::desugar_v1;
+    use super::{deprecated_configuration_message, desugar_v1};
 
     #[test]
     fn desugar_v1_lower_bounds() {
@@ -865,5 +1055,19 @@ mod tests {
         for silent in ["2.0.4", "10.0", "1.2.3-rc01", "[1.0,2.0)", "1.02", "1.2.3!!1.2.2", "$v", "", "1.", "1+"] {
             assert_eq!(lower(silent), None, "{silent}");
         }
+    }
+
+    #[test]
+    fn deprecated_configurations() {
+        let message = |c: &str, api: Option<bool>| deprecated_configuration_message(c, || api);
+        let replaced = |old: &str, new: &str| Some(format!("`{old}` is deprecated; replace with `{new}`"));
+        assert_eq!(message("compile", Some(false)), replaced("compile", "implementation"));
+        assert_eq!(message("debugCompile", Some(false)), replaced("debugCompile", "debugImplementation"));
+        assert!(message("debugCompile", Some(true)).unwrap().contains("either `debugApi` to maintain current behavior, or `debugImplementation` to"));
+        assert_eq!(message("debugCompile", None), None);
+        assert_eq!(message("testCompile", None), replaced("testCompile", "testImplementation"));
+        assert_eq!(message("debugProvided", None), replaced("debugProvided", "debugCompileOnly"));
+        assert_eq!(message("apk", None), replaced("apk", "runtimeOnly"));
+        assert_eq!(message("compileOnly", Some(true)), None);
     }
 }

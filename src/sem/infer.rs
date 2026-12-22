@@ -1436,8 +1436,9 @@ impl<'a> Sem<'a> {
         if given < sig.params.iter().filter(|p| !p.has_default && !p.vararg).count() {
             return false;
         }
-        // Java parameter names are not part of a call; Kotlin ones must exist.
-        if sig.decl.is_some() && a.named.iter().any(|n| !sig.params.iter().any(|p| p.name == *n)) {
+        // Java parameter names are not part of a call; Kotlin ones must exist. (A library's
+        // top-level function is Kotlin's.)
+        if (sig.decl.is_some() || !sig.member) && a.named.iter().any(|n| !sig.params.iter().any(|p| p.name == *n)) {
             return false;
         }
         if a.trailing {

@@ -260,7 +260,7 @@ fn use_site_target<'f>(f: &'f KtFile, entry: u32) -> Option<&'f str> {
     (end > 0 && t[end..].trim_start().starts_with(':')).then(|| &t[..end])
 }
 
-fn is_getter(f: &KtFile, accessor: u32) -> bool {
+pub(super) fn is_getter(f: &KtFile, accessor: u32) -> bool {
     let tree = f.tree;
     let at = match tree.child(accessor, K::ModifierList) {
         Some(l) => tree.tok_end[l as usize],

@@ -2194,6 +2194,7 @@ impl Engine {
             project.root = self.cfg.root.clone();
             project.target_sdk = self.cfg.target_sdk;
             project.model = self.cfg.model.clone();
+            project.stale_modules = self.cfg.stale_modules.clone();
             project.classpath = self.cfg.classpath.clone();
             project.narrowed = self.cfg.narrows_walk().or_else(|| self.narrow.then(|| "this targeted run reads only the files it checks".to_string()));
             project.lint_modules = self.cfg.lint_modules.clone();

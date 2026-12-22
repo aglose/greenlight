@@ -80,11 +80,13 @@ const KEPT: u64 = 1;
 const LOST: u64 = 2;
 /// Without the merger's records, `matchXmlElement` takes another element for this one.
 const MISTAKEN: u64 = 4;
-/// It, or a purpose of it, has instructions to the manifest merger.
+/// It, or a purpose of it, has instructions to the manifest merger, or a purpose a placeholder.
 const EDITED: u64 = 8;
 const SDK_23: u64 = 16;
 /// The fact is at the element's name, one past its `<`.
 const AT_NAME: u64 = 32;
+/// The `<uses-sdk>` states a level that greenlight and lint may read differently.
+const ODD_LEVELS: u64 = 64;
 
 /// `ANDROID_D_SDK_VERSION`.
 const FIRST_TARGET: i64 = 38;
@@ -118,7 +120,8 @@ fn table(android_jar: &Path) -> Table {
     let Ok(mut src) = std::fs::read(android_jar.with_file_name("data").join("permission-versions.xml")) else { return table };
     let mut doc = XmlDoc::default();
     doc.parse_file(&mut src);
-    if doc.errors > 0 {
+    // The pull parser stops at a byte order mark.
+    if doc.errors > 0 || src.starts_with(b"\xEF\xBB\xBF") {
         return table;
     }
     let f = XmlFile { path: "permission-versions.xml", src: &src, doc: &doc, kind: XmlKind::Other };
@@ -226,6 +229,17 @@ impl LintCheck for Check {
 
     fn xml_file(&self, f: &XmlFile, out: &mut Sink) {
         let Some(root) = f.root() else { return };
+        // The manifest merger fails on an `xmlns` without a prefix, and lint's check with it.
+        if f.elems().any(|e| f.attr(e, b"xmlns").is_some()) {
+            return;
+        }
+        // lint reads digits; a reference is no level to either. (An empty one fails the merger.)
+        let odd_levels = f.children(root).filter(|&c| f.name(c) == b"uses-sdk").any(|c| {
+            [&b"minSdkVersion"[..], b"targetSdkVersion", b"maxSdkVersion"]
+                .iter()
+                .filter_map(|level| f.attr_uri(c, ANDROID_URI, level).map(|a| f.value(a)))
+                .any(|v| v.is_empty() || !(v[0] == b'@' || v.iter().all(u8::is_ascii_digit)))
+        });
         let mut state = None;
         for e in f.children(root) {
             // `element.tagName`: the whole name.
@@ -246,8 +260,11 @@ impl LintCheck for Check {
             if f.attr(e, b"name").is_some() || f.attr(e, b"id").is_some() || first.is_some_and(|c| f.name(c) == f.name(e)) {
                 n |= MISTAKEN;
             }
-            if edited(f, e) || purposes(f, e).any(|p| edited(f, p)) {
+            if edited(f, e) || purposes(f, e).any(|p| edited(f, p) || f.attrs(p).iter().any(|a| contains(&f.value(a), b"${"))) {
                 n |= EDITED;
+            }
+            if odd_levels {
+                n |= ODD_LEVELS;
             }
             let at = f.element_location(e);
             if at != f.elem(e).start {
@@ -311,6 +328,9 @@ fn command_line(p: &Project, facts: &[Fact], out: &mut ProjectSink) {
     }
     let sdks = (if p.min_sdk_known { p.min_sdk as i64 } else { MIN_DEFAULT }, target);
     for (_, group) in merged_groups(p, facts) {
+        if group.iter().any(|f| f.n & ODD_LEVELS != 0) {
+            continue;
+        }
         for &fact in &group {
             let Some(required) = table.get(p.s(fact.a)) else { continue };
             let findings = Findings::of(p, CLI, p.s(fact.a), required, sdks, &Request::read(p.s(fact.c)), p.android_library);
@@ -351,6 +371,10 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
     let Some(module) = model.find_module(dir) else { return };
     // A flavor's or a build type's own levels, of which lint's variant has those of some.
     if !module.variant_sdks.is_empty() {
+        return;
+    }
+    // The manifest of a dynamic feature is merged into the application's.
+    if model.modules.iter().any(|m| m.kind.as_deref() != Some("test") && m.project_deps.contains(&module.path)) {
         return;
     }
     let table = match android_jar(&module.boot) {
@@ -523,8 +547,18 @@ fn invalid_strings(p: &Project, main: u32, name: &[u8]) -> Option<Vec<String>> {
     let mut seen = 0;
     let mut names = Vec::new();
     for (&(folder, ..), values) in files.iter().zip(p.read_files(&order, |_, bytes| values(bytes?, name))) {
-        let Some(configuration) = Configuration::of_folder(folder.split_once('-').map_or("", |f| f.1)) else { continue };
-        for value in values? {
+        let qualifiers = folder.split_once('-').map(|f| f.1);
+        // `values-` is no configuration.
+        if qualifiers == Some("") {
+            continue;
+        }
+        let values = values?;
+        // A minor version (`v36.1`) is one, which greenlight does not read.
+        if qualifiers.is_some_and(|q| q.contains('.')) && !values.is_empty() {
+            return None;
+        }
+        let Some(configuration) = Configuration::of_folder(qualifiers.unwrap_or("")) else { continue };
+        for value in values {
             seen += 1;
             if seen > MAX_STRINGS_CHECKED {
                 return Some(names);

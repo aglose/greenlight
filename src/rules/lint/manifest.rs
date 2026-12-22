@@ -1105,18 +1105,25 @@ fn permissions(f: &XmlFile, root: u32, out: &mut Sink) {
 ///
 /// The records are lost when the merger reports an error (lint then falls back to a document
 /// without them, and a finding on an attribute lands on its element). Measured with lint 9.6:
-/// lost with `tools:node="removeAll"`, another `tools:node` value than merge/replace/remove,
+/// lost with `tools:node="removeAll"`, a `tools:node` value that is no instruction,
 /// `tools:selector`, a `tools:replace` of an attribute the element does not have or a
 /// `tools:remove` of one it has, an element of a type the merger keys by an attribute without it
 /// (an `<action>` or `<category>` of an intent filter without a name, an `<intent-filter>` with no
 /// child element), two elements with one key that differ, and an `<activity>`,
 /// `<activity-alias>`, `<service>` or `<receiver>` of the `<application>` with an
 /// `<intent-filter>` and no `android:exported` when the manifest's target level is above 30
-/// (`ManifestMerger2.checkExportedDeclaration`), and a `<purpose>` with a level that is no number.
+/// (`ManifestMerger2.checkExportedDeclaration`), and a value its element's model does not take: a
+/// `<purpose>`'s level that is no number, a `required` that is no boolean, a `glEsVersion` that is
+/// no version, a `protectionLevel` of another name.
 /// Kept with none of those in a manifest of only the elements below.
 pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
     let mut unknown = false;
     let (mut applications, mut uses_sdks) = (0, 0);
+    let package = f.attr(root, b"package").map(|a| f.value(a));
+    // An application's package has two segments (an error).
+    if package.as_ref().is_some_and(|p| !p.contains(&b'.')) {
+        unknown = true;
+    }
     for e in f.elems() {
         let tag = f.name(e);
         for a in f.attrs(e) {
@@ -1127,7 +1134,9 @@ pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
             match f.local(a) {
                 b"ignore" | b"targetApi" => {}
                 b"node" => match value.as_ref() {
-                    b"merge" | b"replace" | b"remove" => {}
+                    b"merge" | b"replace" | b"remove" | b"strict" | b"mergeOnlyAttributes" => {}
+                    // The merger reads `merge_only_attributes` too.
+                    v if v.contains(&b'_') => unknown = true,
                     _ => return Some(false),
                 },
                 b"selector" => return Some(false),
@@ -1145,6 +1154,30 @@ pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
         }
         if e == root {
             continue;
+        }
+        // The values the merger validates (`AttributeModel.setOnReadValidator`): `None` for a
+        // reference, where that is one.
+        let valid = match tag {
+            b"uses-feature" | b"uses-library" => match android(f, e, b"required").map(|a| f.value(a)) {
+                Some(v) if matches!(v.first(), Some(b'@' | b'?')) => None,
+                Some(v) if !matches!(v.as_ref(), b"true" | b"True" | b"TRUE" | b"false" | b"False" | b"FALSE") => Some(false),
+                _ => Some(tag != b"uses-feature" || android(f, e, b"glEsVersion").is_none_or(|a| is_gles_version(&f.value(a)))),
+            },
+            b"permission" => Some(android(f, e, b"protectionLevel").is_none_or(|a| is_protection_level(&f.value(a)))),
+            b"purpose" => {
+                let levels = [b"minSdkVersion", b"maxSdkVersion"].map(|level| android(f, e, level).map(|a| f.value(a)));
+                if levels.iter().flatten().any(|v| matches!(v.first(), Some(b'@' | b'?'))) {
+                    None
+                } else {
+                    Some(levels.iter().flatten().all(|v| to_int_or_null(v).is_some()))
+                }
+            }
+            _ => Some(true),
+        };
+        match valid {
+            Some(true) => {}
+            Some(false) => return Some(false),
+            None => unknown = true,
         }
         let in_filter = || f.parent(e).is_some_and(|p| f.name(p) == b"intent-filter");
         let key: &[&[u8]] = match tag {
@@ -1176,15 +1209,7 @@ pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
             }
             b"uses-feature" => &[b"name", b"glEsVersion"],
             b"activity" | b"activity-alias" | b"service" | b"receiver" | b"uses-permission" | b"uses-permission-sdk-23" | b"permission" | b"permission-group"
-            | b"permission-tree" | b"meta-data" | b"uses-library" | b"package" | b"property" => &[b"name"],
-            // Its levels must be numbers (`INTEGER_VALIDATOR`).
-            b"purpose" => {
-                let number = |level: &[u8]| android(f, e, level).is_none_or(|a| to_int_or_null(&f.value(a)).is_some());
-                if !number(b"minSdkVersion") || !number(b"maxSdkVersion") {
-                    return Some(false);
-                }
-                &[b"name"]
-            }
+            | b"permission-tree" | b"meta-data" | b"uses-library" | b"package" | b"property" | b"purpose" => &[b"name"],
             // Elements of the merger's model whose effect was not measured.
             b"manifest" | b"action" | b"category" | b"data" | b"intent" | b"compatible-screens" | b"screen" | b"grant-uri-permission" | b"path-permission" | b"instrumentation"
             | b"key-sets" | b"module" | b"original-package" | b"restrict-update" | b"protected-broadcast" | b"nav-graph" | b"processes" | b"sdk-library"
@@ -1203,13 +1228,30 @@ pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
         if key.is_empty() {
             continue;
         }
-        let key_of = |el: u32| key.iter().find_map(|k| android(f, el, k).map(|a| f.value(a)).filter(|v| !v.is_empty()));
+        let key_of = |el: u32| {
+            let v = key.iter().find_map(|k| android(f, el, k).map(|a| f.value(a)).filter(|v| !v.is_empty()))?;
+            // A name of the manifest's package may leave it out.
+            Some(match &package {
+                Some(p) if v.starts_with(b".") => Cow::Owned([p.as_ref(), v.as_ref()].concat()),
+                _ => v,
+            })
+        };
         let Some(k) = key_of(e) else { return Some(false) };
         // An earlier sibling with the same key: the same element twice is a warning, two that
         // differ an error.
         let Some(parent) = f.parent(e) else { continue };
         for s in f.children(parent).take_while(|&s| s != e) {
             if f.name(s) != tag || key_of(s).as_deref() != Some(k.as_ref()) {
+                continue;
+            }
+            // One written with the package and one without: whether they differ is not decided here.
+            if android_value(f, s, b"name") != android_value(f, e, b"name") {
+                unknown = true;
+                continue;
+            }
+            // So is text in one of them.
+            if [s, e].iter().any(|&x| f.text_nodes(x).any(|t| !f.node_value(&t).iter().all(u8::is_ascii_whitespace))) {
+                unknown = true;
                 continue;
             }
             if f.elem(s).has_child_elems || f.elem(e).has_child_elems {
@@ -1260,6 +1302,54 @@ pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
         Some(true)
     }
 }
+
+/// `Hexadecimal32BitsWithMinimumValue(0x10000)`: a `glEsVersion` the merger takes.
+fn is_gles_version(v: &[u8]) -> bool {
+    let Some(digits) = v.strip_prefix(b"0x").or_else(|| v.strip_prefix(b"0X")) else { return false };
+    let n = std::str::from_utf8(digits).ok().filter(|d| d.len() <= 8 && d.bytes().all(|b| b.is_ascii_hexdigit())).and_then(|d| u32::from_str_radix(d, 16).ok());
+    n.is_some_and(|n| (0x10000..u32::MAX).contains(&n))
+}
+
+/// `SeparatedValuesValidator`: a `protectionLevel` the merger takes. Java's `split` leaves out the
+/// empty parts at the end.
+fn is_protection_level(v: &[u8]) -> bool {
+    let end = v.iter().rposition(|&b| b != b'|').map_or(0, |i| i + 1);
+    v[..end].split(|&b| b == b'|').all(|level| PROTECTION_LEVELS.contains(&level))
+}
+
+/// The parts of a `protectionLevel` the merger takes (`ManifestModel.NodeTypes.PERMISSION`).
+const PROTECTION_LEVELS: [&[u8]; 30] = [
+    b"normal",
+    b"dangerous",
+    b"signature",
+    b"signatureOrSystem",
+    b"internal",
+    b"privileged",
+    b"system",
+    b"development",
+    b"appop",
+    b"pre23",
+    b"installer",
+    b"verifier",
+    b"preinstalled",
+    b"setup",
+    b"ephemeral",
+    b"instant",
+    b"runtime",
+    b"oem",
+    b"vendorPrivileged",
+    b"textClassifier",
+    b"wellbeing",
+    b"documenter",
+    b"configurator",
+    b"incidentReportApprover",
+    b"appPredictor",
+    b"companion",
+    b"retailDemo",
+    b"recents",
+    b"role",
+    b"knownSigner",
+];
 
 /// The same attributes with the same values, in any order; `tools:` attributes (instructions to
 /// the merger) do not count.

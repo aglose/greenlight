@@ -211,6 +211,8 @@ struct Accessor {
     renamed: bool,
     /// The name `@JvmName` gives it; empty where there is none to find.
     jvm: Option<String>,
+    /// `@JvmSynthetic`: UAST has no method for it either.
+    synthetic: bool,
     /// An internal member's: the JVM name has the module's in it.
     mangled: bool,
     guards: Guards,
@@ -880,7 +882,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                     };
                 }
             }
-            "JvmSynthetic" => (to.renamed, to.jvm) = (true, Some(String::new())),
+            "JvmSynthetic" => (to.renamed, to.jvm, to.synthetic) = (true, Some(String::new()), true),
             "Deprecated" if self.is_hidden(at, a) => (to.renamed, to.jvm) = (true, Some(String::new())),
             _ => {}
         }
@@ -3026,11 +3028,20 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
     }
 
-    /// Whether a place is in something of a `when` that UAST does not have.
-    fn is_in_lost(&self, mut n: u32) -> bool {
+    /// Whether a place is in what UAST does not have: something of a `when`, or a `@JvmSynthetic`
+    /// accessor.
+    fn is_in_lost(&mut self, mut n: u32) -> bool {
         let tree = self.f.tree;
-        while let Some(x) = tree.ancestor(n, &[K::Class, K::WhenGuard]) {
-            if tree.k(x) == K::WhenGuard || is_lost(self.f, x) {
+        while let Some(x) = tree.ancestor(n, &[K::Class, K::WhenGuard, K::PropertyAccessor]) {
+            let lost = match tree.k(x) {
+                K::WhenGuard => true,
+                K::PropertyAccessor => tree.parent_of(x).is_some_and(|p| {
+                    let v = self.var((self.cur, p));
+                    [&v.get, &v.set].iter().any(|a| a.synthetic && a.node == Some(x))
+                }),
+                _ => is_lost(self.f, x),
+            };
+            if lost {
                 return true;
             }
             n = x;
@@ -3817,7 +3828,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         for &m in &members {
             match tree.k(m) {
                 K::Property => {
-                    for a in tree.children(m).filter(|&a| tree.k(a) == K::PropertyAccessor) {
+                    let v = self.var((self.cur, m));
+                    for a in [&v.get, &v.set].into_iter().filter(|a| !a.synthetic).filter_map(|a| a.node) {
                         self.walk_function(a, s, out);
                     }
                 }

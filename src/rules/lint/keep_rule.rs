@@ -29,7 +29,7 @@ use crate::sem::infer::{Cand, Qual, Val};
 use crate::sem::solve::is_assignment;
 use crate::sem::stub::{flag, Piece};
 use crate::sem::ty::{self, Null, Ty, Variance};
-use crate::sem::{Local, Sig};
+use crate::sem::{Cls, Local, Sig};
 use std::sync::Arc;
 
 pub const IMPLEMENTED: bool = true;
@@ -142,6 +142,11 @@ pub(super) fn has_annotation(cx: &mut Typed, name: &str) -> bool {
     cx.sem.class(&format!("{PACKAGE}{name}")).is_some() && artifacts.iter().any(|a| cx.module_has_library(a) != Some(false))
 }
 
+/// Whether the annotations are the library's: a project with its own has no `lint.jar` for them.
+fn has_library(cx: &mut Typed) -> bool {
+    matches!(cx.sem.class(&format!("{PACKAGE}{ACCESS_METHOD}")), Some(Cls::Lib(_)))
+}
+
 pub(super) fn check_file(cx: &mut Typed, version: Version, issue: &'static RuleMeta, out: &mut Sink) {
     let f = cx.f;
     let tree = f.tree;
@@ -158,7 +163,7 @@ pub(super) fn check_file(cx: &mut Typed, version: Version, issue: &'static RuleM
             None => lookup_of_property(name).is_some() || is_kotlin_reflection(name),
         };
         // The annotations are missing in most projects: asked once, where there is something to say.
-        if !wanted || !*available.get_or_insert_with(|| [ACCESS_METHOD, ACCESS_FIELD, CONSTRUCT].iter().all(|a| has_annotation(cx, a))) {
+        if !wanted || !*available.get_or_insert_with(|| [ACCESS_METHOD, ACCESS_FIELD, CONSTRUCT].iter().all(|a| has_annotation(cx, a)) && (version == Version::Lint || has_library(cx))) {
             continue;
         }
         let mut c = Checker { cx, version, found: &mut found, failed: &mut failed };
@@ -177,6 +182,15 @@ pub(super) fn check_file(cx: &mut Typed, version: Version, issue: &'static RuleM
             out.report(issue, node, at, message);
         }
     }
+}
+
+/// `X::class.name`, with a project's own `name`: the library's version takes the class for it.
+fn is_name_of_literal(f: &KtFile, e: u32) -> bool {
+    let tree = f.tree;
+    qualified_parts(f, deparenthesize(f, e)).is_some_and(|(recv, sel)| {
+        let name = if tree.k(sel) == K::Call { callee_name(f, sel) } else { Some(f.text(sel)) };
+        matches!(name, Some(b"name" | b"getName" | b"getCanonicalName")) && tree.k(deparenthesize(f, recv)) == K::ClassLiteral
+    })
 }
 
 /// The methods of `Class` that look up a member (or all of them).
@@ -239,17 +253,12 @@ fn target(f: &KtFile, n: u32) -> Option<Target> {
         match tree.k(p) {
             K::Fun if !is_local(f, p) && f.name(p).is_some() => return Some(Target { decl: p, flow: p, more: Vec::new() }),
             K::SecondaryConstructor => return Some(Target { decl: p, flow: p, more: without_primary(f, p) }),
-            K::PropertyAccessor => {
-                // lint does not go into the accessors of a value class.
-                let class = tree.parent_of(p).and_then(|p| tree.parent_of(p)).and_then(|b| tree.parent_of(b));
-                let seen = !class.is_some_and(|c| is_value_class(f, c));
-                return seen.then(|| Target { decl: p, flow: p, more: Vec::new() });
-            }
+            K::PropertyAccessor => return Some(Target { decl: p, flow: p, more: Vec::new() }),
             K::ClassInitializer => {
                 let body = tree.parent_of(p)?;
                 let class = tree.parent_of(body)?;
                 let object = tree.k(class) == K::ObjectDeclaration && tree.parent_of(class).is_some_and(|o| tree.k(o) != K::ObjectLiteral);
-                if !(object || tree.k(class) == K::Class && !is_value_class(f, class)) {
+                if !(object || tree.k(class) == K::Class) {
                     return None;
                 }
                 let blocks = tree.children(body).filter(|&c| c != p && tree.k(c) == K::ClassInitializer);
@@ -257,10 +266,6 @@ fn target(f: &KtFile, n: u32) -> Option<Target> {
                 return Some(Target { decl: p, flow: p, more: blocks.chain(rest).chain(without_primary(f, p)).collect() });
             }
             K::Property if !is_local(f, p) => {
-                // A field of a class made of several files is in none of them.
-                if tree.parent_of(p).is_some_and(|f| tree.k(f) == K::File) && is_multifile(f) {
-                    return None;
-                }
                 return (tree.k(child) == K::PropertyDelegate || is_expression(tree.k(child))).then(|| Target { decl: p, flow: child, more: Vec::new() });
             }
             K::PrimaryConstructor | K::SuperTypeList | K::EnumEntry | K::AnnotationEntry | K::Script | K::File => return None,
@@ -269,6 +274,63 @@ fn target(f: &KtFile, n: u32) -> Option<Target> {
         child = p;
     }
     None
+}
+
+/// Whether lint comes across the code at all: it does not go into what is left out of the classes
+/// it takes a file for, nor into what a call calls where that is no name.
+fn is_visited(cx: &mut Typed, n: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut child = n;
+    while let Some(p) = tree.parent_of(child) {
+        let seen = match tree.k(p) {
+            K::Call => tree.first_child(p) != Some(child) || tree.k(child) == K::NameRef,
+            K::WhenGuard => false,
+            K::PropertyAccessor => {
+                let property = tree.parent_of(p);
+                let class = property.and_then(|p| tree.parent_of(p)).and_then(|b| tree.parent_of(b));
+                let site = if f.own_token(p, T::Ident).is_some_and(|t| f.tok_text(t) == b"set") { "set" } else { "get" };
+                !class.is_some_and(|c| is_value_class(f, c)) && !is_synthetic(cx, p, &[""]) && !property.is_some_and(|p| is_synthetic(cx, p, &[site]))
+            }
+            K::Property if !is_local(f, p) && tree.k(child) != K::PropertyAccessor => {
+                // A field of a class made of several files is in none of them.
+                !(is_top_level(f, p) && is_multifile(f)) && !is_synthetic(cx, p, &["", "field", "property"])
+            }
+            K::ClassInitializer => match tree.parent_of(p).and_then(|b| tree.parent_of(b)) {
+                Some(class) => tree.k(class) != K::EnumEntry && !is_value_class(f, class) && !has_hidden_constructor(cx, class) && !is_quiet(f, class),
+                None => false,
+            },
+            K::PrimaryConstructor | K::SuperTypeList => !tree.parent_of(p).is_some_and(|c| has_hidden_constructor(cx, c)),
+            _ => true,
+        };
+        if !seen {
+            return false;
+        }
+        child = p;
+    }
+    true
+}
+
+/// `@JvmSynthetic`, on one of the sites: Java, and lint with it, does not see the declaration.
+fn is_synthetic(cx: &mut Typed, decl: u32, sites: &[&str]) -> bool {
+    let f = cx.f;
+    let on_site: Vec<u32> = f.annotations(decl).filter(|&a| sites.contains(&use_site(f, a))).collect();
+    on_site.into_iter().any(|a| f.annotation_name(a) == b"JvmSynthetic" || cx.annotation_fq_in(a, &mut None).as_deref() == Some("kotlin.jvm.JvmSynthetic"))
+}
+
+/// Whether the class's primary constructor is one Java does not see.
+fn has_hidden_constructor(cx: &mut Typed, class: u32) -> bool {
+    let f = cx.f;
+    let Some(primary) = f.tree.child(class, K::PrimaryConstructor) else { return false };
+    is_synthetic(cx, primary, &[""]) || f.annotations(primary).any(|a| f.text_str(a).contains("HIDDEN"))
+}
+
+/// Whether an annotation on a constructor silences lint: that is for the `init` blocks too.
+fn is_quiet(f: &KtFile, class: u32) -> bool {
+    let tree = f.tree;
+    let primary = tree.child(class, K::PrimaryConstructor);
+    let secondary = tree.child(class, K::ClassBody).into_iter().flat_map(|b| tree.children(b)).filter(|&c| tree.k(c) == K::SecondaryConstructor);
+    primary.into_iter().chain(secondary).any(|c| f.annotations(c).any(|a| matches!(f.annotation_name(a), b"Suppress" | b"SuppressLint")))
 }
 
 /// The code in the same `UMethod` as an `init` block or a constructor of a class that has no primary
@@ -394,6 +456,7 @@ impl Checker<'_, '_, '_> {
         let class = match string(self.cx, first) {
             Str::Is(s) => Some(s),
             Str::Unsure => return None,
+            Str::No if self.library() && is_name_of_literal(f, first) => return None,
             Str::No => {
                 let p = outer(f, call)?;
                 match tree.k(p) {
@@ -516,7 +579,9 @@ impl Checker<'_, '_, '_> {
         if tree.k(p) == K::Call && tree.first_child(p) == Some(n) {
             let new = self.library() && name == "newInstance";
             if !is_lookup(name) && !new {
-                return Some(false);
+                // lint knows a function by its own name, not the one it was imported as.
+                let alias = imports(f).any(|i| i.alias == Some(f.text(n)) && std::str::from_utf8(i.last()).is_ok_and(|l| is_lookup(unquote(l))));
+                return (!alias).then_some(false);
             }
             let cands = self.cx.sem.call_cands(p).ok()?;
             return self.all(&cands, |c| {
@@ -688,7 +753,12 @@ impl Checker<'_, '_, '_> {
             K::DotQualified | K::SafeQualified => {
                 let (recv, sel) = qualified_parts(f, e)?;
                 match tree.k(sel) {
-                    K::NameRef if f.text(sel) == b"javaClass" => self.class_of_java_class(e, recv),
+                    K::NameRef if f.text(sel) == b"javaClass" => match self.cx.sem.selector_props(recv, sel) {
+                        Ok(props) if props.iter().all(|p| &*p.owner == "kotlin.jvm") => self.class_of_java_class(e, recv),
+                        // A project's own.
+                        Ok(_) => self.class_of_variable(e, sel, depth),
+                        Err(_) => None,
+                    },
                     K::NameRef => self.class_of_variable(e, sel, depth),
                     K::Call => self.class_of_call(e, sel),
                     _ => None,
@@ -737,7 +807,9 @@ impl Checker<'_, '_, '_> {
                 if !matches!(self.owner_of(call)?.as_str(), CLASS | "java.lang.ClassLoader") {
                     return None;
                 }
-                match string(self.cx, arg_expression(f, value_args(f, call).next()?)?) {
+                let first = arg_expression(f, value_args(f, call).next()?)?;
+                match string(self.cx, first) {
+                    Str::No if self.library() && is_name_of_literal(f, first) => None,
                     // It is read as a type then.
                     Str::Is(s) if is_type_name(&s) => Some(Some(s)),
                     Str::Is(_) => {
@@ -798,7 +870,7 @@ impl Checker<'_, '_, '_> {
             return (from_type.is_some() || f.text(value) == b"javaClass").then(|| self.class_of(value, depth + 1))?;
         }
         // The last assignment to anything of this name in the method, before it or after.
-        if let Some(value) = assigned_by_name(f, name) {
+        if let Some(value) = assigned_by_name(f, name)? {
             let c = self.class_of(value, depth + 1)?;
             if c.is_some() {
                 return Some(c);
@@ -859,6 +931,8 @@ impl Checker<'_, '_, '_> {
     /// `Some(None)` where it has none, `None` where that is not known.
     fn value_of(&mut self, e: u32, name: u32) -> Option<Option<u32>> {
         match self.source(name)? {
+            // The assignments to a variable are looked for in the method around it.
+            Source::Local(_) if !in_method(self.cx.f, e) => Some(None),
             Source::Local(d) => self.local_value(e, d),
             Source::Property(d) if self.cx.f.tree.k(d) == K::ValueParameter => match initializer(self.cx.f, d) {
                 // Read in a method, it is the parameter with its default.
@@ -1311,7 +1385,7 @@ impl Checker<'_, '_, '_> {
 
     fn report(&mut self, target: &Target, class: &Name, found: &Use, field: bool) -> Option<()> {
         let class = class.as_deref();
-        if self.covered(target, class.unwrap_or(""), found) {
+        if !is_visited(self.cx, found.node) || self.covered(target, class.unwrap_or(""), found) {
             return None;
         }
         let f = self.cx.f;
@@ -1365,17 +1439,35 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
     match tree.k(e) {
         K::Parenthesized => tree.first_child(e).map_or(Const::Unsure, |c| constant(cx, c, depth + 1)),
         K::StringTemplate => {
-            let Some(parts) = template_parts(cx, e, depth) else { return Const::Unsure };
-            // Strings are joined as they are; with a number between them only the compiler can.
-            let (text, known) = (parts.iter().all(|p| matches!(p, Const::Is(v, _) if v.is_text())), parts.iter().all(|p| matches!(p, Const::Is(_, true))));
+            let written = tree.children(e).any(|c| matches!(tree.k(c), K::LiteralStringEntry | K::EscapeStringEntry));
+            let null = tree.children(e).any(|c| tree.k(c) != K::LiteralStringEntry && tree.first_child(c).is_some_and(|v| tree.k(v) == K::Null));
+            let Some(mut parts) = template_parts(cx, e, depth) else { return Const::Unsure };
+            // `null` is one the compiler writes in, and nothing else does.
+            if null || parts.iter().any(|p| matches!(p, Const::Unsure)) {
+                return Const::Unsure;
+            }
             if parts.iter().any(|p| matches!(p, Const::No)) {
-                Const::No
-            } else if parts.iter().any(|p| matches!(p, Const::Unsure)) {
+                return Const::No;
+            }
+            // One value on its own stays what it is, a number too.
+            if parts.len() == 1 {
+                return parts.swap_remove(0);
+            }
+            let is = |p: &Const, text: fn(&Value) -> bool| matches!(p, Const::Is(v, _) if text(v));
+            let known = parts.iter().all(|p| matches!(p, Const::Is(_, true)));
+            let string = |v: &Value| matches!(v, Value::Text(_));
+            if !parts.is_empty() && !parts.iter().any(|p| is(p, string)) {
+                // Numbers and characters are added up, but not in a sum.
+                if depth == 0 && !parts.iter().any(|p| is(p, |v| matches!(v, Value::Bool(_)))) { Const::No } else { Const::Unsure }
+            } else if parts.len() > 1 && !is(&parts[0], string) && !is(&parts[1], string) {
                 Const::Unsure
-            } else if text || known {
+            } else if known || parts.iter().all(|p| is(p, Value::is_text)) {
                 Const::Is(Value::Text(joined(&parts)), known)
-            } else {
+            } else if written {
+                // With a number between them only the compiler joins strings.
                 Const::No
+            } else {
+                Const::Unsure
             }
         }
         K::Binary => {
@@ -1391,9 +1483,14 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
                 (T::OrOr, Const::Is(Value::Bool(true), _), _) | (T::OrOr, _, Const::Is(Value::Bool(true), _)) => Const::Is(Value::Bool(true), false),
                 (T::AndAnd, Const::Is(Value::Bool(false), _), _) | (T::AndAnd, _, Const::Is(Value::Bool(false), _)) => Const::Is(Value::Bool(false), false),
                 (T::OrOr | T::AndAnd, Const::Unsure, _) | (T::OrOr | T::AndAnd, _, Const::Unsure) => Const::Unsure,
+                // `0 / x` and `x and false` are what the one side makes them.
+                (T::Div | T::Perc | T::Ident, _, _) => Const::Unsure,
                 (_, Const::No, _) | (_, _, Const::No) => Const::No,
-                (T::Plus, Const::Is(l, l_known), Const::Is(r, r_known)) if l.is_text() && (r.is_text() || l_known) => {
-                    Const::Is(Value::Text(l.written() + &r.written()), l_known && r_known)
+                // As in a template, a number is only joined by the compiler.
+                (T::Plus, Const::Is(l @ (Value::Text(_) | Value::Char(_)), l_known), Const::Is(r, r_known))
+                    if matches!(l, Value::Text(_)) && (r.is_text() || l_known && r_known) || matches!(r, Value::Text(_)) =>
+                {
+                    Const::Is(Value::Text(l.written() + &r.written()), l_known && r_known && matches!(l, Value::Text(_)))
                 }
                 (T::OrOr | T::AndAnd, Const::Is(Value::Bool(b), l), Const::Is(Value::Bool(_), r)) => Const::Is(Value::Bool(b), l && r),
                 (T::EqEq, Const::Is(l, l_known), Const::Is(r, r_known)) => Const::Is(Value::Bool(l == r), l_known && r_known),
@@ -1416,6 +1513,9 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
             _ => Const::Unsure,
         },
         K::NameRef => match cx.sem.resolve_value(e, f.text(e)) {
+            // Outside a method the detector does not look for a variable's value; in a sum it still
+            // may find one.
+            Val::Local(Local::Var(_)) if !in_method(f, e) => if depth == 0 { Const::No } else { Const::Unsure },
             Val::Local(Local::Var(d)) => match asked_about(cx, e, d) {
                 Some(false) => local_constant(cx, d, depth),
                 Some(true) => Const::No,
@@ -1425,14 +1525,18 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
             Val::Member(m) => property_constant(cx, e, &m.sig, depth),
             Val::Top(sigs) if sigs.len() == 1 => property_constant(cx, e, &sigs[0], depth),
             Val::NodeMember(d) => declared_constant(cx, e, d, depth),
-            // Outside a method the detector does not look for a parameter's value.
+            // Nor for a parameter's.
             Val::Local(Local::CtorParam(d)) if initializer(f, d).is_none() || !in_method(f, e) => Const::No,
             _ => Const::Unsure,
         },
         K::DotQualified | K::SafeQualified => {
             let Some((recv, sel)) = qualified_parts(f, e) else { return Const::Unsure };
             if tree.k(sel) == K::Call {
-                return called_constant(cx, sel);
+                return match (callee_name(f, sel), called_constant(cx, sel)) {
+                    // A function of a value that is none.
+                    (Some(b"toString" | b"plus" | b"trimIndent" | b"trimMargin" | b"intern"), _) if matches!(constant(cx, recv, depth + 1), Const::No) => Const::No,
+                    (_, called) => called,
+                };
             }
             if cx.getter(sel).is_some() {
                 return Const::No;
@@ -1466,7 +1570,7 @@ fn constant(cx: &mut Typed, e: u32, depth: u32) -> Const {
             };
             branch.and_then(|b| tree.first_child(b)).map_or(Const::Unsure, |b| match tree.k(b) {
                 K::Block => Const::Unsure,
-                _ => constant(cx, b, depth + 1),
+                _ => constant(cx, b, depth + 1).of_variable(),
             })
         }
         _ => Const::Unsure,
@@ -1509,7 +1613,7 @@ fn element_constant(cx: &mut Typed, e: u32) -> Const {
         }
     }
     match cx.sem.type_of(array) {
-        Ty::Class { fq, .. } if !fq.ends_with("Array") => Const::No,
+        Ty::Class { fq, .. } if !fq.ends_with("Array") && &*fq != "kotlin.String" => Const::No,
         _ => Const::Unsure,
     }
 }
@@ -1541,10 +1645,22 @@ fn asked_about(cx: &mut Typed, name: u32, decl: u32) -> Option<bool> {
 /// A call is no constant, but for the functions of a string the evaluator runs itself.
 fn called_constant(cx: &mut Typed, call: u32) -> Const {
     match callee_name(cx.f, call) {
-        Some(b"toString" | b"plus" | b"trimIndent" | b"trimMargin" | b"format" | b"intern" | b"get") | None => Const::Unsure,
+        None => Const::Unsure,
+        Some(name) if is_evaluated(name) => Const::Unsure,
         Some(_) if cx.callees(call).is_ok() => Const::No,
         _ => Const::Unsure,
     }
+}
+
+/// The functions the compiler, or the evaluator, works out on a constant.
+fn is_evaluated(name: &[u8]) -> bool {
+    matches!(
+        name,
+        b"toString" | b"plus" | b"trimIndent" | b"trimMargin" | b"format" | b"intern" | b"get" | b"compareTo" | b"equals"
+            | b"toByte" | b"toShort" | b"toInt" | b"toLong" | b"toFloat" | b"toDouble" | b"toChar" | b"toUByte" | b"toUShort" | b"toUInt" | b"toULong"
+            | b"minus" | b"times" | b"div" | b"rem" | b"mod" | b"floorDiv" | b"unaryMinus" | b"unaryPlus" | b"inc" | b"dec"
+            | b"not" | b"and" | b"or" | b"xor" | b"inv" | b"shl" | b"shr" | b"ushr"
+    )
 }
 
 fn local_constant(cx: &mut Typed, decl: u32, depth: u32) -> Const {
@@ -1629,13 +1745,20 @@ fn declared_constant(cx: &mut Typed, at: u32, decl: u32, depth: u32) -> Const {
         return if f.has_annotation(decl, &[b"JvmField"]) { Const::Unsure } else { Const::No };
     }
     if f.has_modifier(decl, Soft::Const) {
-        return constant(cx, init, depth + 1);
+        if tree.k(init) != K::StringTemplate {
+            return constant(cx, init, depth + 1);
+        }
+        return match template_parts(cx, init, depth + 1) {
+            Some(parts) if parts.iter().all(|p| matches!(p, Const::Is(_, true))) => Const::Is(Value::Text(joined(&parts)), true),
+            _ => Const::Unsure,
+        };
     }
     if tree.k(init) != K::StringTemplate {
         return constant(cx, init, depth + 1).of_variable();
     }
     // A template that is the initializer is read in another way, which writes `null` for what is
-    // no string, but where the field or the getter has a value for the compiler.
+    // no string and has no value for an empty one, but where the name alone is a constant to the
+    // compiler.
     let Some(parts) = template_parts(cx, init, depth + 1) else { return Const::Unsure };
     if parts.iter().any(|p| matches!(p, Const::Unsure)) {
         return Const::Unsure;
@@ -1645,7 +1768,10 @@ fn declared_constant(cx: &mut Typed, at: u32, decl: u32, depth: u32) -> Const {
     if known && of_instance && f.has_annotation(decl, &[b"JvmField"]) {
         return Const::Unsure;
     }
-    let known = known && !(of_instance && f.has_modifier(decl, Soft::Private));
+    let known = known && tree.k(at) == K::NameRef && !(of_instance && f.has_modifier(decl, Soft::Private));
+    if parts.is_empty() && !known {
+        return Const::No;
+    }
     let parts: Vec<Const> = parts.into_iter().map(|p| if known || matches!(p, Const::Is(Value::Text(_), _)) { p } else { Const::No }).collect();
     Const::Is(Value::Text(joined(&parts)), false)
 }
@@ -1930,30 +2056,29 @@ fn receiver_of(f: &KtFile, n: u32) -> Option<u32> {
     tree.first_child(p).filter(|&r| r != n)
 }
 
-/// The value last assigned to a name in the method around, whatever the name is of.
-fn assigned_by_name(f: &KtFile, name: u32) -> Option<u32> {
+/// The value last assigned to a name in the method around, whatever the name is of. `None` where
+/// that method has code elsewhere that assigns to it too.
+fn assigned_by_name(f: &KtFile, name: u32) -> Option<Option<u32>> {
     let tree = f.tree;
-    let method = method_around(f, name)?;
+    let Some(method) = method_around(f, name) else { return Some(None) };
     let roots: Vec<u32> = match (tree.k(method), tree.parent_of(method)) {
         (K::ClassInitializer, Some(body)) => tree.children(body).filter(|&c| tree.k(c) == K::ClassInitializer).collect(),
         _ => vec![method],
     };
+    let others: Vec<u32> = without_primary(f, method).into_iter().filter(|c| !roots.contains(c)).collect();
     let named = |n: u32| match tree.k(n) {
         K::NameRef => Some(n),
         K::DotQualified | K::SafeQualified => tree.last_child(n).filter(|&s| tree.k(s) == K::NameRef),
         _ => None,
     };
-    let mut last = None;
-    for b in roots.into_iter().flat_map(|r| tree.descendants(r)) {
-        if tree.k(b) == K::Binary && is_assignment(f.op_kind(b)) {
-            if let Some(l) = tree.first_child(b).and_then(named) {
-                if unquote(f.text_str(l)) == unquote(f.text_str(name)) {
-                    last = tree.last_child(b);
-                }
-            }
-        }
-    }
-    last
+    let assigned = |roots: &[u32]| {
+        let assigns = |b: &u32| {
+            let to = (tree.k(*b) == K::Binary && is_assignment(f.op_kind(*b))).then(|| tree.first_child(*b).and_then(named)).flatten();
+            to.is_some_and(|l| unquote(f.text_str(l)) == unquote(f.text_str(name)))
+        };
+        roots.iter().flat_map(|&r| tree.descendants(r)).filter(assigns).last().and_then(|b| tree.last_child(b))
+    };
+    assigned(&others).is_none().then(|| assigned(&roots))
 }
 
 /// Whether anything in the block a local variable is in assigns to its name.
@@ -2023,9 +2148,14 @@ fn is_type_name(s: &str) -> bool {
     })
 }
 
+/// Whether a class can be named so in Java. Another one lint has no type for.
+fn is_java_name(fq: &str) -> bool {
+    fq.split('.').all(|part| part.chars().all(|c| c.is_alphanumeric() || c == '_') && !part.starts_with(|c: char| c.is_ascii_digit()) && part != "_")
+}
+
 /// A class's name in Java, where it is not one of Kotlin's own.
 fn plain_name(fq: &str) -> Option<&str> {
-    (!fq.starts_with("kotlin.") || fq == "kotlin.Unit").then_some(fq)
+    ((!fq.starts_with("kotlin.") || fq == "kotlin.Unit") && is_java_name(fq)).then_some(fq)
 }
 
 /// A class's name in Java. `None` for one of Kotlin's own that may stand for a Java type.

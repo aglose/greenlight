@@ -404,7 +404,7 @@ a later one in the `lint.jar` of `androidx.annotation.keep:keep-android` (measur
 annotations of that library, and report nothing where the class path does not have them. The name
 of the class in the message is worked out from constants, casts, assignments and types, so
 greenlight reports only where it comes to the same name. On the fixtures, most of them written to
-break it, it finds 1748 of the 2050 findings of lint's own and 1066 of the library's 1231
+break it, it finds 2610 of the 3257 findings of lint's own and 1239 of the library's 1447
 (`missed.txt`), with no extra. In a Gradle build the model says which modules have the library. What
 it leaves to lint:
 
@@ -423,7 +423,17 @@ it leaves to lint:
 - **Constants:** a local variable that is assigned again, one joined from constants of other files,
   properties of other files that are not `const val` at the top level, `trimIndent()`,
   `toString()`, `plus()` and casts of a constant, constants of libraries, an `if` whose branch is in
-  braces, and what an array was made with (`arrayOf("a.b.X")[0]`, which lint reads).
+  braces, and what an array was made with (`arrayOf("a.b.X")[0]`, which lint reads). Neither is a
+  function of a constant the compiler works out (`4L.toInt()`, `5.rem(2)`), nor a string joined to a
+  number that is no literal or `const val` (`"a.b.V" + n`): lint names the class for some of them and
+  only says "code" for others.
+- **A local variable in the initializer or delegate of a property**
+  (`by lazy { val c = Class.forName("a.b.X"); c.getMethod("m") }`): lint does not follow it there, and
+  mostly reports nothing. greenlight is silent too where the value is part of a longer constant.
+- **Names Java cannot write:** a class in backticks with a space, a `$` or a leading digit has no name
+  in lint's message, and greenlight does not report it.
+- **An `init` block of a class with `@Suppress` or `@SuppressLint` on a constructor:** the block is
+  part of the constructor to lint. greenlight reports nothing there, whatever the annotation names.
 - **Where a looked-up member goes:** the finding is at the `invoke`, `get` or `newInstance` of the
   member if there is one, so where one may be and greenlight cannot follow the value to it
   (`runCatching { … }.getOrNull()`, `synchronized { … }`, a call it does not resolve), it reports

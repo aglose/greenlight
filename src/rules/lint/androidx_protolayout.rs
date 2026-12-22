@@ -168,7 +168,7 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
         if !aliased && !cx.may_be_annotated(name, SCHEMA) && !cx.may_be_annotated("invoke", SCHEMA) {
             return;
         }
-        cx.for_all_callees(call, |cx, c| on_method(cx, &c.sig, 0))
+        cx.for_all_callees(call, |cx, c| on_method(cx, call, &c.sig, 0))
     } else {
         if !cx.any_may_be_annotated(SCHEMA) {
             return;
@@ -177,6 +177,11 @@ fn min_schema(cx: &mut Typed, call: u32, out: &mut Sink) {
     };
     let Some(OnMethod::Is(schema)) = found else { return };
     if schema.major <= 1 && schema.minor <= 100 {
+        return;
+    }
+    // Gradle analyses the tests apart from the module's code, which can then be compiled to lint
+    // (not measured).
+    if cx.is_test_source() {
         return;
     }
     let Some(callers) = callers(cx, call) else { return };
@@ -217,8 +222,8 @@ enum OnMethod {
     Is(Schema),
 }
 
-/// `None`: not certain.
-fn on_method(cx: &mut Typed, sig: &Sig, depth: u32) -> Option<OnMethod> {
+/// For the call `call`; `None`: not certain.
+fn on_method(cx: &mut Typed, call: u32, sig: &Sig, depth: u32) -> Option<OnMethod> {
     let Some(id) = sig.decl else {
         // The library's, or a function type's `invoke`; a local function is no method to lint.
         if depth == 0 {
@@ -236,7 +241,7 @@ fn on_method(cx: &mut Typed, sig: &Sig, depth: u32) -> Option<OnMethod> {
         if compiled {
             return Some(OnMethod::Unread);
         }
-        if depth == 0 && !resolvable(cx, sig)? {
+        if depth == 0 && !resolvable(cx, call, sig)? {
             return Some(OnMethod::Nothing);
         }
         let number = |name| match ann.value(name) {
@@ -249,13 +254,13 @@ fn on_method(cx: &mut Typed, sig: &Sig, depth: u32) -> Option<OnMethod> {
     // different things.
     let mut found = OnMethod::Nothing;
     for s in cx.direct_overridden(sig)? {
-        match on_method(cx, &s, depth + 1)? {
+        match on_method(cx, call, &s, depth + 1)? {
             OnMethod::Nothing => {}
             x if found == OnMethod::Nothing || found == x => found = x,
             _ => return None,
         }
     }
-    if depth == 0 && found != OnMethod::Nothing && !resolvable(cx, sig)? {
+    if depth == 0 && found != OnMethod::Nothing && !resolvable(cx, call, sig)? {
         return Some(OnMethod::Nothing);
     }
     Some(found)
@@ -292,7 +297,7 @@ fn on_constructor_called(cx: &mut Typed, call: u32) -> Option<OnMethod> {
         if given < needed || (given > s.params.len() && !s.params.iter().any(|p| p.vararg)) {
             continue;
         }
-        let x = on_method(cx, &s, 0)?;
+        let x = on_method(cx, call, &s, 0)?;
         if *found.get_or_insert(x) != x {
             return None;
         }
@@ -313,7 +318,7 @@ fn project_class(cx: &mut Typed, type_ref: u32) -> Option<DeclId> {
 /// where Java could not call it: an inline function with a `reified` parameter, one whose name
 /// is mangled for a value class among its types, a value class's constructor and members, and
 /// one marked `@JvmSynthetic`. `None`: not certain.
-fn resolvable(cx: &mut Typed, sig: &Sig) -> Option<bool> {
+fn resolvable(cx: &mut Typed, call: u32, sig: &Sig) -> Option<bool> {
     if sig.flags & (flag::EXPECT | flag::CONTEXT) != 0 {
         return None;
     }
@@ -334,8 +339,13 @@ fn resolvable(cx: &mut Typed, sig: &Sig) -> Option<bool> {
             return Some(false);
         }
     }
-    let result = (sig.member && sig.kind == SigKind::Fun).then_some(&sig.ret);
-    for t in sig.params.iter().map(|p| &p.ty).chain(&sig.recv).chain(result) {
+    // Without a declared type, a member's result is what the call gives.
+    let result = match &sig.ret {
+        _ if !sig.member || sig.kind != SigKind::Fun => None,
+        Ty::Unknown => Some(cx.sem.type_of(call)),
+        t => Some(t.clone()),
+    };
+    for t in sig.params.iter().map(|p| &p.ty).chain(&sig.recv).chain(&result) {
         match t {
             Ty::Class { fq, .. } => {
                 if is_value_type(cx, fq)? {

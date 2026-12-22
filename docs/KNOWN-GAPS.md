@@ -353,14 +353,18 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 
 ## Glance Wear's Kotlin checks (`glance_wear.rs`)
 
-Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (473 of
-lint's 489 findings, no extra). What they leave to lint:
+Compared with wear-core 1.0.0-alpha25's `lint.jar` in `tests/fixtures/lint-types/glance_wear/` (1312 of
+lint's 1424 findings, no extra). What they leave to lint:
 
 - **GlanceWearWidgetAnnotationMissing** on a class with an annotation greenlight cannot resolve: it may be
   a typealias of `@AssociateWithGlanceWearWidget`, which counts for lint.
 - **WearWidgetCustomFontFamily** on a call greenlight cannot resolve: one on the `field` or the untyped
   `value` of an accessor, one in a lambda whose own call or expected type is not known
-  (`listOf(this).also { … }` on a type parameter, a lambda assigned to an `Object` property).
+  (`listOf(this).also { … }` on a type parameter, a lambda assigned to an `Object` property), one on a
+  receiver whose type is not worked out (a smart cast, a type parameter, a destructured value).
+- **WearWidgetCustomFontFamily** where something else could be called: an app's own `RemoteText`, `copy`
+  or `merge` in scope beside the library's (a data class's `copy`, an extension, a property with an
+  `invoke`), unless each argument's type certainly fits the library's.
 - **How often lint repeats a finding.** lint makes one for each JVM element that holds the code, so twice in a
   `@JvmStatic` function of a companion. Where greenlight does not know that both elements exist, it
   makes the finding once: a `@JvmStatic` setter of a property with no type written, a getter whose
@@ -370,6 +374,7 @@ lint's 489 findings, no extra). What they leave to lint:
 
 `WearWidgetEmptyBackground` is not ported: the detector in alpha24's and alpha25's `lint.jar` holds the issue
 and visits nothing. Androidx has a new one that no release has yet.
+
 ## navigation-compose's checks (`androidx_navigation_compose.rs`)
 
 `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope` and

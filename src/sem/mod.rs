@@ -1098,6 +1098,44 @@ impl<'a> Sem<'a> {
         Ok(found)
     }
 
+    /// Whether a class around the node `n` declares or inherits a classifier `name`, in the sense of
+    /// `scope_nested`: such a one is nearer than what the file's imports and package offer. `None`
+    /// when that cannot be told.
+    pub(crate) fn classifier_around(&mut self, n: u32, name: &str) -> Option<bool> {
+        let f = self.f;
+        let mut known = true;
+        let mut p = f.tree.parent_of(n);
+        while let Some(class) = p {
+            p = f.tree.parent_of(class);
+            if !matches!(f.tree.k(class), K::Class | K::ObjectDeclaration | K::EnumEntry) {
+                continue;
+            }
+            if let Some(fq) = self.class_fq_of_node_str(class) {
+                match self.scope_nested(fq, name) {
+                    Ok(Some(_)) => return Some(true),
+                    Ok(None) => {}
+                    Err(()) => known = false,
+                }
+                continue;
+            }
+            // A local or anonymous class, or an enum entry's body.
+            let nested = |&c: &u32| matches!(f.tree.k(c), K::Class | K::ObjectDeclaration | K::TypeAlias) && f.name(c).is_some_and(|x| name_str(x) == name);
+            if f.tree.child(class, K::ClassBody).is_some_and(|b| f.tree.children(b).any(|c| nested(&c))) {
+                return Some(true);
+            }
+            let (supers, complete) = self.node_supers(class);
+            known &= complete;
+            for s in supers {
+                match ty::fq_of(&s).map(|fq| self.scope_nested(fq, name)) {
+                    Some(Ok(Some(_))) => return Some(true),
+                    Some(Ok(None)) => {}
+                    Some(Err(())) | None => known = false,
+                }
+            }
+        }
+        known.then_some(false)
+    }
+
     fn resolve_classifier(&mut self, ctx: &Ctx, names: &[&str]) -> TypeRes {
         let first = names[0];
         let rest = &names[1..];

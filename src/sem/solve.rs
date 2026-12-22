@@ -1470,7 +1470,7 @@ impl<'a> Sem<'a> {
 
     /// Whether `c` takes every argument of `call` as it is written (`a_member_surely_applies`),
     /// leaving its receiver aside.
-    fn args_surely_pass(&mut self, call: u32, c: &Cand, shape: &super::infer::ArgShape) -> bool {
+    pub(crate) fn args_surely_pass(&mut self, call: u32, c: &Cand, shape: &super::infer::ArgShape) -> bool {
         let s = &c.sig;
         if !self.fits(s, shape) {
             return false;

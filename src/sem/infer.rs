@@ -2154,6 +2154,10 @@ impl<'a> Sem<'a> {
                     if !complete && !self.ignore_unresolved_supers {
                         return Err(self.why(Why::Supertype));
                     }
+                    // A data class's own `copy` is not among its members here, and may be meant.
+                    if n == "copy" && self.is_data(&r) {
+                        return Err(self.why(Why::Unsupported));
+                    }
                     // A nested class of the receiver's class, called as a constructor.
                     if let Ty::Class { fq, .. } = &r.ty {
                         if let Some(Val::Classifier(nested)) = self.static_value(fq, n) {
@@ -2194,6 +2198,10 @@ impl<'a> Sem<'a> {
                         }
                         let mut here: Vec<Cand> = sc.levels[lvl].iter().filter(|s| s.kind == SigKind::Fun && s.recv.is_none()).map(|s| Cand { sig: s.clone(), env: Env::new(), recv: None }).collect();
                         if let Some(c) = &sc.classes[lvl] {
+                            // One a class around inherits is nearer, and was not looked for above.
+                            if self.classifier_around(call, n) == Some(true) {
+                                return Err(self.why(Why::Unsupported));
+                            }
                             self.class_call_cands(c, &mut here)?;
                         }
                         if !here.is_empty() {
@@ -2206,6 +2214,15 @@ impl<'a> Sem<'a> {
             }
         }
         Err(self.why(Why::Unresolved))
+    }
+
+    /// Whether an implicit receiver is of a data class of the project, or may be.
+    pub(crate) fn is_data(&mut self, r: &Recv) -> bool {
+        match (&r.ty, r.node) {
+            (Ty::Class { fq, .. }, _) => matches!(self.class(fq), Some(Cls::Proj(id)) if self.w.decl(id).flags & flag::DATA != 0),
+            (_, Some(class)) => self.f.has_modifier(class, crate::kotlin::Soft::Data),
+            _ => true,
+        }
     }
 
     /// `Name(…)` where `Name` is a class, an interface (a SAM constructor) or a typealias.

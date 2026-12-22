@@ -29,7 +29,8 @@ use super::compose_stability::{accessor_is, jvm_static_in_companion, names, own_
 use super::types::{Callee, Typed};
 use crate::rules::prelude::*;
 use crate::sem::ty::{self, Ty};
-use crate::sem::SigKind;
+use crate::sem::infer::Cand;
+use crate::sem::{name_str, Level, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -148,15 +149,20 @@ fn font_family(cx: &mut Typed, call: u32, out: &mut Sink) {
         }
     }
     let Ok(callees) = cx.callees_rc(call) else { return };
+    let named_callee = |c: &Callee| !named || c.sig.params.iter().any(|p| &*p.name == FONT_FAMILY);
     // An overload without a parameter of a name the call uses is not the one called.
-    let mut values = callees.iter().filter(|c| !named || c.sig.params.iter().any(|p| &*p.name == FONT_FAMILY)).map(|c| font_family_argument(cx, call, c));
+    let mut values = callees.iter().filter(|c| named_callee(c)).map(|c| font_family_argument(cx, call, c));
     let Some(Some(value)) = values.next() else { return };
     if !values.all(|v| v == Some(value)) {
         return;
     }
     let Some(node) = reported_node(f, value) else { return };
+    if cx.sem.call_receiver(call).is_none() && !callees.iter().filter(|c| named_callee(c)).all(|c| surely_called(cx, call, callee, c)) {
+        return;
+    }
+    // lint looks for a suppression from the element it reports, not from the call.
     for _ in 0..visits(cx, call) {
-        out.report(&CUSTOM_FONT_FAMILY, call, f.span(node).0, "The fontFamily parameter is a no-op in Wear widgets and should be removed.");
+        out.report(&CUSTOM_FONT_FAMILY, node, f.span(node).0, "The fontFamily parameter is a no-op in Wear widgets and should be removed.");
     }
 }
 
@@ -175,6 +181,40 @@ fn font_family_argument(cx: &Typed, call: u32, callee: &Callee) -> Option<u32> {
         return None;
     }
     cx.arguments(call, callee)?.into_iter().find(|&(_, i)| &*sig.params[i].name == FONT_FAMILY && !sig.params[i].vararg).map(|(value, _)| value)
+}
+
+/// Whether an unqualified call written `name` certainly means `callee`. The resolver takes the
+/// nearest declaration that has the arguments' number and names. The compiler goes on to one further
+/// out where the arguments have other types: to an app's own `RemoteText(String, …)`, beside the
+/// library's, which its file imports.
+fn surely_called(cx: &mut Typed, call: u32, name: u32, callee: &Callee) -> bool {
+    let name = cx.f.text(name);
+    let n = name_str(name);
+    if cx.sem.classifier_around(call, n) != Some(false) {
+        return false;
+    }
+    let is_callee = |s: &Sig| s.kind == callee.sig.kind && s.owner == callee.sig.owner && s.name == callee.sig.name;
+    let mut others = false;
+    let mut cur = cx.sem.cursor(call);
+    while let Some(level) = cx.sem.next_level(&mut cur, name) {
+        others |= match level {
+            Level::Locals(_) | Level::Unknown(_) => return false,
+            Level::Recv(r) => {
+                let (members, nodes, complete) = cx.sem.recv_members(&r, name);
+                !complete || !nodes.is_empty() || members.iter().any(|m| !is_callee(&m.sig)) || n == "copy" && cx.sem.is_data(&r)
+            }
+            Level::File => {
+                let sc = cx.sem.scan_scopes(cx.sem.fs, n);
+                let classes = sc.classes.iter().flatten().count();
+                sc.unknown_star || sc.levels.iter().any(|l| l.iter().any(|s| !is_callee(s))) || classes > usize::from(callee.sig.kind == SigKind::Ctor)
+            }
+        };
+    }
+    if !others {
+        return true;
+    }
+    let shape = cx.sem.arg_shape(call);
+    cx.sem.args_surely_pass(call, &Cand { sig: callee.sig.clone(), env: callee.env.clone(), recv: None }, &shape)
 }
 
 /// What lint reports a value at: its argument, except that an annotated expression is to UAST the
@@ -199,8 +239,9 @@ fn reported_node(f: &KtFile, value: u32) -> Option<u32> {
 /// - twice the value assigned to a Java property, and what is in a `@JvmStatic` function or accessor
 ///   of a companion that Java can call ([`java_calls`]);
 /// - never the initializer of a property whose field is synthetic, or that is at the top of a
-///   `@JvmMultifileClass` file; a synthetic accessor; the call of another constructor in one hidden from
-///   Java; an `init` block and a member class of an enum entry's body;
+///   `@JvmMultifileClass` file; a synthetic accessor, or one of a value class's property that overrides
+///   none; the call of another constructor in one hidden from Java or of a value class; an `init`
+///   block and a member class of an enum entry's body;
 /// - the superclass call and the `init` blocks of a class once for each of its primary constructor
 ///   and the parameterless one beside it that Java can call.
 fn visits(cx: &mut Typed, n: u32) -> u32 {
@@ -214,7 +255,7 @@ fn visits(cx: &mut Typed, n: u32) -> u32 {
             K::Fun if jvm_static_in_companion(f, p) && java_calls(cx, p, p) => times *= 2,
             K::PropertyAccessor => {
                 let Some(property) = tree.parent_of(p) else { return 0 };
-                if accessor_hidden(cx, property, p) {
+                if in_value_class(f, property) && !f.has_modifier(property, Soft::Override) || accessor_hidden(cx, property, p) {
                     return 0;
                 }
                 if jvm_static_in_companion(f, property) && java_calls(cx, property, p) {
@@ -229,7 +270,7 @@ fn visits(cx: &mut Typed, n: u32) -> u32 {
                     return 0;
                 }
             }
-            K::SecondaryConstructor if tree.k(child) == K::ConstructorDelegationCall && hidden(cx, p) => return 0,
+            K::SecondaryConstructor if tree.k(child) == K::ConstructorDelegationCall && (in_value_class(f, p) || hidden(cx, p)) => return 0,
             K::ValueParameter => {
                 if let Some(ctor) = tree.parent_of(p).and_then(|l| tree.parent_of(l)).filter(|&c| tree.k(c) == K::PrimaryConstructor && hidden(cx, c)) {
                     // Only as the initializer of the property, if there is one.
@@ -264,6 +305,11 @@ fn visits(cx: &mut Typed, n: u32) -> u32 {
 
 fn in_enum_entry_body(f: &KtFile, decl: u32) -> bool {
     f.tree.parent_of(decl).filter(|&b| f.tree.k(b) == K::ClassBody).and_then(|b| f.tree.parent_of(b)).is_some_and(|e| f.tree.k(e) == K::EnumEntry)
+}
+
+/// Whether a member is declared in a value class itself, not in its companion object.
+fn in_value_class(f: &KtFile, member: u32) -> bool {
+    f.tree.parent_of(member).and_then(|b| f.tree.parent_of(b)).is_some_and(|c| f.tree.k(c) == K::Class && f.has_modifier(c, Soft::Value))
 }
 
 const JVM_SYNTHETIC: &str = "kotlin.jvm.JvmSynthetic";
@@ -337,7 +383,8 @@ fn constructors_hidden(cx: &mut Typed, class: u32) -> bool {
 }
 
 /// Whether the parameterless constructor a class has beside its primary one, whose parameters all
-/// have defaults, is one Java can call and is not one the class declares.
+/// have defaults, is one Java can call, and neither one the class declares nor an overload
+/// `@JvmOverloads` makes under another name.
 fn twin_is_java(cx: &mut Typed, class: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
@@ -345,7 +392,8 @@ fn twin_is_java(cx: &mut Typed, class: u32) -> bool {
     let declared = tree.child(class, K::ClassBody).is_some_and(|b| {
         tree.children(b).any(|c| tree.k(c) == K::SecondaryConstructor && tree.child(c, K::ValueParameterList).is_none_or(|l| tree.child(l, K::ValueParameter).is_none()))
     });
-    if declared {
+    let annotations: Vec<u32> = own_entries(f, ctor).collect();
+    if declared || annotations.into_iter().any(|e| cx.annotation_fq(e).is_none_or(|fq| fq == "kotlin.jvm.JvmOverloads")) {
         return false;
     }
     let types: Vec<u32> = tree.child(ctor, K::ValueParameterList).into_iter().flat_map(|l| tree.children(l)).filter_map(|p| tree.child(p, K::TypeReference)).collect();

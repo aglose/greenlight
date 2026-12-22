@@ -108,7 +108,7 @@ impl LintCheck for Check {
         }
         let invoke = own.contains("invoke") || cx.may_be_annotated("invoke", NAMES);
         let Some(cur) = cx.sem.w.file_index(fs.file) else { return };
-        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None };
+        let mut g = Guarding { cx, f, cur, own, invoke, used: Vec::new(), overridden: FxMap::default(), casts: FxMap::default(), classes: FxMap::default(), vars: FxMap::default(), funs: FxMap::default(), sound: FxMap::default(), free: None, left_out: FxMap::default(), parts: FxMap::default(), absent: None, validating: false };
         g.used = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef && g.may_be_guarded(n)).collect();
         if !g.used.is_empty() || !g.own.is_empty() {
             g.declarations(out);
@@ -733,6 +733,8 @@ struct Guarding<'x, 's, 'a> {
     parts: FxMap<u32, bool>,
     /// The class the last guard asked for that only Java can declare (`class_symbol`).
     absent: Option<String>,
+    /// Whether the guard looked up is that of the declaration being validated.
+    validating: bool,
 }
 
 impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
@@ -996,7 +998,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         let Some(id) = self.decl_at(at) else { return true };
         let sig = self.cx.sem.proj_sig(id);
-        sig.params.iter().any(|p| !is_known(&p.ty) && (p.vararg || !matches!(p.ty, Ty::Unknown)))
+        let texts = &self.cx.sem.w.decl(id).params;
+        let whole = |i: usize| texts.get(i).is_some_and(|t| !t.ty.contains(['<', '(']));
+        sig.params.iter().enumerate().any(|(i, p)| !is_known(&p.ty) && (p.vararg || !matches!(p.ty, Ty::Unknown) || !whole(i)))
             || sig.recv.as_ref().is_some_and(|t| !is_known(t))
             || self.cx.sem.w.decl(id).type_params.iter().any(|p| self.bounds(at, p).is_none_or(|b| !b.iter().all(is_known)))
     }
@@ -1588,10 +1592,15 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             return self.super_member(r, name, SigKind::Fun);
         }
         let callees = self.callees(call)?;
-        let sig = callees.first()?.sig.clone();
+        let mut sig = callees.first()?.sig.clone();
         let one = callees.len() == 1 || sig.decl.is_some() && callees.iter().all(|c| c.sig.decl == sig.decl);
         if !one || sig.kind != SigKind::Fun || sig.flags & flag::FN_INVOKE != 0 {
             return None;
+        }
+        if sig.member && self.arguments(call).len() < sig.params.len() {
+            if let Some(at) = sig.decl.map(|id| self.at_decl(id)).filter(|&at| self.is_overridden(at)) {
+                sig = self.overriding(call, at, &sig)?;
+            }
         }
         if let Some(at) = sig.decl.map(|id| self.at_decl(id)) {
             let through_value = self.f.tree.first_child(call).is_some_and(|c| *sig.name != *name_of(self.f, c)) && &*sig.name == "invoke";
@@ -1600,6 +1609,39 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
         }
         Some(sig)
+    }
+
+    /// What overrides the method `at` in the class a call is on, or the method: the resolver passes
+    /// over an override in a call that leaves out arguments, as it does not say it has defaults.
+    fn overriding(&mut self, call: u32, at: At, sig: &Sig) -> Option<Arc<Sig>> {
+        let mut found = Vec::new();
+        if let Some((_, recv)) = self.qualified(call) {
+            let t = self.cx.sem.type_of(recv);
+            let (all, complete) = self.cx.sem.members(&t, &sig.name);
+            found = if complete { all } else { return None };
+        } else {
+            let mut cur = self.cx.sem.recv_cursor(call);
+            while let Some(Level::Recv(r)) = self.cx.sem.next_level(&mut cur, sig.name.as_bytes()) {
+                let (all, own, complete) = self.cx.sem.recv_members(&r, sig.name.as_bytes());
+                if !complete || !own.is_empty() {
+                    return None;
+                }
+                if all.iter().any(|m| m.sig.decl == sig.decl) {
+                    found = all;
+                    break;
+                }
+            }
+        }
+        let same = |s: &Sig| s.kind == SigKind::Fun && s.params.len() == sig.params.len() && s.recv.is_some() == sig.recv.is_some();
+        let mut all = found.into_iter().map(|m| m.sig).filter(|s| same(s));
+        let first = all.next()?;
+        if first.decl == sig.decl {
+            return Some(first);
+        }
+        // The others are what it overrides, when their parameters are the same.
+        let params = |s: &Sig| s.params.iter().map(|p| p.ty.clone()).collect::<Vec<Ty>>();
+        let over = first.decl.map(|id| self.at_decl(id)).is_some_and(|o| o != at && self.read(o.0, |f| f.has_modifier(o.1, Soft::Override)));
+        (over && params(&first) == params(sig) && all.all(|s| params(&s) == params(sig))).then_some(first)
     }
 
     /// Whether a use of a member can be one of a subclass's override instead, which has guards of
@@ -2014,6 +2056,11 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             C::Src(at) => {
                 let info = self.class(*at);
+                // The compiler makes them.
+                let made = matches!(name, "toString" | "hashCode" | "equals" | "copy") || name.starts_with("component");
+                if made && self.read(at.0, |f| f.has_modifier(at.1, Soft::Data) || f.has_modifier(at.1, Soft::Value) || f.has_modifier(at.1, Soft::Inline)) {
+                    return None;
+                }
                 funs.extend(info.funs.iter().map(|x| ((at.0, x.1), false)));
                 vars.extend(info.vars.iter().map(|x| ((at.0, x.1), false)));
                 if let Some(c) = info.companion {
@@ -2095,8 +2142,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             }
             out.extend(more);
         }
-        // `java.lang.Object` has them, whether the standard library is there or not.
-        if out.is_empty() && matches!(name, "equals" | "hashCode" | "toString" | "getClass" | "notify" | "notifyAll" | "wait" | "finalize" | "clone") {
+        // `java.lang.Object` has them, whether the standard library is there or not, and whether the
+        // class has one of its own or not.
+        if !matches!(out[..], [(Method::Lib(_), _)]) && matches!(name, "equals" | "hashCode" | "toString" | "getClass" | "notify" | "notifyAll" | "wait" | "finalize" | "clone") {
             return None;
         }
         // What overrides an internal member is internal without saying so.
@@ -2257,7 +2305,10 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 if instance {
                     all.retain(|m| !m.1);
                 } else if let C::Src(at) = &target {
-                    if let Some(n) = self.class(*at).companion {
+                    // Of the class an annotation is in, unless its package has it by the name, lint
+                    // does not look at the companion object when it validates the guard.
+                    let own = self.validating && target == *c && *self.class(*at).fq != *format!("{}.{first}", self.cx.sem.fs.package);
+                    if let Some(n) = self.class(*at).companion.filter(|_| !own) {
                         let Some(more) = self.methods(&C::Src((at.0, n)), name) else { return Look::Unknown };
                         if more.iter().any(|m| matches!(m.0, Method::Lib(_))) {
                             return Look::Unknown;
@@ -2874,7 +2925,10 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
             }
             self.absent = None;
-            match self.guard(text, c, member, Q::None) {
+            self.validating = true;
+            let guard = self.guard(text, c, member, Q::None);
+            self.validating = false;
+            match guard {
                 Look::Missing => out.report(&GUARDED_BY, n, off, unresolved(text)),
                 Look::Found(e) => {
                     if let Some(Some(message)) = self.unsupported(&e) {

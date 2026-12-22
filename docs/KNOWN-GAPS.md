@@ -509,8 +509,8 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 
 Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
 compiles to, resolves the text of each guard as lint does, and walks the methods that use something
-guarded with the locks held on the way. On its fixtures it finds 3,006 of lint's 3,398
-(`tests/fixtures/lint-types/guarded_by/`, 392 in the cases' `missed.txt`), with no extra. A lock it
+guarded with the locks held on the way. On its fixtures it finds 3,110 of lint's 3,539
+(`tests/fixtures/lint-types/guarded_by/`, 429 in the cases' `missed.txt`), with no extra. A lock it
 cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
 Left to lint:
 
@@ -548,7 +548,8 @@ Left to lint:
   of the name takes as many: an overload, an extension, a top-level function or a member of a
   receiver further out.
 - **Calls of an `override fun`** with a type in its signature that has one inside which is not found
-  (`List<Missing>`): lint reports those that override nothing.
+  (`List<Missing>`): lint reports those that override nothing. A call that leaves out arguments and
+  means an override of a generic class's function.
 - **Lambdas in an `inline fun`** given to a function that is not inline.
 - **Locks of a type that is not known** or that is a library's value class (`synchronized(uint)`).
 - **Members of object literals and local classes:** calls of their guarded functions, and the
@@ -560,8 +561,10 @@ Left to lint:
 - **Members Java does not see:** `@JvmSynthetic` and `@Deprecated(level = HIDDEN)` properties and
   functions, as what is guarded or as a guard, and `expect`, `actual` and `external` ones and the
   members of an `expect` class or of an `actual` one with the `expect` one beside it, and uses whose
-  type is inferred from an `expect` function (`unsure`, `inferred`). An `internal` function as a guard (`itself`): lint's message has
-  the module's name in it.
+  type is inferred from an `expect` function (`unsure`, `inferred`). An `internal` function as a
+  guard (`itself`): lint's message has the module's name in it.
+- **Guards that name a method `java.lang.Object` has or the compiler makes** (`finalize()`, a data
+  class's `toString()`, `copy()`, `component1()`): lint finds none, one or two of the name.
 - **`@JvmMultifileClass` files:** the guards and uses of their top-level declarations.
 - **Classes a Kotlin library declares:** a method or getter of a superclass as a guard, whose name
   in the class file may be another (`@JvmName`), and what a companion object there declares.

@@ -16,8 +16,8 @@
 //! - a coordinate, plugin id or suffix with a template (`"$group:name:1.0"`): lint's constant
 //!   evaluator and the build model give it a value, except `AnnotationProcessorOnCompilePath` and
 //!   `BomWithoutPlatform`, which need only the literal `group:name`;
-//! - version catalog references (`libs.…`), for SDK levels too, except `BomWithoutPlatform`'s, and
-//!   a platform codename (`targetSdkVersion("Q")`);
+//! - version catalog references (`libs.…`), except `BomWithoutPlatform`'s and a target SDK's, and a
+//!   platform codename that is not a target SDK (`compileSdkVersion("android-S")`);
 //! - `DataBindingWithoutKapt` where the `plugins { }` block has an `alias(…)`, which may be kapt.
 
 use super::contains;
@@ -38,6 +38,8 @@ pub static CORE_LIB_DESUGARING_V1: RuleMeta = issue("CoreLibDesugaringV1", "Corr
 pub static DATA_BINDING_WITHOUT_KAPT: RuleMeta = issue("DataBindingWithoutKapt", "Correctness", Severity::Warning, true);
 pub static DEPRECATED: RuleMeta = issue("GradleDeprecated", "Correctness", Severity::Warning, true);
 pub static DEPRECATED_CONFIGURATION: RuleMeta = issue("GradleDeprecatedConfiguration", "Correctness", Severity::Warning, true);
+pub static EXPIRED_TARGET_SDK_VERSION: RuleMeta = issue("ExpiredTargetSdkVersion", "Compliance", Severity::Error, true);
+pub static EXPIRING_TARGET_SDK_VERSION: RuleMeta = issue("ExpiringTargetSdkVersion", "Compliance", Severity::Warning, true);
 pub static HIGH_APP_VERSION_CODE: RuleMeta = issue("HighAppVersionCode", "Correctness", Severity::Error, true);
 pub static INSTANT_APP_DEPRECATION: RuleMeta = issue("InstantAppDeprecation", "Correctness", Severity::Warning, true);
 pub static JAVA_PLUGIN_LANGUAGE_LEVEL: RuleMeta = issue("JavaPluginLanguageLevel", "Interoperability", Severity::Warning, true);
@@ -51,19 +53,6 @@ pub static TARGET_NEWER: RuleMeta = issue("OldTargetApi", "Correctness", Severit
 
 /// lint 9.6's `LOWEST_ACTIVE_API`.
 const LOWEST_ACTIVE_API: i32 = 16;
-/// lint 9.6's `MINIMUM_TARGET_SDK_VERSION`: below it lint reports another issue, which depends on
-/// the date.
-const MINIMUM_TARGET_SDK_VERSION: i32 = 33;
-/// The highest API level lint 9.6 knows. With a newer SDK platform installed lint also reports
-/// this level, which greenlight then misses.
-const HIGHEST_KNOWN_API: i32 = 37;
-
-pub const NOT_LATEST_MESSAGE: &str = "Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details.";
-
-/// Whether a target SDK level gets `OldTargetApi`.
-pub fn not_latest_target(version: i32) -> bool {
-    (MINIMUM_TARGET_SDK_VERSION..HIGHEST_KNOWN_API).contains(&version)
-}
 
 const GMS: &str = "com.google.android.gms";
 
@@ -202,9 +191,17 @@ enum CompileSdk {
     Unknown,
 }
 
+/// A target SDK a build script sets.
+enum TargetSdk {
+    Level(i32),
+    /// `libs.versions.x.get().toInt()` (the accessor `x`).
+    Catalog(Vec<u8>),
+}
+
 enum Out {
     Report(&'static RuleMeta, u32, String),
-    Target(u32),
+    /// A target SDK level, at its statement: what it is depends on the module and the date.
+    Target(u32, TargetSdk),
     /// A `desugar_jdk_libs` 1.x dependency (`CoreLibDesugaringV1`), at its node, with the version
     /// for the message: whether it is reported depends on the module's compile SDK.
     Desugar(u32, Vec<u8>),
@@ -274,7 +271,15 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
         match found {
             Out::Bom(..) | Out::DeprecatedConfiguration(..) | Out::Ktx(_) if no_lint_task => {}
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
-            Out::Target(at) => out.fact(super::SCRIPT_TARGET, node, f.span(at).0, b"", b"", b"", 0),
+            Out::Target(at, sdk) => {
+                let at = f.span(at).0;
+                let expiring = contains(f.src, b"noinspection ") && crate::engine::text_comment_suppressed(f.src, at as usize, &EXPIRING_TARGET_SDK_VERSION);
+                let (accessor, level): (&[u8], i32) = match &sdk {
+                    TargetSdk::Level(level) => (b"", *level),
+                    TargetSdk::Catalog(accessor) => (accessor, 0),
+                };
+                out.fact(super::SCRIPT_TARGET, node, at, accessor, b"", b"", super::target_sdk::packed(level, expiring));
+            }
             Out::Desugar(at, version) => {
                 let (alias, compile_sdk): (&[u8], u64) = match &v.state.compile_sdk {
                     None => (b"", super::SCRIPT_SDK_UNSET),
@@ -511,12 +516,18 @@ impl Visit<'_, '_> {
                     self.state.sdk_assignment = None;
                 } else if at >= start && name == b"preview" && parent == Some(b"compileSdk") {
                     self.state.compile_sdk = Some(CompileSdk::Unknown);
-                } else if at >= start && name == b"release" {
-                    let named = args.iter().find(|&&a| f.tree.child(a, K::ValueArgumentName).is_some_and(|n| f.text(n) == b"version"));
+                } else if at >= start {
+                    let parameter: &[u8] = if name == b"release" { b"version" } else { b"codeName" };
+                    let named = args.iter().find(|&&a| f.tree.child(a, K::ValueArgumentName).is_some_and(|n| f.text(n) == parameter));
                     let value = named.copied().or_else(|| args.iter().copied().find(|&a| !is_named_arg(f, a)));
                     if let Some(value) = value.and_then(|a| arg_expression(f, a)) {
-                        let property = parent.unwrap_or(b"").to_vec();
-                        self.sdk_version(value, &property, call, true);
+                        if name == b"release" {
+                            let property = parent.unwrap_or(b"").to_vec();
+                            self.sdk_version(value, &property, call, true);
+                        } else if let Some(name) = f.text(value).strip_prefix(b"\"").and_then(|t| t.strip_suffix(b"\"")) {
+                            // lint has only the argument's text here.
+                            self.target_codename(name, call);
+                        }
                     }
                 }
             }
@@ -794,9 +805,17 @@ impl Visit<'_, '_> {
                 };
                 self.report(&STRING_INTEGER, statement, statement, message);
             }
-            // A codename: not read.
+            if property == b"targetSdkVersion" {
+                self.target_codename(&string, statement);
+            }
             return;
         } else {
+            if matches!(property, b"targetSdkVersion" | b"targetSdk") {
+                if let Some(accessor) = text.strip_prefix(b"libs.versions.").and_then(|t| t.strip_suffix(b".get().toInt()")).filter(|a| is_accessor(a)) {
+                    self.found.push((statement, Out::Target(statement, TargetSdk::Catalog(accessor.to_vec()))));
+                    return;
+                }
+            }
             // `java.lang.Long.decode`.
             let Some(n) = decode(text).filter(|&n| n <= i64::from(i32::MAX)) else { return };
             if !can_be_int {
@@ -812,12 +831,23 @@ impl Visit<'_, '_> {
                 }
             }
             b"targetSdkVersion" | b"targetSdk" => {
-                if not_latest_target(version) {
-                    self.found.push((statement, Out::Target(statement)));
-                }
+                self.target(version, statement);
             }
             b"compileSdkVersion" | b"compileSdk" => self.state.compile_sdk = Some(CompileSdk::Level(version)),
             _ => {}
+        }
+    }
+
+    fn target(&mut self, version: i32, statement: u32) {
+        if super::target_sdk::is_checked(version) {
+            self.found.push((statement, Out::Target(statement, TargetSdk::Level(version))));
+        }
+    }
+
+    /// A target SDK stated by the name of its platform.
+    fn target_codename(&mut self, name: &[u8], statement: u32) {
+        if let Some(version) = super::target_sdk::codename_level(name) {
+            self.target(version, statement);
         }
     }
 }
@@ -1070,6 +1100,10 @@ fn is_digits(token: &[u8]) -> bool {
 /// `java.lang.Long.decode`, without the signs.
 fn decode(token: &[u8]) -> Option<i64> {
     let t = std::str::from_utf8(token).ok()?;
+    if let Some(t) = t.strip_prefix('-') {
+        return decode(t.as_bytes()).filter(|_| !t.starts_with(['-', '+'])).map(|n| -n);
+    }
+    let t = t.strip_prefix('+').unwrap_or(t);
     let (radix, digits) = if let Some(rest) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).or_else(|| t.strip_prefix('#')) {
         (16, rest)
     } else if t.len() > 1 && t.starts_with('0') {

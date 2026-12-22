@@ -362,6 +362,12 @@ A case whose lint run needed options keeps them in its own `greenlight.toml` bes
 (`[lint] check-test-sources = true`, `config = "lint.xml"`, `min-sdk`, `target-sdk`); the fixture
 test reads it. One `expected.xml` per case: a second configuration is a second case.
 
+A check whose answer depends on today's date takes it from `RuleConfig::today`, which is `[lint] today
+= "2023-06-01"` (else the clock's day). A case that holds only on some days says its day there, and
+is recorded with lint on that day: `tools/lint/LintOn.java` starts lint's command line with the date
+its target SDK checks go by (`tests/fixtures/lint/gradle/target-sdk-manifest/before-deadline`). A
+case that holds on every later day needs neither.
+
 Options that only a Gradle build has (`lint { warningsAsErrors … }`, severity lists, `abortOnError`,
 `baseline`) have their cases in `tests/fixtures/lint/gradle_options/`, run by `tests/lint_options.rs`:
 a small AGP project (`app/build.gradle.kts` holds the `lint { }` block; or a `greenlight.toml` states

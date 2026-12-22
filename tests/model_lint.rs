@@ -388,6 +388,53 @@ fn credential_dependency_uses_model_and_library_manifests() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The target SDK checks take a module's kind from the build model, and say nothing of an
+/// application with a library that may make it a Wear app, which has another required level.
+#[test]
+fn target_sdk_asks_the_model_for_wear_libraries() {
+    let dir = temp_dir("target-sdk");
+    write_file(&dir, "settings.gradle.kts", "include(\":phone\", \":wear\", \":lib\", \":watch\")\n");
+    let script = |plugin: &str| format!("plugins {{ id(\"{plugin}\") }}\nandroid {{ defaultConfig {{ targetSdk = 29 }} }}\n");
+    for m in ["phone", "wear", "lib"] {
+        write_file(&dir, &format!("{m}/build.gradle.kts"), &script("com.example.convention"));
+    }
+    write_file(&dir, "watch/build.gradle.kts", "plugins { id(\"com.example.convention\") }\nandroid { }\n");
+    let manifest = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-feature android:name=\"android.hardware.type.watch\" />\n</manifest>\n";
+    write_file(&dir, "watch/src/main/AndroidManifest.xml", manifest);
+    let watch = write_file(&dir, "aar-cache/watch/AndroidManifest.xml", manifest);
+    let module = |name: &str, kind: &str, manifests: Vec<usize>| Module {
+        path: format!(":{name}"),
+        dir: name.into(),
+        kind: Some(kind.into()),
+        manifests: vec![("debugRuntimeClasspath".into(), manifests)],
+        ..Module::default()
+    };
+    let model = Arc::new(Model {
+        key: key::staleness_key(&dir),
+        lib_manifests: vec![Artifact { coordinates: "com.example:watch:1.0".into(), path: watch }],
+        modules: vec![module("phone", "app", vec![]), module("wear", "app", vec![0]), module("lib", "lib", vec![0]), module("watch", "lib", vec![])],
+        ..Model::default()
+    });
+    let run = |model: Option<&Arc<Model>>| {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["ExpiredTargetSdkVersion".into()];
+        cfg.model = model.cloned();
+        let r = Engine::new(cfg).run();
+        r.findings.iter().map(|f| format!("{}:{}:{} {}", r.files[f.file as usize].rel, f.line, f.col, f.msg)).collect::<Vec<_>>()
+    };
+    // A library's own manifest is not merged with those of its dependencies.
+    let expired = |m: &str| format!("{m}/build.gradle.kts:2:27 Google Play requires that apps target API level 33 or higher.");
+    assert_eq!(run(Some(&model)), [expired("lib"), expired("phone")]);
+    // Without it, the convention plugin may have them depend on `:watch`, or a script may.
+    assert_eq!(run(None), [] as [&str; 0]);
+    write_file(&dir, "phone/build.gradle.kts", &script("com.android.application"));
+    assert_eq!(run(None), [expired("phone")]);
+    write_file(&dir, "build.gradle.kts", "subprojects { apply(from = rootProject.file(\"wear.gradle\")) }\n");
+    assert_eq!(run(None), [] as [&str; 0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn missing_permission_and_pip_and_locale_in_gradle_with_model() {
     let Some(cp) = std::env::var_os("GREENLIGHT_TEST_LINT_CLASSPATH") else {

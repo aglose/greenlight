@@ -473,6 +473,39 @@ lint:
   library: lint asks the resolved dependencies. A convention plugin or an applied script that
   excludes it is seen in the build model only: without one greenlight reports what lint does not.
 
+## `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `OldTargetApi` (`gradle_target_sdk.rs`)
+
+Ported against lint 9.6 (`tests/fixtures/lint/gradle/target-sdk*`, exact), for a module's
+`build.gradle.kts`, the version catalogs and manifests. Lint 9.6 looks nothing up: it knows Google
+Play's requirement of 2023 (API 33, 30 for a Wear app, from 2023-08-31), so a level below it is
+expired on any later day, and `ExpiringTargetSdkVersion` is never reported by a machine whose clock
+is right. greenlight reports it where `[lint] today` in `greenlight.toml` names an earlier day (the
+cases `before-deadline*` and `deadline-day`, recorded with lint's own calendar set). A newer lint
+that knows a later requirement needs the constants of `gradle_target_sdk.rs` updated. What it leaves
+to lint (`gap-target-sdk`):
+
+- **Whether a module is a Wear app, where greenlight cannot tell.** The required level is another
+  then, so it reports none of the three. lint asks the merged manifest of the variant it analyses.
+  greenlight reads the module's `main` and `debug` manifests and those of the project modules an
+  application or a dynamic feature has on its debug runtime classpath. It is silent where the watch
+  feature is named by a product flavor's manifest or dependency (`freeImplementation`), beside another
+  merge marker than a lone `tools:node="remove"`, by a dynamic feature of the application, by a module
+  in a configuration written as a string (`"api"(project(":wear"))`, `add("api", …)`), or, with a
+  build model, by an external library's manifest. Without a model it is also silent when some module
+  names the feature and this one may depend on it out of sight: a Groovy script, a plugin that is not
+  Android's, Google's or Kotlin's, a script applied with `apply(from = …)`, or a root project's script
+  that names a project.
+- **An external library that names the watch feature, without a build model.** greenlight does not
+  see its manifest and takes the application for a phone's. None of the 72 Wear libraries in
+  Google's Maven repository does (read on 2026-12-22).
+- **A manifest of a product flavor** (`src/free/AndroidManifest.xml`), or at a place the build script
+  gives (`manifest.srcFile(…)`), without a build model: lint reads the default variant's.
+- **A codename in a string template** (`targetSdkVersion("$name")`), and an entry of a catalog
+  whose `[versions]` greenlight does not read as lint does (a `[versions.x]` table, a dotted key: see
+  `SimilarGradleDependency`). The catalogs are read in one project's run, as for that check.
+- **A module whose convention plugin makes it an Android module**, without a build model, as for
+  every check of build scripts.
+
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 
 detekt reports the first `DEPRECATION` warning the compiler puts on each element. greenlight

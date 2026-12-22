@@ -1529,6 +1529,24 @@
             column="23"/>
     </issue>
 
+    <issue
+        id="ExpiredTargetSdkVersion"
+        severity="Fatal"
+        message="Google Play requires that apps target API level 33 or higher."
+        category="Compliance"
+        priority="8"
+        summary="TargetSdkVersion No Longer Supported"
+        explanation="Configuring your app or sdk to target a recent API level ensures that users benefit from significant security and performance improvements, while still allowing your app to run on older Android versions (down to the `minSdkVersion`).&#xA;&#xA;To update your `targetSdkVersion`, follow the steps from &quot;Meeting Google Play requirements for target API level&quot;, https://developer.android.com/distribute/best-practices/develop/target-sdk.html"
+        url="https://support.google.com/googleplay/android-developer/answer/113469#targetsdk"
+        urls="https://support.google.com/googleplay/android-developer/answer/113469#targetsdk,https://developer.android.com/distribute/best-practices/develop/target-sdk.html"
+        errorLine1="            targetSdk = 32"
+        errorLine2="            ~~~~~~~~~~~~~~">
+        <location
+            file="fake/build.gradle.kts"
+            line="102"
+            column="13"/>
+    </issue>
+
 
     <issue
         id="JavaPluginLanguageLevel"

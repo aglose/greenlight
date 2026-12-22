@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:a="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="test.pkg">
+
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="29" />
+    <uses-sdk android:targetSdkVersion="30" />
+    <uses-sdk android:targetSdkVersion="31" />
+    <uses-sdk
+        android:minSdkVersion="21"
+        android:targetSdkVersion="32" />
+    <uses-sdk android:targetSdkVersion="33" />
+    <uses-sdk android:targetSdkVersion="36" />
+    <uses-sdk android:targetSdkVersion="37" />
+    <uses-sdk android:targetSdkVersion="99" />
+    <uses-sdk android:targetSdkVersion="1" />
+    <uses-sdk android:targetSdkVersion="0" />
+    <uses-sdk android:targetSdkVersion="-1" />
+    <uses-sdk android:targetSdkVersion="-2147483648" />
+    <uses-sdk android:targetSdkVersion="-2147483649" />
+    <uses-sdk android:targetSdkVersion="+30" />
+    <uses-sdk android:targetSdkVersion="030" />
+    <uses-sdk android:targetSdkVersion="0x1E" />
+    <uses-sdk android:targetSdkVersion=" 30" />
+    <uses-sdk android:targetSdkVersion="30 " />
+    <uses-sdk android:targetSdkVersion="&#51;0" />
+    <uses-sdk android:targetSdkVersion='28' />
+    <uses-sdk android:targetSdkVersion = "28" />
+    <uses-sdk android:targetSdkVersion="" />
+    <uses-sdk android:targetSdkVersion="+" />
+    <uses-sdk android:targetSdkVersion="S" />
+    <uses-sdk android:targetSdkVersion="30.0" />
+    <uses-sdk android:targetSdkVersion="@integer/target" />
+    <uses-sdk android:targetSdkVersion="${target}" />
+    <uses-sdk a:targetSdkVersion="28" />
+    <uses-sdk targetSdkVersion="28" />
+    <uses-sdk tools:targetSdkVersion="28" />
+    <uses-sdk app:targetSdkVersion="28" />
+    <uses-sdk android:maxSdkVersion="28" android:compileSdkVersion="28" />
+
+    <!-- Another issue's name does not silence the expired one here. -->
+    <uses-sdk android:targetSdkVersion="28" tools:ignore="ExpiredTargetSdkVersion" />
+    <uses-sdk android:targetSdkVersion="28" tools:ignore="ExpiringTargetSdkVersion" />
+    <uses-sdk android:targetSdkVersion="28" tools:ignore="OldTargetApi" />
+    <uses-sdk android:targetSdkVersion="28" tools:ignore="all" />
+    <uses-sdk android:targetSdkVersion="33" tools:ignore="ExpiredTargetSdkVersion" />
+    <!--suppress ExpiredTargetSdkVersion -->
+    <uses-sdk android:targetSdkVersion="28" />
+    <!--suppress ExpiringTargetSdkVersion -->
+    <uses-sdk android:targetSdkVersion="28" />
+    <!--noinspection ExpiredTargetSdkVersion-->
+    <uses-sdk android:targetSdkVersion="28" />
+    <!--noinspection ExpiringTargetSdkVersion-->
+    <uses-sdk android:targetSdkVersion="28" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.type.watches" />
+    <uses-feature android:name="android.hardware.type.television" />
+    <uses-permission android:name="android.hardware.type.watch" />
+
+    <application android:label="app" android:targetSdkVersion="28">
+        <activity android:name=".MainActivity" android:exported="false" android:targetSdkVersion="28" />
+    </application>
+</manifest>

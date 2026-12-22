@@ -772,6 +772,9 @@ impl Checker<'_, '_, '_> {
                     return None;
                 }
                 let t = self.cx.sem.this_type(e);
+                if self.is_expected_otherwise(e, &t) {
+                    return None;
+                }
                 is_whole(&t).then(|| self.class_of_value(e, &t, Variance::Inv))?
             }
             K::NameRef => self.class_of_variable(e, e, depth),
@@ -781,6 +784,25 @@ impl Checker<'_, '_, '_> {
             K::This | K::Call | K::Postfix | K::ArrayAccess => self.class_of_type(e)?.known(),
             _ => None,
         }
+    }
+
+    /// `val c: Class<Any> = javaClass`: what it is put in says which `T` it is the `Class<T>` of.
+    fn is_expected_otherwise(&mut self, e: u32, this: &Ty) -> bool {
+        let f = self.cx.f;
+        let tree = f.tree;
+        let Some(p) = tree.parent_of(outermost_parens(f, e)) else { return false };
+        let expected = match tree.k(p) {
+            K::Property | K::ValueParameter => match declared_type(f, p) {
+                Some(t) => self.cx.sem.type_of_ref(t),
+                None => return false,
+            },
+            K::Binary if f.op_kind(p) == T::Eq => match tree.first_child(p) {
+                Some(to) => self.cx.sem.type_of(to),
+                None => return false,
+            },
+            _ => return false,
+        };
+        matches!(expected, Ty::Class { args, .. } if args.iter().any(|a| a.variance == Variance::Inv && ty::fq_of(&a.ty) != ty::fq_of(this)))
     }
 
     /// `x.javaClass`: lint's own version does not say which class that is.
@@ -874,8 +896,9 @@ impl Checker<'_, '_, '_> {
                 return Some(c);
             }
             let value = self.value_of(e, name)??;
-            // `val c = javaClass` has a type, if not one the resolver knows.
-            if from_type.is_none() && f.text(value) != b"javaClass" {
+            // `val c = javaClass` has a type, if not one the resolver knows. `val c: Class<out Any>`
+            // has one that names no class.
+            if from_type.is_none() && !(f.text(value) == b"javaClass" && matches!(self.cx.sem.type_of(e), Ty::Unknown)) {
                 return None;
             }
             let class = self.class_of(value, depth + 1)?;
@@ -1316,6 +1339,7 @@ impl Checker<'_, '_, '_> {
                 let others = without_primary(f, decl).into_iter().filter(|&c| tree.k(c) == K::SecondaryConstructor);
                 primary.into_iter().chain(others).flat_map(|c| f.annotations(c).collect::<Vec<_>>()).collect()
             }
+            K::File => tree.children(decl).filter(|&l| tree.k(l) == K::FileAnnotationList).flat_map(|l| tree.descendants(l)).filter(|&a| tree.k(a) == K::AnnotationEntry).collect(),
             _ => f.annotations(decl).collect(),
         }
     }
@@ -2122,14 +2146,17 @@ fn is_assigned(f: &KtFile, value: u32) -> bool {
     f.tree.parent_of(value).is_some_and(|p| f.tree.k(p) == K::Binary)
 }
 
+fn outermost_parens(f: &KtFile, mut e: u32) -> u32 {
+    while let Some(p) = f.tree.parent_of(e).filter(|&p| f.tree.k(p) == K::Parenthesized) {
+        e = p;
+    }
+    e
+}
+
 /// Whether a value is the whole initializer of a declaration with a type.
 fn takes_declared_type(f: &KtFile, value: u32) -> bool {
     let tree = f.tree;
-    let mut p = tree.parent_of(value);
-    while let Some(q) = p.filter(|&q| tree.k(q) == K::Parenthesized) {
-        p = tree.parent_of(q);
-    }
-    p.is_some_and(|d| matches!(tree.k(d), K::Property | K::ValueParameter) && declared_type(f, d).is_some())
+    tree.parent_of(outermost_parens(f, value)).is_some_and(|d| matches!(tree.k(d), K::Property | K::ValueParameter) && declared_type(f, d).is_some())
 }
 
 // --- Where a looked-up member goes ----------------------------------------------------------------

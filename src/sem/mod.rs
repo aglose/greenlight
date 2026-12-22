@@ -1446,7 +1446,7 @@ impl<'a> Sem<'a> {
     fn lib_sig(c: &cp::Callable, owner: &str, member: bool) -> Sig {
         use cp::callable_flags as cf;
         let mut flags = 0;
-        for (from, to) in [(cf::PRIVATE, flag::PRIVATE), (cf::PROTECTED, flag::PROTECTED), (cf::INTERNAL, flag::INTERNAL), (cf::STATIC, flag::STATIC), (cf::SUSPEND, flag::SUSPEND), (cf::VAR, flag::VAR), (cf::ABSTRACT, flag::ABSTRACT), (cf::OPERATOR, flag::OPERATOR), (cf::CONTRACT, flag::CONTRACT), (cf::INLINE, flag::INLINE), (cf::INLINE_MIXED, flag::INLINE_MIXED), (cf::NULL_EXACT, flag::NULL_EXACT), (cf::DEPRECATED, flag::DEPRECATED)] {
+        for (from, to) in [(cf::PRIVATE, flag::PRIVATE), (cf::PROTECTED, flag::PROTECTED), (cf::INTERNAL, flag::INTERNAL), (cf::STATIC, flag::STATIC), (cf::SUSPEND, flag::SUSPEND), (cf::VAR, flag::VAR), (cf::ABSTRACT, flag::ABSTRACT), (cf::OPERATOR, flag::OPERATOR), (cf::CONTRACT, flag::CONTRACT), (cf::INLINE, flag::INLINE), (cf::INLINE_MIXED, flag::INLINE_MIXED), (cf::NULL_EXACT, flag::NULL_EXACT), (cf::DEPRECATED, flag::DEPRECATED), (cf::HIDDEN, flag::HIDDEN)] {
             if c.flags & from != 0 {
                 flags |= to;
             }

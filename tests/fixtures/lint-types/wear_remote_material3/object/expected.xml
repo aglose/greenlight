@@ -1,0 +1,832 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;object&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="object"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    class Parameters(a: Any = LocalContentColor, val b: Any = LocalContentColor)"
+        errorLine2="                                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="16"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        val a = LocalContentColor"
+        errorLine2="                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="19"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        val b by lazy { LocalContentColor }"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="20"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        fun remote(a: Any = LocalContentColor) = LocalContentColor"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="34"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        fun remote(a: Any = LocalContentColor) = LocalContentColor"
+        errorLine2="                                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="34"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    class By : Marked by Delegate(LocalContentColor)"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="43"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val literal = object : Super(LocalContentColor), Marked by Delegate(LocalContentColor) {"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="45"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val literal = object : Super(LocalContentColor), Marked by Delegate(LocalContentColor) {"
+        errorLine2="                                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="45"
+            column="73"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        val a = LocalContentColor"
+        errorLine2="                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="46"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val nested = object : Super(object : Super(LocalContentColor) {}) {}"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="53"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    class Twice(val a: Any = object : Super(LocalContentColor) {"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="55"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        val b = LocalContentColor"
+        errorLine2="                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Classes.kt"
+            line="56"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    LocalContentColor.current"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Material.kt"
+            line="22"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    println(LocalContentColor)"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Material.kt"
+            line="30"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        println(LocalContentColor)"
+        errorLine2="                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Material.kt"
+            line="43"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    LocalContentColor.current"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Stars.kt"
+            line="10"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    LocalContentColor provides 1"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="16"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val color = LocalContentColor.current"
+        errorLine2="                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="17"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val locals = arrayOf(LocalTextStyle, LocalContentColor)"
+        errorLine2="                                         ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="19"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val reference = LocalContentColor::current"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="20"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val type = LocalContentColor::class"
+        errorLine2="               ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="21"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    println(LocalContentColor)"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="27"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    IMPORT_ALIAS_1_LOCALCONTENTCOLOR.current"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="40"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    androidx.wear.compose.material.LocalContentColor.current"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="48"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    `LocalContentColor`.current"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="51"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="fun Types(style: LocalTextStyle, any: Any = LocalContentColor) {"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="56"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val color: LocalContentColor = LocalContentColor"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="57"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    run { LocalContentColor.current }"
+        errorLine2="          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="69"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    fun local() = LocalContentColor.current"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="70"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    fun remote() = LocalContentColor.current"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="73"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        val field = LocalContentColor"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="75"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="            LocalContentColor.current"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="86"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        LocalContentColor.current"
+        errorLine2="        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="96"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        get() = LocalContentColor"
+        errorLine2="                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="105"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        get() = LocalContentColor"
+        errorLine2="                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="109"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="            println(LocalContentColor)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="115"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="            LocalContentColor.current"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="122"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="            LocalContentColor.current"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="122"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="            LocalContentColor.current"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="128"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    class Local(val a: Any = LocalContentColor) : Base(LocalContentColor) {"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="137"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="        val b = LocalContentColor"
+        errorLine2="                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="138"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalContentColorUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalContentColor inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalContentColor inside a @RemoteComposable function"
+        explanation="LocalContentColor from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteContentColor instead."
+        errorLine1="    val literal = object : Base(LocalContentColor) {}"
+        errorLine2="                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="144"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    println(LocalTextStyle)"
+        errorLine2="            ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Material.kt"
+            line="32"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    listOf(1).forEach { LocalTextStyle -> println(LocalTextStyle) }"
+        errorLine2="                                                  ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Material.kt"
+            line="33"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    LocalTextStyle.current"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Stars.kt"
+            line="11"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    val style = LocalTextStyle.current"
+        errorLine2="                ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="18"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    val locals = arrayOf(LocalTextStyle, LocalContentColor)"
+        errorLine2="                         ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="19"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    IMPORT_ALIAS_2_LOCALTEXTSTYLE.current"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="41"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    androidx.wear.compose.material3.LocalTextStyle.current"
+        errorLine2="                                    ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="49"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    val made = IMPORT_ALIAS_4_LOCALTEXTSTYLE() // the class, which greenlight leaves"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="58"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="LocalTextStyleUsage"
+        severity="Warning"
+        message="Using androidx.wear.compose.material3.LocalTextStyle inside a @RemoteComposable function has no effect."
+        category="Correctness"
+        priority="5"
+        summary="Using Wear LocalTextStyle inside a @RemoteComposable function"
+        explanation="LocalTextStyle from androidx.wear.compose.material or androidx.wear.compose.material3 cannot be used in functions annotated with @RemoteComposable. Use androidx.wear.compose.remote.material3.LocalRemoteTextStyle instead."
+        errorLine1="    if (any == LocalTextStyle) return"
+        errorLine2="               ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/Uses.kt"
+            line="61"
+            column="16"/>
+    </issue>
+
+</issues>

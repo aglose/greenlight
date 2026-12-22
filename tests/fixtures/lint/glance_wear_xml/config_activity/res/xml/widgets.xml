@@ -1,0 +1,17 @@
+<widgets xmlns:android="http://schemas.android.com/apk/res/android" xmlns:a="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools">
+    <wearwidget-provider android:configIntentAction="test.NAMESPACE"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider a:configIntentAction="test.OTHER_PREFIX"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="" android:configIntentAction="test.EMPTY_THEN_NAMESPACE"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction=" " android:configIntentAction="test.BLANK_THEN_NAMESPACE"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider android:configIntentAction="test.SECOND" configIntentAction="test.FIRST"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider app:configIntentAction="test.APP"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="test.SATISFIED"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="test.SATISFIED_BY_SUPPRESSED"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="test.SERVICE"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="test.B"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="test.UNMATCHED"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="test.SUPPRESSED_HERE" tools:ignore="all"><container type="1" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="${applicationId}.PLACEHOLDER"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction="test.&lt;&amp;'é&gt;"><container type="1" previewImage="a" /></wearwidget-provider>
+    <wearwidget-provider configIntentAction=" test.PADDED "><container type="1" previewImage="a" /></wearwidget-provider>
+</widgets>

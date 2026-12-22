@@ -1,11 +1,15 @@
 # Builds the release binaries for every target in parallel legs, checks each as an installed copy
 # would run, and makes a draft release; publishing the draft updates the Homebrew tap.
 # docs/RELEASING.md is the how-to.
-# - A pushed tag vX.Y.Z runs `build` (one leg per target), `containers` (each Linux archive in
-#   clean distribution containers) and then `draft`: a DRAFT GitHub release with the archives,
+# - A push to main whose Cargo.toml version has no tag yet (a version bump, or what lands between it
+#   and its tag) runs `build`: one leg per target. Any other push to main builds nothing.
+# - A pushed tag vX.Y.Z runs `draft`: a DRAFT GitHub release with the archives main built of the
+#   tag's commit (tools/release/find-build.sh finds that run, and waits for it if it is still going),
 #   checksums.txt (sha256sum format) and a build provenance attestation
-#   (actions/attest-build-provenance, which `gh attestation verify` checks), plus the installers
-#   install.sh with this version as its default. No Windows build: Windows is paused.
+#   (actions/attest-build-provenance, which `gh attestation verify` checks; its run is the tag's,
+#   whose summary links the run that built), plus the installer install.sh with this version as its
+#   default. A tag on a commit main did not build, or no longer has the archives of, runs `build`
+#   first. No Windows build: Windows is paused.
 # - The draft is protected: `draft` runs in the `release` environment (give it required reviewers
 #   in Settings -> Environments to gate every draft), checks that the tag is Cargo.toml's version,
 #   and refuses to touch a release that already exists for the tag, draft or published. Nothing
@@ -22,7 +26,7 @@
 #   `greenlight --version`. And `action-tag` moves the major tag (v0, v1, ...) to the release, so
 #   `uses: aglose/greenlight@v0` follows the newest release of that major version (Marketplace's
 #   convention); a prerelease does not move it.
-# - Pull requests build and check every leg (no PGO, no release) when they change what a release
+# - Pull requests build and check every leg (no release) when they change what a release
 #   is built from or ships (`changes` decides): this file, tools/release/, Cargo.toml/Cargo.lock,
 #   build.rs, src/plugin.rs (the platform loaders), packaging/, scripts/install.sh, scripts/install.ps1.
 #   `release-checks` passes when every job that ran passed, so it can be a required check; a path
@@ -31,10 +35,9 @@
 #   legs check of a pull request (that each target compiles and links, against which glibc or none,
 #   and that the archive runs as installed and in clean containers) does not depend on optimization.
 #   A pull request that changes [profile.release], tools/release/build.sh or this file builds in
-#   full. A tag always does, and has no draft unless every leg passed; so does a manual run, which
-#   tries a branch's full build, but for PGO, before its tag
+#   full. Main always does; so does a manual run, which tries a branch's full build
 #   (`gh workflow run release.yml --ref BRANCH`).
-# - A new push to a pull request cancels its older run; tag and release runs always finish.
+# - A new push to a pull request cancels its older run; main's, tag and release runs always finish.
 #
 # Assets: a contract. action.yml, scripts/install.sh, Cargo.toml's binstall metadata and the
 # Homebrew cask download them by these names:
@@ -43,7 +46,8 @@
 #   install.sh                             the installer, defaulting to this release
 #
 # Each leg (tools/release/build.sh, then tools/release/check-installed.sh):
-# - *-linux-gnu: built inside manylinux_2_28 (AlmaLinux 8, glibc 2.28) so it starts on any
+# - *-linux-gnu: built and checked inside manylinux_2_28 (AlmaLinux 8, glibc 2.28;
+#   tools/release/in-image.sh runs the runner's Rust there) so it starts on any
 #   distribution with glibc 2.28 or newer: RHEL/Rocky/Alma 8+, Debian 10+, Ubuntu 20.04+, Amazon
 #   Linux 2023 (glibc 2.34, which a build on ubuntu-22.04, glibc 2.35, would not start on). Still
 #   dynamic: rule plugins are loaded with dlopen. The leg fails if the binary needs a GLIBC_x.y
@@ -53,24 +57,19 @@
 #   needs any shared library.
 # - The arm64 Linux legs run natively on ubuntu-24.04-arm, not under QEMU.
 # - x86_64-apple-darwin is cross-built on the Apple Silicon runner and checked under Rosetta
-#   when the runner has it.
-# - The check unpacks the archive into a read-only folder and runs `greenlight --version` and a
-#   real `check` of tests/fixtures/detekt-sets from it, as an installed copy runs.
-# - `containers` then runs that same check (tools/release/check-containers.sh) inside clean
+#   when the runner has it. Both macOS legs, the slowest, use thin LTO (tools/release/build.sh).
+# - The check unpacks the archive into a read-only folder and runs `greenlight --version`, which must
+#   print Cargo.toml's version and this commit, and a real `check` of tests/fixtures/detekt-sets from
+#   it, as an installed copy runs.
+# - The Linux legs then run that same check (tools/release/check-containers.sh) inside clean
 #   containers of the distributions users' CI runs on: the gnu archives in ubuntu:22.04 and
 #   debian:12, the musl ones in alpine:latest and ubuntu:22.04; on the runner of the target's
-#   architecture, so natively. A job of its own, not a step of the leg: the gnu legs run inside a
-#   manylinux job container, which has no docker CLI.
-# - PGO (build.sh --pgo: instrumented build, run over tests/fixtures, llvm-profdata merge,
-#   rebuild) only on tag builds, and only for the gnu and aarch64 macOS targets: it roughly
-#   doubles a leg's build (two fat-LTO builds plus the corpus run: 2m11s plain against ~5.5 min
-#   on an M-series Mac) for ~5% faster runs measured locally. Pull requests never run it; the
-#   musl legs, and the cross-built Intel Mac one, never do. build.sh prints each
-#   build's seconds, and falls back to a plain build with a warning if a PGO step fails.
+#   architecture, so natively.
 name: Release
 
 on:
   push:
+    branches: [main]
     # vX.Y.Z only: not the major tags (v0, v1) that `action-tag` moves.
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
   release:
@@ -81,31 +80,41 @@ on:
 permissions:
   contents: read
 
+# Each push to main has a group of its own: a tag may use any of their builds.
 concurrency:
-  group: release-${{ github.event_name }}-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether a pull request changed what a release is built from or ships (tags and manual runs
-  # build everything). If the diff fails, the output is empty and everything runs.
+  # What there is to build: `release` false is nothing, `quick` is unoptimized, and `built` is the
+  # run on main whose archives a tag's draft takes. If this job fails, everything is built.
   changes:
     if: github.event_name != 'release'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
+    # A tag waits here for main's run of its commit, if that is still going (up to two hours:
+    # macOS runners can queue for half an hour): longer than the 15 minutes ubuntu-slim allows.
+    runs-on: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'ubuntu-latest' || 'ubuntu-slim' }}
+    timeout-minutes: 130
+    permissions:
+      contents: read
+      actions: read
     outputs:
       release: ${{ steps.diff.outputs.release }}
       quick: ${{ steps.diff.outputs.quick }}
+      built: ${{ steps.diff.outputs.built }}
     steps:
+      # The whole history only for a pull request, whose changes are read from it.
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name != 'pull_request' && 1 || 0 }}
       - id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           release=true
           quick=false
+          built=
           if [ "${{ github.event_name }}" = pull_request ]; then
             files=$(git diff --no-renames --name-only "$BASE...$HEAD_SHA")
             pattern='^(\.github/workflows/release\.yml|tools/release/|Cargo\.(toml|lock)$|build\.rs$|src/plugin\.rs$|packaging/|scripts/install\.(sh|ps1)$)'
@@ -117,10 +126,23 @@ jobs:
             if [ -n "$after" ] && [ "$before" = "$after" ] && ! printf '%s\n' "$files" | grep -qxE '(\.github/workflows/release\.yml|tools/release/build\.sh)'; then
               quick=true
             fi
+          elif [ "${{ github.event_name }}" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            # The version is not tagged yet: this commit may be the one that will be.
+            version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+            if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then release=false; fi
+          elif [ "${{ github.event_name }}" = push ]; then
+            built=$(tools/release/find-build.sh "$(git rev-parse HEAD)")
+            if [ -n "$built" ]; then release=false; fi
           fi
-          echo "release=$release" >> "$GITHUB_OUTPUT"
-          echo "quick=$quick" >> "$GITHUB_OUTPUT"
-          echo "release legs: $release, unoptimized: $quick"
+          {
+            echo "release=$release"
+            echo "quick=$quick"
+            echo "built=$built"
+          } >> "$GITHUB_OUTPUT"
+          echo "release legs: $release, unoptimized: $quick${built:+, archives of run $built}"
+          if [ -n "$built" ]; then
+            echo "The archives are those of [main's run $built]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$built)." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   build:
     name: build (${{ matrix.target }})
@@ -130,22 +152,21 @@ jobs:
       fail-fast: false  # every leg's result from one run
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, container: 'quay.io/pypa/manylinux_2_28_x86_64', pgo: true }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, container: 'quay.io/pypa/manylinux_2_28_aarch64', pgo: true }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, pgo: false }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, pgo: false }
-          - { os: macos-latest, target: aarch64-apple-darwin, pgo: true }
-          - { os: macos-latest, target: x86_64-apple-darwin, pgo: false }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, image: 'quay.io/pypa/manylinux_2_28_x86_64' }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, image: 'quay.io/pypa/manylinux_2_28_aarch64' }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container || '' }}
     timeout-minutes: 40
     defaults:
       run:
         shell: bash
     env:
       CARGO_INCREMENTAL: 0
-      # PGO only for a release, never for a pull request.
-      PGO: ${{ matrix.pgo && startsWith(github.ref, 'refs/tags/v') && '--pgo' || '' }}
+      # The gnu legs build, and check the installed copy, in this image.
+      IN_IMAGE: ${{ matrix.image && format('tools/release/in-image.sh {0}', matrix.image) || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -155,23 +176,16 @@ jobs:
             /*
             !/tests/fixtures/detekt/InvalidPackageDeclaration/src/adv/a|b/
           sparse-checkout-cone-mode: false
-      # The commit `greenlight --version` prints. build.rs asks git, which refuses a checkout owned
-      # by another user (the container legs), so state it: the 9-character prefix build.rs uses.
+      # The commit `greenlight --version` prints. build.rs asks git, which the image may lack and
+      # which refuses another user's checkout, so state it: the 9-character prefix build.rs uses.
       - name: Commit
         run: echo "GREENLIGHT_GIT_SHA=${GITHUB_SHA::9}" >> "$GITHUB_ENV"
-      # manylinux has no Rust: rustup's installer, as on a developer's machine.
-      - name: Rust (manylinux container)
-        if: matrix.container
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: musl-tools
         if: endsWith(matrix.target, '-musl')
         run: sudo apt-get update -q && sudo apt-get install -y -q musl-tools
       - name: Toolchain
         run: |
           rustup target add ${{ matrix.target }}
-          if [ -n "$PGO" ]; then rustup component add llvm-tools; fi
           rustc -vV
       - name: Unoptimized build (pull requests)
         if: github.event_name == 'pull_request' && needs.changes.outputs.quick == 'true'
@@ -182,7 +196,7 @@ jobs:
             echo CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
           } >> "$GITHUB_ENV"
       - name: Build
-        run: tools/release/build.sh "${{ matrix.target }}" ${PGO:+"$PGO"}
+        run: $IN_IMAGE tools/release/build.sh "${{ matrix.target }}"
       - name: Check the installed copy
         run: |
           archive=dist/greenlight-${{ matrix.target }}.tar.gz
@@ -194,68 +208,43 @@ jobs:
             fi
             export GREENLIGHT_RUN_PREFIX="arch -x86_64"
           fi
-          tools/release/check-installed.sh ${{ matrix.target }} "$archive"
+          $IN_IMAGE tools/release/check-installed.sh ${{ matrix.target }} "$archive"
+      # Each Linux archive in fresh containers of the distributions users' CI runs on, natively:
+      # the same check, with no network.
+      - name: Run in clean containers
+        if: contains(matrix.target, '-linux-')
+        run: tools/release/check-containers.sh ${{ matrix.target }} dist/greenlight-${{ matrix.target }}.tar.gz
       - uses: actions/upload-artifact@v7
         with:
           name: greenlight-${{ matrix.target }}
           path: dist/greenlight-${{ matrix.target }}.*
           if-no-files-found: error
-          retention-days: 7
-
-  # Each Linux archive in fresh containers of the distributions users' CI runs on, natively on
-  # the runner of its architecture: `greenlight --version` and the real `check` of
-  # tests/fixtures/detekt-sets (tools/release/check-containers.sh, which runs check-installed.sh
-  # in each container, with no network). Only once every `build` leg passed: `draft` needs them
-  # all anyway, and a failed Linux leg uploaded no archive, so its containers leg would only fail
-  # again at the download and point away from the cause; `release-checks` still fails on `build`.
-  containers:
-    name: containers (${{ matrix.target }})
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      # Only what the check reads: the scripts and the fixture.
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: |
-            tools/release
-            tests/fixtures/detekt-sets
-      - uses: actions/download-artifact@v8
-        with:
-          name: greenlight-${{ matrix.target }}
-          path: dist
-      - name: Run in clean containers
-        run: tools/release/check-containers.sh ${{ matrix.target }} dist/greenlight-${{ matrix.target }}.tar.gz
+          # Main's outlast the 30 days a tag's `draft` can wait for its approval.
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 35 }}
 
   # For a required check: passes when `changes` passed and every leg it chose passed (skipped
   # counts as passed).
   release-checks:
-    needs: [changes, build, containers]
+    needs: [changes, build]
     if: ${{ !cancelled() && github.event_name != 'release' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Every release check that ran passed
         env:
-          RESULTS: ${{ needs.changes.result }} ${{ needs.build.result }} ${{ needs.containers.result }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.build.result }}
         run: |
-          echo "changes, build, containers: $RESULTS"
+          echo "changes, build: $RESULTS"
           test "${{ needs.changes.result }}" = success
           for r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done
 
-  # Once every leg passed: the draft release, its checksums and the provenance attestation.
+  # Once every leg passed, in this run or in main's run of the same commit (`built`): the draft
+  # release, its checksums and the provenance attestation.
   draft:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [build, containers]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      (needs.changes.outputs.built != '' || needs.build.result == 'success') }}
+    needs: [changes, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Required reviewers on this environment (Settings -> Environments -> release) gate the draft.
@@ -264,9 +253,12 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+      actions: read  # main's run's archives
     steps:
+      # This job can write releases: it runs nothing of the archives, and keeps no token on disk.
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           sparse-checkout: |
             Cargo.toml
             scripts
@@ -297,6 +289,8 @@ jobs:
           path: dist
           pattern: greenlight-*
           merge-multiple: true
+          run-id: ${{ needs.changes.outputs.built || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Checksums
         working-directory: dist
         run: |

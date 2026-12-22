@@ -162,6 +162,70 @@ pub(super) fn method_of(f: &KtFile, n: u32) -> Option<u32> {
     None
 }
 
+/// Whether lint visits the code at `n`. Its UAST has nothing for the guard of a `when` branch; for
+/// the `init` blocks and the classes in an enum entry's body; for a value class's `init` blocks,
+/// secondary constructors and accessors; for what sets a top-level property of a
+/// `@JvmMultifileClass` file; nor for what `@JvmSynthetic` hides (a constructor, an accessor, what
+/// sets a property) or a hidden primary constructor does.
+pub(super) fn is_visited(f: &KtFile, n: u32) -> bool {
+    let mut from = n;
+    while let Some(p) = f.tree.parent_of(from) {
+        // The class whose body `p` is in.
+        let class = f.tree.parent_of(p).filter(|&b| f.tree.k(b) == K::ClassBody).and_then(|b| f.tree.parent_of(b));
+        let in_entry = class.is_some_and(|c| f.tree.k(c) == K::EnumEntry);
+        let in_value_class = class.is_some_and(|c| is_value_class(f, c));
+        let visited = match f.tree.k(p) {
+            K::WhenGuard => false,
+            K::Class | K::ObjectDeclaration if in_entry => false,
+            K::ClassInitializer => !in_entry && !in_value_class && !class.is_some_and(|c| has_hidden_constructor(f, c)),
+            K::SuperTypeList | K::PrimaryConstructor => !f.tree.parent_of(p).is_some_and(|c| has_hidden_constructor(f, c)),
+            K::SecondaryConstructor => !in_value_class && !is_annotated(f, p, b"JvmSynthetic"),
+            K::PropertyAccessor => !is_annotated(f, p, b"JvmSynthetic"),
+            K::Property if is_annotated(f, p, b"JvmSynthetic") => false,
+            K::Property if f.tree.k(from) == K::PropertyAccessor => !in_value_class,
+            K::Property => !is_in_multifile_facade(f, p),
+            _ => true,
+        };
+        if !visited {
+            return false;
+        }
+        from = p;
+    }
+    true
+}
+
+pub(super) fn is_value_class(f: &KtFile, class: u32) -> bool {
+    f.tree.k(class) == K::Class && (f.has_modifier(class, Soft::Value) || f.has_modifier(class, Soft::Inline))
+}
+
+/// Whether a class's primary constructor is left out of its light class.
+pub(super) fn has_hidden_constructor(f: &KtFile, class: u32) -> bool {
+    f.tree.child(class, K::PrimaryConstructor).is_some_and(|c| is_annotated(f, c, b"JvmSynthetic") || is_hidden(f, c))
+}
+
+/// `@Deprecated(…, level = DeprecationLevel.HIDDEN)`.
+pub(super) fn is_hidden(f: &KtFile, decl: u32) -> bool {
+    f.annotations(decl).any(|a| names(f, a, b"Deprecated") && f.text(a).windows(6).any(|w| w == b"HIDDEN"))
+}
+
+/// Whether `decl` has the annotation `name`, for any use-site target.
+pub(super) fn is_annotated(f: &KtFile, decl: u32, name: &[u8]) -> bool {
+    f.annotations(decl).any(|a| names(f, a, name))
+}
+
+/// Whether an annotation entry names `name`, or an import's alias of it.
+fn names(f: &KtFile, entry: u32, name: &[u8]) -> bool {
+    let written = f.annotation_name(entry);
+    written == name || imported(f, written).is_some_and(|fq| fq.rsplit(|&b| b == b'.').next() == Some(name))
+}
+
+/// Whether a property is a top-level one of a `@file:JvmMultifileClass`, whose field no light
+/// class has.
+pub(super) fn is_in_multifile_facade(f: &KtFile, prop: u32) -> bool {
+    f.tree.parent_of(prop).is_some_and(|p| f.tree.k(p) == K::File)
+        && f.tree.child(0, K::FileAnnotationList).is_some_and(|l| f.tree.descendants(l).any(|a| f.tree.k(a) == K::AnnotationEntry && names(f, a, b"JvmMultifileClass")))
+}
+
 fn is_assignment(f: &KtFile, b: u32) -> bool {
     matches!(
         f.op_kind(b),

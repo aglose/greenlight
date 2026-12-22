@@ -1420,6 +1420,10 @@ impl<'a> Sem<'a> {
                     if !mems.is_empty() || !complete {
                         return Ty::Unknown;
                     }
+                    // So may the constructor of a class nested in it, or in a class it extends.
+                    if self.scope_nested(c, name) != Ok(None) {
+                        return Ty::Unknown;
+                    }
                 }
                 let scopes = self.scan_scopes(ctx.fs, name);
                 self.top_call_type(&scopes)

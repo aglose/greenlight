@@ -157,7 +157,7 @@ fn font_family(cx: &mut Typed, call: u32, out: &mut Sink) {
         return;
     }
     let Some(node) = reported_node(f, value) else { return };
-    if cx.sem.call_receiver(call).is_none() && !callees.iter().filter(|c| named_callee(c)).all(|c| surely_called(cx, call, callee, c)) {
+    if !callees.iter().filter(|c| named_callee(c)).all(|c| surely_called(cx, call, callee, c)) {
         return;
     }
     // lint looks for a suppression from the element it reports, not from the call.
@@ -183,21 +183,42 @@ fn font_family_argument(cx: &Typed, call: u32, callee: &Callee) -> Option<u32> {
     cx.arguments(call, callee)?.into_iter().find(|&(_, i)| &*sig.params[i].name == FONT_FAMILY && !sig.params[i].vararg).map(|(value, _)| value)
 }
 
-/// Whether an unqualified call written `name` certainly means `callee`. The resolver takes the
-/// nearest declaration that has the arguments' number and names. The compiler goes on to one further
-/// out where the arguments have other types: to an app's own `RemoteText(String, …)`, beside the
-/// library's, which its file imports.
+/// Whether the call written `name` certainly means `callee`. The resolver takes the nearest
+/// declaration that has the arguments' number and names. The compiler goes on to one further out
+/// where the arguments have other types: to an app's own `RemoteText(String, …)`, beside the
+/// library's, which its file imports. It also calls the `invoke` of an extension property's value,
+/// and an extension `invoke` of the class's companion.
 fn surely_called(cx: &mut Typed, call: u32, name: u32, callee: &Callee) -> bool {
     let name = cx.f.text(name);
+    let n = name_str(name);
+    let property = |s: &Sig| s.kind == SigKind::Prop;
+    let properties = cx.sem.scan_scopes(cx.sem.fs, n).exts.iter().any(|s| property(s)) || cx.sem.member_exts(call, name).map_or(true, |m| m.iter().any(|m| property(&m.sig)));
+    let companion = ty::cls(&format!("{REMOTE_TEXT_STYLE}.Companion"));
+    let mut others = properties || callee.sig.kind == SigKind::Ctor && cx.sem.receiver_exts(call, b"invoke", &companion).map_or(true, |exts| !exts.is_empty());
+    if cx.sem.call_receiver(call).is_none() {
+        // One on a nearer receiver is called whatever the arguments are.
+        if properties || !nearest(cx, call, name, callee, &mut others) {
+            return false;
+        }
+    }
+    if !others {
+        return true;
+    }
+    let shape = cx.sem.arg_shape(call);
+    cx.sem.args_surely_pass(call, &Cand { sig: callee.sig.clone(), env: callee.env.clone(), recv: None }, &shape)
+}
+
+/// Whether nothing nearer than `callee` can be what an unqualified call names; `others` is set
+/// where something of the name is around besides it.
+fn nearest(cx: &mut Typed, call: u32, name: &[u8], callee: &Callee, others: &mut bool) -> bool {
     let n = name_str(name);
     if cx.sem.classifier_around(call, n) != Some(false) {
         return false;
     }
     let is_callee = |s: &Sig| s.kind == callee.sig.kind && s.owner == callee.sig.owner && s.name == callee.sig.name;
-    let mut others = false;
     let mut cur = cx.sem.cursor(call);
     while let Some(level) = cx.sem.next_level(&mut cur, name) {
-        others |= match level {
+        *others |= match level {
             Level::Locals(_) | Level::Unknown(_) => return false,
             Level::Recv(r) => {
                 let (members, nodes, complete) = cx.sem.recv_members(&r, name);
@@ -210,17 +231,17 @@ fn surely_called(cx: &mut Typed, call: u32, name: u32, callee: &Callee) -> bool 
             }
         };
     }
-    if !others {
-        return true;
-    }
-    let shape = cx.sem.arg_shape(call);
-    cx.sem.args_surely_pass(call, &Cand { sig: callee.sig.clone(), env: callee.env.clone(), recv: None }, &shape)
+    true
 }
 
 /// What lint reports a value at: its argument, except that an annotated expression is to UAST the
 /// expression without its annotations, whose parent is no argument. `None` for an elvis.
 fn reported_node(f: &KtFile, value: u32) -> Option<u32> {
     let tree = f.tree;
+    // `fontFamily = ` with nothing after it.
+    if tree.k(value) == K::ValueArgumentName {
+        return None;
+    }
     let mut e = value;
     while tree.k(e) == K::Annotated {
         e = tree.last_child(e)?;

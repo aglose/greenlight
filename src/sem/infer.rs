@@ -1323,7 +1323,7 @@ impl<'a> Sem<'a> {
     /// Extensions named `name` that are members of the implicit receivers around `at` (a DSL
     /// scope's `Modifier.weight`): they come before imported extensions. `Err` when a receiver
     /// around is unknown.
-    fn member_exts(&mut self, at: u32, name: &[u8]) -> Result<Vec<Mem>, Why> {
+    pub(crate) fn member_exts(&mut self, at: u32, name: &[u8]) -> Result<Vec<Mem>, Why> {
         let mut out = Vec::new();
         let n = name_str(name);
         let has_local_ext = self.inner_ext_names().iter().any(|x| &**x == n.as_bytes());

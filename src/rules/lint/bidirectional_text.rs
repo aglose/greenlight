@@ -308,6 +308,9 @@ fn use_site(f: &KtFile, ann: u32) -> Option<Soft> {
 ///   (whose overloads lint skips);
 /// - the superclass constructor call of an object literal.
 ///
+/// And some not at all: the guard of a `when` branch, and what a call has for a callee where that is
+/// not a name (`of(a)(b)`, `{ … }()`), with the receiver in front of it.
+///
 /// Every finding of a check that walks UAST is made as many times.
 pub(super) fn uast_visits(f: &KtFile, n: u32) -> u32 {
     let mut times = 1;
@@ -341,6 +344,14 @@ pub(super) fn uast_visits(f: &KtFile, n: u32) -> u32 {
                         K::ObjectDeclaration if f.tree.parent_of(decl).is_some_and(|l| f.tree.k(l) == K::ObjectLiteral) => times *= 2,
                         _ => {}
                     }
+                }
+            }
+            K::WhenGuard => return 0,
+            K::Call if f.tree.first_child(a) == Some(child) && f.tree.k(child) != K::NameRef => return 0,
+            K::DotQualified | K::SafeQualified if f.tree.first_child(a) == Some(child) => {
+                let selector = f.tree.last_child(a).filter(|&s| s != child && f.tree.k(s) == K::Call);
+                if selector.and_then(|s| f.tree.first_child(s)).is_some_and(|c| f.tree.k(c) != K::NameRef) {
+                    return 0;
                 }
             }
             _ => {}

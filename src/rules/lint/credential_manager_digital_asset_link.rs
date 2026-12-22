@@ -330,7 +330,7 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 /// `ResourceMergerItem.getTextNode`: the text and CDATA children, child elements' text in their
 /// place, an `<xliff:g>` (any `urn:oasis:names:tc:xliff:document:` namespace) as `(example)` or
 /// `${id}` when it has one of those attributes.
-fn text_node(f: &XmlFile, e: u32) -> Vec<u8> {
+pub(super) fn text_node(f: &XmlFile, e: u32) -> Vec<u8> {
     let mut out = Vec::new();
     let mut nodes = f.text_nodes(e).peekable();
     let mut children = f.children(e).peekable();
@@ -375,7 +375,7 @@ fn text_node(f: &XmlFile, e: u32) -> Vec<u8> {
 
 /// `ValueXmlHelper.unescapeResourceString(s, escapeEntities = false, trim = true)`, on UTF-16
 /// units as Java runs it.
-fn unescape_resource_string(s: &[u8]) -> Vec<u8> {
+pub(super) fn unescape_resource_string(s: &[u8]) -> Vec<u8> {
     let s: Vec<u16> = String::from_utf8_lossy(s).encode_utf16().collect();
     let ws = |u: u16| char::from_u32(u as u32).is_some_and(java::is_whitespace);
     let escaped = |i: usize| {
@@ -398,6 +398,11 @@ fn unescape_resource_string(s: &[u8]) -> Vec<u8> {
             end += 1;
         }
         break;
+    }
+    // Only a value with something to rewrite is: a tab between two words is otherwise kept.
+    let rewrite = |i: usize| matches!(s[i], 0x0A | 0x22 | 0x26 | 0x5C) || (i > start && ws(s[i]) && ws(s[i - 1]));
+    if end - start == s.len() && !(start..end).any(rewrite) {
+        return String::from_utf16_lossy(&s).into_bytes();
     }
     let mut out: Vec<u16> = Vec::with_capacity(end - start);
     let (mut quoted, mut prev_ws) = (false, false);

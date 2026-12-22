@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:a="http://schemas.android.com/apk/res/android"
+    xmlns:x="urn:x"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="test.pkg">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    <application>
+        <activity android:name=".Config" android:exported="true">
+            <intent-filter>
+                <action android:name="test.A" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="test.A" />
+                <category android:name="androidx.wear.tiles.category.PROVIDER_CONFIG" />
+                <category name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+                <category android:name=" com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+                <x:category android:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+                <data><category android:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" /></data>
+            </intent-filter>
+            <x:intent-filter>
+                <action android:name="test.A" />
+                <category android:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+            </x:intent-filter>
+        </activity>
+        <activity-alias android:name=".Alias" android:targetActivity=".Config" android:exported="true">
+            <intent-filter><action android:name="test.NAMESPACE" /></intent-filter>
+            <intent-filter><action android:name="test.OTHER_PREFIX" /></intent-filter>
+            <intent-filter><action android:name="test.EMPTY_THEN_NAMESPACE" /></intent-filter>
+            <intent-filter><action android:name="test.BLANK_THEN_NAMESPACE" /></intent-filter>
+            <intent-filter><action android:name="test.FIRST" /></intent-filter>
+            <intent-filter><action android:name="test.SECOND" /></intent-filter>
+            <intent-filter><action android:name="test.APP" /></intent-filter>
+            <intent-filter><action android:name="test.SERVICE" /></intent-filter>
+            <intent-filter><action android:name="test.UNMATCHED_HERE" /></intent-filter>
+            <intent-filter><action android:name="test.SUPPRESSED_HERE" /></intent-filter>
+            <intent-filter><action android:name="test.PREFIXED" /></intent-filter>
+            <intent-filter><action android:name="test.ROUND" /></intent-filter>
+            <intent-filter><action android:name="test.LAYOUT" /></intent-filter>
+            <intent-filter><action android:name="test.a" /></intent-filter>
+            <intent-filter><action android:name="test.&lt;&amp;'é>" /></intent-filter>
+            <intent-filter><action android:name="test.PADDED" /></intent-filter>
+            <intent-filter><action android:name="test.IN_MANIFEST" /></intent-filter>
+            <intent-filter><action android:name=" test.PADDED " /></intent-filter>
+            <intent-filter><action android:name="${applicationId}.PLACEHOLDER" /></intent-filter>
+        </activity-alias>
+        <activity android:name=".Satisfied" android:exported="true">
+            <intent-filter>
+                <action android:name="test.SATISFIED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="test.OTHER" />
+                <action android:name="test.SATISFIED" />
+                <category android:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+            </intent-filter>
+            <intent-filter><action android:name="test.SATISFIED_BY_SUPPRESSED" /></intent-filter>
+            <intent-filter tools:ignore="WearWidgetMissingProviderConfigCategory">
+                <category a:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+                <action a:name="test.SATISFIED_BY_SUPPRESSED" />
+            </intent-filter>
+        </activity>
+        <service android:name=".Service" android:exported="true">
+            <intent-filter>
+                <action android:name="test.SERVICE" />
+                <category android:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+            </intent-filter>
+            <intent-filter><action android:name="test.A" /></intent-filter>
+        </service>
+        <x:activity android:name=".Prefixed" android:exported="true">
+            <intent-filter><action android:name="test.A" /></intent-filter>
+        </x:activity>
+        <activity
+            android:name=".Several"
+            android:exported="true"><intent-filter>
+                <action android:name="test.OTHER" />
+                <action android:name="test.SATISFIED" />
+                <action android:name="test.B" />
+                <action android:name="test.A" />
+            </intent-filter>
+            <intent-filter android:label="@string/a"
+                android:priority="1">
+                <action a:name="test.A" />
+                <action android:name="test.B" />
+            </intent-filter>
+            <intent-filter>
+                <action name="test.A" />
+                <x:action android:name="test.A" />
+                <action />
+                <data><action android:name="test.A" /></data>
+            </intent-filter>
+            <intent-filter>
+                <!-- <action android:name="test.A" /> -->
+                <category android:name="com.google.android.clockwork.tiles.category.PROVIDER_CONFIG" />
+            </intent-filter>
+            <intent-filter />
+        </activity>
+        <activity android:name=".Suppressed" android:exported="true" tools:ignore="WearWidgetMissingProviderConfigCategory">
+            <intent-filter><action android:name="test.A" /></intent-filter>
+        </activity>
+        <activity android:name=".SuppressedByComment" android:exported="true">
+            <!--suppress WearWidgetMissingProviderConfigCategory -->
+            <intent-filter><action android:name="test.A" /></intent-filter>
+            <intent-filter><action android:name="test.A" tools:ignore="WearWidgetMissingProviderConfigCategory" /></intent-filter>
+        </activity>
+        <wearwidget-provider configIntentAction="test.IN_MANIFEST" />
+    </application>
+    <activity android:name=".Outside">
+        <intent-filter><action android:name="test.A" /></intent-filter>
+    </activity>
+    <intent-filter><action android:name="test.A" /></intent-filter>
+</manifest>

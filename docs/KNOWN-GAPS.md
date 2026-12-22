@@ -396,6 +396,26 @@ classpath as lint), with no extra. What it leaves to lint:
 - **Unknowns:** no classpath, an unknown import or supertype, a Java member visible in its
   package only, named arguments to a Java method.
 
+## Wear widget providers (`glance_wear_xml.rs`)
+
+Exact in lint's command-line layout (`tests/fixtures/lint/glance_wear_xml/`). In a Gradle build a
+container's `type`, a provider's `configIntentAction` or an `<action>`'s name may refer to a
+resource whose value lint takes from the module's repository: its variant's source sets (`main`
+first), generated values, the project modules it depends on, then the libraries. greenlight follows
+a reference only to a default (`values/`) definition in the module's own `src/main/res`, which lint
+takes before any other (`gradle`, all 18 of lint's findings). What it leaves to lint (`gap-gradle`,
+which holds little else: 12 of lint's 15 findings missed, no extra):
+
+- **WearWidgetUnrecognizedContainerType, WearWidgetUnsupportedContainerType and
+  WearWidgetDuplicateContainerType** of a type that refers to a resource the module's `main` does not
+  define: one of another module, of `src/debug/res`, of a `resValue`, one only a configuration has
+  (`values-round`), or one nothing defines (a library might). Such a type is a duplicate only of one
+  with the same text. wear-core's own `glance_wear_container_type_large` and `…_small` are known.
+- **WearWidgetMissingProviderConfigCategory** where the action is such a reference; where the provider
+  is in another source set than `main` and the filter is not in the same one (`src/debug/res/xml` with
+  `src/main/AndroidManifest.xml`: not every variant has both); and where a filter of any source set of
+  the module has the action and the category, in a variant lint may not be analysing.
+
 ## `CoreLibDesugaringV1` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/desugar` and

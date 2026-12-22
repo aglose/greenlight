@@ -837,6 +837,10 @@ impl Checker<'_, '_, '_> {
         if is_low_level(fq) {
             return Some(None);
         }
+        // `Unit` is `void` to lint where it is a variable's type, and a class where a call gives it.
+        if fq == "kotlin.Unit" {
+            return None;
+        }
         self.class_name(fq).map(Some)
     }
 
@@ -1933,6 +1937,17 @@ impl Narrowing {
                         let identity = matches!(op, T::EqEqEq | T::ExclEqEq);
                         found.compared(cx, l, r, identity);
                         found.compared(cx, r, l, identity);
+                    } else if op == T::Ident && !is_kotlin_infix(f.op_text(n)) {
+                        // `o isA x` may be a function with a contract too.
+                        found.add(f, n, narrowed_name(f, l), false);
+                        found.add(f, n, narrowed_name(f, r), false);
+                    }
+                }
+                K::Prefix if f.op_kind(n) == T::Excl => {
+                    let Some(value) = tree.last_child(n) else { continue };
+                    let of = cx.sem.type_of(value);
+                    if !matches!(of, Ty::Unknown) && !ty::is_class(&of, "kotlin.Boolean") {
+                        found.add(f, n, narrowed_name(f, value), false);
                     }
                 }
                 K::WhenConditionExpr => {
@@ -1954,6 +1969,8 @@ impl Narrowing {
                         found.add(f, n, narrowed_name(f, value), false);
                     }
                 }
+                K::Call => found.called(cx, n),
+                K::DotQualified | K::SafeQualified | K::ArrayAccess | K::LoopRange => found.read(cx, n),
                 K::Property if is_local(f, n) => {
                     let Some(init) = initializer(f, n) else { continue };
                     if declared_type(f, n).is_none() || same_value(f, init).is_some() {
@@ -2003,6 +2020,44 @@ impl Narrowing {
             return;
         }
         self.add(f, value, Some(name), false);
+    }
+
+    /// A function with a contract may say that what it is called on or with is of some class
+    /// (`returns(true) implies (this@isFoo is Foo)`). Of Kotlin's own only `kotlin.test` does; what
+    /// `require(…)` is given is in the file.
+    fn called(&mut self, cx: &mut Typed, call: u32) {
+        let f = cx.f;
+        let mut values: Vec<Option<&str>> = value_args(f, call).filter_map(|a| arg_expression(f, a)).map(|e| narrowed_name(f, e)).collect();
+        values.push(receiver_of(f, call).map_or(Some("this"), |r| narrowed_name(f, r)));
+        if values.iter().all(Option::is_none) {
+            return;
+        }
+        let may_say = |s: &Sig| s.flags & flag::CONTRACT != 0 && (s.decl.is_some() || !s.owner.starts_with("kotlin") || &*s.owner == "kotlin.test");
+        if cx.sem.call_cands(call).is_ok_and(|cands| cands.iter().any(|c| may_say(&c.sig))) {
+            for name in values {
+                self.add(f, call, name, false);
+            }
+        }
+    }
+
+    /// What a `MutableList<in Foo>` gives is no `Foo`, as the resolver has it: neither is what is
+    /// read from it known, nor the elements of a loop over it.
+    fn read(&mut self, cx: &mut Typed, access: u32) {
+        let f = cx.f;
+        let tree = f.tree;
+        let Some(from) = tree.first_child(access) else { return };
+        let of = cx.sem.type_of(from);
+        if !matches!(&of, Ty::Class { args, .. } if args.iter().any(|a| a.variance == Variance::In)) {
+            return;
+        }
+        // A `Class<in Foo>` itself is one the detector names.
+        if !ty::is_class(&of, CLASS) {
+            self.add(f, access, narrowed_name(f, from), false);
+        }
+        if let Some(selector) = tree.last_child(access).filter(|_| matches!(tree.k(access), K::DotQualified | K::SafeQualified)) {
+            let name = if tree.k(selector) == K::Call { tree.first_child(selector) } else { Some(selector) };
+            self.add(f, access, name.and_then(|n| narrowed_name(f, n)), false);
+        }
     }
 
     fn assigned(&mut self, f: &KtFile, assignment: u32, to: u32, value: u32) {
@@ -2143,6 +2198,11 @@ fn is_null_there(f: &KtFile, e: u32, name: &str) -> bool {
         n = p;
     }
     false
+}
+
+/// Kotlin's own infix functions, which say nothing of a value's class.
+fn is_kotlin_infix(name: &[u8]) -> bool {
+    matches!(name, b"to" | b"and" | b"or" | b"xor" | b"shl" | b"shr" | b"ushr" | b"until" | b"downTo" | b"step" | b"zip" | b"union" | b"intersect" | b"subtract" | b"matches")
 }
 
 /// The name a value is smart cast by: its own, or the last of a chain.
@@ -2622,6 +2682,11 @@ fn is_type_name(s: &str) -> bool {
         "protected", "public", "return", "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "void",
         "volatile", "while", "_",
     ];
+    // `int` is a type, and `a.int` none.
+    const PRIMITIVES: &[&str] = &["boolean", "byte", "char", "double", "float", "int", "long", "short"];
+    if s.contains('.') && s.split('.').any(|part| PRIMITIVES.contains(&part)) {
+        return false;
+    }
     s.split('.').all(|part| {
         let mut c = part.chars();
         c.next().is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | '$')) && c.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$')) && !KEYWORDS.contains(&part)

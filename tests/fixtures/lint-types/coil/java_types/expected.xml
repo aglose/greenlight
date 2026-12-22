@@ -1,0 +1,1728 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;java_types&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="java_types"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.sumOf { x ?: error(&quot;sumOf elvis&quot;) }"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="25"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.sumOf { if (x == null) error(&quot;sumOf if&quot;); 1 }"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="26"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.sumOf { if (x == null) error(&quot;sumOf if else&quot;) else 1L }"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="27"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.maxOf { x ?: error(&quot;maxOf elvis&quot;) }"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="29"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.flatMap { error(&quot;flatMap&quot;) }"
+        errorLine2="                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="31"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        sq.flatMap { error(&quot;flatMap sq&quot;) }"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="32"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        arr.flatMap { error(&quot;flatMap arr&quot;) }"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="33"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.flatMap { listOf(x ?: error(&quot;flatMap elvis&quot;)) }"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="34"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.flatMapTo(mutableListOf&lt;Int>()) { error(&quot;flatMapTo&quot;) }"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="36"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.sumBy { error(&quot;sumBy&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="37"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.maxOfWith(naturalOrder&lt;Int>()) { error(&quot;maxOfWith&quot;) }"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="38"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.maxBy { error(&quot;maxBy&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="39"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.sortedBy { error(&quot;sortedBy&quot;) }"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="40"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.sortedWith { _, _ -> error(&quot;sortedWith&quot;) }"
+        errorLine2="                                ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="41"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.groupBy { error(&quot;groupBy&quot;) }"
+        errorLine2="                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="42"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.reduce { _, _ -> error(&quot;reduce&quot;) }"
+        errorLine2="                            ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="43"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.runningFold(1) { _, _ -> error(&quot;runningFold&quot;) }"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="44"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.map { error(&quot;map&quot;) }"
+        errorLine2="                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="45"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.mapNotNull { error(&quot;mapNotNull&quot;) }"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="46"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.onEach { error(&quot;onEach&quot;) }"
+        errorLine2="                    ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="47"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.find { error(&quot;find&quot;) }"
+        errorLine2="                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="48"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.first { error(&quot;first&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="49"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.count { error(&quot;count&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="50"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.zip(bs) { _, _ -> error(&quot;zip&quot;) }"
+        errorLine2="                             ~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="51"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.zipWithNext { _, _ -> error(&quot;zwn&quot;) }"
+        errorLine2="                                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="52"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.chunked(1) { error(&quot;chunked&quot;) }"
+        errorLine2="                        ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="53"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.filterIndexed { _, _ -> error(&quot;fi&quot;) }"
+        errorLine2="                                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="54"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.takeWhile { error(&quot;tw&quot;) }"
+        errorLine2="                       ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="55"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.dropLastWhile { error(&quot;dl&quot;) }"
+        errorLine2="                           ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="56"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.elementAtOrElse(1) { error(&quot;eaoe&quot;) }"
+        errorLine2="                                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="57"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.getOrElse(1) { error(&quot;goe&quot;) }"
+        errorLine2="                          ~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="58"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.ifEmpty { error(&quot;ifEmpty&quot;) }"
+        errorLine2="                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="59"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.forEach { b -> b.let { error(&quot;nest&quot;) } }"
+        errorLine2="                                  ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="60"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bs.use { error(&quot;use&quot;) }"
+        errorLine2="                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="61"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        m.flatMap { error(&quot;m flatMap&quot;) }"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="62"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        m.map { error(&quot;m map&quot;) }"
+        errorLine2="                ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="64"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        ap(b) { i -> error(&quot;ap i&quot;) }"
+        errorLine2="                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="70"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        aq(b, 1) { error(&quot;aq&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="72"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        aq(b, 1L) { error(&quot;aq L&quot;) }"
+        errorLine2="                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="73"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        ar(b, &quot;&quot;) { error(&quot;ar&quot;) }"
+        errorLine2="                    ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="74"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        ar(b, 1) { error(&quot;ar 1&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="75"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.runCatching { error(&quot;rc&quot;) }.recover { error(&quot;rec&quot;) }.fold({ error(&quot;f1&quot;) }, { error(&quot;f2&quot;) })"
+        errorLine2="                        ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="78"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.let { error(&quot;let&quot;) }.let { error(&quot;let let&quot;) }"
+        errorLine2="                ~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="79"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.also { it.let { error(&quot;also&quot;) } }.apply { error(&quot;app&quot;) }"
+        errorLine2="                          ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="80"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.also { it.let { error(&quot;also&quot;) } }.apply { error(&quot;app&quot;) }"
+        errorLine2="                                                    ~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="80"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.listener(onStart = { error(&quot;ls&quot;) }, onSuccess = { _, _ -> error(&quot;lsu&quot;) })"
+        errorLine2="                               ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="81"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.listener(onStart = { error(&quot;ls&quot;) }, onSuccess = { _, _ -> error(&quot;lsu&quot;) })"
+        errorLine2="                                                                    ~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="81"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.target({ error(&quot;t1&quot;) }, { error(&quot;t2&quot;) }, { error(&quot;t3&quot;) })"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="82"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.target({ error(&quot;t1&quot;) }, { error(&quot;t2&quot;) }, { error(&quot;t3&quot;) })"
+        errorLine2="                                    ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="82"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.target({ error(&quot;t1&quot;) }, { error(&quot;t2&quot;) }, { error(&quot;t3&quot;) })"
+        errorLine2="                                                     ~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="82"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        b.apply { data(bs.sumOf { error(&quot;in apply&quot;) }) }"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Ambiguous.kt"
+            line="84"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        n3 { _, _ -> error(&quot;n3&quot;) }"
+        errorLine2="                     ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="58"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        n6(null, null) { error(&quot;n6&quot;) }"
+        errorLine2="                         ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="61"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        n8(null) { error(&quot;n8&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="63"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        n10 { error(&quot;n10&quot;) }"
+        errorLine2="              ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="65"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        n11 { error(&quot;n11&quot;) }"
+        errorLine2="              ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="66"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        a1(null) { error(&quot;a1&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="67"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        a4(null) { error(&quot;a4&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="70"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        a5(null) { error(&quot;a5&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="71"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        a8(null) { error(&quot;a8&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="74"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        a9(null, lazyOf(b)) { error(&quot;a9&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="75"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        d1 { error(&quot;d1&quot;) }"
+        errorLine2="             ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="80"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        d2({ }) { error(&quot;d2&quot;) }"
+        errorLine2="                  ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="81"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        d3(Builder::class.java) { error(&quot;d3&quot;) }"
+        errorLine2="                                  ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="82"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        d4(Builder::class) { error(&quot;d4&quot;) }"
+        errorLine2="                             ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="83"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        d6(null) { error(&quot;d6&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="84"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        d7(listOf()) { error(&quot;d7&quot;) }"
+        errorLine2="                       ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="85"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        d8({ TODO() }) { error(&quot;d8&quot;) }"
+        errorLine2="                         ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="86"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        x2.go { error(&quot;x2&quot;) }"
+        errorLine2="                ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="87"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        x2.In().go { error(&quot;x2In&quot;) }"
+        errorLine2="                     ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="88"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        xo.go { error(&quot;xo&quot;) }"
+        errorLine2="                ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="90"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        xi.go { error(&quot;xi&quot;) }"
+        errorLine2="                ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="91"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        x2.v.ext { error(&quot;x2v&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="93"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        xo.v.ext { error(&quot;xov&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="94"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        m2.tk(b) { error(&quot;m2tk&quot;) }"
+        errorLine2="                   ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="99"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        m2.rt { error(&quot;m2rt&quot;) }"
+        errorLine2="                ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="100"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        Bin&lt;Builder>().go { error(&quot;bin&quot;) }"
+        errorLine2="                            ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="101"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        Bout&lt;Builder>().go { error(&quot;bout&quot;) }"
+        errorLine2="                             ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="102"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        B2&lt;Bin&lt;Nothing>, Builder>().go { error(&quot;B2Bin&quot;) }"
+        errorLine2="                                         ~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="105"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        B2&lt;Bout&lt;Nothing>, Builder>().go { error(&quot;B2Bout&quot;) }"
+        errorLine2="                                          ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="106"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        Pair(emptyList&lt;Nothing>(), b).any { error(&quot;pair empty&quot;) }"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="110"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        anon.load(1f) { error(&quot;anon load&quot;) }"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="118"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        object : ImageView(c) {}.load(1f) { error(&quot;anon3 load&quot;) }"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="121"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        object : ImageView(c) { init { load(1f) { error(&quot;anon init&quot;) } ; this.load(1f) { error(&quot;anon this&quot;) } } }"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="122"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        object : ImageView(c) { init { load(1f) { error(&quot;anon init&quot;) } ; this.load(1f) { error(&quot;anon this&quot;) } } }"
+        errorLine2="                                                                                         ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="122"
+            column="90"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        class LocImageView : ImageView(c) { fun q() { load(1f) { error(&quot;loc implicit&quot;) } } }"
+        errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="123"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        LocImageView().load(1f) { error(&quot;loc&quot;) }"
+        errorLine2="                                  ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="124"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        ImageViewLoc().ld(b) { error(&quot;loc ld&quot;) }"
+        errorLine2="                               ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="127"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        lf(b) { error(&quot;local fun&quot;) }"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="130"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        if (bn != null) bn.ext { error(&quot;bn&quot;) }"
+        errorLine2="                                 ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="134"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bn.ext { error(&quot;bn2&quot;) }"
+        errorLine2="                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="135"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        bn.any { error(&quot;bn3&quot;) }"
+        errorLine2="                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="136"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        un.ext { error(&quot;un&quot;) }"
+        errorLine2="                 ~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="138"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        listOf(b, null).ext { error(&quot;mix4&quot;) }"
+        errorLine2="                              ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="144"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        arrayOf(b, null).ext { error(&quot;mix5&quot;) }"
+        errorLine2="                               ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="145"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        arrayOfNulls&lt;Builder>(1).ext { error(&quot;arrn&quot;) }"
+        errorLine2="                                       ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="146"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="        emptyArray&lt;Builder>().ext { error(&quot;arre&quot;) }"
+        errorLine2="                                    ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="147"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="class ImageViewOuter { inner class L { fun load(b: () -> Unit) = Unit; fun k() { load { error(&quot;in outer&quot;) }; this.load { error(&quot;in outer this&quot;) } } }"
+        errorLine2="                                                                                        ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="151"
+            column="89"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="class ImageViewOuter { inner class L { fun load(b: () -> Unit) = Unit; fun k() { load { error(&quot;in outer&quot;) }; this.load { error(&quot;in outer this&quot;) } } }"
+        errorLine2="                                                                                                                         ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="151"
+            column="122"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="  interface N { fun load(b: () -> Unit) = Unit } ; object O : N { fun k() = load { error(&quot;obj&quot;) } } ; enum class E : N { A; fun k() = load { error(&quot;enum&quot;) } }"
+        errorLine2="                                                                                   ~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="152"
+            column="84"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="  interface N { fun load(b: () -> Unit) = Unit } ; object O : N { fun k() = load { error(&quot;obj&quot;) } } ; enum class E : N { A; fun k() = load { error(&quot;enum&quot;) } }"
+        errorLine2="                                                                                                                                             ~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="152"
+            column="142"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="  fun k(l: L, n: N) { l.load { error(&quot;l&quot;) }; n.load { error(&quot;n&quot;) }; O.load { error(&quot;O&quot;) }; E.A.load { error(&quot;E&quot;) }; object : N {}.load { error(&quot;anon N&quot;) } ; object : N { fun z() = load { error(&quot;anon N z&quot;) } } } }"
+        errorLine2="                               ~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="153"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="  fun k(l: L, n: N) { l.load { error(&quot;l&quot;) }; n.load { error(&quot;n&quot;) }; O.load { error(&quot;O&quot;) }; E.A.load { error(&quot;E&quot;) }; object : N {}.load { error(&quot;anon N&quot;) } ; object : N { fun z() = load { error(&quot;anon N z&quot;) } } } }"
+        errorLine2="                                                      ~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="153"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="  fun k(l: L, n: N) { l.load { error(&quot;l&quot;) }; n.load { error(&quot;n&quot;) }; O.load { error(&quot;O&quot;) }; E.A.load { error(&quot;E&quot;) }; object : N {}.load { error(&quot;anon N&quot;) } ; object : N { fun z() = load { error(&quot;anon N z&quot;) } } } }"
+        errorLine2="                                                                             ~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="153"
+            column="78"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="  fun k(l: L, n: N) { l.load { error(&quot;l&quot;) }; n.load { error(&quot;n&quot;) }; O.load { error(&quot;O&quot;) }; E.A.load { error(&quot;E&quot;) }; object : N {}.load { error(&quot;anon N&quot;) } ; object : N { fun z() = load { error(&quot;anon N z&quot;) } } } }"
+        errorLine2="                                                                                                      ~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="153"
+            column="103"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="  fun k(l: L, n: N) { l.load { error(&quot;l&quot;) }; n.load { error(&quot;n&quot;) }; O.load { error(&quot;O&quot;) }; E.A.load { error(&quot;E&quot;) }; object : N {}.load { error(&quot;anon N&quot;) } ; object : N { fun z() = load { error(&quot;anon N z&quot;) } } } }"
+        errorLine2="                                                                                                                                         ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="153"
+            column="138"/>
+    </issue>
+
+    <issue
+        id="CoilErrorFunction"
+        severity="Warning"
+        message="Using `kotlin.error()` inside `ImageRequest.Builder`. Did you mean to use Coil&apos;s `error()` extension function to set an error image? If yes, import `coil3.request.error` instead."
+        category="Correctness"
+        priority="6"
+        summary="Kotlin stdlib `error()` used inside ImageRequest.Builder"
+        explanation="Using Kotlin&apos;s stdlib `error()` function inside an `ImageRequest.Builder` lambda&#xA;(such as in `ImageView.load { }`) will throw an `IllegalStateException`&#xA;at runtime instead of setting an error image.&#xA;&#xA;This is likely a mistake caused by not importing `coil3.request.error`.&#xA;By default, the compiler will resolve the `error()`function call to&#xA;`kotlin.error()` if `coil3.request.error` is not imported.&#xA;&#xA;**Wrong:**&#xA;```kotlin&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is kotlin.error() - throws an exception!&#xA;}&#xA;```&#xA;&#xA;**Correct:**&#xA;```kotlin&#xA;import coil3.request.error&#xA;&#xA;imageView.load(url) {&#xA;    error(R.drawable.error) // This is coil3.request.error() - sets the error image.&#xA;}&#xA;```"
+        errorLine1="  fun k(l: L, n: N) { l.load { error(&quot;l&quot;) }; n.load { error(&quot;n&quot;) }; O.load { error(&quot;O&quot;) }; E.A.load { error(&quot;E&quot;) }; object : N {}.load { error(&quot;anon N&quot;) } ; object : N { fun z() = load { error(&quot;anon N z&quot;) } } } }"
+        errorLine2="                                                                                                                                                                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Types.kt"
+            line="153"
+            column="188"/>
+    </issue>
+
+</issues>

@@ -37,7 +37,7 @@ use crate::classpath::class_flags;
 use crate::rules::prelude::*;
 use crate::sem::infer::{Cand, Qual};
 use crate::sem::stub::flag;
-use crate::sem::ty::{self, Null, Ty};
+use crate::sem::ty::{self, Null, Ty, Variance};
 use crate::sem::{Cls, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
@@ -108,13 +108,14 @@ fn is_kotlin_error(cx: &mut Typed, call: u32) -> bool {
     }
     let around = smart_casts::implicit_receivers(cx, call);
     let also: Vec<Ty> = checked.iter().filter(|c| around.iter().any(|r| may_be(cx, r, c))).map(|c| c.ty.clone()).collect();
+    let casts: Vec<(Ty, Ty)> = checked.iter().map(|c| (c.value.clone(), c.ty.clone())).collect();
     let mut types = vec![given.clone()];
     if let Some(e) = e.filter(|&e| given.is_none() && cx.f.tree.descendants(e).chain([e]).any(|n| matches!(cx.f.tree.k(n), K::NameRef | K::This))) {
         let ty = cx.sem.flow_type(e).ty;
         types.extend((ty != Ty::Unknown).then(|| Some(ty::with_null(ty.clone(), Null::NotNull))));
         types.extend(checked.iter().filter(|c| may_be(cx, &ty, c)).map(|c| Some(ty::with_null(c.ty.clone(), Null::NotNull))));
     }
-    types.into_iter().all(|t| cx.sem.past_inapplicable(call, t, &also).is_some_and(|s| stdlib(&s)))
+    types.into_iter().all(|t| cx.sem.past_inapplicable(call, t, &also, &casts).is_some_and(|s| stdlib(&s)))
 }
 
 /// The type of an argument `R.drawable.x` whose `R` nothing declares: an Android build generates
@@ -168,21 +169,21 @@ fn call_of(f: &KtFile, lambda: u32) -> Option<u32> {
     (f.tree.k(call) == K::Call).then_some(call)
 }
 
-/// Whether every function a call can mean makes it one the detector knows.
+/// Whether the function a call means makes it one the detector knows.
 fn is_builder_call(cx: &mut Typed, call: u32) -> bool {
-    let Some(cands) = cx.sem.callees(call) else { return false };
+    // (Of several, lint may find none: `list.sumOf { error("x") }` is ambiguous.)
+    let Some([c]) = cx.sem.callees(call).and_then(|c| <[Cand; 1]>::try_from(c).ok()) else { return false };
     if smart_casts::may_rebind(cx, call) {
         return false;
     }
-    let receiver = cx.sem.call_receiver(call);
+    if by_signature(cx, &c.sig) {
+        return true;
+    }
     let checked = smart_casts::checked(cx, call);
-    cands.iter().all(|c| {
-        by_signature(cx, &c.sig)
-            || match receiver {
-                Some(r) => by_receiver(cx, r, c, &checked),
-                None => c.recv.as_ref().is_some_and(|t| of_receiver(&c.sig, t) && !is_other(cx, &c.sig, t, &checked)),
-            }
-    })
+    match cx.sem.call_receiver(call) {
+        Some(r) => by_receiver(cx, r, &c, &checked),
+        None => c.recv.as_ref().is_some_and(|t| of_receiver(cx, &c.sig, t) && !is_other(cx, &c.sig, t, &checked)),
+    }
 }
 
 /// By the types the function declares.
@@ -191,7 +192,7 @@ fn by_signature(cx: &mut Typed, s: &Sig) -> bool {
         return false;
     }
     let result = Some(&s.ret).filter(|_| s.kind != SigKind::Ctor);
-    s.params.iter().map(|p| &p.ty).chain(result).chain(&s.recv).any(|t| mentions(t, BUILDER) && !is_value_class(cx, t))
+    s.params.iter().map(|p| &p.ty).chain(result).chain(&s.recv).any(|t| mentions(cx, t, BUILDER) && !is_value_class(cx, t))
 }
 
 /// Whether a function has what is in `t` in place of it: `Result<ImageRequest.Builder>` is an `Object`.
@@ -204,8 +205,8 @@ fn is_value_class(cx: &mut Typed, t: &Ty) -> bool {
 }
 
 /// Whether a function on a receiver of type `t` is one the detector knows.
-fn of_receiver(s: &Sig, t: &Ty) -> bool {
-    mentions(t, BUILDER) || (&*s.name == "load" && s.flags & flag::FN_INVOKE == 0 && mentions(t, IMAGE_VIEW))
+fn of_receiver(cx: &mut Typed, s: &Sig, t: &Ty) -> bool {
+    mentions(cx, t, BUILDER) || (&*s.name == "load" && s.flags & flag::FN_INVOKE == 0 && mentions(cx, t, IMAGE_VIEW))
 }
 
 /// Whether a value of type `t` may be a `checked.ty` too. (The compiler takes the word of an `is`
@@ -216,7 +217,7 @@ fn may_be(cx: &mut Typed, t: &Ty, checked: &Checked) -> bool {
 
 /// Whether a receiver of type `t` may be smart cast to a type the detector does not know.
 fn is_other(cx: &mut Typed, s: &Sig, t: &Ty, checked: &[Checked]) -> bool {
-    checked.iter().any(|c| !of_receiver(s, &c.ty) && may_be(cx, t, c))
+    checked.iter().any(|c| !of_receiver(cx, s, &c.ty) && may_be(cx, t, c))
 }
 
 /// By the type of the receiver `r` as it is written before the call.
@@ -234,19 +235,44 @@ fn by_receiver(cx: &mut Typed, r: u32, c: &Cand, checked: &[Checked]) -> bool {
         _ => false,
     };
     if !stable || matches!(cx.sem.qualifier(r), Qual::Class(_)) {
-        return of_receiver(&c.sig, t);
+        return of_receiver(cx, &c.sig, t);
     }
     // A member is called on the type the value is declared with where that has it.
     let narrowed = cx.sem.flow_type(e).ty;
-    of_receiver(&c.sig, &narrowed) && !is_other(cx, &c.sig, &narrowed, checked) && (c.sig.recv.is_some() || of_receiver(&c.sig, &cx.sem.plain_type(e)))
+    let declared = if c.sig.recv.is_some() { narrowed.clone() } else { cx.sem.plain_type(e) };
+    of_receiver(cx, &c.sig, &narrowed) && !is_other(cx, &c.sig, &narrowed, checked) && of_receiver(cx, &c.sig, &declared)
 }
 
 /// Whether the canonical text of a type has `name` in it (in one of the classes it names).
-fn mentions(t: &Ty, name: &str) -> bool {
-    match t {
-        // A function of more than 22 parameters is a `FunctionN` of its result.
-        Ty::Class { args, .. } if ty::is_fn_class(ty::fq_of(t).unwrap_or_default()) && args.len() > 22 => args.last().is_some_and(|a| mentions(&a.ty, name)),
-        Ty::Class { fq, args, .. } => fq.contains(name) || args.iter().any(|a| mentions(&a.ty, name)),
-        _ => false,
+fn mentions(cx: &mut Typed, t: &Ty, name: &str) -> bool {
+    let Ty::Class { fq, args, suspend_fn, .. } = t else { return false };
+    let function = ty::is_fn_class(fq);
+    // A function of more than 22 parameters is a `FunctionN` of its result.
+    if function && args.len() > 22 {
+        return args.last().is_some_and(|a| mentions(cx, &a.ty, name));
     }
+    if fq.contains(name) {
+        return true;
+    }
+    // The type arguments that Java has: none where one is `Nothing` (`Builder.() -> Nothing` is a
+    // `Function1`), nor one projected against the parameter's variance (`List<in Builder>`), nor the
+    // `in` one of an array, which is an `Object[]`.
+    let mut found = false;
+    for (i, a) in args.iter().enumerate() {
+        let declared = cx.sem.decl_variance(fq, i, args.len());
+        let result = *suspend_fn && i + 1 == args.len();
+        match &a.ty {
+            Ty::Class { fq, null, .. } if &**fq == "kotlin.Nothing" && !result && (declared != Variance::In || *null == Null::Nullable) => return false,
+            // (It may be `Nothing?`: `Pair(null, builder)`.)
+            Ty::Unknown if a.variance != Variance::Star => return false,
+            _ => {}
+        }
+        let kept = match a.variance {
+            Variance::In => declared != Variance::Out && &**fq != "kotlin.Array",
+            Variance::Out => declared != Variance::In,
+            _ => true,
+        };
+        found |= kept && mentions(cx, &a.ty, name);
+    }
+    found
 }

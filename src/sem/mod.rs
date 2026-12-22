@@ -1962,6 +1962,13 @@ impl<'a> Sem<'a> {
         }
     }
 
+    /// `name` of `context(name: Type)` before a function or property.
+    fn context_param_named(&self, owner: u32, name: &[u8]) -> Option<u32> {
+        let f = self.f;
+        let list = f.tree.child(f.tree.child(owner, K::ModifierList)?, K::ContextReceiverList)?;
+        f.tree.children(list).find(|&p| f.tree.k(p) == K::ValueParameter && f.name(p).map(name_b) == Some(name_b(name)))
+    }
+
     fn param_named(&self, owner: u32, name: &[u8]) -> Option<u32> {
         let f = self.f;
         let list = f.tree.child(owner, K::ValueParameterList)?;
@@ -2131,7 +2138,7 @@ impl<'a> Sem<'a> {
                     if !in_signature {
                         cur.stage = 1;
                         // (In a default value too the name is a later parameter's: an error.)
-                        if let Some(prm) = self.param_named(p, name) {
+                        if let Some(prm) = self.param_named(p, name).or_else(|| self.context_param_named(p, name)) {
                             return Some(Level::Locals(vec![Local::Var(prm)]));
                         }
                     }
@@ -2152,6 +2159,9 @@ impl<'a> Sem<'a> {
                 K::Property => {
                     if f.tree.k(from) != K::TypeReference && f.tree.k(from) != K::ModifierList {
                         cur.stage = 1;
+                        if let Some(prm) = self.context_param_named(p, name) {
+                            return Some(Level::Locals(vec![Local::Var(prm)]));
+                        }
                     }
                 }
                 K::For => {

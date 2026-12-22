@@ -286,6 +286,8 @@ pub(super) fn is_visited(cx: &mut Typed, n: u32) -> bool {
         let seen = match tree.k(p) {
             K::Call => tree.first_child(p) != Some(child) || tree.k(child) == K::NameRef,
             K::WhenGuard => false,
+            // Only a local one is a declaration.
+            K::DestructuringDeclaration => !tree.parent_of(p).is_some_and(|b| matches!(tree.k(b), K::File | K::ClassBody)),
             K::PropertyAccessor => {
                 let property = tree.parent_of(p);
                 let class = property.and_then(|p| tree.parent_of(p)).and_then(|b| tree.parent_of(b));

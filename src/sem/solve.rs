@@ -175,7 +175,7 @@ impl<'a> Sem<'a> {
     // --- types common to several ------------------------------------------------------------
 
     /// The declaration-site variance of the `i`-th type parameter of the class `fq` (of `n`).
-    fn decl_variance(&mut self, fq: &str, i: usize, n: usize) -> Variance {
+    pub(crate) fn decl_variance(&mut self, fq: &str, i: usize, n: usize) -> Variance {
         if ty::is_fn_class(fq) {
             return if i + 1 == n { Variance::Out } else { Variance::In };
         }
@@ -397,8 +397,9 @@ impl<'a> Sem<'a> {
                 K::Property => {
                     return !(psi::initializer(f, p) == Some(e) && super::stub::receiver_and_type(f, p).1.is_none());
                 }
+                // (What an anonymous function returns may be expected of it, as of a lambda.)
                 K::Fun => {
-                    return !(psi::body_block(f, p).is_none() && psi::body_expression(f, p) == Some(e) && super::stub::receiver_and_type(f, p).1.is_none());
+                    return !(f.name(p).is_some() && psi::body_block(f, p).is_none() && psi::body_expression(f, p) == Some(e) && super::stub::receiver_and_type(f, p).1.is_none());
                 }
                 K::Block => {
                     if f.tree.last_child(p) != Some(e) {

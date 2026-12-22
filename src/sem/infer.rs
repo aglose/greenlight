@@ -853,7 +853,7 @@ impl<'a> Sem<'a> {
                 }
                 K::DestructuringEntry => match f.tree.child(n, K::TypeReference) {
                     Some(t) => self.type_of_ref(t),
-                    None => Ty::Unknown,
+                    None => self.component_type(n),
                 },
                 _ => Ty::Unknown,
             },
@@ -866,6 +866,24 @@ impl<'a> Sem<'a> {
                 }
             }
             Local::Fun(_) | Local::Class(_) | Local::Field => Ty::Unknown,
+        }
+    }
+
+    /// The type of a variable of `val (a, b) = value`: what the `componentN` of `value`'s class
+    /// returns, where that is a member that is declared. Those the compiler makes for a data class
+    /// of the project, and extensions (`List`'s), are left unknown.
+    fn component_type(&mut self, entry: u32) -> Ty {
+        let f = self.f;
+        let Some(value) = psi::destructured(f, entry) else { return Ty::Unknown };
+        let Some(i) = f.tree.parent_of(entry).and_then(|d| f.tree.children(d).filter(|&c| f.tree.k(c) == K::DestructuringEntry).position(|c| c == entry)) else { return Ty::Unknown };
+        let t = self.type_of(value);
+        if !matches!(t, Ty::Class { null: Null::NotNull, .. }) {
+            return Ty::Unknown;
+        }
+        let (mems, complete) = self.members(&t, &format!("component{}", i + 1));
+        match mems.as_slice() {
+            [m] if complete && m.sig.kind == SigKind::Fun && m.sig.recv.is_none() && m.sig.params.is_empty() && m.sig.tparams.is_empty() => ty::subst(&m.sig.ret, &m.env),
+            _ => Ty::Unknown,
         }
     }
 

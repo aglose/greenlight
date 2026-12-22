@@ -299,6 +299,31 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
   integers and characters: `AutoboxingStateCreation` misses a value built with any other infix
   call.
 
+## constraintlayout-compose's checks (`constraintlayout_compose.rs`)
+
+Measured against lint 9.6 with constraintlayout-compose 1.1.2: 441 of 516 findings, none that lint
+does not report. What is left to lint (`missed.txt` in the cases) is mostly where a type or a callee
+is not known:
+
+- **IncorrectReferencesDeclaration** (236 of 290) reports only where every argument is known to be
+  a `String`. Not known are, among others, a delegated property (`val id by lazy { "a" }`), a call
+  of an infix function or of a declared unary operator, a call of a lambda (`{ "a" }()`),
+  `this@function`, `super.toString()`, and a destructured variable whose `componentN` is an
+  extension or that of a data class of the project, or that is a loop's or a lambda's parameter. A
+  call in a `run { … }` that is a property's value in a local class, an anonymous object or an enum
+  entry is not resolved either.
+- **IncorrectMatchParentUsage** (89 of 94) and **IncorrectChainMarginsUsage** (116 of 132) need the
+  references' types too, to know which `constrain` is called: destructuring a `List` or an `Array`
+  of references (`val (a, b) = references`) hides them. `this@function.createHorizontalChain(…)` is
+  not resolved. A chain of a variable declared as `LayoutReference` is not judged where the
+  function asks for the type of anything (`r is ConstrainedLayoutReference`).
+- **All three** say nothing where the declaration around asks for the type of a `this` or of a
+  variable that is one (`val self = this`), casts it or compares it (`this === other`): by the
+  smart cast, a call may be of another class.
+- lint reports a finding in the default value of a `val` parameter of a constructor, or in the
+  arguments of an anonymous object's superclass, twice at one place; greenlight once.
+- Code that does not compile (a name or an overload that does not resolve) is not judged.
+
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 
 Each was ported fixtures-first against lint 9.6 and adversarially reviewed; none reports a finding

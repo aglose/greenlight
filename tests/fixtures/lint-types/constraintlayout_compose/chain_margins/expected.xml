@@ -1,0 +1,1664 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;chain_margins&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="chain_margins"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b, c)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="17"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b, c)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="17"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b, c)"
+        errorLine2="                                    ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="17"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b, c)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="33"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b, c)"
+        errorLine2="                                    ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="33"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="52"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="52"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="67"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="67"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="79"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="79"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createVerticalChain(a, b)"
+        errorLine2="                            ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="101"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createVerticalChain(a, b)"
+        errorLine2="                               ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="101"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createVerticalChain(a, b)"
+        errorLine2="                               ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="113"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="126"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="138"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="158"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="158"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b, chainStyle = ChainStyle.Packed)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="174"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, *refs, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="190"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, (b))"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="206"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, createRefFor(&quot;b&quot;), c)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="218"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, abstract, c)"
+        errorLine2="                                           ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="226"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, any as ConstrainedLayoutReference, c)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="238"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="            createHorizontalChain(a, any)"
+        errorLine2="                                  ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="247"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, vertical, c)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="257"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="265"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="274"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(b, a)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="275"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createVerticalChain(a, b)"
+        errorLine2="                            ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="276"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b, a)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="285"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b, a)"
+        errorLine2="                                    ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="285"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a.withChainParams(8.dp), b)"
+        errorLine2="                                                       ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="296"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a.withHorizontalChainParams(8.dp), b)"
+        errorLine2="                                                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="308"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="321"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="342"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="372"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="381"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="399"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="408"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="446"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="458"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="480"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        val chain = createHorizontalChain(a, b)"
+        errorLine2="                                          ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="491"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        if (condition) createHorizontalChain(a, b)"
+        errorLine2="                                             ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="513"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="                createHorizontalChain(a, b)"
+        errorLine2="                                      ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="523"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        this@blocks.createHorizontalChain(a, b)"
+        errorLine2="                                          ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="547"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="556"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="564"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="595"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a, b)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="624"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createVerticalChain(button, text, image, chainStyle = ChainStyle.Spread)"
+        errorLine2="                        ~~~~~~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="635"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createVerticalChain(button, text, image, chainStyle = ChainStyle.Spread)"
+        errorLine2="                                ~~~~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="635"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(button, text)"
+        errorLine2="                              ~~~~~~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="656"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(button, text, single)"
+        errorLine2="                                  ~~~~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="682"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(button, text, single)"
+        errorLine2="                                        ~~~~~~">
+        <location
+            file="src/test/pkg/Chains.kt"
+            line="682"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="12"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="22"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="32"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="43"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="53"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="63"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="74"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="83"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="93"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="103"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="113"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="123"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="133"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="143"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="153"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="164"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="174"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="183"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="193"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="202"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="212"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="231"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="241"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(c, d)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="251"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(c, d)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="260"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(c, e)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Obtained.kt"
+            line="281"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(&quot;name&quot;, a, b)"
+        errorLine2="                                      ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="30"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, 1)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="38"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="46"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="54"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="62"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(refs.a, b)"
+        errorLine2="                                      ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="91"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(nullable!!, b)"
+        errorLine2="                                          ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="104"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="            createHorizontalChain(nullable, b)"
+        errorLine2="                                            ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="113"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(c, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="123"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(c, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="132"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(`a`, b)"
+        errorLine2="                              ~~~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="140"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, missing, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="159"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="167"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Others.kt"
+            line="175"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    val chain = createHorizontalChain(a, b, c, chainStyle = ChainStyle.Packed)"
+        errorLine2="                                      ~">
+        <location
+            file="src/test/pkg/Usual.kt"
+            line="16"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    val chain = createHorizontalChain(a, b, c, chainStyle = ChainStyle.Packed)"
+        errorLine2="                                         ~">
+        <location
+            file="src/test/pkg/Usual.kt"
+            line="16"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(a, *refs.toTypedArray(), b)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Usual.kt"
+            line="73"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(r, b)"
+        errorLine2="                              ~">
+        <location
+            file="src/test/pkg/Usual.kt"
+            line="116"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(r, b)"
+        errorLine2="                          ~">
+        <location
+            file="src/test/pkg/Usual.kt"
+            line="122"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="    createHorizontalChain(r, b)"
+        errorLine2="                             ~">
+        <location
+            file="src/test/pkg/Usual.kt"
+            line="122"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="IncorrectChainMarginsUsage"
+        severity="Warning"
+        message="Margins for elements in a Chain should be applied with `LayoutReference.withChainParams(...)`."
+        category="Correctness"
+        priority="5"
+        summary="Use `LayoutReference.withChainParams()` to define margins for elements in a Chain."
+        explanation="If you understand how a chain works, it might seem obvious to add margins by re-creating the constraints with the desired margin. However, in Compose, helpers will ignore custom constraints in favor of their layout implementation. So instead, use `LayoutReference.withChainParams()` to define margins for Chains."
+        errorLine1="        createHorizontalChain(a, b)"
+        errorLine2="                                 ~">
+        <location
+            file="src/test/pkg/Usual.kt"
+            line="151"
+            column="34"/>
+    </issue>
+
+</issues>

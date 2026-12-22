@@ -51,6 +51,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "compose_saveable",
     "compose_stability",
     "compose_ui",
+    "constraintlayout_compose",
     "timber",
 ];
 

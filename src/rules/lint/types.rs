@@ -508,7 +508,7 @@ pub struct Typed<'s, 'a> {
     manifest: std::cell::OnceCell<Option<Arc<super::permission::GradleManifest>>>,
     /// The file's imports, read once (`imports`).
     imports: Option<Vec<crate::rules::android::Import<'a>>>,
-    /// Per-file cache of `composable::boundary` keyed by enclosing lambda/anonymous-fun node.
+    /// Per-file cache of `composable::boundary` keyed by the enclosing lambda, function or accessor.
     pub(crate) in_comp: FxMap<u32, Option<super::composable::Boundary>>,
     /// Per-file cache of `callees_of(sem, call)` so multiple rules checking the same call reuse it.
     callees_cache: FxMap<u32, Result<Rc<[Callee]>, Why>>,

@@ -24,23 +24,26 @@
 use super::types::{Callee, Origin, Typed};
 use crate::classpath::param_flags as pf;
 use crate::rules::prelude::*;
-use crate::sem::stub::{flag, is_composable_type};
+use crate::sem::stub::{composable_entry_of_type, flag, is_composable_entry};
 
 pub const COMPOSABLE: &str = "androidx.compose.runtime.Composable";
-
-/// Whether an annotation entry names `@Composable`, written out or imported.
-fn is_composable_entry(f: &KtFile, a: u32) -> bool {
-    let Some(r) = f.tree.child(a, K::TypeReference) else { return false };
-    match f.text(r) {
-        b"androidx.compose.runtime.Composable" => true,
-        b"Composable" => has_import(f, COMPOSABLE),
-        _ => false,
-    }
-}
 
 /// Whether a declaration of this file is annotated `@Composable`.
 pub fn has_composable_annotation(f: &KtFile, n: u32) -> bool {
     f.annotations(n).any(|a| is_composable_entry(f, a))
+}
+
+/// `is_composable_entry`, and the name resolves to Compose's annotation: not to a class nearer than
+/// a star import (one of the file's package, or of a class around the entry), nor to nothing where
+/// Compose's runtime is not on the classpath.
+fn entry_is_composable(cx: &mut Typed, a: u32) -> bool {
+    is_composable_entry(cx.f, a) && cx.annotation_fq_in(a, &mut None).is_some_and(|fq| &*fq == COMPOSABLE)
+}
+
+/// `has_composable_annotation`, by `entry_is_composable`.
+fn is_annotated_composable(cx: &mut Typed, n: u32) -> bool {
+    let f = cx.f;
+    f.annotations(n).any(|a| entry_is_composable(cx, a))
 }
 
 /// Whether a declaration a call resolves to is `@Composable` (its own annotation). `None`: not
@@ -60,6 +63,8 @@ pub struct Boundary {
     pub composable: bool,
     /// The lambda (or anonymous function) it ends at; `None` for any other declaration.
     pub lambda: Option<u32>,
+    /// Whether it went through a lambda passed to an inline function.
+    pub inlined: bool,
 }
 
 enum Step {
@@ -109,10 +114,10 @@ pub fn in_composition(cx: &mut Typed, node: u32) -> Option<bool> {
     boundary(cx, node).map(|b| b.composable)
 }
 
-/// Where the walk up from `node` ends. `None`: not known. Results for enclosing lambdas /
-/// anonymous functions are cached per file on `cx`.
+/// Where the walk up from `node` ends. `None`: not known. Results for enclosing lambdas,
+/// functions and accessors are cached per file on `cx`.
 pub fn boundary(cx: &mut Typed, node: u32) -> Option<Boundary> {
-    let declaration = |composable| Some(Boundary { composable, lambda: None });
+    let declaration = |composable| Some(Boundary { composable, lambda: None, inlined: false });
     let f = cx.f;
     let tree = f.tree;
     let mut cur = node;
@@ -125,8 +130,8 @@ pub fn boundary(cx: &mut Typed, node: u32) -> Option<Boundary> {
                 }
                 let res = match lambda_step(cx, p, false) {
                     None => None,
-                    Some(Step::Stop(composable)) => Some(Boundary { composable, lambda: Some(p) }),
-                    Some(Step::Through) => boundary(cx, p),
+                    Some(Step::Stop(composable)) => Some(Boundary { composable, lambda: Some(p), inlined: false }),
+                    Some(Step::Through) => boundary(cx, p).map(|b| Boundary { inlined: true, ..b }),
                 };
                 cx.in_comp.insert(p, res);
                 return res;
@@ -136,16 +141,23 @@ pub fn boundary(cx: &mut Typed, node: u32) -> Option<Boundary> {
                 if let Some(&cached) = cx.in_comp.get(&p) {
                     return cached;
                 }
-                let res = match lambda_step(cx, p, has_composable_annotation(f, p)) {
+                let annotated = is_annotated_composable(cx, p);
+                let res = match lambda_step(cx, p, annotated) {
                     None => None,
-                    Some(Step::Stop(composable)) => Some(Boundary { composable, lambda: Some(p) }),
-                    Some(Step::Through) => boundary(cx, p),
+                    Some(Step::Stop(composable)) => Some(Boundary { composable, lambda: Some(p), inlined: false }),
+                    Some(Step::Through) => boundary(cx, p).map(|b| Boundary { inlined: true, ..b }),
                 };
                 cx.in_comp.insert(p, res);
                 return res;
             }
-            K::Fun => return declaration(has_composable_annotation(f, p)),
-            K::PropertyAccessor => return declaration(has_composable_annotation(f, p)),
+            K::Fun | K::PropertyAccessor => {
+                if let Some(&cached) = cx.in_comp.get(&p) {
+                    return cached;
+                }
+                let res = declaration(is_annotated_composable(cx, p));
+                cx.in_comp.insert(p, res);
+                return res;
+            }
             K::Property => {
                 let parent = tree.parent_of(p)?;
                 let local = !matches!(tree.k(parent), K::File | K::ClassBody);
@@ -183,7 +195,7 @@ fn lambda_step(cx: &mut Typed, lambda: u32, annotated: bool) -> Option<Step> {
     while let Some(p) = tree.parent_of(top) {
         match tree.k(p) {
             K::Annotated => {
-                annotated |= tree.children(p).any(|a| tree.k(a) == K::AnnotationEntry && is_composable_entry(f, a));
+                annotated |= tree.children(p).any(|a| tree.k(a) == K::AnnotationEntry && entry_is_composable(cx, a));
                 wrapped = true;
                 top = p;
             }
@@ -200,7 +212,7 @@ fn lambda_step(cx: &mut Typed, lambda: u32, annotated: bool) -> Option<Step> {
             if crate::rules::psi::initializer(f, parent) != Some(top) {
                 return Some(Step::Stop(false));
             }
-            let typed = tree.child(parent, K::TypeReference).is_some_and(|t| is_composable_type(f, t));
+            let typed = tree.child(parent, K::TypeReference).and_then(|t| composable_entry_of_type(f, t)).is_some_and(|a| entry_is_composable(cx, a));
             Some(Step::Stop(annotated || typed))
         }
         K::LambdaArgument => call_step(cx, tree.parent_of(parent)?, top, wrapped),
@@ -211,6 +223,19 @@ fn lambda_step(cx: &mut Typed, lambda: u32, annotated: bool) -> Option<Step> {
         }
         _ => Some(Step::Stop(false)),
     }
+}
+
+/// Whether `@Composable` may not be Compose's on a parameter's type of a project function: the
+/// file's imports say it is (`param_flags`), but a class of that name in the function's own package
+/// or around it comes before a star import, and Compose's runtime may not be on the classpath.
+fn may_be_another_composable(cx: &mut Typed, callee: &Callee) -> bool {
+    let Some(id) = callee.sig.decl else { return false };
+    if cx.sem.class(COMPOSABLE).is_none() {
+        return true;
+    }
+    let ctx = cx.sem.decl_ctx(id, false);
+    let t = cx.sem.resolve_text("Composable", &ctx);
+    crate::sem::ty::fq_of(&t).is_some_and(|fq| fq != COMPOSABLE)
 }
 
 /// A lambda `arg` passed to `call`: the same answer for every declaration the call can mean.
@@ -235,7 +260,11 @@ fn call_step(cx: &mut Typed, call: u32, arg: u32, annotated: bool) -> Option<Ste
         } else {
             false
         };
-        let step = (inline_through, flags & pf::COMPOSABLE != 0);
+        let composable = flags & pf::COMPOSABLE != 0;
+        if composable && may_be_another_composable(cx, c) {
+            return None;
+        }
+        let step = (inline_through, composable);
         match out {
             None => out = Some(step),
             Some(o) if o == step => {}

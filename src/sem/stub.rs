@@ -342,22 +342,29 @@ pub fn param_flags(f: &KtFile, p: u32) -> u8 {
     out
 }
 
-/// Whether a type reference is annotated `@Composable` (on itself, or inside `(…)?`).
-pub fn is_composable_type(f: &KtFile, t: u32) -> bool {
+/// Whether an annotation entry is Compose's `@Composable` by its name and the file's imports. A
+/// class of that name in the file's package or around the entry is not looked for.
+pub fn is_composable_entry(f: &KtFile, a: u32) -> bool {
+    const COMPOSABLE: &str = "androidx.compose.runtime.Composable";
+    let Some(r) = f.tree.child(a, K::TypeReference) else { return false };
+    let name = f.text(r);
+    name == COMPOSABLE.as_bytes() || crate::rules::android::refers_to_type(f, name, COMPOSABLE)
+}
+
+/// The entry that annotates a type reference `@Composable` (on itself, or inside `(…)?`).
+pub fn composable_entry_of_type(f: &KtFile, t: u32) -> Option<u32> {
     let tree = f.tree;
     let holder = match tree.child(t, K::NullableType) {
         Some(n) => n,
         None => t,
     };
-    let Some(mods) = tree.child(holder, K::ModifierList) else { return false };
-    tree.children(mods).filter(|&a| tree.k(a) == K::AnnotationEntry).any(|a| {
-        let Some(r) = tree.child(a, K::TypeReference) else { return false };
-        match f.text(r) {
-            b"androidx.compose.runtime.Composable" => true,
-            b"Composable" => crate::rules::android::has_import(f, "androidx.compose.runtime.Composable"),
-            _ => false,
-        }
-    })
+    let mods = tree.child(holder, K::ModifierList)?;
+    tree.children(mods).find(|&a| tree.k(a) == K::AnnotationEntry && is_composable_entry(f, a))
+}
+
+/// Whether a type reference is annotated `@Composable` (on itself, or inside `(…)?`).
+pub fn is_composable_type(f: &KtFile, t: u32) -> bool {
+    composable_entry_of_type(f, t).is_some()
 }
 
 /// The type an expression has on its face: a literal, or a call of a plain name.

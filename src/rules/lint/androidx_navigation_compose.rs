@@ -22,14 +22,25 @@
 //! An argument of `remember` is a `NavBackStackEntry` by its type where it stands, smart casts
 //! applied, nullable or not; not by a supertype (`LifecycleOwner`) or a type parameter's bound. A
 //! spread array is none. Where an argument's type is not known, nothing is reported.
+//!
+//! The first detector goes by the method's JVM name: a project's own `composable` that has another
+//! (`@JvmName`, an `internal` member) is a `navigation` to it. Such a function is left to lint.
+//!
+//! The lint.jars of navigation-compose 2.9 and before end the walk up at every lambda, passed to an
+//! inline function or not. Whether a library function takes a composable lambda they read from its
+//! Kotlin metadata: not at all for an inline `composable<T>`, nor where the metadata is newer than
+//! the lint.jar knows. Where the library is not known to be 2.10's, a call whose answer depends on
+//! either is left to lint. The first of them (2.4) take any `remember` for a right one and have
+//! another message: before 2.7, no `getBackStackEntry` is reported.
 
 use super::androidx_navigation::package_of_owner;
-use super::composable::{boundary, in_composition, Boundary};
+use super::composable::{boundary, Boundary};
 use super::composable_state_flow_value::inherits;
 use super::compose_coroutine_creation::may_name;
-use super::types::{Callee, Typed};
+use super::types::{Callee, Origin as AnnotationOrigin, Typed};
 use crate::rules::prelude::*;
 use crate::sem::solve::Value;
+use crate::sem::stub::flag;
 use crate::sem::ty::{self, Null, Ty};
 use crate::sem::SigKind;
 
@@ -73,6 +84,9 @@ const COMPOSE_PACKAGE: &str = "androidx.navigation.compose";
 const NAVIGATION_PACKAGE: &str = "androidx.navigation";
 const RUNTIME_PACKAGE: &str = "androidx.compose.runtime";
 const NAV_BACK_STACK_ENTRY: &str = "androidx.navigation.NavBackStackEntry";
+/// Classes navigation-compose has from a version on.
+const SINCE_2_7: &str = "androidx.navigation.compose.ComposeNavGraphNavigator";
+const SINCE_2_10: &str = "androidx.navigation.compose.DefaultNavTransitions";
 
 /// The two detectors' `getApplicableMethodNames()`.
 const NAMES: &[&[u8]] = &[b"composable", b"navigation", b"getBackStackEntry"];
@@ -83,6 +97,21 @@ pub struct Check;
 /// The name a call's callee is written with.
 fn callee_name_node(f: &KtFile, call: u32) -> Option<u32> {
     f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef)
+}
+
+/// Whether lint visits a call: UAST has no element for the guard of a `when` branch (`is A if …`),
+/// nor for the callee of a call where that is more than a name (`….getBackStackEntry("a")()`).
+fn is_visited(f: &KtFile, call: u32) -> bool {
+    let tree = f.tree;
+    let mut cur = call;
+    while let Some(p) = tree.parent_of(cur) {
+        match tree.k(p) {
+            K::WhenGuard => return false,
+            K::Call if tree.first_child(p) == Some(cur) => return false,
+            _ => cur = p,
+        }
+    }
+    true
 }
 
 /// Whether `callee` takes the arguments of the call, going by their classes. `None`: not known.
@@ -122,6 +151,20 @@ fn takes(cx: &mut Typed, call: u32, callee: &Callee) -> Option<bool> {
     known.then_some(true)
 }
 
+/// Whether a project function's JVM name is not the one it is written with, or not known to be:
+/// an `internal` member's is mangled, `@JvmName` gives another.
+fn is_renamed(cx: &mut Typed, callee: &Callee) -> bool {
+    if callee.sig.decl.is_none() {
+        return false;
+    }
+    if callee.sig.member && callee.sig.flags & flag::INTERNAL != 0 {
+        return true;
+    }
+    let Some(context) = cx.context(callee) else { return true };
+    let Some(infos) = cx.relevant(&context, &["kotlin.jvm.JvmName"]) else { return true };
+    infos.iter().any(|i| i.origin == AnnotationOrigin::Method && !i.inherited)
+}
+
 /// The function a call means: its name and the package it is declared in. `None`: not known, or
 /// no function. Where the arguments fit no overload, or may fit none of several, lint may resolve
 /// the call to nothing, or to a function of the same name from another scope (the oracle).
@@ -138,10 +181,14 @@ fn function(cx: &mut Typed, call: u32) -> Option<(Box<str>, String)> {
         return None;
     }
     cx.for_all_callees(call, |cx, c| {
-        if c.sig.kind != SigKind::Fun {
+        // No call sees a function `@Deprecated` at level `HIDDEN`.
+        if c.sig.kind != SigKind::Fun || c.sig.flags & flag::HIDDEN != 0 {
             return None;
         }
         let package = if c.sig.member { package_of_owner(cx, &c.sig.owner) } else { c.sig.owner.to_string() };
+        if package == COMPOSE_PACKAGE && is_renamed(cx, c) {
+            return None;
+        }
         Some((c.sig.name.clone(), package))
     })
 }
@@ -195,12 +242,16 @@ fn is_entry(cx: &mut Typed, arg: u32) -> Option<bool> {
     if fq == NAV_BACK_STACK_ENTRY {
         return Some(true);
     }
+    // A smart cast of `this` reaches the names read without it (`if (this is Impl) … owner`), which
+    // the flow does not follow.
+    let smart = smart && !cx.sem.may_be_smart_cast(e, b"this");
     (smart || inherits(cx, NAV_BACK_STACK_ENTRY, &fq) == Some(false)).then_some(false)
 }
 
-/// `isNotRememberedWithKeys(NavBackStackEntry)`. `None`: not known.
-fn is_not_remembered_with_entry(cx: &mut Typed, call: u32) -> Option<bool> {
-    let Boundary { composable, lambda } = boundary(cx, call)?;
+/// `isNotRememberedWithKeys(NavBackStackEntry)` for a call whose walk up ends at `boundary`.
+/// `None`: not known.
+fn is_not_remembered_with_entry(cx: &mut Typed, boundary: Boundary) -> Option<bool> {
+    let Boundary { composable, lambda, .. } = boundary;
     let f = cx.f;
     let Some(remember) = lambda.and_then(|l| call_of_argument(f, l)) else { return Some(composable) };
     if !is_remember(cx, remember)? {
@@ -217,6 +268,15 @@ fn is_not_remembered_with_entry(cx: &mut Typed, call: u32) -> Option<bool> {
     known.then_some(true)
 }
 
+/// Whether the walk up ends at `boundary`, composable or not, in 2.10's lint.jar and may not in an
+/// older one.
+fn needs_2_10(cx: &mut Typed, boundary: Boundary) -> bool {
+    let f = cx.f;
+    let sure = |c: &Callee| c.sig.decl.is_some() || (&*c.sig.owner == COMPOSE_PACKAGE && c.sig.flags & flag::INLINE == 0);
+    let argument = |cx: &mut Typed, call| cx.for_all_callees(call, |_, c| Some(sure(c))) != Some(true);
+    boundary.inlined || (boundary.composable && boundary.lambda.and_then(|l| call_of_argument(f, l)).is_some_and(|call| argument(cx, call)))
+}
+
 impl LintCheck for Check {
     fn issues(&self) -> &'static [&'static RuleMeta] {
         ISSUES
@@ -229,7 +289,7 @@ impl LintCheck for Check {
     fn sem_node(&self, cx: &mut Typed, call: u32, out: &mut Sink) {
         let f = cx.f;
         let Some(callee) = callee_name_node(f, call) else { return };
-        if !may_name(cx.imports(), f.text(callee), NAMES) {
+        if !may_name(cx.imports(), f.text(callee), NAMES) || !is_visited(f, call) {
             return;
         }
         let Some((name, package)) = function(cx, call) else { return };
@@ -241,8 +301,12 @@ impl LintCheck for Check {
             }
             _ => return,
         };
-        let reported = if package == COMPOSE_PACKAGE { in_composition(cx, call) } else { is_not_remembered_with_entry(cx, call) };
-        if reported == Some(true) {
+        if package == NAVIGATION_PACKAGE && cx.sem.class(SINCE_2_7).is_none() {
+            return;
+        }
+        let Some(boundary) = boundary(cx, call) else { return };
+        let reported = if package == COMPOSE_PACKAGE { Some(boundary.composable) } else { is_not_remembered_with_entry(cx, boundary) };
+        if reported == Some(true) && (cx.sem.class(SINCE_2_10).is_some() || !needs_2_10(cx, boundary)) {
             out.report(issue, call, f.span(callee).0, message);
         }
     }

@@ -303,14 +303,15 @@ Measured against lint 9.6 on HomeSafe (96 findings, 95 reproduced) and
 
 `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope` and
 `UnrememberedGetBackStackEntry`, against lint 9.6 with navigation-compose 2.10.2's lint.jar:
-191 of 232 findings of `tests/fixtures/lint-types/androidx_navigation_compose/*`, none extra (31 of
-the 41 are in code that does not compile). Left to lint:
+583 of 685 findings of `tests/fixtures/lint-types/androidx_navigation_compose/*`, none extra (28 of
+the 102 are `wrong_arguments`', code that does not compile). Left to lint:
 
 - **A `remember` key whose type is not known**, where no other key is a `NavBackStackEntry`: a
   value of a delegated property (`val current by nav.currentBackStackEntryAsState()`, then
   `remember(current?.destination) { … }`), the first component of a map entry in a `for`, an infix
   call (`entry to 1`), a star projection, a value typed by a type parameter (lint reports it, its
-  bound notwithstanding), a `LifecycleOwner` or `Any` the flow cannot say is not smart-cast.
+  bound notwithstanding), a `LifecycleOwner` or `Any` the flow cannot say is not smart-cast, or
+  read off `this` where the declaration checks `this` with `is` before (`if (this is Impl) owner`).
 - **`this@function` as the receiver** (`this@graph.composable("a") { }`): the resolver does not type
   it.
 - **Code that does not compile.** Mostly lint takes a candidate all the same (`remember(unknown)`,
@@ -322,6 +323,22 @@ the 41 are in code that does not compile). Left to lint:
   value there: the same rule leaves these out in code that does compile.
 - **A project's own overloads of `remember` in package `androidx.compose.runtime`** that the resolver
   does not choose between.
+- **A project's own function in package `androidx.navigation.compose` with another JVM name**
+  (`@JvmName`, an `internal` member): the detector compares the method's JVM name, so lint reports a
+  renamed `composable` as `ComposableNavGraphInComposeScope`.
+- **Composable by a declaration not read as such**: a typealias of a composable function type or of
+  `@Composable` itself, `@get:Composable`, a context parameter as the receiver, a lambda passed to a
+  parameter with `@Composable` under an import alias in a file where the plain name is another class.
+- **navigation-compose before 2.10.** Its lint.jar ends the walk up at every lambda, also one passed
+  to an inline function (`forEach`, `runCatching`), and reads from Kotlin metadata whether a library
+  function takes a composable lambda: it sees none for an inline one (`composable<Home> { … }`), nor
+  where the library was compiled by a newer Kotlin than the lint.jar knows (measured with 2.7.7,
+  2.8.9 and 2.9.6 beside Compose 1.13). So with a navigation-compose that is not known to be 2.10's
+  (no `DefaultNavTransitions` in it), greenlight reports neither a call in a lambda passed to an
+  inline function, nor one in a composable lambda passed to a library function, other than a
+  non-inline one of navigation-compose. Before 2.7 it reports no `getBackStackEntry` at all: 2.4's
+  lint.jar has another message and does not look at the keys. No fixture holds this: the class path
+  the fixtures run with has one version of the library.
 
 ## Misses of the checks ported in #144 (Phase 3, B1.1–B1.2)
 

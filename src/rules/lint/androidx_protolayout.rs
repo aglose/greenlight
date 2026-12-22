@@ -25,9 +25,9 @@ use super::rtl::{has_jvm_no_arg_constructor, is_value_class};
 use super::tile_service_activity::types::resolve_name;
 use super::types::Typed;
 use crate::rules::prelude::*;
+use crate::sem::infer::Val;
 use crate::sem::stub::{flag, DeclId, DeclKind};
 use crate::sem::ty::{self, Ty};
-use crate::sem::infer::Val;
 use crate::sem::{Cls, Local, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
@@ -483,7 +483,7 @@ fn callers(cx: &mut Typed, n: u32) -> Option<Vec<Vec<u32>>> {
         Some(a) => callers(cx, a)?.len(),
         None => 1,
     };
-    Some(done.repeat(times))
+    Some(std::iter::repeat_n(done, times).flatten().collect())
 }
 
 /// Whether an assignment to `to` calls a Java setter.

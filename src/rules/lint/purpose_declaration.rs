@@ -22,11 +22,12 @@
 //!   at the first, and a finding about the `purposeString` is at its value. Where they are lost,
 //!   each is reported at itself (`matchXmlElement` goes by its place among its like), and a
 //!   finding about the `purposeString` at the element's `<`.
-//! - a Gradle build: greenlight decides for an application module that a project model describes, and
-//!   for a permission of its `main` manifest that nothing else in the merge can change: no other
-//!   manifest of the module and no library's (AAR's) asks for it, those of the modules it depends
-//!   on ask for it in the same words if they do, and it has no instructions to the merger. lint
-//!   reports a permission of another module's manifest in that module's build directory.
+//! - a Gradle build: greenlight decides for an application module that a project model describes and
+//!   that has no dynamic features (their manifests are merged into its own), in a build that changes no
+//!   variants, and for a permission of its `main` manifest that nothing else in the merge can change:
+//!   no other manifest of the module and no library's (AAR's) asks for it, those of the modules it
+//!   depends on ask for it in the same words if they do, and it has no instructions to the merger.
+//!   lint reports a permission of another module's manifest in that module's build directory.
 //!
 //! The string's value is the resource repository's, in every configuration, the first two that are
 //! blank or too long named in the order lint reads the folders.
@@ -373,6 +374,12 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
     if !module.variant_sdks.is_empty() {
         return;
     }
+    // What the build gives a variant (`beforeVariants { it.minSdk = … }`), the model does not say.
+    let scripts: Vec<u32> = (0..).zip(p.files).filter(|(_, f)| f.kind == FileKind::Gradle).map(|(i, _)| i).collect();
+    let variants = p.read_files(&scripts, |_, text| text.is_none_or(|t| contains(t, b"beforeVariants") || contains(t, b"onVariants")));
+    if variants.contains(&true) || p.unread_build().variants {
+        return;
+    }
     // The manifest of a dynamic feature is merged into the application's.
     if model.modules.iter().any(|m| m.kind.as_deref() != Some("test") && m.project_deps.contains(&module.path)) {
         return;
@@ -652,7 +659,8 @@ mod tests {
         let engine = Engine::new(cfg);
         let expected = oracle::read_lint(&case.join("expected.xml"), case, Some("")).unwrap();
         let (mut both, mut missed, mut differ) = (0, 0, String::new());
-        for (rule, r) in &oracle::compare(&engine.run(), &expected, &|_| true, false) {
+        let ours = |rule: &str| ISSUES.iter().any(|i| i.id == rule);
+        for (rule, r) in &oracle::compare(&engine.run(), &expected, &ours, false) {
             both += r.both;
             missed += r.missed;
             if r.extra != 0 || r.same_col != r.both || r.same_msg != r.both || r.same_sev != r.both {
@@ -662,23 +670,15 @@ mod tests {
         (both, missed, differ)
     }
 
-    /// The level a manifest states, if it is a number.
-    fn level(manifest: &str, name: &str) -> Option<u32> {
-        manifest.split_once(name)?.1.strip_prefix("=\"")?.split('"').next()?.parse().ok()
-    }
-
     /// The reports lint wrote for lint's command-line layout (`tools/lint/oracle-platform.sh`).
     #[test]
     fn the_command_line_cases_are_as_lint_reports_them() {
         let (mut ran, mut all) = (0, 0);
         for case in std::fs::read_dir(fixtures()).unwrap().map(|e| e.unwrap().path()) {
-            let Ok(manifest) = std::fs::read_to_string(case.join("AndroidManifest.xml")) else { continue };
-            let (both, missed, differ) = compare(&case, &case.join("platform"), |cfg| {
-                if let Some(min) = level(&manifest, "minSdkVersion") {
-                    (cfg.min_sdk, cfg.min_sdk_known) = (min, true);
-                }
-                cfg.target_sdk = level(&manifest, "targetSdkVersion");
-            });
+            if !case.join("AndroidManifest.xml").is_file() {
+                continue;
+            }
+            let (both, missed, differ) = compare(&case, &case.join("platform"), Config::read_manifest_sdk);
             let left: u32 = std::fs::read_to_string(case.join("missed.txt")).map_or(0, |s| s.trim().parse().unwrap());
             assert_eq!((missed, differ.as_str()), (left, ""), "{}", case.display());
             ran += 1;
@@ -727,5 +727,24 @@ mod tests {
         std::fs::write(&library, "<manifest><uses-permission android:name=\"APP_ONLY\"/></manifest>").unwrap();
         assert_eq!(found(Some(model(&libraries, ""))), 7);
         let _ = std::fs::remove_dir_all(&work);
+    }
+
+    /// What the merger or the build script brings into the merged manifest: a purpose by a
+    /// placeholder, those of a dynamic feature, a variant's levels.
+    #[test]
+    fn a_gradle_build_is_not_judged_where_its_own_manifest_is_not_all() {
+        let found = |case: &str, modules: &[(&str, &str, &str)]| {
+            let case = fixtures().join(case);
+            let mut model = String::from("greenlight-model\t2\nkey\t0\n");
+            for (module, kind, rest) in modules {
+                let target = if *kind == "app" { "41" } else { "" };
+                let boot = case.join("platform/android.jar");
+                model.push_str(&format!("module\t:{module}\t{module}\nkind\t{kind}\nsdk\t30\t{target}\t37\nboot\t{}\n{rest}manifest-set\tdebugRuntimeClasspath\t\n", boot.display()));
+            }
+            compare(&case, &case.join("platform"), |cfg| cfg.model = Some(std::sync::Arc::new(crate::model::Model::parse(&model).unwrap())))
+        };
+        // PLAIN in :app is found, and nothing in :base.
+        assert_eq!(found("gradle-merged", &[("app", "app", ""), ("base", "app", ""), ("feature", "feature", "project-deps\t:base\n")]), (1, 3, String::new()));
+        assert_eq!(found("gradle-variants", &[("app", "app", "")]), (0, 1, String::new()));
     }
 }

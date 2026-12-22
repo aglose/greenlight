@@ -789,7 +789,11 @@ In lint's command-line layout greenlight leaves to lint:
   `lost_plain_name`): one with no white space before its first element, or a permission with an
   attribute `name` or `id` without a prefix. So is a duplicate permission in a manifest with
   something whose effect on the merge was not measured.
-- **A `targetSdkVersion` that is a codename** (`target_codename`): lint takes it for a level.
+- **A finding about a `purposeString` where greenlight does not know whether the merge fails**
+  (`state_package`, `state_same_class`, `state_twice_text`), because its place depends on it.
+- **A `targetSdkVersion` that is a codename** (`target_codename`): lint takes it for a level. So is a
+  manifest whose `<uses-sdk>` states any level but in digits (`levels_signed`).
+- **A string that a folder of a minor version defines too** (`values-v36.1`, `string_minor_version`).
 - **Libraries named in `project.properties`** (`library_reference`), whose manifests are merged.
 
 In a Gradle build it needs an up-to-date project model, and decides for application modules only,
@@ -801,8 +805,12 @@ merge to change it (`gradle-modules`: 8 of lint's 20 findings, no extra). Left t
   directory.
 - **A permission that another manifest of the module or an AAR's asks for too, or a module it depends on
   in other words**, one asked for twice, one with instructions to the merger (`tools:node`) or a
-  placeholder, and one of `src/debug` or a flavor.
-- **A module with flavors or build types that set SDK levels of their own.**
+  placeholder (its purposes' too), and one of `src/debug` or a flavor.
+- **A module with flavors or build types that set SDK levels of their own**, and a build whose scripts
+  or own plugins change variants (`beforeVariants`, `onVariants`): the model does not have what they
+  set (`gradle-variants`). (A plugin from a repository that sets a variant's level is not seen: the
+  message then names the levels of the `defaultConfig`.)
+- **An application with dynamic features** (`gradle-merged`): their manifests are merged into its own.
 - **A purpose string that `src/main/res` does not define**, or defines once wrongly while another source
   set, another module, a `resValue` or an AAR may define it too: the message names two of them.
 - **A run that leaves files out** (`exclude`, `include`): one of them may be such a manifest.

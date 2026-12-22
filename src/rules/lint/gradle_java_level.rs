@@ -27,9 +27,11 @@ pub(super) const SETS_ANDROID: u64 = 1;
 pub(super) const SETS_JAVA: u64 = 2;
 /// Its `plugins { }` has a statement that does not say which plugin it applies (`` `java-library` ``).
 pub(super) const OTHER_PLUGINS: u64 = 4;
+/// It always gives a multiplatform module a JVM target.
+pub(super) const JVM_TARGET: u64 = 8;
 
 /// The plugins beside [`super::target_sdk::is_known_plugin`]'s that set no Java level.
-const JAVA_PLUGINS: &[&str] = &["com.android.lint", "java", "java-library", "application", "org.gradle.java", "org.gradle.java-library", "org.gradle.application"];
+const JAVA_PLUGINS: &[&str] = &["com.android.lint", "java", "java-library", "application", "groovy", "war", "java-gradle-plugin", "org.gradle.java", "org.gradle.java-library", "org.gradle.application"];
 
 /// `hasLifecycleAnnotationProcessor`, of a dependency's text.
 pub(super) fn is_processor(dependency: &[u8]) -> bool {
@@ -48,6 +50,7 @@ pub(super) fn script_flags(f: &KtFile) -> u64 {
                 }
             }
             K::Call if callee_name(f, n) == Some(b"sourceCompatibility") => flags |= sets_level(f, n, n),
+            K::Call if callee_name(f, n) == Some(b"jvm") => flags |= jvm_target(f, n),
             K::Call if callee_name(f, n) == Some(b"plugins") => {
                 let mut statements = tree.descendants(n).filter(|&b| tree.k(b) == K::Block).flat_map(|b| tree.children(b));
                 if statements.any(|s| !names_plugin(f, s)) {
@@ -69,6 +72,26 @@ fn names_plugin(f: &KtFile, statement: u32) -> bool {
         e = first;
     }
     tree.k(e) == K::Call && matches!(callee_name(f, e), Some(b"id" | b"alias" | b"kotlin"))
+}
+
+/// `JVM_TARGET` for the call `jvm(…)` of a `kotlin { jvm() }` that always runs.
+fn jvm_target(f: &KtFile, call: u32) -> u64 {
+    let tree = f.tree;
+    // lint leaves out a target of the name `android`.
+    if contains(f.text(call), b"android") {
+        return 0;
+    }
+    let mut kotlin = false;
+    let mut at = call;
+    while let Some(p) = tree.parent_of(at) {
+        match tree.k(p) {
+            K::Call if !kotlin && callee_name(f, p) == Some(b"kotlin") => kotlin = true,
+            K::LambdaArgument | K::Lambda | K::FunctionLiteral | K::Block | K::ScriptInitializer | K::Script | K::File => {}
+            _ => return 0,
+        }
+        at = p;
+    }
+    if kotlin { JVM_TARGET } else { 0 }
 }
 
 /// Which level a statement whose target is `target` always sets, as a flag (0: none, or not known).
@@ -133,7 +156,8 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
     }
     // A module whose plugins greenlight does not follow may be one lint does not run in.
     let Some(kind) = super::module_kind(p, module) else { return false };
-    let Some(settings) = ["settings.gradle.kts", "settings.gradle"].iter().find_map(|name| std::fs::read(p.root.join(name)).ok()) else { return false };
+    // Gradle takes the Groovy script when there are both.
+    let Some(settings) = ["settings.gradle", "settings.gradle.kts"].iter().find_map(|name| std::fs::read(p.root.join(name)).ok()) else { return false };
     if p.model.as_deref().and_then(|m| m.find_module(dir)).is_none() && !includes(&String::from_utf8_lossy(&settings), dir) {
         return false;
     }
@@ -156,29 +180,109 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
     if all.old || all.unread || includes_unseen(&settings, &p.root) || applies_unseen(&settings, &p.root, "") {
         return false;
     }
+    let plugins = |m: usize| p.module_info.get(m).map_or(&[][..], |info| &info.plugins);
+    let own = plugins(module as usize);
+    // `com.android.lint` has a task only beside a Java plugin, and in a multiplatform module for its
+    // JVM targets. Another plugin may be either.
+    let is_java = |id: &String| id != "com.android.lint" && JAVA_PLUGINS.contains(&id.as_str()) || id == "org.jetbrains.kotlin.jvm";
+    let is_analysed = if own.iter().any(|id| id == "org.jetbrains.kotlin.multiplatform") { flags & JVM_TARGET != 0 } else { own.iter().any(is_java) };
+    if kind == "jvm" && !is_analysed {
+        return false;
+    }
     if flags & if kind == "jvm" { SETS_JAVA } else { SETS_ANDROID } != 0 {
         return true;
     }
     // The default, or a toolchain's, unless something greenlight does not follow sets another.
     let is_known = |id: &String| super::target_sdk::is_known_plugin(id) || JAVA_PLUGINS.contains(&id.as_str());
-    let plugins = |m: usize| p.module_info.get(m).map_or(&[][..], |info| &info.plugins);
-    // `com.android.lint` has a task only beside a Java plugin.
-    let has_java = || plugins(module as usize).iter().any(|id| id != "com.android.lint" && JAVA_PLUGINS.contains(&id.as_str()) || matches!(id.as_str(), "org.jetbrains.kotlin.jvm" | "org.jetbrains.kotlin.multiplatform"));
     flags & OTHER_PLUGINS == 0
         && !all.toolchain
         && !applies
-        && (kind != "jvm" || has_java())
-        && plugins(module as usize).iter().all(is_known)
+        && own.iter().all(is_known)
         && p.modules.iter().position(|d| d.is_empty()).is_none_or(|root| plugins(root).iter().all(is_known))
         && !super::target_sdk::reaches_outside(&settings)
 }
 
-/// Whether the settings may include the project in `dir`. Where greenlight cannot read which they
-/// include, any directory with a build script is a module to it: they must at least say its name.
+/// Whether the settings are certain to include the project in `dir`: an `include` of literals that
+/// always runs has it, at the directory its path or a literal `projectDir` that always runs says.
+/// The engine takes one under an `if` for included, and any directory with a build script for a
+/// module where it cannot read which there are.
 fn includes(settings: &str, dir: &str) -> bool {
-    let name = dir.rsplit('/').next().unwrap_or(dir);
-    let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.');
-    name.is_empty() || crate::project::settings_project_dirs(settings).is_some() || settings.split(|c| !word(c)).any(|w| w == name)
+    if dir.is_empty() {
+        return true;
+    }
+    let settings = crate::rulesrc::modules::strip_comments(settings);
+    let certain = unconditional_statements(&settings);
+    let moves: Vec<&str> = certain.iter().copied().filter(|s| s.contains("projectDir")).collect();
+    if moves.iter().map(|s| s.matches("projectDir").count()).sum::<usize>() != settings.matches("projectDir").count() {
+        return false;
+    }
+    let moves = moves.join("\n");
+    let is_include = |s: &&&str| s.strip_prefix("include").is_some_and(|rest| rest.starts_with([' ', '\t', '(', '"', '\''])) && !s.contains(';');
+    certain.iter().filter(is_include).any(|s| crate::project::settings_project_dirs(&format!("{s}\n{moves}")).is_some_and(|dirs| dirs.iter().any(|d| d == dir)))
+}
+
+/// The statements of a script (its comments taken out) that are in no block and under no `if`, `else`
+/// or loop.
+fn unconditional_statements(script: &str) -> Vec<&str> {
+    let mut statements: Vec<&str> = Vec::new();
+    let (mut braces, mut parens) = (0i32, 0i32);
+    let (mut quote, mut escaped, mut start) = (None::<(u8, bool)>, false, 0);
+    let mut conditional = false;
+    let bytes = script.as_bytes();
+    let mut i = 0;
+    while i <= bytes.len() {
+        let c = bytes.get(i).copied().unwrap_or(b'\n');
+        let is_raw = bytes[i..].starts_with(b"\"\"\"") || bytes[i..].starts_with(b"\'\'\'");
+        match quote {
+            Some((q, raw)) => {
+                if escaped {
+                    escaped = false;
+                } else if c == b'\\' && !raw {
+                    escaped = true;
+                } else if c == q && (!raw || is_raw) {
+                    quote = None;
+                    i += if raw { 2 } else { 0 };
+                }
+            }
+            None => match c {
+                b'"' | b'\'' => {
+                    quote = Some((c, is_raw));
+                    i += if is_raw { 2 } else { 0 };
+                }
+                b'{' => braces += 1,
+                b'}' => braces -= 1,
+                b'(' | b'[' => parens += 1,
+                b')' | b']' => parens -= 1,
+                b'\n' if braces == 0 && parens == 0 => {
+                    let statement = script[start..i.min(script.len())].trim();
+                    if !statement.is_empty() && !statement.ends_with(',') {
+                        if !conditional {
+                            statements.push(statement);
+                        }
+                        conditional = lacks_body(statement);
+                    }
+                    if !statement.ends_with(',') {
+                        start = i + 1;
+                    }
+                }
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    statements
+}
+
+/// Whether the statement is an `if (…)`, `else` or loop whose body is on the next line.
+fn lacks_body(statement: &str) -> bool {
+    let after = statement.strip_prefix("else").map_or(statement, str::trim_start);
+    let condition = ["if", "for", "while"].iter().find_map(|word| after.strip_prefix(word)).map(str::trim_start).filter(|rest| rest.starts_with('('));
+    let mut depth = 0;
+    let closes = |c: char| {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        depth == 0
+    };
+    statement.ends_with("else") || condition.is_some_and(|rest| rest.find(closes) == Some(rest.len() - 1))
 }
 
 /// Whether a build script may set up projects other than its own.
@@ -277,7 +381,11 @@ pub fn java_levels(text: &str, version: impl Fn(&str) -> Option<String>) -> Java
     let mut found = JavaLevels::default();
     for (at, word) in text.match_indices("ourceCompatibility") {
         let rest = text[at + word.len()..].trim_start_matches([' ', '\t']);
-        let value = if let Some(value) = rest.strip_prefix('=').filter(|v| !v.starts_with('=')).or_else(|| rest.strip_prefix('(')).or_else(|| rest.strip_prefix(".set(")) {
+        let refers = text[..at].trim_end_matches(|c: char| c.is_ascii_alphabetic()).ends_with("::");
+        let value = if refers {
+            // What it is given, where it is called.
+            "?"
+        } else if let Some(value) = rest.strip_prefix('=').filter(|v| !v.starts_with('=')).or_else(|| rest.strip_prefix('(')).or_else(|| rest.strip_prefix(".set(")) {
             value
         } else if rest.is_empty() || rest.starts_with(['\n', '\r', ')', '}', ',', ';', '.', '=']) {
             // Read, not set.
@@ -296,8 +404,8 @@ pub fn java_levels(text: &str, version: impl Fn(&str) -> Option<String>) -> Java
     for (at, _) in text.match_indices("JavaVersion") {
         let before = text[..at].trim_end_matches('`');
         let before = before.rsplit_once(['\n', ';']).map_or(before, |(_, line)| line).trim_start();
-        found.unread |= ["object ", "class ", "interface ", "val ", "var ", "typealias ", " as "].iter().any(|w| before.ends_with(w))
-            || before.starts_with("import ") && before.ends_with('.') && before != "import org.gradle.api.";
+        let declares = || matches!(before.split_whitespace().next_back(), Some("object" | "class" | "interface" | "enum" | "record" | "val" | "var" | "typealias" | "as"));
+        found.unread |= before.ends_with([' ', '\t']) && declares() || before.starts_with("import ") && before.ends_with('.') && before != "import org.gradle.api.";
     }
     for (at, word) in text.match_indices("JavaLanguageVersion") {
         let rest = &text[at + word.len()..];
@@ -363,7 +471,8 @@ fn plain_level<'t>(text: &'t str, version: &impl Fn(&str) -> Option<String>) -> 
         return Some((number(&version(alias)?)?, rest));
     }
     let end = text.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(text.len());
-    Some((number(&text[..end])?, &text[end..]))
+    // Kotlin's `1.10` is 1.1.
+    Some((number(&text[..end]).filter(|_| !text[..end].starts_with("1.") || !text[..end].ends_with('0'))?, &text[end..]))
 }
 
 /// `JavaVersion.toVersion` for `1.8` and `17`.
@@ -378,6 +487,45 @@ mod tests {
 
     fn levels(text: &str) -> JavaLevels {
         java_levels(text, |alias| (alias == "java.source").then(|| "17".to_string()))
+    }
+
+    #[test]
+    fn projects_the_settings_are_certain_to_include() {
+        let included = |settings: &str| includes(settings, "app");
+        for s in [
+            "include(\":app\")",
+            "include(\"app\", \":lib\")",
+            "include ':lib',\n    ':app'",
+            "include(\n    \":lib\", // it\n    \":app\",\n)",
+            "if (x) include(\":lib\")\ninclude(\":app\")",
+            "if (x) {\n    include(\":lib\")\n}\ninclude(\":app\")",
+            "val s = \"}{(\" + '{' + \"\"\"{\"\\\"\"\"\ninclude(\":app\")",
+            "File(\"x\").list()!!.forEach { include(it) }\ninclude(\":app\")",
+            "include(\":a:b\")\nproject(\":a:b\").projectDir = file(\"app\")",
+            "include(\":app:lib\")",
+        ] {
+            assert!(included(s), "{s}");
+        }
+        for s in [
+            "",
+            "include(\":lib:app\")",
+            "// include(\":app\")",
+            "/* include(\":app\") */",
+            "if (x) include(\":app\")",
+            "if (x)\n\n    include(\":app\")",
+            "if (x) include(\":lib\") else\n    include(\":app\")",
+            "if (x) {\n    include(\":app\")\n}",
+            "x?.let { include(\":app\") }",
+            "listOf(\"app\").forEach { include(it) }",
+            "val skipped = listOf(\"app\")",
+            "include(\":lib\"); if (x) include(\":app\")",
+            "include(\":$app\")",
+            "include(\":app\")\nproject(\":app\").projectDir = file(\"other\")",
+            "include(\":app\")\nif (x) {\n    project(\":app\").projectDir = file(\"other\")\n}",
+            "include(\":app\")\nrootProject.children.forEach { it.projectDir = file(\"x\") }",
+        ] {
+            assert!(!included(s), "{s}");
+        }
     }
 
     #[test]
@@ -418,6 +566,10 @@ mod tests {
             "object JavaVersion { val VERSION_17 = old }",
             "import com.example.JavaVersion",
             "import com.example.Levels as JavaVersion",
+            "public enum JavaVersion { VERSION_17 }",
+            "internal object  JavaVersion {",
+            "sourceCompatibility(1.10)",
+            "levels.forEach(options::setSourceCompatibility)",
         ] {
             assert_eq!(levels(s), JavaLevels { unread: true, ..GOOD }, "{s}");
         }

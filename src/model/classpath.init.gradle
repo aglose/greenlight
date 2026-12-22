@@ -875,9 +875,12 @@ gradle.projectsEvaluated { g ->
                     emit("agp", projPath, agp)
                 }
             } catch (Throwable ignored) {}
-            // The Java source level lint reads from the module's model.
+            // The Java source level lint reads from the module's model. In a multiplatform module
+            // `com.android.lint` analyses the JVM targets only.
             try {
-                def java = android != null ? prop(android, "compileOptions") : agpPlugin != null ? p.extensions.findByName("java") : null
+                def targets = prop(p.extensions.findByName("kotlin"), "targets")
+                def linted = targets == null || targets.any { String.valueOf(prop(it, "platformType")) == "jvm" && it.name != "android" }
+                def java = android != null ? prop(android, "compileOptions") : agpPlugin != null && linted ? p.extensions.findByName("java") : null
                 def level = prop(java, "sourceCompatibility")
                 if (level != null) {
                     emit("java-source", projPath, JavaVersion.toVersion(level).majorVersion)

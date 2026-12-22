@@ -221,6 +221,8 @@ struct Accessor {
     jvm: Option<String>,
     /// `@JvmSynthetic`: UAST has no method for it either.
     synthetic: bool,
+    /// A hidden `@Deprecated`.
+    hidden: bool,
     /// An internal member's: the JVM name has the module's in it.
     mangled: bool,
     guards: Guards,
@@ -909,7 +911,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
             }
             "JvmSynthetic" => (to.renamed, to.jvm, to.synthetic) = (true, Some(String::new()), true),
-            "Deprecated" if self.is_hidden(at, a) => (to.renamed, to.jvm) = (true, Some(String::new())),
+            "Deprecated" if self.is_hidden(at, a) => (to.renamed, to.jvm, to.hidden) = (true, Some(String::new()), true),
             _ => {}
         }
         self.add_guard(at, a, &simple, fq.as_deref(), &mut to.guards);
@@ -2018,8 +2020,13 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             // Of a value class's own value lint resolves no use.
             _ if self.shares_field(at, v) || v.ctor && self.is_value_class_member(at) => Via::Unknown,
             // Nor of a property with an accessor that `@Deprecated` hides.
-            _ if v.get.is_absent() && !v.get.synthetic || v.set.is_absent() && !v.set.synthetic => Via::Unknown,
+            _ if v.get.hidden || v.set.hidden => Via::Unknown,
             Via::Get | Via::Set if (v.get.renamed || v.set.renamed) && self.has_value_class(at) => Via::Unknown,
+            // Nor a write past a setter that is not there, unless the property is found another way.
+            Via::Field if !v.private && !v.ctor && !v.constant && !v.bare && (v.get.renamed && !v.get.synthetic || self.companion_of_interface(at, v)) => Via::Unknown,
+            // `field` is another word to lint too.
+            Via::Get if v.name == "field" && v.get.guards.any && !v.field.any => Via::Unknown,
+            Via::Set if v.name == "field" && v.set.guards.any && !v.field.any => Via::Unknown,
             Via::Get if v.get.is_absent() => Via::Unknown,
             Via::Set if v.set.is_absent() => Via::Unknown,
             known @ (Via::Get | Via::Set) => match self.is_accessor_left_out(at, v, known == Via::Get) {
@@ -2089,6 +2096,13 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         }
         let recv = self.decl_at(at).and_then(|id| self.cx.sem.proj_sig(id).recv.clone());
         recv.map_or(Some(false), |t| self.is_value_class(&t))
+    }
+
+    /// Whether a member of an enum entry's class is one UAST has no method for: it has those of the
+    /// light class there, and not what the compiler gives another name.
+    fn is_lost_in_entry(&mut self, at: At) -> bool {
+        let Owner::Class(n) = self.read(at.0, |f| owner_of(f, at.1)) else { return false };
+        self.class((at.0, n)).shape == Shape::Entry && self.is_left_out(at) != Some(false)
     }
 
     fn is_ctor_property(&self, at: At) -> bool {
@@ -2165,7 +2179,8 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 }
                 for v in vars {
                     let var = self.var(v);
-                    if var.odd {
+                    // An interface has its companion object's constants, and the object has them too.
+                    if var.odd || info.shape == Shape::Companion && self.companion_of_interface(v, &var) && self.read(v.0, |f| f.has_modifier(v.1, Soft::Const)) {
                         return Look::Unknown;
                     }
                     if Self::has_field(&var) && self.field_class(v, &var).as_ref() == Some(c) {
@@ -3175,7 +3190,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
     fn guarded_fun(&mut self, d: u32, out: &mut Sink) {
         let at = (self.cur, d);
         let fun = self.fun(at);
-        if !fun.guards.any || fun.odd {
+        if !fun.guards.any || fun.odd || self.is_lost_in_entry(at) {
             return;
         }
         let Some(own) = self.owner_class(self.cur, fun.owner) else { return };
@@ -3219,7 +3234,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
                 self.validate(&v.field, &c, &Member::Field(at), c != own, d, psi::psi_start(self.f, d), out);
             }
         }
-        if self.is_value_class_member(at) {
+        if self.is_value_class_member(at) || self.is_lost_in_entry(at) {
             return;
         }
         let name = self.name_start(d);
@@ -3568,7 +3583,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let (owner, jvm_static, synchronized, guards, member) = if accessor {
             let Some(p) = f.tree.parent_of(m) else { return };
             let at = (self.cur, p);
-            if self.is_value_class_member(at) {
+            if self.is_value_class_member(at) || self.is_lost_in_entry(at) {
                 return;
             }
             let v = self.var(at);
@@ -3576,6 +3591,9 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             (v.owner, v.jvm_static, a.synchronized, a.guards.clone(), member)
         } else {
             let at = (self.cur, m);
+            if self.is_lost_in_entry(at) {
+                return;
+            }
             let fun = self.fun(at);
             (fun.owner, fun.jvm_static, fun.synchronized, fun.guards.clone(), Method::Fun(at))
         };
@@ -3669,6 +3687,17 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         for n in nodes {
             all.push(Member::Method(if f.tree.k(n) == K::Fun { Method::Fun((self.cur, n)) } else { Method::Get((self.cur, n)) }));
         }
+        // Which of several is meant the resolver does not say.
+        if all.len() > 1 {
+            return None;
+        }
+        // The compiler makes one beside it.
+        if let Some(Member::Method(Method::Fun(at))) = all.first() {
+            let made = matches!(name, b"copy") || name.starts_with(b"component");
+            if made && self.read(at.0, |f| class_around(f, at.1).is_some_and(|c| f.has_modifier(c, Soft::Data))) {
+                return None;
+            }
+        }
         for m in &all {
             let guarded = match m {
                 Member::Method(Method::Fun(at)) => self.same_module(at.0) && self.fun(*at).guards.any && !self.fun(*at).hidden,
@@ -3682,11 +3711,6 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
             if !guarded || self.is_actual(*at) || self.may_be_cast(r, *at) {
                 return None;
             }
-        }
-        // Overloads are told apart by the type expected, when theirs are known: all of them are
-        // guarded.
-        if all.len() > 1 && sigs.iter().any(|s| s.params.iter().any(|p| !is_known(&p.ty))) {
-            return None;
         }
         all.into_iter().next()
     }
@@ -3733,7 +3757,7 @@ impl<'x, 's, 'a> Guarding<'x, 's, 'a> {
         let tree = self.f.tree;
         let at = (self.cur, tree.parent_of(tree.ancestor(n, &[K::PropertyAccessor])?)?);
         let v = self.var(at);
-        let known = !v.odd && !self.is_actual(at) && (v.private || self.accessed_field(at, &v)) && !self.shares_field(at, &v);
+        let known = !v.odd && !self.is_actual(at) && (v.private || self.accessed_field(at, &v)) && !self.companion_of_interface(at, &v) && !self.shares_field(at, &v) && !self.is_lost_in_entry(at);
         Some((at, if known { Via::Field } else { Via::Unknown }))
     }
 

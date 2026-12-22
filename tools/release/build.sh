@@ -41,6 +41,19 @@ native() {
 
 # Unset RUSTFLAGS from the environment is fine; one that is set is kept and added to.
 base_flags=${RUSTFLAGS:-}
+
+# macOS: thin LTO, not Cargo.toml's fat. These are the slowest legs, on three cores, and a release
+# waits for them: fat LTO's last step runs on one core. The higher import limit (LLVM's default is
+# 100) gives back most of the speed that thin LTO costs: on x86-64 Linux the build takes 200 s
+# instead of 289 on three cores, for a binary about 1% slower on bench/synth. A profile set in the
+# environment wins.
+case $target in
+  *-apple-darwin)
+    export CARGO_PROFILE_RELEASE_LTO="${CARGO_PROFILE_RELEASE_LTO:-thin}"
+    export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-6}"
+    base_flags="${base_flags:+$base_flags }-Cllvm-args=-import-instr-limit=300"
+    ;;
+esac
 flags() { printf '%s' "${base_flags:+$base_flags }$1"; }
 
 build() {

@@ -57,7 +57,7 @@
 #   needs any shared library.
 # - The arm64 Linux legs run natively on ubuntu-24.04-arm, not under QEMU.
 # - x86_64-apple-darwin is cross-built on the Apple Silicon runner and checked under Rosetta
-#   when the runner has it.
+#   when the runner has it. Both macOS legs, the slowest, use thin LTO (tools/release/build.sh).
 # - The check unpacks the archive into a read-only folder and runs `greenlight --version`, which must
 #   print Cargo.toml's version and this commit, and a real `check` of tests/fixtures/detekt-sets from
 #   it, as an installed copy runs.

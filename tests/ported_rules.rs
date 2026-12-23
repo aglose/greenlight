@@ -695,6 +695,28 @@ fun Screen(n: N?) {
     }
 }
 
+/// A Java getter's `int` stays one where the project overrides it without a written type: no
+/// override can narrow it. The finding is what detekt 2.0.0-alpha.7 reports with full analysis.
+#[test]
+fn an_overridden_java_getter_keeps_its_primitive_type() {
+    let Some(cp) = std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from) else { return };
+    let dir = std::env::temp_dir().join(format!("greenlight-java-getter-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("Format.kt"),
+        "package p\n\nimport java.text.DecimalFormat\n\nclass Format(private val items: List<String>) : DecimalFormat() {\n    override fun getMultiplier() = items.size\n}\n\nfun multiplier(format: Format) {\n    (0 until format.multiplier).forEach {\n        println()\n        println(it)\n    }\n}\n",
+    )
+    .unwrap();
+    let mut cfg = Config::new(dir.clone());
+    cfg.only = vec!["MultilineLambdaItParameter".into()];
+    cfg.read_classpath_file(&cp);
+    cfg.lib_cache = None;
+    let run = Engine::new(cfg).run();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(run.findings.iter().map(|f| (f.line, f.col)).collect::<Vec<_>>(), [(10, 41)]);
+}
+
 // --- Dependency declarations of build scripts (issue #192) -------------------------------------
 
 static DEPENDENCY_PROBE: Issue =

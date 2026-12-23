@@ -239,7 +239,7 @@ cmd_bump() {
   awk -v v="$ver" 'prev == "name = \"greenlight\"" && /^version = "/ { $0 = "version = \"" v "\"" } { print; prev = $0 }' Cargo.lock > Cargo.lock.tmp && mv Cargo.lock.tmp Cargo.lock
   cargo metadata --locked --offline --format-version 1 > /dev/null 2> "$LOGS/metadata.log" || { cat "$LOGS/metadata.log" >&2; die "Cargo.lock does not match Cargo.toml after the bump"; }
   say "bumped $cur -> $ver: $(git diff --stat -- Cargo.toml Cargo.lock | tail -n 1)"
-  say "next: commit just Cargo.toml and Cargo.lock (\"Release $ver\"), land it on main, then: release.sh tag $ver --wait"
+  say "next: commit just Cargo.toml and Cargo.lock (\"Release $ver\"), merge it as a PR that has all of main, then: release.sh tag $ver --wait"
 }
 
 cmd_local() {
@@ -348,7 +348,7 @@ cmd_tag() {
   git tag "$tag" "$sha"
   git push -q origin "refs/tags/$tag" || { git tag -d "$tag" > /dev/null; die "push of $tag failed"; }
   say "pushed $tag at ${sha:0:9} ($(git log -1 --format=%s "$sha" | cut -c1-80))"
-  say "next: release.sh wait $ver   (~2 min: the draft takes the archives main's Release run built; ~10 min if it has none)"
+  say "next: release.sh wait $ver   (~2 min: the draft takes the archives already built; much longer if there are none)"
 }
 
 # Polls the tag's run for the event until it finishes or (push) waits for approval.

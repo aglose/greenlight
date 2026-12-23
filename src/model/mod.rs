@@ -343,7 +343,7 @@ impl Module {
     }
 }
 
-fn norm_dir(d: &str) -> &str {
+pub(crate) fn norm_dir(d: &str) -> &str {
     let trimmed = d.trim_matches('/');
     if trimmed.is_empty() { "." } else { trimmed }
 }

@@ -125,6 +125,10 @@ pub const TARGET: LintVersion = LintVersion { major: 9, minor: 6 };
 /// project's own lint options is the project's to see.
 const NEVER: &[&str] = &["UnknownIssueId"];
 
+/// Checks of the libraries' own files (`lint::dependency_detector`): greenlight reports a library the
+/// project's files name, and leaves to lint each one that only another library brings in.
+const OF_LIBRARIES: &[&str] = &["Aligned16KB", "GlobalOptionInConsumerRules"];
+
 /// The lint issues greenlight knows that AGP 8.13's lint ([`FLOOR`]) does not: the first AGP line
 /// (major, minor) whose lint has each, and the name an older lint has the issue under ("" for
 /// none: before that line lint does not have it). Sorted by id. Measured on the `.0` release of
@@ -134,6 +138,7 @@ const NEVER: &[&str] = &["UnknownIssueId"];
 pub const SINCE: &[(&str, (u32, u32), &str)] = &[
     // BEGIN SINCE (tools/lint/handoff-since.py)
     ("CompileTimeConstant", (9, 4), ""),
+    ("GlobalOptionInConsumerRules", (9, 0), ""),
     ("GuardedBy", (9, 5), ""),
     ("Immutable", (9, 5), ""),
     ("InvalidManifestAttribute", (9, 0), ""),
@@ -265,6 +270,7 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     let (mut kept, mut kept_typed, mut kept_model, mut stale, mut min_sdk) = (Vec::new(), 0usize, 0usize, 0usize, Vec::new());
     let (mut kept_java, mut kept_groovy, mut kept_package_info, mut handed_typed) = (0usize, 0usize, 0usize, 0usize);
     let mut kept_gradle = Vec::new();
+    let mut kept_libraries = Vec::new();
     // Without the libraries the checks that need types find less (`CommitPrefEdits` misses
     // `getSharedPreferences(..).edit()`): they stay with lint, as with --keep-typed. Without the
     // model, the checks that read it say nothing (`MockLocation`).
@@ -291,6 +297,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             kept.push(m.id);
         } else if gradle_callback.get(i).copied().unwrap_or(false) {
             kept_gradle.push(m.id);
+        } else if OF_LIBRARIES.contains(&m.id) {
+            kept_libraries.push(m.id);
         } else if t && (opts.keep_typed || no_libraries) {
             kept_typed += 1;
         } else if (t || model) && incomplete.is_some() {
@@ -358,6 +366,9 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     }
     if !kept_gradle.is_empty() {
         notes.push(format!("{} stay with lint: ported from lint's GradleScanner, they are handed only the dependency declarations and the calls of the dependency blocks of Kotlin build scripts, where lint hands the original every property assignment and every call of every build script.", kept_gradle.join(", ")));
+    }
+    if !kept_libraries.is_empty() {
+        notes.push(format!("{} stay with lint: greenlight reports only the libraries that a build script or version catalog names.", kept_libraries.join(", ")));
     }
     let unknown: Vec<&str> = opts.keep.iter().map(String::as_str).filter(|k| !kept.contains(k)).collect();
     if !kept.is_empty() {

@@ -1295,7 +1295,7 @@ fn camel_words(s: &str) -> Vec<String> {
 /// A configuration or source set of tests, as `greenlight model` tells them: one whose name has
 /// the word `test` (`test`, `testDebug`, `androidTest`, `debugUnitTest…`, `testFixtures`), not a
 /// name that merely holds the letters (a flavor `latest` or `contest`).
-fn is_test_name(name: &str) -> bool {
+pub(super) fn is_test_name(name: &str) -> bool {
     words(name).any(|w| w.eq_ignore_ascii_case("test"))
 }
 

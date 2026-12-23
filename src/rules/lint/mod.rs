@@ -105,6 +105,7 @@ pub mod data_binding;
 pub mod date_format;
 pub mod default_encoding;
 pub mod deleted_provider;
+pub mod dependency_detector;
 pub mod deprecated_since_api;
 pub mod deprecation;
 pub mod diff_util;
@@ -210,6 +211,7 @@ pub mod overdraw;
 pub mod override_concrete;
 pub mod package_manager;
 pub mod package_visibility;
+pub mod page_alignment;
 pub mod parcel;
 pub mod pending_intent_mutable_flag;
 pub mod pending_intent_mutable_implicit;
@@ -585,6 +587,7 @@ checks! {
     override_concrete,
     package_manager,
     package_visibility,
+    page_alignment,
     parcel,
     pending_intent_mutable_flag,
     pending_intent_mutable_implicit,

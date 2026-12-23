@@ -76,7 +76,7 @@ use crate::rules::prelude::*;
 use std::borrow::Cow;
 
 #[path = "gradle_dsl.rs"]
-mod dsl;
+pub(super) mod dsl;
 pub(crate) use dsl::{call_names, property as dsl_property, Property};
 #[path = "gradle_target_sdk.rs"]
 mod target_sdk;

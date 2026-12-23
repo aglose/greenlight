@@ -298,6 +298,9 @@ const P_SEQ_SHIFT: u32 = 8;
 const A_WATCH_FACE_PROPERTY: u64 = 1;
 /// No attributes and no content at all: what the manifest merger injects, and lint skips.
 const A_EMPTY: u64 = 2;
+/// The root's first node, without white space before it: lint does not find its element again
+/// when its own merge loses the records.
+const A_FIRST_NODE: u64 = 4;
 
 #[derive(Default)]
 pub struct Check;
@@ -528,6 +531,9 @@ impl LintCheck for Check {
             }
             if f.children(application).any(|c| f.name(c) == b"property" && android_value(f, c, b"name").as_ref() == b"com.google.wear.watchface.format.version") {
                 flags |= A_WATCH_FACE_PROPERTY;
+            }
+            if el.start == f.elem(root).open_end {
+                flags |= A_FIRST_NODE;
             }
             out.fact(APPLICATION, application, el.name_start, b"", b"", b"", flags);
             let (line, col) = f.line_col(el.start);
@@ -940,7 +946,7 @@ fn merged_application<'p>(p: &'p Project, out: &mut ProjectSink, manifest_of: &d
             let wff = app.n & A_WATCH_FACE_PROPERTY != 0 || watch_faces.iter().any(|w| p.module(w.file) == u32::MAX);
             let place = if m.n & M_MERGE_CLEAN != 0 {
                 Some(false)
-            } else if m.n & M_MERGE_LOST != 0 {
+            } else if m.n & M_MERGE_LOST != 0 && app.n & A_FIRST_NODE == 0 {
                 Some(true)
             } else {
                 None

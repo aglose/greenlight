@@ -1022,7 +1022,7 @@ gradle.projectsEvaluated { g ->
                         variants.each { v ->
                             // Without a `targetSdk` the variant's is its `minSdk`.
                             if (v.minSdk.codename != null || v.targetSdk.codename != null || !mins.contains(v.minSdk.apiLevel)
-                                    || !(targets.contains(v.targetSdk.apiLevel) || targets.every { it == null })) {
+                                    || !(targets.any() ? targets.contains(v.targetSdk.apiLevel) : v.targetSdk.apiLevel == v.minSdk.apiLevel)) {
                                 differs << "sdk"
                             }
                             // One the `manifest` records leave out (`latestDebug` as a test's, `--variant`).

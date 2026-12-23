@@ -7,6 +7,7 @@
 //! size of the facts, not of the project.
 
 use crate::engine::{FileKind, Finding, SourceFile};
+use crate::rules::lint::gradle_library;
 use crate::rules::{Fact, FactBuf, IdHash, RuleMeta, Severity, Str, CORE};
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -875,19 +876,75 @@ impl Densities {
 
 /// What is named where greenlight does not follow a build: in its Groovy scripts, wherever they are, in
 /// the Kotlin ones the run leaves out (`exclude`), and in the sources of `buildSrc` and of included
-/// builds (what has settings of its own). What is done there, and to which module, is not known.
+/// builds (what has settings of its own, or the root's settings name in an `includeBuild`). What is
+/// done there, and to which module, is not known.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UnreadBuild {
     /// `resourceConfigurations` or `resConfigs`.
     pub res_configs: bool,
     /// `androidResources`.
     pub android_resources: bool,
+    /// What may give a module other libraries than it declares, or have lint analyse another variant
+    /// (`gradle_library::changes_in`): here, in a script other than a project's `build.gradle.kts`, which may
+    /// be applied to any, and, of the projects' own scripts, only one that configures other projects.
+    pub library_changes: u64,
+    /// A library that may name the watch feature (`names_watch_library`), in any script but a
+    /// module's own, which only that module goes by, or in a version catalog outside `gradle/` or a
+    /// `gradle.properties`.
+    pub watch_libraries: bool,
+    /// A project or such a library in the sources of `buildSrc` or an included build, or in such a
+    /// file: a module may depend on another, or on such a library, by it.
+    pub dependencies: bool,
+    /// `android.hardware.type.watch` in a manifest of an included build, or of an `.aar` file: a
+    /// module may have either by a coordinate, or the file.
+    pub watch_manifests: bool,
+    /// One of `VARIANT_CHOICES`, in the same scripts and sources as `watch_libraries`.
+    pub variants: bool,
+    /// `extendsFrom`, in the same: a configuration may have another's dependencies.
+    pub extends: bool,
+    /// A manifest put elsewhere, added or changed, in the same scripts and sources.
+    pub manifests: bool,
 }
+
+/// Whether an external library may name `android.hardware.type.watch` in its manifest, by its
+/// coordinate or a part of it: Horologist's (most do, 0.8.4-alpha), and any with `wear` or `watch` in
+/// it (`co.tryterra:terra-wearos`, `org.jraf:android-wear-color-picker`), but for groups none of
+/// whose libraries does.
+pub fn is_watch_library(coordinate: &str) -> bool {
+    const NONE_DOES: &[&str] = &["androidx.", "com.google.android.wearable", "com.google.android.support", "com.google.android.gms", "com.squareup.leakcanary"];
+    let c = coordinate.to_ascii_lowercase();
+    ["horologist", "wear", "watch"].iter().any(|w| c.contains(w)) && !NONE_DOES.iter().any(|group| c.starts_with(group))
+}
+
+/// Whether a build script, a source of the build, a version catalog or a `gradle.properties` may name
+/// such a library: a coordinate, or a string that may be a part of one (`"crashreport-wear"`) and is
+/// not said to be another name (`namespace = "com.example.wear"`, a module the settings include).
+pub fn names_watch_library(text: &str) -> bool {
+    let includes = text.contains("include") && !text.contains("library(");
+    text.lines().any(|line| {
+        let other = includes || ["amespace", "applicationId", "rootProject.name"].iter().any(|name| line.contains(name));
+        line.split(['"', '\'']).enumerate().any(|(n, piece)| {
+            let names = piece.split(|c: char| !(c.is_ascii_alphanumeric() || "._-:${}".contains(c)));
+            names.filter(|name| is_watch_library(name) && !name.starts_with(':')).any(|name| {
+                let coordinate = name.split_once(':').is_some_and(|(_, artifact)| !artifact.is_empty());
+                coordinate || n % 2 == 1 && !other || name.to_ascii_lowercase().contains("horologist")
+            })
+        })
+    })
+}
+
+/// The feature whose name in its merged manifest makes a module a Wear app to lint.
+pub const WATCH_FEATURE: &[u8] = b"android.hardware.type.watch";
+
+/// What a build may name to have lint analyse another variant than the debug one.
+pub const VARIANT_CHOICES: &[&str] = &["isDefault", "setDefault", "testBuildType", "beforeVariants", "variantFilter"];
 
 impl UnreadBuild {
     fn read(root: &std::path::Path, files: &[SourceFile]) -> UnreadBuild {
         let scripts: HashSet<&str> = files.iter().map(|f| f.rel.as_str()).filter(|f| f.ends_with(".gradle.kts")).collect();
         let mut found = UnreadBuild::default();
+        let settings = ["settings.gradle.kts", "settings.gradle"].map(|s| std::fs::read_to_string(root.join(s)).unwrap_or_default());
+        let included: Vec<&str> = settings.iter().flat_map(|s| included_builds(s)).collect();
         // (directory, whether it is in `buildSrc` or an included build)
         let mut dirs = vec![(String::new(), false)];
         while let Some((dir, build)) = dirs.pop() {
@@ -896,24 +953,86 @@ impl UnreadBuild {
                 let name = name.to_string_lossy();
                 let rel = join_rel(&dir, &name);
                 if e.file_type().is_ok_and(|t| t.is_dir()) {
-                    let build = build || name == "buildSrc" || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
+                    let build = build || name == "buildSrc" || included.contains(&rel.as_str()) || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
                     if !name.starts_with('.') && !crate::engine::SKIP_DIRS.contains(&&*name) && (build || name != "src") {
                         dirs.push((rel, build));
                     }
-                } else if name.ends_with(".gradle")
+                    continue;
+                }
+                if build && name == "AndroidManifest.xml" {
+                    found.watch_manifests |= std::fs::read(&path).is_ok_and(|text| names_watch(&text));
+                } else if name.ends_with(".aar") {
+                    found.watch_manifests |= aar_manifest(&path).is_none_or(|text| names_watch(&text));
+                } else if name == "gradle.properties" || name.ends_with(".toml") && !(dir == "gradle" && name.ends_with(".versions.toml")) {
+                    let names = std::fs::read_to_string(&path).is_ok_and(|text| names_watch_library(&text));
+                    found.watch_libraries |= names;
+                    found.dependencies |= names;
+                }
+                let unread = name.ends_with(".gradle")
                     || name.ends_with(".gradle.kts") && !scripts.contains(rel.as_str())
-                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x))
-                {
-                    let text = std::fs::read(&path).unwrap_or_default();
-                    let text = String::from_utf8_lossy(&text);
+                    || build && [".kt", ".kts", ".java", ".groovy"].iter().any(|x| name.ends_with(x));
+                if !unread && !name.ends_with(".gradle.kts") {
+                    continue;
+                }
+                let text = std::fs::read(&path).unwrap_or_default();
+                let text = String::from_utf8_lossy(&text);
+                let reaches_others = match &*name {
+                    "build.gradle.kts" if !unread => gradle_library::configures_another(&text),
+                    "build.gradle" | "build.gradle.kts" => gradle_library::configures_others(&text),
+                    _ => true,
+                };
+                if build || reaches_others {
+                    // An included build's settings are for its own catalogs.
+                    let own = if build && name.starts_with("settings.gradle") { gradle_library::CATALOG } else { 0 };
+                    found.library_changes |= gradle_library::changes_in(&text) & !own;
+                }
+                // A build script of `buildSrc` or an included build applies to that build alone.
+                if !matches!(&*name, "build.gradle" | "build.gradle.kts") && !(build && name.starts_with("settings.gradle")) {
+                    found.library_changes |= gradle_library::applied_in(&text, None, dir.split('/').filter(|s| !s.is_empty()).count());
+                }
+                // `settings.gradle.kts`, `dependencies.gradle.kts`: read, but not for what they name.
+                let shared = build || !matches!(&*name, "build.gradle" | "build.gradle.kts");
+                if unread || shared {
                     // Java's `getResourceConfigurations()` too.
-                    found.res_configs |= ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
-                    found.android_resources |= text.contains("ndroidResources");
+                    found.res_configs |= unread && ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
+                    found.android_resources |= unread && text.contains("ndroidResources");
+                    let watch_library = shared && names_watch_library(&text);
+                    found.watch_libraries |= watch_library;
+                    found.variants |= shared && VARIANT_CHOICES.iter().any(|w| text.contains(w));
+                    found.extends |= shared && text.contains("extendsFrom");
+                    // A task that only reads the merged manifest changes nothing.
+                    let changes = text.contains("MERGED_MANIFEST") && ["toTransform", "toCreate"].iter().any(|w| text.contains(w));
+                    let moves = text.contains("srcFile") && text.contains("manifest");
+                    found.manifests |= (shared || dir.is_empty()) && (changes || moves || ["StaticManifestFile", "GeneratedManifestFile"].iter().any(|w| text.contains(w)));
+                    found.dependencies |= build && (watch_library || ["roject(", "rojects", "evaluationDependsOn"].iter().any(|w| text.contains(w)));
                 }
             }
         }
         found
     }
+}
+
+/// The directories a settings script includes builds from, as `includeBuild("build-logic")` says.
+fn included_builds(settings: &str) -> impl Iterator<Item = &str> {
+    settings.split("includeBuild").skip(1).filter_map(|after| {
+        let quoted = after.trim_start_matches(['(', ' ']);
+        let dir = quoted.strip_prefix(['"', '\''])?.split(['"', '\'']).next()?;
+        Some(dir.trim_start_matches("./").trim_end_matches('/'))
+    })
+}
+
+fn names_watch(manifest: &[u8]) -> bool {
+    manifest.windows(WATCH_FEATURE.len()).any(|w| w == WATCH_FEATURE)
+}
+
+/// The manifest in an `.aar` file; `None` when it cannot be read.
+fn aar_manifest(path: &std::path::Path) -> Option<Vec<u8>> {
+    use crate::classpath::zip::{Store, Zip};
+    let file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let zip = Zip::open(Store::File(file, len)).ok()?;
+    let at = zip.entries().find(|(_, name)| *name == b"AndroidManifest.xml")?.0;
+    zip.read(at, &mut 0).ok()
 }
 
 /// A `resourceConfigurations` value `getApplicableDensities` counts: `Density.getEnum(name)`, by its
@@ -1564,6 +1683,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_names_a_watch_library() {
+        for text in [
+            "implementation(\"co.tryterra:terra-wearos:0.0.6\")",
+            "implementation 'org.jraf:android-wear-color-picker:3.0.0'",
+            "implementation(\"fr.nicolaspomepuy.androidwearcrashreport\", \"crashreport-wear\", \"0.6\")",
+            "kit=co.tryterra:terra-wearos:0.0.6",
+            "implementation(\"com.example:kit:1\"); implementation(\"com.example:WatchKit:1\")",
+            "api(horologist.layout)",
+            "include(\":app\")\ncreate(\"libs\") { library(\"kit\", \"a.b\", \"c-wear\").version(\"1\") }",
+        ] {
+            assert!(names_watch_library(text), "{text}");
+        }
+        for text in [
+            "implementation(\"androidx.wear.compose:compose-material:1.4.0\")",
+            "implementation(\"com.google.android.gms:play-services-wearable:19.0.0\")",
+            "implementation(project(\":wear:ui\"))\nimplementation(projects.wear.ui)",
+            "namespace = \"com.example.wear\"\napplicationId = \"com.example.wear\"",
+            "include(\"app\", \"wear\")",
+            "// what to watch: nothing",
+        ] {
+            assert!(!names_watch_library(text), "{text}");
+        }
+    }
+
+    #[test]
     fn the_first_include_is_lints() {
         let first = |s: &str| first_included_module_path(s);
         assert_eq!(first("include(\":core\", \":app\")\n").as_deref(), Some(":core"));
@@ -1625,6 +1769,12 @@ mod tests {
         assert_eq!(catalog_plugin(c, "android.application").as_deref(), Some("com.android.application"));
         assert_eq!(catalog_plugin(c, "kotlin.jvm").as_deref(), Some("org.jetbrains.kotlin.jvm"));
         assert_eq!(catalog_entry(c, "[versions]", "android.minSdk"), Some("\"24\""));
+    }
+
+    #[test]
+    fn settings_included_builds() {
+        let kts = "pluginManagement { includeBuild(\"build-logic\") }\nincludeBuild(\"./gradle/plugins/\") { }\nincludeBuild(file(\"x\"))\nincludeBuild 'tools'\n";
+        assert_eq!(included_builds(kts).collect::<Vec<_>>(), ["build-logic", "gradle/plugins", "tools"]);
     }
 
     #[test]

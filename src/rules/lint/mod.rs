@@ -8,6 +8,7 @@ use crate::rules::{LintCheck, Registry, RuleMeta};
 pub mod composable;
 #[allow(dead_code)]
 pub(crate) mod dataflow;
+pub(crate) mod gradle_library;
 pub(crate) mod resource_scope;
 pub(crate) mod smart_casts;
 pub mod types;
@@ -34,6 +35,7 @@ pub mod androidx_activity_fragment;
 pub mod androidx_annotation_experimental;
 pub mod androidx_annotation_keep;
 pub mod androidx_appcompat;
+pub mod androidx_keep_plugin;
 pub mod androidx_lifecycle;
 pub mod androidx_navigation;
 pub mod androidx_navigation_compose;
@@ -408,6 +410,7 @@ checks! {
     androidx_annotation_experimental,
     androidx_annotation_keep,
     androidx_appcompat,
+    androidx_keep_plugin,
     androidx_lifecycle,
     androidx_navigation,
     androidx_navigation_compose,

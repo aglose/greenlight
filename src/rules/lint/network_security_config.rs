@@ -112,6 +112,10 @@ impl LintCheck for Check {
         ISSUES
     }
 
+    fn configure(&mut self, cfg: &RuleConfig) {
+        self.today = cfg.today.unwrap_or(self.today);
+    }
+
     fn xml_kinds(&self) -> &'static [XmlKind] {
         &[XmlKind::Xml]
     }
@@ -600,7 +604,7 @@ fn java_base64_len(text: &[u8]) -> Option<usize> {
 /// `LocalDate.parse(text, DateTimeFormatter.ISO_LOCAL_DATE)` as a day number, or `None` where it
 /// throws. The format is strict: a year of four digits, or of five to ten with a `+` in front
 /// (and only then), or negative; two-digit month and day; a date that exists.
-fn parse_iso_local_date(text: &[u8]) -> Option<i64> {
+pub(crate) fn parse_iso_local_date(text: &[u8]) -> Option<i64> {
     let (sign, rest) = match text.first()? {
         b'+' => (1, &text[1..]),
         b'-' => (-1, &text[1..]),
@@ -648,7 +652,7 @@ fn epoch_day(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// `LocalDate.now()` as a day number: today where the machine is, not in UTC.
-fn today() -> i64 {
+pub(super) fn today() -> i64 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     (now + utc_offset(now)).div_euclid(86_400)
 }

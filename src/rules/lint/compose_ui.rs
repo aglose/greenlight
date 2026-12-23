@@ -9,7 +9,7 @@
 //! ModifierNodeInspectableProperties, LocalContextConfigurationRead, LocalContextResourcesRead,
 //! LocalContextGetResourceValueCall, ReturnFromAwaitPointerEventScope,
 //! SuspiciousCompositionLocalModifierRead, NonObservableLocale, MissingColorAlphaChannel,
-//! InvalidColorHexValue, InvalidLanguageTagDelimiter. The rest are in `UNPORTED`.
+//! InvalidColorHexValue, InvalidLanguageTagDelimiter, TestManifestGradleConfiguration.
 //!
 //! Kotlin only. lint resolves calls and types; greenlight goes by the names written and the file's
 //! imports (`refers_to`), or fully qualified names. Where lint's answer depends on a type the
@@ -18,6 +18,7 @@
 
 use super::composable::{callee_is_composable, has_composable_annotation, in_composition, COMPOSABLE};
 use super::compose_runtime::{shadowed, times};
+use super::gradle_library::{self, LintJar};
 use super::types::Typed;
 use crate::classpath::{self as cp, CallableKind};
 use crate::kotlin::{KtFile, KtWorkspace};
@@ -203,6 +204,16 @@ pub static INVALID_LANGUAGE_TAG_DELIMITER: RuleMeta = RuleMeta {
     aliases: &[],
 };
 
+pub static TEST_MANIFEST_GRADLE_CONFIGURATION: RuleMeta = RuleMeta {
+    id: "TestManifestGradleConfiguration",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Warning,
+    default_excludes: &[],
+    aliases: &[],
+};
+
 pub static NON_OBSERVABLE_LOCALE: RuleMeta = RuleMeta {
     id: "NonObservableLocale",
     origin: Origin::Lint,
@@ -232,12 +243,11 @@ pub static ISSUES: &[&RuleMeta] = &[
     &MISSING_COLOR_ALPHA_CHANNEL,
     &INVALID_COLOR_HEX_VALUE,
     &INVALID_LANGUAGE_TAG_DELIMITER,
+    &TEST_MANIFEST_GRADLE_CONFIGURATION,
 ];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[
-    ("TestManifestGradleConfiguration", "Gradle-only (checkDslPropertyAssignment on build scripts): lint's command line refuses a Gradle project, so no case can be measured"),
-];
+pub static UNPORTED: &[(&str, &str)] = &[];
 
 const MODIFIER: &str = "androidx.compose.ui.Modifier";
 const PARENT_DATA_MODIFIER: &str = "androidx.compose.ui.layout.ParentDataModifier";
@@ -249,6 +259,12 @@ const POINTER_PKG: &str = "androidx.compose.ui.input.pointer";
 /// Facts for `ConfigurationScreenWidthHeight` (filtered by merged Wear manifest in `finish`).
 const FACT_CONFIG_SCREEN_DIM: u16 = 1;
 const FACT_WEAR_MANIFEST: u16 = 2;
+/// A build script's statement with ui-test-manifest in a configuration other than a debug one.
+const FACT_TEST_MANIFEST: u16 = 3;
+/// `gradle_library::record_declarations`, in a script with such a statement.
+const FACT_DECLARATION: u16 = 4;
+
+static TEST_MANIFEST_JAR: LintJar = LintJar { artifacts: &["androidx.compose.ui:ui-test-manifest"], since: (1, 2, 0), by_platform: true, through: None };
 
 #[derive(Default)]
 pub struct Check;
@@ -348,6 +364,55 @@ impl LintCheck for Check {
 
     fn finish(&self, p: &Project, out: &mut ProjectSink) {
         finish_configuration_screen_width_height(p, out);
+        finish_test_manifest_dependencies(p, out);
+    }
+
+    fn gradle_kinds(&self) -> &'static [K] {
+        &[K::File]
+    }
+
+    fn gradle_node(&self, f: &KtFile, _n: u32, out: &mut Sink) {
+        if out.is_enabled(&TEST_MANIFEST_GRADLE_CONFIGURATION) {
+            test_manifest_dependencies(f, out);
+        }
+    }
+}
+
+// --- TestManifestGradleConfiguration ------------------------------------------------------------
+
+/// ui-test-manifest's `GradleDebugConfigurationDetector` (`checkDslPropertyAssignment`), over a
+/// build script. It reports where lint has loaded the library's `lint.jar` (`gradle_library`).
+fn test_manifest_dependencies(f: &KtFile, out: &mut Sink) {
+    let mut any = false;
+    for (n, property) in gradle_library::properties_starting_with(f, b"androidx.compose.ui:ui-test-manifest") {
+        if needs_debug_implementation(&property.names.name) {
+            out.fact(FACT_TEST_MANIFEST, n, f.span(n).0, b"", b"", b"", 0);
+            any = true;
+        }
+    }
+    if any {
+        gradle_library::record_declarations(f, FACT_DECLARATION, out);
+    }
+}
+
+/// Whether a configuration of this name is one the check knows and not a `debugImplementation`:
+/// `releaseImplementation` and other build types' are none it knows.
+fn needs_debug_implementation(configuration: &[u8]) -> bool {
+    const SUPPORTED: &[&str] = &["implementation", "api", "compileonly", "runtimeonly", "annotationprocessor", "lintchecks", "lintpublish"];
+    let name = String::from_utf8_lossy(configuration).to_lowercase();
+    SUPPORTED.iter().any(|s| name.contains(s))
+        && !name.contains("debugimplementation")
+        && (["android", "test"].iter().chain(SUPPORTED).any(|s| name.starts_with(s)))
+}
+
+fn finish_test_manifest_dependencies(p: &Project, out: &mut ProjectSink) {
+    for of_script in p.own(FACT_TEST_MANIFEST).chunk_by(|a, b| a.file == b.file) {
+        let script = of_script[0].file;
+        if gradle_library::analysed(p, script) && gradle_library::loaded(p, script, &TEST_MANIFEST_JAR, FACT_DECLARATION) {
+            for d in of_script {
+                out.report(&TEST_MANIFEST_GRADLE_CONFIGURATION, d, "Please use debugImplementation.");
+            }
+        }
     }
 }
 

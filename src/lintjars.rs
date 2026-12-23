@@ -37,6 +37,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "androidx_annotation_experimental",
     "androidx_annotation_keep",
     "androidx_appcompat",
+    "androidx_keep_plugin",
     "androidx_lifecycle",
     "androidx_navigation",
     "androidx_navigation_compose",
@@ -445,7 +446,7 @@ mod tests {
     fn coverage_groups_ids() {
         let cov = lint_coverage();
         assert_eq!(cov.get("HardcodedText"), Some(&Coverage::Ported));
-        assert_eq!(cov.get("TestManifestGradleConfiguration"), Some(&Coverage::NotPorted));
+        assert_eq!(cov.get("ContextCastToActivity"), Some(&Coverage::NotPorted));
         let lines = coverage_lines(&["HardcodedText".into(), "NoSuchIssueAnywhere".into()], &cov);
         assert_eq!(lines, vec!["ported 1: HardcodedText".to_string(), "not ported 1: NoSuchIssueAnywhere".to_string()]);
     }

@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="test.pkg">
+
+    <uses-sdk android:targetSdkVersion="-1" />
+    <uses-sdk android:targetSdkVersion="29" />
+    <uses-sdk android:targetSdkVersion="30" />
+    <uses-sdk android:targetSdkVersion="31" />
+    <uses-sdk android:targetSdkVersion="32" />
+    <uses-sdk android:targetSdkVersion="33" />
+    <uses-sdk android:targetSdkVersion="37" />
+
+    <uses-sdk android:targetSdkVersion="29" tools:ignore="ExpiringTargetSdkVersion" />
+    <uses-sdk android:targetSdkVersion="31" tools:ignore="ExpiringTargetSdkVersion" />
+    <uses-sdk android:targetSdkVersion="31" tools:ignore="ExpiredTargetSdkVersion" />
+
+    <application android:label="app" />
+</manifest>

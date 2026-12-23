@@ -180,7 +180,7 @@ Remaining work to reach real parity on `callisto`/`home`:
 
    | Check (module) | lint findings | greenlight | Notes |
    |---|---|---|---|
-   | `GuardedBy` (`guarded_by`) | 2,835 | 2,565 | Off by default. |
+   | `GuardedBy` (`guarded_by`) | 4,835 | 3,826 | Off by default. |
    | `ReflectionAnnotation` (`keep_rule`) | 3,449 | 2,706 | Off by default, the certain subset. |
    | `ReflectionWithoutKeepAnnotations` (`androidx_annotation_keep`) | 1,642 | 1,329 | From `androidx.annotation:annotation-keep`'s lint.jar, the certain subset. |
    | `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope`, `UnrememberedGetBackStackEntry` (`androidx_navigation_compose`) | 960 | 693 | Silent where a smart cast before the call may change what it resolves to. |
@@ -193,13 +193,16 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `GlanceWearWidgetAnnotationMissing`, `WearWidgetCustomFontFamily` (`glance_wear`) | 1,839 | 1,674 | From Glance Wear's lint.jar, 1.0.0-alpha25. |
    | `ProtoLayoutMinSchema`, `ProtoLayoutPrimaryLayoutResponsive`, `ProtoLayoutEdgeContentLayoutResponsive` (`androidx_protolayout`) | 2,336 | 1,951 | From ProtoLayout's lint.jar. Silent in a module with any `expect` declaration. |
    | `CoilErrorFunction` (`coil`) | 1,881 | 1,279 | From coil-core 3.7.0's lint.jar. Only where every nearer `error` certainly refuses the argument. |
+   | `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion` (`gradle_target_sdk`) | exact but for the `gap-target-sdk*` cases | | Lint 9.6 looks nothing up, so the old blocker was wrong. `OldTargetApi` moved here. Silent where a module may be a Wear app and greenlight cannot tell. |
+   | `FragmentGradleConfiguration`, `TestManifestGradleConfiguration` (`gradle_library`) | exact but for the `gap-gradle_*` cases | | From the lint.jars of fragment-testing and ui-test-manifest. Silent where a build may not load that lint.jar. |
+   | `MissingKeepAnnotationPlugin` (`androidx_keep_plugin`) | exact but for the `gap-gradle_*` cases | | From annotation-keep's lint.jar. |
 
-   The remaining **40** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
+   The remaining **35** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 
    | Blocker | Count | Checks |
    |---|---|---|
-   | Network or external data (Maven, Play SDK Index, Google Play policy dates, `assetlinks.json`) | 14 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `GradleDependency`, `GradlePluginVersion`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
-   | AGP build state or build-script-only checks | 6 | `FragmentGradleConfiguration`, `GlobalOptionInConsumerRules`, `LifecycleAnnotationProcessorWithJava8`, `MissingKeepAnnotationPlugin` (not blocked, not done yet), `R8GradualApi`, `TestManifestGradleConfiguration` |
+   | Network or external data (Maven, Play SDK Index, `assetlinks.json`) | 12 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `GradleDependency`, `GradlePluginVersion`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
+   | AGP build state or build-script-only checks | 3 | `GlobalOptionInConsumerRules`, `LifecycleAnnotationProcessorWithJava8`, `R8GradualApi` |
    | Java sources only (out of scope per `AGENTS.md`) | 6 | `FindViewByIdCast`, `KotlinPropertyAccess`, `LambdaLast`, `LintImplUseKotlin`, `NoHardKeywords`, `NotificationTrampoline` |
    | Compiled bytecode or library jars only | 4 | `Aligned16KB`, `BadPeriodicWorkRequestEnqueue`, `InvalidPackage`, `TrulyRandom` |
    | IDE-only or lint's own history | 3 | `DevModeObsolete`, `EditedTargetSdkVersion`, `GradleIdeError` |

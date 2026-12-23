@@ -682,9 +682,10 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 
 Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
 compiles to, resolves the text of each guard as lint does, and walks the methods that use something
-guarded with the locks held on the way. On its fixtures it finds 2,565 of lint's 2,835
-(`tests/fixtures/lint-types/guarded_by/`, 270 in the cases' `missed.txt`), with no extra. A lock it
-cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint.
+guarded with the locks held on the way. On its fixtures it finds 3,826 of lint's 4,835
+(`tests/fixtures/lint-types/guarded_by/`, 1,009 in the cases' `missed.txt`), with no extra. A lock it
+cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint. After
+a use of a guarded name it does not settle, it no longer reports a lock that is still open.
 Left to lint:
 
 - **`.java` files:** their own guards and uses, and Kotlin's uses of members Java guards. A guard
@@ -709,13 +710,39 @@ Left to lint:
 - **Names the compiler may take for something else than the resolver:** a use where a Java property
   of an implicit receiver, a private member, a member of a class around a nested class or one of a
   superclass's companion object has the name, and a use of anything whose type hangs on such a
-  name; a property read with `.` from a value that may be null when an extension has the name.
+  name; a property read with `.` from a value that may be null when an extension has the name; a
+  member of an implicit receiver that may be null, and a private or protected one of a value the
+  class does not see it in (`shown`).
+- **Guards that name a constructor** (`@GuardedBy("Foo()")`), or a method the class has by
+  delegation (`class Foo(b: Bar) : Bar by b`), which lint finds twice (`taken`).
+- **The project's own annotations named like the compiler's** (`JvmStatic`, `JvmField`, `JvmName`,
+  `JvmSynthetic`, `Synchronized`): what they are on.
+- **Calls that a function with a `vararg` or with defaults takes,** when another function of the
+  name takes them too, and references to a name that a member extension has. So is a
+  call of a function that takes `Int?` beside one that takes `Int`.
+- **The project's own `synchronized` or `withLock`:** what is in a call of the name when it is not
+  known that the function takes the arguments.
 - **Smart casts of an implicit receiver, by `===` or by a contract** (`if (this is Dog) bark()`):
-  the uses in such a function of a member that a class of the project overrides, or of what a
-  receiver further in could hide.
+  the uses in such a function of a member that a class of the project overrides or overloads, or
+  of what a receiver further in could hide, and those where what `this` is cast to has a member of
+  the name.
+  So are uses where `a.b` or an object is cast to a type with a member of the name, or where an
+  `as?` or a `when (val x = a)` tells what a value is, and, with `===` or a contract in the
+  function, uses of an extension. What a call infers from such a `this` (`apply { }`, `also { }`)
+  counts as unknown.
+- **Local variables given a value of another class than their own** (`var a: Dog = make()`, then
+  `a = Puppy()`) or `null`, and what is taken from them: from there on they are of that class, or
+  `Nothing` (`assigned`). So is what is compared with `null` in the function and cannot be it.
+- **Extensions on an implicit receiver that may be null**, also where a check for null is before
+  them.
+- **References to one of several overloads**, and `forEach` with a function reference when a type it
+  takes is not found.
 - **Calls of guarded functions with arguments the resolver does not type**, when another function
   of the name takes as many: an overload, an extension, a top-level function or a member of a
   receiver further out.
+- **Calls of an `override fun`** with a type in its signature that has one inside which is not found
+  (`List<Missing>`): lint reports those that override nothing. A call that leaves out arguments and
+  means an override of a generic class's function.
 - **Lambdas in an `inline fun`** given to a function that is not inline.
 - **Locks of a type that is not known** or that is a library's value class (`synchronized(uint)`).
 - **Members of object literals and local classes:** calls of their guarded functions, and the
@@ -724,10 +751,23 @@ Left to lint:
   extensions declared as members with a receiver that is a literal (`1.extension`).
 - **Value classes:** the default accessors of a guarded property of such a type, and uses whose
   guard is a function or getter that leaves such a type to be inferred.
+- **Accessors with a name of their own** (`accessors`): a property with one renamed (`@get:JvmName`)
+  where it is of a value class, is locked on, or is used through its other accessor, and one with an
+  accessor that `@Deprecated(level = HIDDEN)` hides. A guard that names an `@JvmOverloads` function
+  with a value class among its parameters.
+- **Properties called `field`** with a guard on an accessor, a `field` in the accessors of an
+  interface's companion object, and guards there that name one of its constants: it is in both
+  classes.
+- **Enum entries with a body:** the members with a value class in their signature.
+- **Files that lint fails on** (`failing`): one of a companion object's members has two guards, of
+  which one ends in `this`. lint reports some of the file's uses, and then the failure.
 - **Members Java does not see:** `@JvmSynthetic` and `@Deprecated(level = HIDDEN)` properties and
   functions, as what is guarded or as a guard, and `expect`, `actual` and `external` ones and the
-  members of an `expect` class. An `internal` function as a guard (`itself`): lint's message has
-  the module's name in it.
+  members of an `expect` class or of an `actual` one with the `expect` one beside it, and uses whose
+  type is inferred from an `expect` function (`unsure`, `inferred`). An `internal` function as a
+  guard (`itself`): lint's message has the module's name in it.
+- **Guards that name a method `java.lang.Object` has or the compiler makes** (`finalize()`, a data
+  class's `toString()`, `copy()`, `component1()`): lint finds none, one or two of the name.
 - **`@JvmMultifileClass` files:** the guards and uses of their top-level declarations.
 - **Classes a Kotlin library declares:** a method or getter of a superclass as a guard, whose name
   in the class file may be another (`@JvmName`), and what a companion object there declares.
@@ -967,6 +1007,74 @@ lint:
 - **A BOM in a string of several dollars** (`$$"androidx.compose:compose-bom:1.0"`), and a finding
   under `@SuppressLint`: lint ignores the annotation in a build script, greenlight honours it.
 
+## Build-script checks of libraries (`gradle_library.rs`)
+
+`FragmentGradleConfiguration` (fragment-testing, fragment-testing-manifest),
+`TestManifestGradleConfiguration` (ui-test-manifest) and `MissingKeepAnnotationPlugin`
+(androidx.annotation.keep) ship in those libraries' `lint.jar`s. lint loads the jars on the compile
+and runtime classpaths of the variant it analyses, tests' not among them, so a library that only
+`androidTestImplementation` or `releaseImplementation` names is judged nowhere. Both fragment
+libraries define `FragmentGradleConfiguration`: a fragment-testing-manifest coordinate is reported once
+by each of the two jars that is loaded, a fragment-testing one by its own jar only.
+
+Ported against lint 9.6 run by `./gradlew lint`
+(`tests/fixtures/lint/androidx_activity_fragment/gradle_*`, `compose_ui/gradle_*` and
+`androidx_keep_plugin/gradle_scripts`, exact). greenlight reports only where it knows that the jar is
+loaded: from the build model (`.greenlight/model`), the debug variants' runtime classpaths; without
+one, a declaration of the module's own script, in a top-level `dependencies { }`, in a configuration
+the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside them: 38 of lint's
+44 findings missed):
+
+- **A library greenlight does not see on the classpath.** Without a model: one that another module or
+  library brings, or whose version it cannot read (a variable, a range, a catalog version that is no
+  plain string, one the script does not say unless it names the Compose BOM), and what a `compileOnly` library, or any in a script that says `exclude` or
+  `isTransitive`, brings with it. With a model: one that is on the compile classpath only.
+- **A release whose AAR has no `lint.jar` of the check**: fragment-testing before 1.2.2,
+  ui-test-manifest before 1.2.0-rc01 (read from every published AAR; fragment-testing-manifest has had
+  it since its first, 1.6.0-alpha04). A prerelease of 1.6.0 and of 1.2.0 is left alone too.
+- **A build that may give the module other libraries than it declares**, without a model:
+  `resolutionStrategy` (not for the keep library, whose only release has the jar),
+  `dependencySubstitution`, `eachDependency`, `withDependencies`, `withModule`, `replacedBy`, a
+  component metadata rule, `enforcedPlatform`, Spring's `dependencyManagement`, and `configurations`,
+  whatever is done with it, but for making one (`configurations.create("x")`) and for an
+  `all { }` or `configureEach { }` of nothing but `exclude`s that name none of the libraries. They
+  count in the module's script, in one above it that configures other projects (`subprojects { }`), in
+  one that names another project (`project(":a") { }`), in a script other than a
+  `build.gradle(.kts)`, and in the sources of `buildSrc` and of included builds
+  (`Project::unread_build`): for every module, since greenlight does not know which they reach
+  (`gap-gradle_build_changes`, `gap-gradle_sibling`, `gradle_build_src`). So does a function named
+  `dependencies` or as a configuration, an import of that name, and a `return` in the
+  `dependencies { }` before the library.
+- **A plugin greenlight does not know**, the project's own convention plugins among them: it may do any
+  of this and the next. The ones it knows (`PLUGINS` in `gradle_library.rs`) are Android's, Kotlin's,
+  a few of Gradle's and some thirty others, measured to change nothing (most in `gradle_plugins`).
+  It counts in the module's script and in those of the directories above it, in the settings script, and
+  in an `apply` in a script or in build logic, which counts for every module. An `apply(from = …)` of
+  anything but a `.gradle` or `.gradle.kts` file of the project is the same (`gap-gradle_applied`,
+  `gap-gradle_included_build`). With a model only the variant is in doubt (next).
+- **A catalog `libs` that is not `gradle/libs.versions.toml` alone**: a library through it, where the
+  settings (or build logic) create or change `libs` or name `defaultLibrariesExtensionName`, or the
+  script has a `libs` of its own. A catalog version with a `prefer`, or a `reject` of a range.
+- **A build whose lint may analyse another variant than the debug one**: `testBuildType`, `isDefault`,
+  `beforeVariants` or `variantFilter` in the same places, the plugin `androidx.benchmark`, which has
+  lint analyse the release variant, or a plugin greenlight does not know. A library in a `debug…`
+  configuration then counts for nothing; with a model, only one on the classpath of every variant does.
+- **A build whose settings name `buildFileName`**: nothing is reported in it.
+- **Not seen**: a sibling module's plugin that reaches into the module, and Gradle's init scripts.
+- **A dependency in `return@label …`, or in an anonymous function.**
+- **The module's kind.** A dynamic feature's script; one whose convention plugin makes it an Android
+  module, without a model.
+- **Other scripts**: Groovy ones, and one a module's script applies with `apply(from = …)`. A
+  `build.gradle.kts` beside a `build.gradle` is not read by Gradle, and nothing is reported in it.
+- **`MissingKeepAnnotationPlugin` through a version catalog** that lint's TOML parser reads otherwise
+  than Gradle (`Catalog::irregular`), and in every script of a project with a second catalog that
+  names the library or the plugin: lint has read that one in one module's run only.
+- **`MissingKeepAnnotationPlugin` where greenlight does not know which dependency lint visits first**: it
+  reports one per script, by the order of top-level properties, statements, then functions and classes.
+  Left alone are a script with one of several such dependencies in a property's getter or delegate, and
+  one with several where the first are in different functions, in a class or object, in a
+  `do … while`, or in what is called when it is no name (`a("x")("y")`).
+
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 
 lint's `Project.getApplicableDensities()` is the densities (`ldpi` … `xxxhdpi`) its variant's
@@ -1004,6 +1112,85 @@ to lint:
 - **A library whose resources are off** has no `resourceConfigurations` in lint's eyes. The model does
   not say whether they are, so `MipmapIcons` says nothing in a library when a part of the build that
   is not followed names `androidResources`.
+
+## `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `OldTargetApi` (`gradle_target_sdk.rs`)
+
+Ported against lint 9.6 (`tests/fixtures/lint/gradle/target-sdk*`, exact), for a module's
+`build.gradle.kts`, the version catalogs and manifests. Lint 9.6 looks nothing up: it knows Google
+Play's requirement of 2023 (API 33, 30 for a Wear app, from 2023-08-31), so a level below it is
+expired on any later day, and `ExpiringTargetSdkVersion` is never reported by a machine whose clock
+is right. greenlight reports it where `[lint] today` in `greenlight.toml` names an earlier day (the
+cases `target-sdk-before-deadline`, `before-deadline*` and `deadline-day`, recorded with lint's own
+calendar set). A newer lint that knows a later requirement needs the constants of
+`gradle_target_sdk.rs` updated. What it leaves to lint (`gap-target-sdk*`):
+
+- **Whether a module is a Wear app, where greenlight cannot tell.** The required level is another
+  then, so it reports none of the three. lint asks the merged manifest of the variant it analyses.
+  greenlight reads the module's `main` and `debug` manifests and those of the project modules an
+  application or a dynamic feature has on its debug runtime classpath. It is silent where the watch
+  feature is named by a product flavor's manifest or dependency (`freeImplementation`), beside another
+  merge marker than a lone `tools:node="remove"`, by a dynamic feature of the application, by a module
+  in a configuration written as a string (`"api"(project(":wear"))`, `add("api", …)`), by one that a
+  script may drop again (`exclude`, a substitution, an `if`), or, with a build model, by an external
+  library's manifest.
+- **A module that may reach a watch module out of sight, without a build model**
+  (`gap-target-sdk-reach`, `gap-target-sdk-logic`, `gap-target-sdk-layout`). Where some module of
+  the build names the feature, greenlight reports on an application only if it reads every module
+  its script depends on. It is silent for a Groovy script on the way, a plugin that is not one of
+  `KNOWN_PLUGINS` (an id under `com.google.` or `androidx.` may be the build's own), anything
+  applied but a known plugin (`apply(from = …)`, `apply<X>()`), a project named otherwise than by a
+  literal or by its accessor (`project(path)`, `findProject(…)`, `rootProject.subprojects`) or that
+  may be one by a coordinate or a file (`mavenLocal()`, `includeBuild(".")`, a script that says
+  `.aar`), a root project's script or settings that configure projects, a project in the sources of
+  `buildSrc` or of an included build, and settings that compute a module's directory. A library's
+  test fixtures count as the library (`target-sdk-parts`), and where the build has a configuration
+  extend another (`extendsFrom`), any configuration may be on the runtime classpath, with a model
+  too.
+- **A build with a part out of sight, without a build model** (`gap-target-sdk-outside`): greenlight
+  reports none of the three on any application of a build whose settings name something outside the root
+  (`includeBuild("../x")`, `includeFlat`, a `projectDir` there) or apply another script, that has the
+  watch feature in a manifest of an included build or of an `.aar` file in the tree, or of which the run
+  has one directory only (`greenlight check app`, where `app` is not the root of its build).
+- **A merged manifest the build changes** (`SingleArtifact.MERGED_MANIFEST` in a module's or the root
+  project's script, or transformed in the sources of the build).
+- **A build whose default variant may not be the debug one**: a script of the module or of the root
+  project, or the sources of `buildSrc` or of an included build, name `isDefault`, `testBuildType`,
+  `beforeVariants` or `variantFilter`. What only the debug or the release variant has is then not
+  known.
+- **An external library that names the watch feature, without a build model** or with one that does not
+  know the application's libraries (`--no-manifests`, a classpath Gradle could not resolve, files that
+  are gone) (`gap-target-sdk-libraries`, `target-sdk-aliases`, `gap-target-sdk-watch-libraries`).
+  greenlight does not see its manifest and goes by its name. Most of Horologist's libraries name the
+  feature (0.8.4-alpha), and so do others for watches (`co.tryterra:terra-wearos`,
+  `org.jraf:android-wear-color-picker`, `com.github.fleker:hourglass-wear`,
+  `fr.nicolaspomepuy.androidwearcrashreport:crashreport-wear`), so greenlight is silent on an
+  application whose build script, the root project's, or that of a module it may be merged with has a
+  coordinate or another string with `horologist`, `wear` or `watch` in it, or every part of a catalog
+  alias or bundle of such a library, also where lint does report (`compileOnly`,
+  `horologist-datalayer-phone`), and, when a catalog has such a library, or another script of the build,
+  a `gradle.properties` or a catalog outside `gradle/` names one, on one whose dependencies it cannot
+  read (as above; `findLibrary(…)` too). Not for a project's path, a `namespace` or `applicationId`, nor
+  for `androidx.`, `com.google.android.wearable`, Play services and LeakCanary, which do not name the
+  feature. It is silent too where such a script takes a library file from outside the root, from `src`,
+  `build` or a hidden directory, or from a path it computes. None of 1,091 `.aar` files of Maven Central
+  drawn at random names the feature (2026-12-22); with a library that does and says so nowhere in its
+  coordinate, or one added by a plugin whose source is not in the build, greenlight takes the application
+  for a phone's.
+- **A dynamic feature with a watch library**: its merged manifest has no library its application has
+  too, or that only another feature has. greenlight reports only where it can read all the modules, and
+  not where the application has the library in any configuration (`compileOnly`).
+- **A manifest that only mentions the feature** (in a comment, in a `uses-permission`): greenlight
+  also reads the manifests as text, for those a run leaves out, and then says nothing of the module.
+- **A manifest of a product flavor** (`src/free/AndroidManifest.xml`), or at a place the build script
+  gives (`manifest.srcFile(…)`, `addStaticManifestFile(…)`), without a build model: lint reads the
+  default variant's. Which feature such a module's manifest names is not known either.
+- **A codename in a string template** (`targetSdkVersion("$name")`), and an entry of a catalog
+  whose `[versions]` greenlight does not read as lint does (a `[versions.x]` table, a dotted key: see
+  `SimilarGradleDependency`). The catalogs are read in one project's run, as for that check.
+- **A Kotlin script a module applies** (`apply(from = "common.gradle.kts")`): lint reports the levels
+  there too.
+- **A module whose convention plugin makes it an Android module**, without a build model, as for
+  every check of build scripts.
 
 ## detekt `Deprecation` (the certain subset of the compiler's `DEPRECATION`)
 

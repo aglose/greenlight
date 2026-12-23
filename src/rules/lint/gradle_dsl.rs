@@ -16,8 +16,8 @@
 //! - a coordinate, plugin id or suffix with a template (`"$group:name:1.0"`): lint's constant
 //!   evaluator and the build model give it a value, except `AnnotationProcessorOnCompilePath` and
 //!   `BomWithoutPlatform`, which need only the literal `group:name`;
-//! - version catalog references (`libs.…`), for SDK levels too, except `BomWithoutPlatform`'s, and
-//!   a platform codename (`targetSdkVersion("Q")`);
+//! - version catalog references (`libs.…`), except `BomWithoutPlatform`'s and a target SDK's, and a
+//!   platform codename that is not a target SDK (`compileSdkVersion("android-S")`);
 //! - `DataBindingWithoutKapt` where the `plugins { }` block has an `alias(…)`, which may be kapt.
 
 use super::contains;
@@ -35,6 +35,8 @@ pub static CORE_LIB_DESUGARING_V1: RuleMeta = issue("CoreLibDesugaringV1", "Corr
 pub static DATA_BINDING_WITHOUT_KAPT: RuleMeta = issue("DataBindingWithoutKapt", "Correctness", Severity::Warning, true);
 pub static DEPRECATED: RuleMeta = issue("GradleDeprecated", "Correctness", Severity::Warning, true);
 pub static DEPRECATED_CONFIGURATION: RuleMeta = issue("GradleDeprecatedConfiguration", "Correctness", Severity::Warning, true);
+pub static EXPIRED_TARGET_SDK_VERSION: RuleMeta = issue("ExpiredTargetSdkVersion", "Compliance", Severity::Error, true);
+pub static EXPIRING_TARGET_SDK_VERSION: RuleMeta = issue("ExpiringTargetSdkVersion", "Compliance", Severity::Warning, true);
 pub static HIGH_APP_VERSION_CODE: RuleMeta = issue("HighAppVersionCode", "Correctness", Severity::Error, true);
 pub static INSTANT_APP_DEPRECATION: RuleMeta = issue("InstantAppDeprecation", "Correctness", Severity::Warning, true);
 pub static JAVA_PLUGIN_LANGUAGE_LEVEL: RuleMeta = issue("JavaPluginLanguageLevel", "Interoperability", Severity::Warning, true);
@@ -47,19 +49,6 @@ pub static TARGET_NEWER: RuleMeta = issue("OldTargetApi", "Correctness", Severit
 
 /// lint 9.6's `LOWEST_ACTIVE_API`.
 const LOWEST_ACTIVE_API: i32 = 16;
-/// lint 9.6's `MINIMUM_TARGET_SDK_VERSION`: below it lint reports another issue, which depends on
-/// the date.
-const MINIMUM_TARGET_SDK_VERSION: i32 = 33;
-/// The highest API level lint 9.6 knows. With a newer SDK platform installed lint also reports
-/// this level, which greenlight then misses.
-const HIGHEST_KNOWN_API: i32 = 37;
-
-pub const NOT_LATEST_MESSAGE: &str = "Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details.";
-
-/// Whether a target SDK level gets `OldTargetApi`.
-pub fn not_latest_target(version: i32) -> bool {
-    (MINIMUM_TARGET_SDK_VERSION..HIGHEST_KNOWN_API).contains(&version)
-}
 
 const GMS: &str = "com.google.android.gms";
 
@@ -193,9 +182,17 @@ enum CompileSdk {
     Unknown,
 }
 
+/// A target SDK a build script sets.
+enum TargetSdk {
+    Level(i32),
+    /// `libs.versions.x.get().toInt()` (the accessor `x`).
+    Catalog(Vec<u8>),
+}
+
 enum Out {
     Report(&'static RuleMeta, u32, String),
-    Target(u32),
+    /// A target SDK level, at its statement: what it is depends on the module and the date.
+    Target(u32, TargetSdk),
     /// A `desugar_jdk_libs` 1.x dependency (`CoreLibDesugaringV1`), at its node, with the version
     /// for the message: whether it is reported depends on the module's compile SDK.
     Desugar(u32, Vec<u8>),
@@ -210,6 +207,40 @@ struct Visit<'a, 'f> {
     f: &'a KtFile<'f>,
     state: State,
     found: Vec<(u32, Out)>,
+}
+
+/// What the visitor says of a call: its name, and the names of what is around it.
+pub struct CallNames {
+    pub name: Vec<u8>,
+    pub parent: Option<Vec<u8>>,
+    pub parent_parent: Option<Vec<u8>>,
+}
+
+/// The names lint hands `checkMethodCall` with a call (`K::Call`); `None` for one with no name.
+pub fn call_names(f: &KtFile, call: u32) -> Option<CallNames> {
+    Visit { f, state: State::default(), found: Vec::new() }.call_names(call)
+}
+
+/// What the visitor hands `checkDslPropertyAssignment`: the property and the names around it, and
+/// the nodes of its value and of the property (`property_at`).
+pub struct Property {
+    pub names: CallNames,
+    pub value: u32,
+    pub property_at: u32,
+}
+
+/// The property a node sets for lint, if it does: an assignment (`K::Binary`), wherever it is, or
+/// a call (`K::Call`) of one unnamed argument that is a statement of a lambda.
+pub fn property(f: &KtFile, n: u32) -> Option<Property> {
+    let v = Visit { f, state: State::default(), found: Vec::new() };
+    match f.tree.k(n) {
+        K::Binary => v.assignment(n),
+        K::Call => {
+            let value = v.property_value(n)?;
+            Some(Property { names: v.call_names(n)?, value, property_at: f.tree.first_child(n).unwrap_or(n) })
+        }
+        _ => None,
+    }
 }
 
 /// Whether a build script says by itself that lint analyses its module: what [`script`] returns,
@@ -262,7 +293,15 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
         match found {
             Out::Bom(..) | Out::DeprecatedConfiguration(..) if no_lint_task => {}
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
-            Out::Target(at) => out.fact(super::SCRIPT_TARGET, node, f.span(at).0, b"", b"", b"", 0),
+            Out::Target(at, sdk) => {
+                let at = f.span(at).0;
+                let expiring = contains(f.src, b"noinspection ") && crate::engine::text_comment_suppressed(f.src, at as usize, &EXPIRING_TARGET_SDK_VERSION);
+                let (accessor, level): (&[u8], i32) = match &sdk {
+                    TargetSdk::Level(level) => (b"", *level),
+                    TargetSdk::Catalog(accessor) => (accessor, 0),
+                };
+                out.fact(super::SCRIPT_TARGET, node, at, accessor, b"", b"", super::target_sdk::packed(level, expiring));
+            }
             Out::Desugar(at, version) => {
                 let (alias, compile_sdk): (&[u8], u64) = match &v.state.compile_sdk {
                     None => (b"", super::SCRIPT_SDK_UNSET),
@@ -425,18 +464,36 @@ impl Visit<'_, '_> {
         parents.first().copied().flatten()
     }
 
-    fn call(&mut self, call: u32) {
-        let f = self.f;
-        let tree = f.tree;
-        let Some(name) = self.method_name(call).map(<[u8]>::to_vec) else { return };
-        let name = &name[..];
+    /// A call's name and those of its parents.
+    fn call_names(&self, call: u32) -> Option<CallNames> {
+        let name = self.method_name(call)?.to_vec();
         let mut parents = Vec::new();
         self.call_hierarchy(call, &mut parents);
         parents.remove(0);
         self.parents_n(call, 1, &mut parents);
         self.parents_n(call, 2, &mut parents);
-        let parent: Option<Vec<u8>> = parents.first().copied().flatten().map(<[u8]>::to_vec);
-        let parent_parent: Option<Vec<u8>> = parents.get(1).copied().flatten().map(<[u8]>::to_vec);
+        let at = |i: usize| parents.get(i).copied().flatten().map(<[u8]>::to_vec);
+        Some(CallNames { name, parent: at(0), parent_parent: at(1) })
+    }
+
+    /// "Some sort of DSL property": the value of a call with one unnamed argument that is no
+    /// lambda, the call a statement of a lambda.
+    fn property_value(&self, call: u32) -> Option<u32> {
+        let f = self.f;
+        let mut args = value_args(f, call);
+        let arg = args.next()?;
+        if args.next().is_some() || f.tree.child(call, K::LambdaArgument).is_some() || is_named_arg(f, arg) {
+            return None;
+        }
+        let value = arg_expression(f, arg)?;
+        (!matches!(f.tree.k(value), K::Lambda | K::Fun) && self.is_statement_of_lambda(call)).then_some(value)
+    }
+
+    fn call(&mut self, call: u32) {
+        let f = self.f;
+        let tree = f.tree;
+        let Some(CallNames { name, parent, parent_parent }) = self.call_names(call) else { return };
+        let name = &name[..];
 
         // What makes this a module lint analyses.
         if self.says_android(call, name, parent.as_deref()) {
@@ -450,26 +507,18 @@ impl Visit<'_, '_> {
         let lambda = tree.child(call, K::LambdaArgument);
         self.method_call(call, name, parent.as_deref(), &args, lambda);
 
-        // "Some sort of DSL property": one unnamed argument that is no lambda (nor, to UAST the
-        // same, an anonymous function).
-        let (&[arg], None) = (&args[..], lambda) else { return };
-        if is_named_arg(f, arg) {
-            return;
-        }
-        let Some(value) = arg_expression(f, arg) else { return };
-        if matches!(tree.k(value), K::Lambda | K::Fun) || !self.is_statement_of_lambda(call) {
-            return;
-        }
+        let Some(value) = self.property_value(call) else { return };
         let property_at = tree.first_child(call).unwrap_or(call);
         self.property(name, value, parent.as_deref().unwrap_or(b""), parent_parent.as_deref(), property_at, call);
     }
 
-    fn binary(&mut self, n: u32) {
+    /// The property an assignment sets.
+    fn assignment(&self, n: u32) -> Option<Property> {
         let f = self.f;
         if !matches!(f.op_kind(n), T::Eq | T::PlusEq | T::MinusEq | T::MulEq | T::DivEq | T::PercEq) {
-            return;
+            return None;
         }
-        let (Some(left), Some(right)) = (f.tree.first_child(n), f.tree.last_child(n)) else { return };
+        let (left, value) = (f.tree.first_child(n)?, f.tree.last_child(n)?);
         // `@Suppress("X") versionCode = 1`: the annotation is on the assignment's left side. The
         // property is the name under it; its location (lint's) starts at the annotation.
         let named = if f.tree.k(left) == K::Annotated { f.tree.last_child(left).unwrap_or(left) } else { left };
@@ -478,10 +527,13 @@ impl Visit<'_, '_> {
         let mut hierarchy: Vec<Option<&[u8]>> = hierarchy.into_iter().map(Some).collect();
         self.parents_n(n, 1, &mut hierarchy);
         self.parents_n(n, 2, &mut hierarchy);
-        let Some(property) = hierarchy.first().copied().flatten().map(<[u8]>::to_vec) else { return };
-        let parent = hierarchy.get(1).copied().flatten().unwrap_or(b"").to_vec();
-        let parent_parent = hierarchy.get(2).copied().flatten().map(<[u8]>::to_vec);
-        self.property(&property, right, &parent, parent_parent.as_deref(), left, n);
+        let at = |i: usize| hierarchy.get(i).copied().flatten().map(<[u8]>::to_vec);
+        Some(Property { names: CallNames { name: at(0)?, parent: at(1), parent_parent: at(2) }, value, property_at: left })
+    }
+
+    fn binary(&mut self, n: u32) {
+        let Some(Property { names, value, property_at }) = self.assignment(n) else { return };
+        self.property(&names.name, value, names.parent.as_deref().unwrap_or(b""), names.parent_parent.as_deref(), property_at, n);
     }
 
     // --- `checkMethodCall` ------------------------------------------------------------------
@@ -495,12 +547,18 @@ impl Visit<'_, '_> {
                     self.state.sdk_assignment = None;
                 } else if at >= start && name == b"preview" && parent == Some(b"compileSdk") {
                     self.state.compile_sdk = Some(CompileSdk::Unknown);
-                } else if at >= start && name == b"release" {
-                    let named = args.iter().find(|&&a| f.tree.child(a, K::ValueArgumentName).is_some_and(|n| f.text(n) == b"version"));
+                } else if at >= start {
+                    let parameter: &[u8] = if name == b"release" { b"version" } else { b"codeName" };
+                    let named = args.iter().find(|&&a| f.tree.child(a, K::ValueArgumentName).is_some_and(|n| f.text(n) == parameter));
                     let value = named.copied().or_else(|| args.iter().copied().find(|&a| !is_named_arg(f, a)));
                     if let Some(value) = value.and_then(|a| arg_expression(f, a)) {
-                        let property = parent.unwrap_or(b"").to_vec();
-                        self.sdk_version(value, &property, call, true);
+                        if name == b"release" {
+                            let property = parent.unwrap_or(b"").to_vec();
+                            self.sdk_version(value, &property, call, true);
+                        } else if let Some(name) = f.text(value).strip_prefix(b"\"").and_then(|t| t.strip_suffix(b"\"")) {
+                            // lint has only the argument's text here.
+                            self.target_codename(name, call);
+                        }
                     }
                 }
             }
@@ -764,9 +822,17 @@ impl Visit<'_, '_> {
                 };
                 self.report(&STRING_INTEGER, statement, statement, message);
             }
-            // A codename: not read.
+            if property == b"targetSdkVersion" {
+                self.target_codename(&string, statement);
+            }
             return;
         } else {
+            if matches!(property, b"targetSdkVersion" | b"targetSdk") {
+                if let Some(accessor) = text.strip_prefix(b"libs.versions.").and_then(|t| t.strip_suffix(b".get().toInt()")).filter(|a| is_accessor(a)) {
+                    self.found.push((statement, Out::Target(statement, TargetSdk::Catalog(accessor.to_vec()))));
+                    return;
+                }
+            }
             // `java.lang.Long.decode`.
             let Some(n) = decode(text).filter(|&n| n <= i64::from(i32::MAX)) else { return };
             if !can_be_int {
@@ -782,12 +848,23 @@ impl Visit<'_, '_> {
                 }
             }
             b"targetSdkVersion" | b"targetSdk" => {
-                if not_latest_target(version) {
-                    self.found.push((statement, Out::Target(statement)));
-                }
+                self.target(version, statement);
             }
             b"compileSdkVersion" | b"compileSdk" => self.state.compile_sdk = Some(CompileSdk::Level(version)),
             _ => {}
+        }
+    }
+
+    fn target(&mut self, version: i32, statement: u32) {
+        if super::target_sdk::is_checked(version) {
+            self.found.push((statement, Out::Target(statement, TargetSdk::Level(version))));
+        }
+    }
+
+    /// A target SDK stated by the name of its platform.
+    fn target_codename(&mut self, name: &[u8], statement: u32) {
+        if let Some(version) = super::target_sdk::codename_level(name) {
+            self.target(version, statement);
         }
     }
 }
@@ -1024,9 +1101,13 @@ fn is_digits(token: &[u8]) -> bool {
     !token.is_empty() && token.iter().all(u8::is_ascii_digit)
 }
 
-/// `java.lang.Long.decode`, without the signs.
+/// `java.lang.Long.decode`.
 fn decode(token: &[u8]) -> Option<i64> {
     let t = std::str::from_utf8(token).ok()?;
+    if let Some(t) = t.strip_prefix('-') {
+        return decode(t.as_bytes()).filter(|_| !t.starts_with(['-', '+'])).map(|n| -n);
+    }
+    let t = t.strip_prefix('+').unwrap_or(t);
     let (radix, digits) = if let Some(rest) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).or_else(|| t.strip_prefix('#')) {
         (16, rest)
     } else if t.len() > 1 && t.starts_with('0') {

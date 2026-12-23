@@ -29,12 +29,24 @@ status=0
 (cd "$project" && "$gradle" --console=plain -q lint --continue) || status=$?
 [ "$status" -eq 0 ] || { echo "Gradle failed (status $status): lint did not run everywhere" >&2; exit 1; }
 
+# Whether a directory of the project belongs to an included build, which has settings of its own.
+in_included_build() {
+    d=$1
+    while [ "$d" != . ]; do
+        [ ! -e "$project/$d/settings.gradle.kts" ] && [ ! -e "$project/$d/settings.gradle" ] || return 0
+        d=$(dirname "$d")
+    done
+    return 1
+}
+
 # The modules lint ran in: those with a lint task's intermediate output.
 reports=""
 for dir in $(cd "$project" && find . -path '*/build/intermediates/lint*' -prune -print | sed 's#/build/intermediates/.*##' | sort -u); do
     r=$(ls "$project/$dir"/build/reports/lint-results*.xml 2>/dev/null | head -n 1)
     # A dynamic feature's findings are in its application's report.
-    [ -n "$r" ] || ! grep -qs 'com\.android\.dynamic-feature' "$project/$dir/build.gradle.kts" || continue
+    [ -n "$r" ] || ! grep -qs 'com\.android\.dynamic-feature' "$project/$dir/build.gradle.kts" "$project/$dir/build.gradle" || continue
+    # `gradle lint` does not run in an included build, whose libraries only give lint their models.
+    [ -n "$r" ] || ! in_included_build "$dir" || continue
     [ -n "$r" ] || { echo "lint ran in $dir but wrote no XML report" >&2; exit 1; }
     reports="$reports $r"
 done

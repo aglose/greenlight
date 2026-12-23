@@ -808,7 +808,8 @@ merge to change it (`gradle-modules`: 8 of lint's 20 findings, no extra). Left t
 - **A permission that another manifest of the module or an AAR's asks for too, or a module it depends on
   in other words**, one asked for twice, one with instructions to the merger (`tools:node`) or a
   placeholder (its purposes' too), and one of `src/debug` or a flavor.
-- **A module with flavors or build types that set SDK levels of their own**, and a build whose scripts
+- **A module whose `minSdk` or `targetSdk` is a preview**, one with flavors or build types that set SDK
+  levels of their own, and a build whose scripts
   or own plugins change variants (`beforeVariants`, `onVariants`): the model does not have what they
   set (`gradle-variants`). (A plugin from a repository that sets a variant's level is not seen: the
   message then names the levels of the `defaultConfig`.)

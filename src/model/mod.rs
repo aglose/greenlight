@@ -250,7 +250,8 @@ pub struct Module {
     pub target_sdk: Option<u32>,
     /// `android.compileSdk`, if known.
     pub compile_sdk: Option<u32>,
-    /// Per-flavor or per-build-type SDK overrides: `(scope, min_sdk, target_sdk)`.
+    /// Per-flavor or per-build-type SDK overrides: `(scope, min_sdk, target_sdk)`. The scope
+    /// `preview`, without levels: one of the `defaultConfig`'s is a preview's codename.
     pub variant_sdks: Vec<(String, Option<u32>, Option<u32>)>,
     /// `defaultConfig.resourceConfigurations` (`resConfigs`), e.g. `["en", "es", "xhdpi"]`.
     pub res_configs: Vec<String>,

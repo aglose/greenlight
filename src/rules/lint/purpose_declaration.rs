@@ -371,7 +371,7 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
     let dir = &p.modules[main as usize];
     let Some(model) = p.model.as_deref().filter(|_| !p.stale_modules.contains(dir)) else { return };
     let Some(module) = model.find_module(dir) else { return };
-    // A flavor's or a build type's own levels, of which lint's variant has those of some.
+    // A flavor's or a build type's own levels, of which lint's variant has those of some, or a preview.
     if !module.variant_sdks.is_empty() {
         return;
     }
@@ -722,6 +722,7 @@ mod tests {
         // Nothing says what the merged manifest is made of, or which levels lint's variant has.
         assert_eq!(found(None), 0);
         assert_eq!(found(Some(model("", "variant-sdk\tflavor:free\t\t38\n"))), 0);
+        assert_eq!(found(Some(model("", "variant-sdk\tpreview\t\t\n"))), 0);
         assert_eq!(found(Some(model("", "failed\t:app debugRuntimeClasspath\tno\n"))), 0);
         // A library that asks for APP_ONLY may give it a purpose. One whose resources are not known
         // may define the string of STRING_APP, and so may one that says it has a string of the name.

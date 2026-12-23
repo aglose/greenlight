@@ -962,6 +962,10 @@ gradle.projectsEvaluated { g ->
                     if (minSdk != null || targetSdk != null || compileSdk != null) {
                         emit("sdk", projPath, minSdk != null ? minSdk : "", targetSdk != null ? targetSdk : "", compileSdk != null ? compileSdk : "")
                     }
+                    // A preview (`minSdkPreview`): `apiLevel` is not the level lint takes it for.
+                    if (prop(prop(dc, "minSdkVersion"), "codename") != null || prop(prop(dc, "targetSdkVersion"), "codename") != null) {
+                        emit("variant-sdk", projPath, "preview", "", "")
+                    }
                     def rc = new LinkedHashSet<String>()
                     rc.addAll(asStrings(prop(dc, "resourceConfigurations")))
                     prop(android, "productFlavors")?.each { fl ->

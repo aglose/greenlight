@@ -1145,7 +1145,7 @@ toolchain's version, else the plugin's default (11). greenlight takes the level 
     Develocity's and Foojay's. An `if`, a loop, a function, `buildFileName` or `return` silences every module
     (`gap-lifecycle-java8-conditional`, `-listed`, `-return`, `-settings`, `-walked`).
   - The module's plugins and the root project's are of a list of Android's, Google's, Kotlin's and Gradle's
-    own, named by a literal or the catalog. Any other may lower the level, as `lifecycle-java8-plugins`
+    own, named by a literal or the catalog. Any other may lower the level, as `gap-lifecycle-java8-plugins`
     does, so a module of a convention plugin needs the model.
   - No script is applied, and nothing else applies a plugin (`gap-lifecycle-java8-applied`; a scope
     function `apply { }` counts, `gap-lifecycle-java8-statements`), and no other library is on the

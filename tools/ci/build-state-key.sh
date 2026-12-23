@@ -7,4 +7,4 @@ cd "$(dirname "$0")/../.."
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
 [ -n "$version" ]
 toolchain=$(rustc -vV)
-echo "key=build-state-v2-$(uname -s)-$(uname -m)-$version-$(printf '%s' "$toolchain" | cksum | cut -d' ' -f1)"
+echo "key=build-state-v3-$(uname -s)-$(uname -m)-$version-$(printf '%s' "$toolchain" | cksum | cut -d' ' -f1)"

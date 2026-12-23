@@ -59,6 +59,15 @@ done
 
 # `cargo test` builds the library, the binary, the example plugin and every test: all of it with this.
 RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-D warnings"
+# On arm64 Linux rustc links with the system's ld, though it comes with the LLD that it uses by
+# default on x86_64. LLD takes a fifth of the time, for each of the thirty test binaries.
+if [ "$(uname -sm)" = 'Linux aarch64' ]; then
+  lld=$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld
+  case $lld in
+    *' '*) ;;  # RUSTFLAGS has no way to say it
+    *) [ ! -x "$lld/ld.lld" ] || RUSTFLAGS="$RUSTFLAGS -C link-arg=-fuse-ld=lld -C link-arg=-B$lld" ;;
+  esac
+fi
 export RUSTFLAGS
 
 # Unoptimized test frames in deep recursive parser/resolver unit tests can exceed libtest's 2 MiB
@@ -191,9 +200,8 @@ run_part() (
       msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
       echo "== $part: check with Rust $msrv, warnings as errors"
       own_target msrv
-      # Nothing starts from its state. build.rs by itself: Cargo has no RUSTFLAGS for it where
-      # --target is given, so its warnings would pass.
-      export CARGO_INCREMENTAL=0
+      # build.rs by itself: Cargo has no RUSTFLAGS for it where --target is given, so its warnings
+      # would pass.
       { [ -n "$msrv" ] \
         && rustup toolchain install "$msrv" --profile minimal --target x86_64-unknown-linux-gnu \
         && cargo +"$msrv" check --locked --all-targets --target x86_64-unknown-linux-gnu \

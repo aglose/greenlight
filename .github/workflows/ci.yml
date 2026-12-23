@@ -7,15 +7,15 @@
 # account's repositories count towards one limit. For the same reason `msrv` and `release-checks`
 # start only if there is something to say: a job skipped by its `if` is a check that passed.
 #
-# Build state: the tests start from rustc's incremental state of main (`incremental` in the two
-# build directories of `--together`, nothing else of target/), so a pull request compiles what it
+# Build state: the tests start from rustc's incremental state of main (`incremental` in the build
+# directories of `--together`, nothing else of target/), so a pull request compiles what it
 # changes. rustc checks that state against the sources' contents; Cargo's own records are not
 # restored, so nothing is taken as up to date by date.
 # - A run on main restores nothing and saves its state: it also tests a clean build of what was
 #   merged.
-# - A pull request whose run was long all the same (it changes what most modules use, or main has
-#   no state that fits) saves its own, which its next pushes start from. The rest save nothing: a
-#   state is 600 MB, of the 10 GB GitHub keeps for the repository.
+# - A pull request saves its own, which its next pushes start from, if main has none that fits, or
+#   if the run was long all the same (it changes what most modules use). The rest save nothing: a
+#   state is 600 to 900 MB, of the 10 GB GitHub keeps for the repository.
 # - "Re-run jobs" on a pull request builds from scratch.
 # - The key has what decides whether rustc can use a state at all: the toolchain and the crate's
 #   version. With other flags (tools/ci/test.sh, [profile.dev]) it goes unused, and the next state
@@ -132,12 +132,14 @@ jobs:
         id: state
         run: tools/ci/build-state-key.sh >> "$GITHUB_OUTPUT"
       - name: Build state of main
+        id: restored
         if: github.event_name == 'pull_request' && github.run_attempt == 1
         uses: actions/cache/restore@v6
         with:
           path: |
             target/debug/incremental
             target/unit/debug/incremental
+            target/msrv/x86_64-unknown-linux-gnu/debug/incremental
           key: ${{ steps.state.outputs.key }}-${{ github.sha }}
           restore-keys: ${{ steps.state.outputs.key }}-
       # With warnings as errors. A push that fixes a failed test starts from this run's state too, so
@@ -147,10 +149,11 @@ jobs:
         env:
           PARTS: ${{ matrix.parts }}
           GREENLIGHT_TEST_LIMIT: 1200  # seconds, so within the job's timeout-minutes
+          RESTORED: ${{ steps.restored.outputs.cache-matched-key }}
         run: |
           status=0
           tools/ci/test.sh --together $PARTS || status=$?
-          if [ -x target/debug/greenlight ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ $SECONDS -ge 90 ]; }; then
+          if [ -x target/debug/greenlight ] && { [ -z "$RESTORED" ] || [ $SECONDS -ge 150 ]; }; then
             echo "save=true" >> "$GITHUB_OUTPUT"
           fi
           exit $status
@@ -161,6 +164,7 @@ jobs:
           path: |
             target/debug/incremental
             target/unit/debug/incremental
+            target/msrv/x86_64-unknown-linux-gnu/debug/incremental
           key: ${{ steps.state.outputs.key }}-${{ github.sha }}
       - name: Stop the Gradle daemon before its caches are saved
         if: contains(matrix.parts, 'gradle') && steps.gradle-home.outputs.cache-hit != 'true'

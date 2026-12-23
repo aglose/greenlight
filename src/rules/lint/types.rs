@@ -449,7 +449,7 @@ fn parse_package_infos(root: &std::path::Path, files: Vec<String>) -> Vec<(Strin
 /// meant).
 ///
 /// The whole tree is looked through, as the lint hand-off walks it (`lint_handoff::walk`: hidden
-/// directories and build outputs aside, a `build` package inside `src/` included), `exclude`d
+/// directories and build outputs aside, any `build` inside a `src/` included), `exclude`d
 /// paths included. That is more than lint reads: a Gradle lint run reads only the modules'
 /// source sets, so a `package-info.java` outside them (`tools/gen/p/`) or one `exclude` names
 /// leaves a package unknown here that lint knows. Being silent there is the safe side; the
@@ -2148,8 +2148,10 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         };
-        // A package named `build` in a source set is a package; a module's `build/` is output.
+        // A package named `build` in a source set is a package, and one anywhere below a `src` may be
+        // (the safe side again); a module's `build/` is output.
         write("app/src/main/java/a/build/package-info.java", "@Deprecated\npackage a.build;\n");
+        write("app/src/c/build/package-info.java", "@Deprecated\npackage c.build;\n");
         write("app/build/generated/g/package-info.java", "@Deprecated\npackage g;\n");
         write(".idea/h/package-info.java", "@Deprecated\npackage h;\n");
         // Outside every source set: looked at too (the safe side, see the doc comment).
@@ -2159,7 +2161,7 @@ mod tests {
         write("app/src/main/java/u/package-info.java", "@Deprecated\n");
         let found = annotated_package_infos(&root);
         let found: Vec<(&str, &str)> = found.iter().map(|(rel, p)| (rel.as_str(), &**p)).collect();
-        assert_eq!(found, [("app/src/main/java/a/build/package-info.java", "a.build"), ("app/src/main/java/u/package-info.java", ""), ("tools/gen/p/package-info.java", "p")]);
+        assert_eq!(found, [("app/src/c/build/package-info.java", "c.build"), ("app/src/main/java/a/build/package-info.java", "a.build"), ("app/src/main/java/u/package-info.java", ""), ("tools/gen/p/package-info.java", "p")]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

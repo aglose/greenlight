@@ -4740,8 +4740,8 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
         /// The model was made with `--build-type release`, AppCompat being `debugImplementation`:
         /// the model's classpaths do not have it at all.
         ReleaseModelDebugLib,
-        /// The view is in a package directory greenlight's walk skips: `…/app/build/`.
-        SkippedPackageDir,
+        /// The view is in a package named `build` (`…/app/build/`), or that package has another.
+        BuildPackage,
         /// The view's file is in a hidden directory, its package one the project reads.
         HiddenDir,
         /// An undecided module (AIDL) whose release variant alone has AppCompat and `Outer`, a
@@ -4794,7 +4794,8 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
         (Row::NestedDecided, false, &[MC], &[MC], false),
         (Row::NestedDecided, true, &[INST, INNER], &[INST, INNER], false),
         (Row::ReleaseModelDebugLib, true, &[], &[], true),
-        (Row::SkippedPackageDir, true, &[], &[], true),
+        (Row::BuildPackage, false, &[MC], &[MC], false),
+        (Row::BuildPackage, true, &[], &[], false),
         (Row::HiddenDir, true, &[], &[], true),
         (Row::UndecidedReleaseOnly, false, &[MC], &[], true),
         (Row::ReleaseXml, false, &[], &[], true),
@@ -4812,7 +4813,7 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
             Row::Exclude | Row::LintExclude => ("app/src/main/res/layout/main.xml", layout("com.example.app.excluded.ExcludedView")),
             Row::VariantOnlyClass => ("app/src/main/res/layout/main.xml", layout(if present { "com.example.app.DebugView" } else { "com.example.app.ReleaseView" })),
             Row::NestedUndecided | Row::NestedDecided => ("b/src/main/res/layout/b.xml", NESTED.to_string()),
-            Row::SkippedPackageDir => ("app/src/main/res/layout/main.xml", layout("com.example.app.build.BuildView")),
+            Row::BuildPackage => ("app/src/main/res/layout/main.xml", layout("com.example.app.build.BuildView")),
             Row::HiddenDir => ("app/src/main/res/layout/main.xml", layout("com.example.app.HiddenView")),
             Row::UndecidedReleaseOnly => ("app/src/main/res/layout/main.xml", TWO_NESTED.to_string()),
             Row::ReleaseXml => ("app/src/release/res/layout/rel.xml", layout("com.example.app.RelGone")),
@@ -4832,7 +4833,7 @@ fn missing_class_is_reported_or_left_with_lint_never_neither() {
                 write_file(&dir, "b/src/main/AndroidManifest.xml", "<manifest />\n");
                 write_file(&dir, "b/src/main/java/com/example/b/B.kt", "package com.example.b\n\nclass B\n");
             }
-            Row::SkippedPackageDir => drop(write_file(&dir, "app/src/main/java/com/example/app/build/BuildView.kt", &view("com.example.app.build", "BuildView"))),
+            Row::BuildPackage => drop(write_file(&dir, "app/src/main/java/com/example/app/build/BuildView.kt", &view("com.example.app.build", if present { "BuildView" } else { "OtherView" }))),
             Row::HiddenDir => drop(write_file(&dir, "app/src/main/java/com/example/app/.hidden/HiddenView.kt", &view("com.example.app", "HiddenView"))),
             Row::UndecidedReleaseOnly => drop(write_file(&dir, "app/src/release/java/com/example/app/Outer.kt", &format!("package com.example.app\n\n{}", VIEW.replace("class {} ", "class Outer {\n    class InnerView").replace(")\n", ")\n}\n")))),
             _ => {}

@@ -1544,7 +1544,7 @@ tasks.test {
 ```
 
 Export when preparing or refreshing a port's fixtures, not on every build. Keep the export where
-nothing scans it as source: under `build/` (greenlight skips `build/` directories) or outside the
+nothing scans it as source: under `build/` (greenlight reads no build output) or outside the
 project. Commit it only if the port's own tests are to run on it, as fixtures under
 `tests/fixtures/` (a fixture is then a copy, refreshed by exporting again). Normal `greenlight
 check` runs never read it.

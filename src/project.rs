@@ -961,7 +961,7 @@ impl UnreadBuild {
                 if e.file_type().is_ok_and(|t| t.is_dir()) {
                     let build = build || name == "buildSrc" || included.contains(&rel.as_str()) || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
                     // `buildSrc/src/main/kotlin/com/example/build`: a package may have any name.
-                    let skipped = crate::engine::SKIP_DIRS.contains(&&*name) && !(build && rel.split('/').any(|part| part == "src"));
+                    let skipped = crate::skipped::NAMES.contains(&&*name) && !(build && rel.split('/').any(|part| part == "src"));
                     if !name.starts_with('.') && !skipped && (build || name != "src") {
                         dirs.push((rel, build));
                     }

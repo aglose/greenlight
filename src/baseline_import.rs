@@ -1117,7 +1117,7 @@ impl<'a> Explain<'a> {
                 let checked = self.run.files.iter().map(|f| f.rel.as_str()).filter(|f| within(scope, f) && f.rsplit('/').next() == Some(file.as_str())).collect();
                 let disk = self.on_disk.get_or_init(|| {
                     let mut by_name: HashMap<String, Vec<String>> = HashMap::new();
-                    walk_sources(self.root, "", &mut by_name);
+                    walk_sources(&crate::skipped::Skipped::new(self.root), self.root, "", &mut by_name);
                     by_name
                 });
                 (checked, disk.get(file).is_some_and(|v| v.iter().any(|f| within(scope, f))))
@@ -1167,15 +1167,16 @@ impl<'a> Explain<'a> {
 }
 
 /// The Kotlin and Java sources under `dir` (build output and tool directories aside), by name.
-fn walk_sources(dir: &Path, rel: &str, out: &mut HashMap<String, Vec<String>>) {
+fn walk_sources(skipped: &crate::skipped::Skipped, dir: &Path, rel: &str, out: &mut HashMap<String, Vec<String>>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
         let Ok(ty) = e.file_type() else { continue };
         if ty.is_dir() {
-            if !matches!(name.as_str(), ".git" | ".gradle" | "node_modules" | ".idea" | "build" | ".kotlin" | ".greenlight") {
-                walk_sources(&e.path(), &path, out);
+            let tool = matches!(name.as_str(), ".git" | ".gradle" | "node_modules" | ".idea" | ".kotlin" | ".greenlight");
+            if !tool && (name != "build" || !skipped.is_output(dir, &path)) {
+                walk_sources(skipped, &e.path(), &path, out);
             }
         } else if name.ends_with(".kt") || name.ends_with(".kts") || name.ends_with(".java") {
             out.entry(name).or_default().push(path);

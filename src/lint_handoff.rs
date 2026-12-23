@@ -591,11 +591,16 @@ fn unread_files(cfg: &crate::config::Config) -> (Option<String>, bool) {
 }
 
 /// Visits the files under `dir` in name order, with their path relative to `root`
-/// (`/`-separated) and their name, until `visit` answers `false`. Hidden directories, build
-/// outputs (a `build` directory outside a source set: `src/main/java/a/build/` is a package)
-/// and other tools' trees are skipped. The typed lint checks look for `package-info.java` with it
-/// too (`lint::types::annotated_package_infos`), so that the two agree on what the tree holds.
+/// (`/`-separated) and their name, until `visit` answers `false`. The directories the engine's walk
+/// leaves out are skipped (`crate::skipped`), but not a `build` below a `src`, which may be a package
+/// even where the engine takes it for output: a Java file too many only leaves more with lint. The
+/// typed lint checks look for `package-info.java` with it too
+/// (`lint::types::annotated_package_infos`), so that the two agree on what the tree holds.
 pub(crate) fn walk(root: &std::path::Path, dir: &std::path::Path, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
+    walk_in(&crate::skipped::Skipped::new(root), root, dir, visit)
+}
+
+fn walk_in(skipped: &crate::skipped::Skipped, root: &std::path::Path, dir: &std::path::Path, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
     let Ok(rd) = std::fs::read_dir(dir) else { return true };
     let mut entries: Vec<_> = rd.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
@@ -607,12 +612,11 @@ pub(crate) fn walk(root: &std::path::Path, dir: &std::path::Path, visit: &mut dy
         let Ok(rel) = path.strip_prefix(root) else { continue };
         let rel = rel.to_string_lossy().replace('\\', "/");
         if ft.is_dir() {
-            let in_src = rel.split('/').any(|c| c == "src");
-            let output = name == "build" && !in_src;
-            if name.starts_with('.') || output || ["node_modules", "Pods", "DerivedData"].contains(&name) {
+            let may_be_package = name == "build" && rel.split('/').any(|c| c == "src");
+            if !may_be_package && skipped.skips(dir, &rel, name) {
                 continue;
             }
-            if !walk(root, &path, visit) {
+            if !walk_in(skipped, root, &path, visit) {
                 return false;
             }
         } else if !visit(&rel, name) {

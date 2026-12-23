@@ -628,8 +628,6 @@ fn set(f: &KtFile, name: &str, value: u32, assign: bool, dir: &str, s: &mut Scri
 
 // ---- Finding what the build says -----------------------------------------------------------
 
-const SKIP_DIRS: &[&str] = &["build", "node_modules", "Pods", "DerivedData"];
-
 /// The build's own layout, walked: the module directories (those with a build script), sorted,
 /// with what each one's script says; and every directory listed, with whether it has an entry
 /// named `lint.xml`. Not the source trees. Each directory is listed, and each script read, as
@@ -648,7 +646,7 @@ fn walk_modules(root: &Path) -> (Vec<(String, ModuleScript)>, HashMap<String, bo
             if ft.is_dir() {
                 // A source tree holds no build script, and it is most of the directories: not
                 // walking into `src` keeps this scan to the build's own layout.
-                if !(name.starts_with('.') || name == "src" || SKIP_DIRS.contains(&name.as_str())) {
+                if !(name.starts_with('.') || name == "src" || crate::skipped::NAMES.contains(&name.as_str())) {
                     subs.push(if rel.is_empty() { name } else { format!("{rel}/{name}") });
                 }
             } else if name == "build.gradle.kts" || name == "build.gradle" {

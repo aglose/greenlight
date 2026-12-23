@@ -163,7 +163,7 @@ looks like this:
 ```toml
 # Scope by directory (not by file extension) so lint also sees drawables, resource folders, and Gradle scripts.
 include = ["*/src/**"]
-exclude = ["**/build/**"]
+exclude = ["**/generated/**"]             # build output (`app/build/`) is never read
 baseline = "greenlight-baseline.txt"
 rules = ["greenlight/rules.yml"]          # custom rule packs
 

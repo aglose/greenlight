@@ -1839,7 +1839,7 @@ pub fn render(found: &Found) -> String {
 # them for one run.
 
 # Which files are checked, relative to this directory. By default every Kotlin, XML and Gradle file
-# (build/ and hidden directories are skipped). To narrow it, name directories rather than file
+# (build output and hidden directories are skipped). To narrow it, name directories rather than file
 # types, so that lint still sees resources, manifests and build scripts:
 # include = [\"*/src/**\"]
 # exclude = [\"**/generated/**\"]

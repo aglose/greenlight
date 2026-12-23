@@ -1519,6 +1519,13 @@ them); the fixture test allows misses there and nothing else.
 - `@SuppressLint` without its import suppresses in greenlight and not in lint 9.6.
 - The Gradle-path main target SDK has no command-line lint oracle (lint's CLI refuses Gradle
   layouts); it was checked against `./gradlew lint` on HomeSafe only.
+- **Directories no file is read in** (`src/skipped.rs`): hidden ones (`.github`), `node_modules`,
+  `Pods`, `DerivedData` and build output. A directory named `build` is a package, and read, only in
+  a source set's Kotlin or Java directory (`src/<set>/kotlin/`, `src/<set>/java/`), and there not
+  in a sample project (a directory with a build file, or a `src` beside the `build`). Anywhere else
+  it may be any tool's output (`src/mobile/build` is Flutter's), so a package of that name in
+  another layout (`src/com/example/build`, `java/com/example/build`) is not read. Only a path in it
+  named on the command line of `check` gets a note.
 - MergeMarker scans manifest and resource XML; lint also scans Gradle scripts and .properties.
 - Without a `.greenlight/model`, lint's source sets are taken to be `<project>/src/<set>/`; when
   `.greenlight/model` is present (`greenlight model`), custom Android `sourceSets` directories and
@@ -1531,6 +1538,9 @@ them); the fixture test allows misses there and nothing else.
   script, from what it says now: a script that configures other projects (`allprojects`,
   `evaluationDependsOn`, `configure(…)`, `project(":x") { }`, a `gradle.` hook) makes the change
   global. A script that *stopped* doing so is not seen as such (the model keeps only hashes).
+- Build logic in a package named `build` (`build-logic/src/main/kotlin/com/example/build/`) is not in
+  the key: a change there does not make the model stale. Putting it in would make every model of such
+  a project stale once.
 - With `[model] stale = "hold"`, the parts of the model that are not types (a changed module's
   lint options, detekt task settings, source sets, SDK levels) are still used for the modules it
   is out of date for; only the rules that need types or read the model are withheld there.
@@ -1696,8 +1706,9 @@ imported ones are another run's.
   rules, about 39,000 Kotlin files, detekt 1.23.8), 0 extra findings. The 9829 it misses on the
   2.x runs are files it skips (syntax errors, a view not modelled) and the stop of
   `ViewModelContract` (`x?.declarations.orEmpty()`: `orEmpty()` on a null of unknown static type).
-  1.x files with a byte order mark, with `context(name: Type)` or with an inline link `](` in a
-  doc comment are not modelled and skipped (205 of 39,376 files in the 1.x run).
+  1.x files with a byte order mark, with `context(name: Type)`, with a code fence on a doc comment's
+  last line or with a `$` in a `$$` string are not modelled and skipped. (The 1.x run skipped 205 of
+  39,376 files, also those with a link `[text](url)` in a doc comment, which are modelled since.)
 - Admission does not type receivers: a member call on a value lowering cannot type (a property
   read, a call result) needs every row of that name and arity to be verified, so one unproven
   row of a common name refuses every rule calling it (`contains`, `toString` and `isEmpty` were
@@ -1887,11 +1898,11 @@ ids only where every Android module is decided, so lint keeps them otherwise.
     or a directory of classes (`files("classes")`) on a main classpath; a Java or Kotlin source
     directory under `build` or `generated`;
   - a source directory greenlight does not read as the module's: absolute, outside the project,
-    under a directory the walk skips (`build`, hidden ones), or named by another module too; or a
-    Java or Kotlin source directory (not a test one) that has, at any depth, a directory the walk
-    skips (a package `com.example.build`, a hidden directory): lint reads the classes there,
-    greenlight does not. The model records a module's Java and Kotlin directories whether or not
-    they exist, so a directory created after `greenlight model` is still known;
+    under a directory the walk skips (build output, hidden ones), or named by another module too; or
+    a Java or Kotlin source directory (not a test one) that has, at any depth, a directory the walk
+    skips (a hidden one, `node_modules`): lint reads the classes there, greenlight does not. The
+    model records a module's Java and Kotlin directories whether or not they exist, so a directory
+    created after `greenlight model` is still known;
   - a manifest that names a class through a placeholder (`${applicationId}.Main`): lint resolves
     it per variant, greenlight does not.
 - **Generators greenlight does not detect:** a plugin not on the list above that adds generated

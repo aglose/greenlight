@@ -1,8 +1,8 @@
 # Plan: convert custom detekt rules to Rust, and switch from detekt in one command
 
 Status: **proposed** (2026-12-23), written against `origin/main` at `5d72907e` (v0.6.1). None of it
-is implemented. Its main bets were tested with prototypes in scratch copies of `63c162a3`. Section 9
-says what they covered.
+is implemented, except the two faults marked fixed in section 8. Its main bets were tested with
+prototypes in scratch copies of `63c162a3`. Section 9 says what they covered.
 
 Words used below: **measured** means it was run for this plan; **read** means it was taken from the
 code; **inferred** means neither.
@@ -390,7 +390,6 @@ package 0. Every package ends with a gate that can fail.
 | In the files of a `[[detekt.sets]]` set, a port reports next to the source rule it replaces, and a rule crate's untyped rules report twice | Extra findings | `src/config.rs:573`, `src/engine.rs` |
 | Typed plugin rules go silent everywhere once a set takes a Kotlin file, and a rule crate's go silent in the set's files | Lost findings, no warning | `src/engine.rs:1177` |
 | A rule that panics hangs the run when greenlight is built to unwind, cargo's default for a rule crate (measured on the prototype) | The run never ends | `src/engine.rs`, the work queue |
-| `check` skips every folder named `build`, also a package such as `com.example.build`, and even when a file in it is named on the command line. Exit 0, no note | Lost findings, no warning: over 80% of them in one repository | `SKIP_DIRS` in `src/engine.rs` |
 | The hand-off command says `--input .`, so detekt also checks the rule module's own tests | A clean tree fails | `src/rulesrc/handoff.rs:82`, `docs/CUSTOM-RULES.md:489` |
 | `rules --sources` says `runs` for a typed rule while types are off | Looks covered, is not | `src/rulesrc/mod.rs` |
 | `parity` prints "100.00%" and exits 0 when no rule was on to compare, and `--custom` leaves out a rule that shares a built-in id | False proof | `src/cli.rs:2041`, `:2160` |
@@ -398,6 +397,10 @@ package 0. Every package ends with a gate that can fail.
 | Source mode drops the backticks of an import path (`importPath.pathStr`) | Wrong message | `src/rulesrc/psi/names.rs:311` |
 | `KtFileAnnotationList.annotationEntries`, `KtDestructuringDeclaration.entries`, `KtNullableType.typeArgumentsAsTypes`, `Char + String` and a companion's `operator fun invoke` (Koin) stop accepted rules | Lost findings, with a warning | `src/rulesrc/` |
 | The docs print `greenlight = "0.x"`, a name nobody has registered on crates.io | Anyone can take it | `docs/CUSTOM-RULES.md:258` |
+
+Fixed since: `check` skipped every folder named `build`, also a package such as
+`com.example.build`, without a word. It now reads such a package in a source set's Kotlin or Java
+directory (`src/<set>/kotlin/`), and says so when a path named on its command line is in build output.
 
 *Gate:* each has a test that fails before the fix. The two rows about sets have to land together:
 with only the second one fixed, a lost finding becomes a duplicate.
@@ -419,9 +422,9 @@ with only the second one fixed, a lost finding becomes a duplicate.
 - **A3. Published rules**, from a sources jar. *Gate:* three published rule sets run, each exact
   against detekt.
 - **A4. Acceptance.** First the seven gaps of section 4, then its table, plus two known gaps:
-  `.orEmpty()` on null, and 1.x files whose KDoc has a Markdown link. The link accounts for
-  370 of the 373 files skipped in section 9's published sources, and a byte order mark has the same
-  effect. Both are valid Kotlin, but the note calls them syntax errors. *Gate per row:* the proof
+  `.orEmpty()` on null, and 1.x files with a byte order mark, which are valid Kotlin but which the
+  note calls syntax errors. (Fixed since: 1.x files whose KDoc has a Markdown link were skipped too,
+  370 of the 373 skipped in section 9's published sources.) *Gate per row:* the proof
   `docs/RULESRC.md` already asks for. *Gate for the package:* before the work starts, pick a second
   list of rule sets, measure it once and use it for nothing else. The share that source mode accepts
   and runs without stopping has at least doubled at the end.
@@ -482,17 +485,18 @@ real detekt's at every step.
   | Fixtures and snippets that source mode reads | 133 | 203,370 | 203,370 | 0 | 0 |
   | Fixtures and snippets, some of which it skips | 34 | 11,483 | 11,235 | 0 | 248 |
 
-  All misses but six are in files that source mode skips; those six are in `.github`, which greenlight
-  does not walk. In the published sources that is 373 files for detekt 1.x, 370 of them for a Markdown
-  link in a doc comment, and 3 for 2.x. The third row leaves such files out, so it can't show a miss.
+  All misses but six are in files that source mode skips; those six are in `.github`, which
+  greenlight does not walk. In the published sources that was 373 files for detekt 1.x, 370 of them
+  for a Markdown link in a doc comment (fixed since, see A4), and 3 for 2.x. The third row leaves
+  such files out, so it can't show a miss.
 - **How much each rule was tested varies.** Every rule fired at least once, and 108 of the 167 on real
   project code. For 64 the match rests on fewer than ten findings, and some fired only on files
   written for this test.
 - **How detekt was run:** from its command line, every rule on, default options, no type resolution,
   and version 1.23.8 or 2.0.0-alpha.7 whatever the project uses. The published sources had every
-  `@Suppress` removed. In the eight repositories, folders named `build` were renamed (package 0), and
-  template files that crash detekt 2 were left out. One slow module of 37 rules ran on ten of the
-  eleven projects and three of the eight repositories.
+  `@Suppress` removed. In the eight repositories, folders named `build` were renamed (skipped then,
+  fixed since), and template files that crash detekt 2 were left out. One slow module of 37 rules
+  ran on ten of the eleven projects and three of the eight repositories.
 - **Unseen rules against real detekt:** of the 28, 22 match on their findings. Two print a wrong
   message, and two have 3 extra findings because the test renamed their rule set, which broke a
   `@Suppress`. The last, counted for both detekt versions, was compared only with greenlight's own

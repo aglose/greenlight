@@ -150,6 +150,72 @@ fn compare(fixture: &Path, flags: &[&str]) -> (usize, bool) {
     (reported, narrowed)
 }
 
+/// A package may be called `build`; a module's `build/` is output, and nothing in it is read. A file
+/// of it named on the command line gets a note, one a list names does not.
+#[test]
+fn a_package_named_build_is_checked_and_build_output_is_not() {
+    let root = temp_dir("build-package");
+    let (package, output) = ("app/src/main/kotlin/com/example/build/Wallet.kt", "app/build/generated/Gen.kt");
+    let source = "package com.example.build\n\nclass bad_name(val a :Int)\n";
+    write(&root.join("settings.gradle.kts"), "include(\":app\")\n");
+    write(&root.join("app/build.gradle.kts"), "plugins { kotlin(\"jvm\") }\n");
+    write(&root.join(package), source);
+    write(&root.join(output), source);
+    let check = |dir: &str, args: &[&str]| {
+        let mut all = vec!["check", "--no-baseline", "--format", "json", "--only", "ClassNaming"];
+        all.extend(args);
+        run_in(&root.join(dir), &all)
+    };
+    // The whole project, the file by name, and a run whose root is inside `src`.
+    for (dir, args, file) in [("", vec!["."], package), ("", vec![package], package), ("", vec!["app/src/main/kotlin"], "com/example/build/Wallet.kt"), ("app/src/main", vec!["."], "kotlin/com/example/build/Wallet.kt")] {
+        let o = check(dir, &args);
+        assert_eq!((code(&o), files_reported(&o)), (1, vec![file.to_string()]), "{dir:?} {args:?}: {}", stderr(&o));
+        assert!(!stderr(&o).contains("not checked"), "{}", stderr(&o));
+    }
+    // One note for each directory, and none for a hidden one: a hook passes what was committed.
+    let (other, hidden) = ("app/build/generated/Other.kt", ".idea/Idea.kt");
+    write(&root.join(other), source);
+    write(&root.join(hidden), source);
+    let note = format!("greenlight: note: {output} (and 1 more) not checked: greenlight takes app/build for dependencies or build output and reads nothing in it");
+    let named = check("", &[output, other, hidden, package]);
+    assert_eq!((code(&named), files_reported(&named)), (1, vec![package.to_string()]));
+    assert_eq!(stderr(&named).lines().filter(|l| l.contains("not checked")).collect::<Vec<_>>(), [note]);
+    assert!(!stderr(&check("", &[output, "--quiet"])).contains("not checked"));
+    write(&root.join("list.txt"), &format!("{output}\n"));
+    let listed = check("", &["--files-from", "list.txt"]);
+    assert_eq!((code(&listed), files_reported(&listed)), (0, vec![]));
+    assert!(!stderr(&listed).contains("not checked"), "{}", stderr(&listed));
+    // `fix` formats what `check` reads, and does not reach the output through a link either.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(root.join("app/build/generated"), root.join("app/src/main/kotlin/build")).unwrap();
+    assert_eq!(code(&run_in(&root, &["fix", "."])), 0);
+    let text = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+    assert!(text(package).contains("a: Int"), "{}", text(package));
+    assert_eq!(text(output), source);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Without a model greenlight does not know that `lib` keeps its sources right below `src`, so it
+/// takes the `build` there for output. It must not then call the class in it missing because the
+/// package has a file in `app` that it does read.
+#[test]
+fn a_class_in_a_build_directory_taken_for_output_is_not_missing() {
+    let root = temp_dir("build-package-elsewhere");
+    let layout = "<com.x.build.BuildView xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\" />\n";
+    write(&root.join("settings.gradle.kts"), "include(\":app\", \":lib\")\n");
+    write(&root.join("app/build.gradle.kts"), "plugins { id(\"com.android.application\") }\n");
+    write(&root.join("app/src/main/java/com/x/build/BuildInfo.kt"), "package com.x.build\n\nclass BuildInfo\n");
+    write(&root.join("app/src/main/res/layout/main.xml"), layout);
+    write(&root.join("lib/build.gradle.kts"), "plugins { id(\"com.android.library\") }\nandroid { sourceSets[\"main\"].java.srcDirs(\"src\") }\n");
+    let view = root.join("lib/src/com/x/build/BuildView.java");
+    write(&view, "package com.x.build;\n\npublic class BuildView extends android.view.View {}\n");
+    let missing = || files_reported(&run_in(&root, &["check", ".", "--no-baseline", "--format", "json", "--only", "MissingClass"]));
+    assert_eq!(missing(), Vec::<String>::new());
+    std::fs::remove_file(view).unwrap();
+    assert_eq!(missing(), ["app/src/main/res/layout/main.xml"]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// The fixtures compared: typed rules, lint's Gradle and resource checks (project checks among
 /// them), lint's typed checks, detekt sets, modules with baselines, ktlint.
 fn fixtures() -> Vec<PathBuf> {

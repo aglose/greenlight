@@ -446,6 +446,8 @@ pub struct Engine {
     /// A targeted run whose findings in the targeted files do not depend on the other files
     /// (`files_independent`): only the targeted files are checked.
     narrow: bool,
+    /// The directories no file is read in.
+    pub(crate) skipped: crate::skipped::Skipped,
     /// Per rule: whether `--no-types` / `[types] enabled = false` turned it off in this run. Its
     /// baseline entries are held: neither matched nor gone (`types_off_for`).
     types_off: Vec<bool>,
@@ -487,8 +489,6 @@ struct GradleView {
     /// cannot be read that way (then every directory with a build script counts as a project).
     projects: Option<Vec<String>>,
 }
-
-pub(crate) const SKIP_DIRS: &[&str] = &["build", "node_modules", "Pods", "DerivedData"];
 
 /// lint checks that report nothing in a module of a Gradle build whose minSdk greenlight does not
 /// know (neither the model, the module's script, `[[lint.modules]]` nor `[lint] min-sdk` says).
@@ -1318,6 +1318,7 @@ impl Engine {
         let include_mentions_gradle = cfg.include.iter().any(|g| g.contains(".gradle") || g.contains(".kts"));
         let any_tok_rule = tok_dispatch.iter().any(|d| !d.is_empty()) || !gap_rules.is_empty();
         let check_own: Vec<bool> = registry.checks.iter().map(|c| !c.issues().is_empty() && c.issues().iter().all(|m| m.origin == Origin::Greenlight)).collect();
+        let skipped = crate::skipped::Skipped::new(&cfg.root);
         let mut engine = Engine {
             cfg,
             registry,
@@ -1387,6 +1388,7 @@ impl Engine {
             timing: false,
             timings: Mutex::new(Timings::default()),
             narrow: false,
+            skipped,
             lint_on,
             detekt_types_only,
             notes: std::sync::Mutex::new(Vec::new()),
@@ -1632,7 +1634,7 @@ impl Engine {
             rel.push_str(name);
             let model = self.cfg.model.as_deref();
             if ft.is_dir() {
-                if !(name.starts_with('.') || SKIP_DIRS.contains(&name)) {
+                if !self.skipped.skips(dir, rel, name) {
                     if want_assets && is_res_folder_for(rel, model) && self.wanted_aux(rel) {
                         d.files.push(SourceFile { rel: rel.clone(), kind: FileKind::Dir });
                     }
@@ -1880,18 +1882,18 @@ impl Engine {
             rel.push_str(name);
             let model = self.cfg.model.as_deref();
             if ft.is_dir() {
-                if name == "build" && !self.narrow && rel.split('/').any(|c| c == "src") {
-                    // `lint_handoff::walk` visits a `build` package directory inside `src/` when
-                    // looking for `package-info.java`; check just that subtree here.
+                let skipped = self.skipped.skips(&path, &rel, name);
+                if skipped && name == "build" && !self.narrow && rel.split('/').any(|c| c == "src") {
+                    // `lint_handoff::walk` looks for `package-info.java` in such a directory, as it may
+                    // be a package; check just that subtree here.
                     crate::lint_handoff::walk(&self.cfg.root, &e.path(), &mut |r, n| {
                         if n == "package-info.java" {
                             pkg_infos.push(r.to_string());
                         }
                         true
                     });
-                    continue;
                 }
-                if !(name.starts_with('.') || SKIP_DIRS.contains(&name)) {
+                if !skipped {
                     if want_assets && is_res_folder_for(&rel, model) && self.wanted_aux(&rel) {
                         batch.push((next_id.fetch_add(1, Ordering::Relaxed), SourceFile { rel: rel.clone(), kind: FileKind::Dir }));
                         if batch.len() == BATCH {

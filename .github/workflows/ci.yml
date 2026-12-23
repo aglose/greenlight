@@ -1,10 +1,10 @@
 # What a pull request waits for. `test`, `linux-arm64` and `msrv` are required checks (and
 # `release-checks` of release.yml): renaming one of them blocks every pull request.
 #
-# One job for each architecture runs all it has to at once (tools/ci/test.sh --together). As jobs of
-# their own the parts would each wait for a runner, and the slowest of those waits, then one more
-# for a job that only reads their results, took most of a pull request's time: the jobs of all the
-# account's repositories count towards one limit. For the same reason `msrv` and `release-checks`
+# A pull request has one job, `test`, which runs everything at once (tools/ci/test.sh --together). As
+# jobs of their own the parts would each wait for a runner, and the slowest of those waits, then one
+# more for a job that only reads their results, took most of a pull request's time: the jobs of all
+# the account's repositories count towards one limit. For the same reason `msrv` and `release-checks`
 # start only if there is something to say: a job skipped by its `if` is a check that passed.
 #
 # Build state: the tests start from rustc's incremental state of main (`incremental` in the build
@@ -38,66 +38,57 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # `test` on x86_64, and the same on arm64 natively, on the runner the aarch64 release legs build on
-  # (the type fixtures against the aarch64 Temurin build included). What one of them is enough for is
-  # in `test` if it needs the Android SDK, which the arm64 image lacks: the lint-type fixtures. The
-  # rest is in `linux-arm64`, which is much the faster of the two at doing all this at once:
-  # tests/model_gradle.rs (`greenlight model` against real composite builds, which need nothing from
-  # the network), the API docs and the oldest toolchain's check.
-  tests:
-    name: ${{ matrix.check }}
-    strategy:
-      fail-fast: false  # both results from one run
-      matrix:
-        include:
-          - check: test
-            os: ubuntu-latest
-            parts: --part suite --part lint --part unit
-          - check: linux-arm64
-            os: ubuntu-24.04-arm
-            parts: --part suite --part lint --part unit --part gradle --part msrv --part docs
-    runs-on: ${{ matrix.os }}
+  # Everything, on x86_64. It takes the lint-type fixtures' Android SDK from the image, and
+  # tests/model_gradle.rs (`greenlight model` against real composite builds) needs nothing from the
+  # network but Gradle itself.
+  test:
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
-      # `passed`, from the job that has that part.
-      msrv: ${{ steps.run.outputs.msrv }}
+      msrv: ${{ steps.run.outputs.msrv }}  # `passed` if it did
     env:
-      CARGO_INCREMENTAL: 1  # said outright: Cargo turns it off where CI is set
-      # No Android SDK is a failure in `test`, not a skip.
-      GREENLIGHT_REQUIRE_LINT_CLASSPATH: ${{ matrix.check == 'test' && '1' || '' }}
+      CARGO_INCREMENTAL: 1  # the default, but the build state depends on it
+      GREENLIGHT_REQUIRE_LINT_CLASSPATH: 1  # no Android SDK is a failure here, not a skip
       GREENLIGHT_CI_JMOD: ${{ github.workspace }}/target/ci-libs/java.base.jmod
     steps:
-      - uses: actions/checkout@v7
+      # `&name`: `linux-arm64` has the same step.
+      - &checkout
+        uses: actions/checkout@v7
       # The jars (kotlin-stdlib, kotlinx-coroutines, and what the lint-type fixtures need) are fetched
       # and checksummed by tools/ci/classpath.sh and tools/ci/lint-classpath.sh. Beside them is the
       # java.base.jmod of the JDK the type fixtures were recorded with, all they need of a JDK.
-      - name: Libraries for the type fixtures
+      - &libs
+        name: Libraries for the type fixtures
         id: libs
         uses: actions/cache@v6
         with:
           path: target/ci-libs
           key: ci-libs-${{ runner.arch }}-temurin-21.0.6-${{ hashFiles('tools/ci/classpath.sha256', 'tools/ci/lint-classpath.sha256') }}
-      - uses: actions/setup-java@v6
+      - &jdk
+        uses: actions/setup-java@v6
         if: steps.libs.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           # Temurin 21.0.6+7. setup-java lists that build as 21.0.6+7.0.LTS and does not match
           # '21.0.6+7' against it; 21.0.6 has only this one build.
           java-version: '21.0.6'
-      - name: Keep the JDK's java.base with the libraries
+      - &java-base
+        name: Keep the JDK's java.base with the libraries
         if: steps.libs.outputs.cache-hit != 'true'
         run: |
           mkdir -p target/ci-libs
           cp "$JAVA_HOME/jmods/java.base.jmod" "$GREENLIGHT_CI_JMOD"
       # The images ship rustup; install it only if a future image does not.
-      - name: Rust
+      - &rust
+        name: Rust
         run: |
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
       # Without an SDK tools/ci/test.sh skips the lint-type fixtures, or fails where they are required.
-      - name: Android SDK platform 35 for the lint-type fixtures, if the image has an SDK
+      - &android-sdk
+        name: Android SDK platform 35 for the lint-type fixtures, if the image has an SDK
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           if [ ! -f "$SDK/platforms/android-35/android.jar" ] && [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
@@ -107,13 +98,12 @@ jobs:
           if [ -f "$SDK/platforms/android-35/android.jar" ]; then
             echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           elif [ -z "$GREENLIGHT_REQUIRE_LINT_CLASSPATH" ]; then
-            echo "::notice title=lint-types skipped on arm64::no Android SDK on this runner image: tools/ci/test.sh skips the lint-type fixtures (they run in the x86_64 job)"
+            echo "::notice title=lint-types skipped on arm64::no Android SDK on this runner image: tools/ci/test.sh skips the lint-type fixtures (the job test runs them)"
           fi
       # Gradle itself and what it makes on its first use, most of its tests' time: its API jar and the
       # compiled build scripts. The projects, and their configuration caches, are the tests' own
       # temporary directories and are made anew.
       - name: Gradle, its API jar and compiled scripts
-        if: contains(matrix.parts, 'gradle')
         id: gradle-home
         uses: actions/cache@v6
         with:
@@ -122,9 +112,7 @@ jobs:
             ~/.gradle/caches
           key: gradle-${{ runner.arch }}-${{ hashFiles('tools/ci/gradle.sh') }}-${{ hashFiles('src/model/*.gradle', 'tests/model_gradle.rs') }}
           restore-keys: gradle-${{ runner.arch }}-${{ hashFiles('tools/ci/gradle.sh') }}-
-      # The images name it X64 on arm64 too.
       - name: Gradle, on the image's JDK 21
-        if: contains(matrix.parts, 'gradle')
         run: |
           launcher=$(tools/ci/gradle.sh)
           echo "GREENLIGHT_TEST_GRADLE=$launcher" >> "$GITHUB_ENV"
@@ -148,13 +136,12 @@ jobs:
       - name: Build and test
         id: run
         env:
-          PARTS: ${{ matrix.parts }}
           GREENLIGHT_TEST_LIMIT: 1200  # seconds, so within the job's timeout-minutes
           RESTORED: ${{ steps.restored.outputs.cache-matched-key }}
         run: |
           status=0
-          tools/ci/test.sh --together $PARTS || status=$?
-          if [ -x target/debug/greenlight ] && { [ -z "$RESTORED" ] || [ $SECONDS -ge 150 ]; }; then
+          tools/ci/test.sh --together --part suite --part lint --part unit --part gradle --part msrv --part docs || status=$?
+          if [ -x target/debug/greenlight ] && { [ -z "$RESTORED" ] || [ $SECONDS -ge 180 ]; }; then
             echo "save=true" >> "$GITHUB_OUTPUT"
           fi
           exit $status
@@ -168,15 +155,36 @@ jobs:
             target/msrv/x86_64-unknown-linux-gnu/debug/incremental
           key: ${{ steps.state.outputs.key }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Stop the Gradle daemon before its caches are saved
-        if: contains(matrix.parts, 'gradle') && steps.gradle-home.outputs.cache-hit != 'true'
+        if: steps.gradle-home.outputs.cache-hit != 'true'
         run: $GREENLIGHT_TEST_GRADLE --stop
 
-  # The check with the oldest toolchain (Cargo.toml's `rust-version`), if `linux-arm64` does not say
-  # that it passed there: it failed, or that job did not get to it. The `if` has to say so itself:
-  # without one this job would be skipped, a required check that passed, when a job above fails.
+  # The tests on arm64, natively, on the runner the aarch64 release legs build on (the type fixtures
+  # against the aarch64 Temurin build included). That image has no Android SDK, so test.sh skips the
+  # lint-type fixtures.
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: 0  # nothing reads the state
+      GREENLIGHT_CI_JMOD: ${{ github.workspace }}/target/ci-libs/java.base.jmod
+    steps:
+      - *checkout
+      - *libs
+      - *jdk
+      - *java-base
+      - *rust
+      - *android-sdk
+      - name: Build and test
+        env:
+          GREENLIGHT_TEST_LIMIT: 1200
+        run: tools/ci/test.sh --together --part suite --part lint --part unit
+
+  # The check with the oldest toolchain (Cargo.toml's `rust-version`), if `test` does not say that it
+  # passed there: it failed, or that job did not get to it. The `if` has to say so itself: without
+  # one this job would be skipped, a required check that passed, when `test` fails.
   msrv:
-    needs: tests
-    if: ${{ !cancelled() && needs.tests.outputs.msrv != 'passed' }}
+    needs: test
+    if: ${{ !cancelled() && needs.test.outputs.msrv != 'passed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

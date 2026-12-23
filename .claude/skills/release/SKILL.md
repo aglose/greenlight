@@ -93,9 +93,11 @@ tools/release/release.sh tag X.Y.Z --wait   # background: waits for main's check
 tools/release/release.sh wait X.Y.Z         # background; ~2 min
 ```
 
-Merging the bump starts the builds: main's `Release` run makes the archives, and the tag's run drafts
-from them. So start `tag --wait` right after the merge. If main has no archives of the commit, the
-tag's run builds them, and `wait` takes as long as that.
+The bump PR's `Release` run makes the archives, and the tag's run drafts from them. That holds if the
+PR had all of main when it was merged, with a merge commit: update its branch first if it is behind,
+and wait for its checks again. Otherwise main's `Release` run builds them after the merge. Start
+`tag --wait` right after the merge either way. If neither has archives of the commit, the tag's run
+builds them, and `wait` takes as long as that.
 
 `tag` refuses when:
 - the tag or release already exists

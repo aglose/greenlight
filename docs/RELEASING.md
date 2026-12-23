@@ -8,12 +8,17 @@
 push, with your gh login). Its header lists the options; `.claude/skills/release/SKILL.md` is the
 agent's playbook built on it.
 
-1. Set `version` in `Cargo.toml` to the new version and land it on `main`. A pull request with the new
-   version builds every target unoptimized, to be quick. To try the optimized builds before
-   merging, start `Release` by hand on the branch: `gh workflow run release.yml --ref BRANCH`.
+1. Set `version` in `Cargo.toml` to the new version in a pull request. Its `Release` run builds what
+   will ship. macOS runners can be short, so this can take half an hour or more, but nothing waits
+   for it after the merge.
 
-   On `main` the `Release` run builds what will ship, because that version has no tag yet: so does
-   each later push, until the tag. Each target is built in its own leg and checked as an installed
+   Merge it with a merge commit, and while it has all of `main` (*Update branch* first, if it is
+   behind): then `main` has the files that were built, and builds nothing again. `greenlight --version`
+   names the pull request's last commit. Any other way to land it is fine too, but then the `Release`
+   run on `main` builds every target, because that version has no tag yet: so does each later push,
+   until the tag. `tools/release/find-build.sh` has the exact conditions.
+
+   Each target is built in its own leg and checked as an installed
    copy runs: unpacked into a read-only folder, `greenlight --version` (this version, of this commit),
    then a `check` of a fixture.
    The Linux gnu legs also fail if the binary needs a glibc newer than 2.28. The Linux legs then run
@@ -27,10 +32,10 @@ agent's playbook built on it.
    ```
 
    or `git fetch origin main && git tag v1.2.3 origin/main && git push origin v1.2.3`. The tag's
-   `Release` run takes the archives `main` built of that commit and `draft` makes a **draft** release
+   `Release` run takes the archives that were built of that commit and `draft` makes a **draft** release
    of the six of them, `install.sh` (with this version as its default), `checksums.txt` and a build
    provenance attestation. That takes a minute or two. A tag pushed before `main` has finished waits
-   for it, up to two hours. A tag on a commit that `main` did not build, whose run failed, or whose
+   for it, up to two hours. A tag on a commit that was not built, whose run failed, or whose
    archives have expired (after 35 days) builds and checks every target first.
 
    The draft is protected. `draft` runs in the `release` environment, so with required reviewers
@@ -84,8 +89,8 @@ brew update && brew install --cask greenlight && greenlight --version   # macOS;
 cargo binstall --git https://github.com/aglose/greenlight greenlight
 ```
 
-The attestation names the tag's run, which made the release. That run's summary links the run on
-`main` that built the archives.
+The attestation names the tag's run, which made the release. That run's summary links the run that
+built the archives, the pull request's or `main`'s.
 
 Archive names are a contract, used by `action.yml`, `scripts/install.sh`, Cargo.toml's
 `[package.metadata.binstall]` and the cask: `greenlight-<target>.tar.gz` holds the bare

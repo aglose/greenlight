@@ -351,8 +351,8 @@ pub fn may_be_null(cx: &mut Typed, at: u32, e: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
     let is_null = |n: u32| tree.k(psi::deparenthesize(f, n)) == K::Null;
-    let compared = tree.descendants(root(f, at)).take_while(|&n| n < at).filter_map(|n| sides(f, n));
-    let nulls: Vec<u32> = compared.filter_map(|(a, b)| if is_null(b) { Some(a) } else { is_null(a).then_some(b) }).collect();
+    let compared: Vec<(u32, u32)> = tree.descendants(root(f, at)).take_while(|&n| n < at).filter_map(|n| sides(f, n)).collect();
+    let nulls: Vec<u32> = compared.iter().filter_map(|&(a, b)| if is_null(b) { Some(a) } else { is_null(a).then_some(b) }).collect();
     if nulls.is_empty() {
         return false;
     }
@@ -386,14 +386,34 @@ pub fn may_be_null(cx: &mut Typed, at: u32, e: u32) -> bool {
         }
         let t = cx.sem.type_of(value);
         for &null in &nulls {
+            // What it is equal to, or assigned to, is `null` as well.
+            let equal = compared.iter().any(|&(a, b)| {
+                let assigned = tree.parent_of(b).is_some_and(|p| tree.k(p) == K::Binary && f.op_kind(p) == T::Eq);
+                a != null && b != null && (f.text(b) == f.text(null) || (!assigned && f.text(a) == f.text(null)))
+            });
+            let is_same = f.text(null) == f.text(value);
             let null = cx.sem.type_of(null);
-            let never = matches!(null, Ty::Class { null: Null::NotNull, .. }) && ty::fq_of(&null) == ty::fq_of(&t);
-            if never || (decides && overlap(cx, &t, &null)) {
+            let never = matches!(null, Ty::Class { null: Null::NotNull, .. }) && (is_same || ty::fq_of(&null) == ty::fq_of(&t));
+            if (never || equal || decides) && overlap(cx, &t, &null) {
                 return true;
             }
         }
     }
     false
+}
+
+/// Whether the code before `e` gives the value it names to a variable, whose smart casts are the
+/// value's too: `val c: Context = activity`, `if (c is Impl)`, and then `activity`.
+pub fn may_be_aliased(f: &KtFile, e: u32) -> bool {
+    let tree = f.tree;
+    tree.descendants(root(f, e)).take_while(|&n| n < e).any(|n| {
+        let value = match tree.k(n) {
+            K::Property => psi::initializer(f, n),
+            K::Binary if f.op_kind(n) == T::Eq => tree.last_child(n),
+            _ => None,
+        };
+        value.is_some_and(|v| tree.end[v as usize] <= e && f.text(psi::deparenthesize(f, v)) == f.text(e))
+    })
 }
 
 fn same_function(a: &Sig, b: &Sig) -> bool {

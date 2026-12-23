@@ -1910,6 +1910,11 @@ impl<'a> Sem<'a> {
         }
         // 2: star imports.
         let mut l2: Vec<Arc<Sig>> = Vec::new();
+        // Two of them with a class of that name: it is of neither.
+        let class = |fq: Box<str>, sc: &mut Scopes| {
+            sc.unknown_star |= sc.classes[2].as_ref().is_some_and(|c| *c != fq);
+            sc.classes[2] = Some(fq);
+        };
         for imp in fs.imports.iter().filter(|i| i.star) {
             if hidden(&imp.path) {
                 continue;
@@ -1917,15 +1922,15 @@ impl<'a> Sem<'a> {
             if self.w.has_package(&imp.path) {
                 let h = self.pkg_hit(&imp.path, name);
                 self.hit_callables(fs, &h, &mut l2);
-                if h.class.is_some() {
-                    sc.classes[2] = h.class.clone();
+                if let Some(fq) = &h.class {
+                    class(fq.clone(), &mut sc);
                 }
             } else if let Some(c) = self.class(&imp.path) {
                 let own = self.own_members(&c, name);
                 l2.extend(own.iter().cloned());
                 let fq = format!("{}.{name}", imp.path);
                 if self.classifier_exists(&fq) {
-                    sc.classes[2] = Some(fq.into());
+                    class(fq.into(), &mut sc);
                 }
             } else {
                 sc.unknown_star = true;

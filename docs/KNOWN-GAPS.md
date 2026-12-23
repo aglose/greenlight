@@ -536,7 +536,7 @@ does not compile). Left to lint:
 
 ## credentials' check (`androidx_credentials.rs`)
 
-`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 391 of 541
+`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 402 of 562
 findings of `tests/fixtures/lint-types/androidx_credentials/*`, none extra. The `Async` functions of
 `CredentialManager` are not reported, because lint does not either: the library's class file has no
 parameter names for its abstract methods. androidx's main branch leaves out backup agents and
@@ -553,7 +553,9 @@ requests with restore credentials only, which no released lint.jar does. Left to
   it has: `c is Runnable`, `when { c is A -> … else -> … }`, an early return, or gives the variable
   the value of an `if`, a `?:`, an operator (`c += x`, `c++`) or an object expression
   (`smart_casts.rs`; see navigation-compose above). The same for `(c ?: x).also { … }` and
-  `requireNotNull(c)` after a comparison of `c` with `null`.
+  `requireNotNull(c)` after a comparison of `c` with `null`. A check inside the argument, and one of a
+  variable that was given the context's value, count as well (`names`).
+- **A class whose name lint does not find**: one with a space or a `$` in it (``class `Main Test` ``).
 - **What a lambda gets from a getter read by its bare name** (`activity?.let { … }` in a fragment, of
   `getActivity()`): the resolver does not type it. `requireActivity()` and `val a = activity ?: return`
   are reported.

@@ -476,7 +476,7 @@ fn is_nothing(t: &Ty) -> bool {
     matches!(t, Ty::Class { fq, null: Null::NotNull, .. } if &**fq == "kotlin.Nothing")
 }
 
-const FINAL_BUILTINS: &[&str] = &["kotlin.String", "kotlin.Int", "kotlin.Long", "kotlin.Boolean", "kotlin.Double", "kotlin.Float", "kotlin.Char", "kotlin.Short", "kotlin.Byte"];
+pub(super) const FINAL_BUILTINS: &[&str] = &["kotlin.String", "kotlin.Int", "kotlin.Long", "kotlin.Boolean", "kotlin.Double", "kotlin.Float", "kotlin.Char", "kotlin.Short", "kotlin.Byte"];
 
 impl<'a> Sem<'a> {
     // --- what rules ask -----------------------------------------------------------------------

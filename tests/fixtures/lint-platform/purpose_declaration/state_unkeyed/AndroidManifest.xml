@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="test.pkg">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="41" />
+
+    <uses-permission
+        android:name="USE_STRING"
+        android:purposeString="literal" />
+
+    <instrumentation
+        android:name=".Runner"
+        android:targetPackage="test.pkg" />
+
+    <instrumentation
+        android:name=".Runner"
+        android:targetPackage="test.other" />
+
+    <original-package android:name="test.old" />
+
+    <queries>
+        <intent>
+            <action android:name="test.VIEW" />
+        </intent>
+        <provider android:authorities="test.provider" />
+    </queries>
+</manifest>

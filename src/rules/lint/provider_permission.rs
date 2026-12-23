@@ -40,7 +40,7 @@ use super::unsafe_broadcast_receiver::{class_fq_name, resolve_manifest_name};
 /// A `<provider>` with a read permission and no other: `a` its `android:name`, `b` the manifest's
 /// `package`, `c` the line and column of the element's name; `n` 1 when lint's command line fails
 /// to merge the manifest, losing the records that trace merged nodes to the source
-/// (`manifest::merge_state`).
+/// (`manifest_merger::merge_state`).
 const PROVIDER: u16 = 1;
 /// A write method a class implements: `a` the class's fully qualified name, `b` the method; `c`
 /// the name of the function its body only calls, when that is all it does (see `NEVER`).
@@ -93,7 +93,7 @@ impl LintCheck for Check {
         // the finding lands on the element's name instead.
         let at = if name.contains(&b'.') { read.name_start } else { f.elem(e).name_start };
         let package = f.root().and_then(|r| f.attr(r, b"package")).map(|a| f.value(a)).unwrap_or_default();
-        let lost = f.root().and_then(|r| super::manifest::merge_state(f, r)) == Some(false);
+        let lost = f.root().and_then(|r| super::manifest_merger::merge_state(f, r)) == Some(false);
         let (line, col) = f.line_col(f.elem(e).name_start);
         out.fact(PROVIDER, e, at, &name, &package, format!("{line}:{col}").as_bytes(), lost as u64);
     }

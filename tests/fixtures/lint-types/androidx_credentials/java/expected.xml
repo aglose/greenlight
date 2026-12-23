@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;java&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="java"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `K1` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    m.getCredential(this, r)"
+        errorLine2="                    ~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="9"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    m.getCredential(raw, r)"
+        errorLine2="                    ~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="12"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    m.getCredential(host, r)"
+        errorLine2="                    ~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="13"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Context` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    m.getCredential(baseContext, r)"
+        errorLine2="                    ~~~~~~~~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="14"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `K1` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    m.getCredential(this@K1, r)"
+        errorLine2="                    ~~~~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="15"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Application` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    m.getCredential(application, r)"
+        errorLine2="                    ~~~~~~~~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="16"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `K2` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="    m.getCredential(this, r)"
+        errorLine2="                    ~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="25"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `K4` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="  suspend fun a(m: CredentialManager, r: GetCredentialRequest) { m.getCredential(baseContext, r); m.getCredential(applicationContext, r); m.getCredential(this, r) }"
+        errorLine2="                                                                                                                                                          ~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="31"
+            column="155"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="  j.manager.getCredential(j.activity, r)"
+        errorLine2="                          ~~~~~~~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="34"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="  j.getManager().getCredential(j.getActivity(), r)"
+        errorLine2="                               ~~~~~~~~~~~~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="36"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `JOver` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="  m.getCredential(o, r); m.getCredential(o.baseContext, r); m.getCredential(k.baseContext, r); m.getCredential(k, r)"
+        errorLine2="                  ~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="38"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `K4` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="  m.getCredential(o, r); m.getCredential(o.baseContext, r); m.getCredential(k.baseContext, r); m.getCredential(k, r)"
+        errorLine2="                                                                                                               ~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="38"
+            column="112"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `K3` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="  k3.apply { m.getCredential(this, r); m.getCredential(applicationContext, r) }"
+        errorLine2="                             ~~~~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="41"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="CredManMutableContext"
+        severity="Warning"
+        message="Use a `MutableContextWrapper` instead of a raw `Activity` for credential operations to properly handle activity configuration changes."
+        category="Correctness"
+        priority="5"
+        summary="Missing MutableContextWrapper for CredentialManager"
+        explanation="When calling CredentialManager methods such as `getCredential`, it is highly recommended to pass a `MutableContextWrapper` instead of a raw `Context` or `Activity`. This ensures that if the underlying Activity undergoes a configuration change (like screen rotation), the CredentialManager can track and swap the base context correctly, preventing memory leaks and orphaned callbacks."
+        errorLine1="suspend fun plain(m: CredentialManager, r: GetCredentialRequest, a: Activity) = m.getCredential(a, r)"
+        errorLine2="                                                                                                ~">
+        <location
+            file="src/com/example/Uses.kt"
+            line="44"
+            column="97"/>
+    </issue>
+
+</issues>

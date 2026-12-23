@@ -98,13 +98,13 @@ const NAMES: &[&[u8]] = &[b"composable", b"navigation", b"getBackStackEntry"];
 pub struct Check;
 
 /// The name a call's callee is written with.
-fn callee_name_node(f: &KtFile, call: u32) -> Option<u32> {
+pub(super) fn callee_name_node(f: &KtFile, call: u32) -> Option<u32> {
     f.tree.first_child(call).filter(|&c| f.tree.k(c) == K::NameRef)
 }
 
 /// Whether lint visits a call: UAST has no element for the guard of a `when` branch (`is A if …`),
 /// nor for the callee of a call where that is more than a name (`….getBackStackEntry("a")()`).
-fn is_visited(f: &KtFile, call: u32) -> bool {
+pub(super) fn is_visited(f: &KtFile, call: u32) -> bool {
     let tree = f.tree;
     let mut cur = call;
     while let Some(p) = tree.parent_of(cur) {
@@ -176,7 +176,7 @@ fn is_renamed(cx: &mut Typed, callee: &Callee) -> bool {
 /// The function a call means: its name and the package it is declared in. `None`: not known, or
 /// no function. Where the arguments fit no overload, or may fit none of several, lint may resolve
 /// the call to nothing, or to a function of the same name from another scope (the oracle).
-fn function(cx: &mut Typed, call: u32) -> Option<(Box<str>, String)> {
+pub(super) fn function(cx: &mut Typed, call: u32) -> Option<(Box<str>, String)> {
     let callees = cx.callees_rc(call).ok()?;
     if smart_casts::may_rebind(cx, call) {
         return None;

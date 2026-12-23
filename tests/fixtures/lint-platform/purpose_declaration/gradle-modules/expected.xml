@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="DEBUG_ONLY permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-41"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;DEBUG_ONLY&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/debug/AndroidManifest.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="APP_ONLY permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-41"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;APP_ONLY&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="5"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="APP_NESTED permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;APP_NESTED&quot;>"
+        errorLine2="     ~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="6"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="LIB_ONLY permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-41"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;LIB_ONLY&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml"
+            line="7"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="IN_BOTH_MODULES permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-41"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;IN_BOTH_MODULES&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="9"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="APP_CAPPED permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-39"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;APP_CAPPED&quot; android:maxSdkVersion=&quot;39&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="12"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="LIB_STRING_MISSING permission is missing required purpose attributes/elements: missing `purposeString` attribute"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;LIB_STRING_MISSING&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml"
+            line="13"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="TWICE permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-41"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;TWICE&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="13"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="TWICE permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-41"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;TWICE&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="13"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="STRING_MISSING permission is missing required purpose attributes/elements: missing `purposeString` attribute"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;STRING_MISSING&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="15"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="`purposeString` must reference a string resource (e.g. `@string/my_purpose_resource`)"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;STRING_TYPE&quot; android:purposeString=&quot;@array/list&quot; />"
+        errorLine2="                                                                       ~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="16"
+            column="72"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="`purposeString` must reference a string resource (e.g. `@string/my_purpose_resource`)"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="        android:purposeString=&quot;@array/list&quot; />"
+        errorLine2="                               ~~~~~~~~~~~">
+        <location
+            file="lib/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml"
+            line="16"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="DEBUG_TOO permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;DEBUG_TOO&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="21"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="SDK_23 permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-41"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission-sdk-23 android:name=&quot;SDK_23&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="22"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: app (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;STRING_APP&quot; android:purposeString=&quot;@string/app&quot; />"
+        errorLine2="                                                                      ~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="17"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: lib (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;STRING_LIB&quot; android:purposeString=&quot;@string/lib&quot; />"
+        errorLine2="                                                                      ~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="18"
+            column="71"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: all (Default), all (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;STRING_ALL&quot; android:purposeString=&quot;@string/all&quot; />"
+        errorLine2="                                                                      ~~~~~~~~~~~">
+        <location
+            file="app/src/main/AndroidManifest.xml"
+            line="19"
+            column="71"/>
+    </issue>
+
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="LIB_ONLY permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-40"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;LIB_ONLY&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/src/main/AndroidManifest.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="IN_BOTH_MODULES permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-40"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;IN_BOTH_MODULES&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/src/main/AndroidManifest.xml"
+            line="3"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPurpose"
+        severity="Fatal"
+        message="LIB_REMOVED permission is missing required purpose attributes/elements: missing one or more `&lt;purpose>` tags required for API level(s) 38-40"
+        category="Correctness"
+        priority="10"
+        summary="Missing purpose for permission"
+        explanation="When requesting a permission that requires purpose declaration, appropriate tags and/or attributes must be defined based on the required purpose types. Failure to do so will lead to unexpected runtime issues.&#xA;&#xA;Purpose: If a permission requires purpose, at least one `&lt;purpose>` child tag must be declared. This tag must use appropriate preset valid purpose string found in the permission&apos;s documentation. The declared purpose(s) must cover all API levels for which the permission requires purpose.&#xA;&#xA;Purpose String: If a permission requires a purpose string, `android:purposeString` attribute must be declared with a string resource referencing appropriate localized string(s) including the reason for why the permission is required by the app."
+        errorLine1="    &lt;uses-permission android:name=&quot;LIB_REMOVED&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="lib/src/main/AndroidManifest.xml"
+            line="7"
+            column="5"/>
+    </issue>
+
+
+</issues>

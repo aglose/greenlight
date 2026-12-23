@@ -70,14 +70,17 @@
 //! `check_similar_gradle_dependency`.
 //!
 //! The target SDK levels (`ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion`, `OldTargetApi`) of
-//! build scripts, version catalogs and manifests are `gradle_target_sdk.rs`'s.
+//! build scripts, version catalogs and manifests are `gradle_target_sdk.rs`'s, and the Java level
+//! `LifecycleAnnotationProcessorWithJava8` goes by is `gradle_java_level.rs`'s.
 
 use crate::rules::prelude::*;
 use std::borrow::Cow;
 
 #[path = "gradle_dsl.rs"]
-mod dsl;
+pub(super) mod dsl;
 pub(crate) use dsl::{call_names, property as dsl_property, Property};
+#[path = "gradle_java_level.rs"]
+pub mod java_level;
 #[path = "gradle_target_sdk.rs"]
 mod target_sdk;
 
@@ -153,6 +156,7 @@ pub static ISSUES: &[&RuleMeta] = &[
     &dsl::INSTANT_APP_DEPRECATION,
     &dsl::JAVA_PLUGIN_LANGUAGE_LEVEL,
     &dsl::JCENTER_REPOSITORY_OBSOLETE,
+    &dsl::LIFECYCLE_ANNOTATION_PROCESSOR_WITH_JAVA8,
     &dsl::MIN_SDK_TOO_LOW,
     &dsl::PATH,
     &dsl::PLUS,
@@ -181,14 +185,16 @@ pub static UNPORTED: &[(&str, &str)] = &[
         "KtxExtensionAvailable",
         "needs Google's Maven index: lint reports the libraries whose `-ktx` artifact it finds there when it runs (36 in the case measured online, 5 of them with `gradle lint --offline`)",
     ),
-    ("LifecycleAnnotationProcessorWithJava8", "needs the module's Java language level from the build model"),
     ("NotInterpolated", "Groovy scripts only (single-quoted strings)"),
     ("PlaySdkIndexDeprecated", "needs the Google Play SDK Index"),
     ("PlaySdkIndexGenericIssues", "needs the Google Play SDK Index"),
     ("PlaySdkIndexNonCompliant", "needs the Google Play SDK Index"),
     ("PlaySdkIndexVulnerability", "needs the Google Play SDK Index"),
     ("NewerVersionAvailable", "needs the latest versions of the dependencies (network)"),
-    ("R8GradualApi", "needs the Android Gradle Plugin version and gradle.properties"),
+    (
+        "R8GradualApi",
+        "lint never reports it in a Gradle run: it asks the build model for `highlightGradualR8Api`, which the Android Gradle Plugin (9.4.1 to 9.7.0-alpha01) always writes as false; without the flag the plugin itself fails an application's build, and lint is silent in a library's",
+    ),
     ("RiskyLibrary", "needs the Google Play SDK Index"),
 ];
 
@@ -218,6 +224,9 @@ const SCRIPT_BOM: u16 = 8;
 /// A deprecated configuration (`GradleDeprecatedConfiguration`): `a` = its name, `n` = 1 when the
 /// script always sets `dynamicFeatures` to a literal.
 const SCRIPT_CONFIGURATION: u16 = 9;
+/// A dependency on the Lifecycle annotation processor (`LifecycleAnnotationProcessorWithJava8`):
+/// `n` = what the script says of its Java level (`java_level::script_flags`).
+const SCRIPT_LIFECYCLE: u16 = 10;
 /// A `SCRIPT_DESUGAR` script sets no compile SDK.
 const SCRIPT_SDK_UNSET: u64 = u64::MAX;
 /// A `SCRIPT_DESUGAR` script sets a compile SDK greenlight does not read.
@@ -420,6 +429,7 @@ impl LintCheck for Check {
                 out.report(&dsl::DEPRECATED_CONFIGURATION, fact, message);
             }
         }
+        java_level::check(p, out, runs_lint);
         target_sdk::check(p, out, self.today, runs_lint);
         check_kapt_usage(p, out, &is_android_script);
         check_model_dependencies(p, out, &is_android_script);
@@ -920,15 +930,16 @@ fn script_compile_sdk(p: &Project, fact: &Fact) -> Option<u64> {
             if alias.is_empty() {
                 return None;
             }
-            let entry = p.version_catalog()?.versions.iter().find(|v| crate::catalog::same_alias(&v.alias, alias))?;
-            let version = &entry.version;
-            if version.strictly.is_some() || version.prefer.is_some() {
-                return None;
-            }
-            version.require.as_deref()?.parse().ok()
+            plain_version(p.version_catalog()?, alias)?.parse().ok()
         }
         level => Some(level),
     }
+}
+
+/// The `[versions]` entry an accessor names (`x` of `libs.versions.x`), when it is a plain version.
+fn plain_version(catalog: &crate::catalog::Catalog, alias: &str) -> Option<String> {
+    let version = &catalog.version(alias)?.version;
+    version.require.clone().filter(|_| version.strictly.is_none() && version.prefer.is_none())
 }
 
 /// What a module is to the Android Gradle Plugin, as the build model names it (`app`, `lib`,

@@ -1,0 +1,704 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;visited&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="visited"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="val mz get() = runTest { h.currentState = State.STARTED }"
+        errorLine2="               ~~~~~~~">
+        <location
+            file="src/com/example/Multifile.kt"
+            line="8"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="fun mw() = runTest { h.currentState = State.STARTED }"
+        errorLine2="           ~~~~~~~">
+        <location
+            file="src/com/example/Multifile.kt"
+            line="9"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class Mq { val x = runTest { h.currentState = State.STARTED } }"
+        errorLine2="                   ~~~~~~~">
+        <location
+            file="src/com/example/Multifile.kt"
+            line="10"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class A2 { @JvmSynthetic fun x() = runTest { h.currentState = State.STARTED }"
+        errorLine2="                                   ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="8"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    @JvmSynthetic fun y() = runTest { h.currentState = State.STARTED } }"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="9"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class A3 { @Deprecated(&quot;x&quot;, level = DeprecationLevel.HIDDEN) val x = runTest { h.currentState = State.STARTED }"
+        errorLine2="                                                                     ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="10"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    @Deprecated(&quot;x&quot;, level = DeprecationLevel.HIDDEN) val y = runTest { h.currentState = State.STARTED } }"
+        errorLine2="                                                              ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="11"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class A4 { @Deprecated(&quot;x&quot;, level = DeprecationLevel.HIDDEN) fun x() = runTest { h.currentState = State.STARTED }"
+        errorLine2="                                                                       ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="12"
+            column="72"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    @Deprecated(&quot;x&quot;, level = DeprecationLevel.HIDDEN) fun y() = runTest { h.currentState = State.STARTED } }"
+        errorLine2="                                                                ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="13"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class A5 @JvmSynthetic constructor(val x: Any = runTest { h.currentState = State.STARTED },"
+        errorLine2="                                                ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="14"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    val y: Any = runTest { h.currentState = State.STARTED }) {"
+        errorLine2="                 ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="15"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    init { runTest { h.currentState = State.STARTED } }"
+        errorLine2="           ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="16"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    init { runTest { h.currentState = State.STARTED } } }"
+        errorLine2="           ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="17"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class A7 { @JvmSynthetic constructor() { runTest { h.currentState = State.STARTED } }"
+        errorLine2="                                         ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="21"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    @JvmSynthetic constructor(a: Int) { runTest { h.currentState = State.STARTED } } }"
+        errorLine2="                                        ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="22"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    constructor(s: String) : this(1) { runTest { h.currentState = State.STARTED } }"
+        errorLine2="                                       ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="25"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    fun y() = runTest { h.currentState = State.STARTED }"
+        errorLine2="              ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="27"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    fun z() = runTest { h.currentState = State.STARTED } }"
+        errorLine2="              ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="28"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    val y = runTest { h.currentState = State.STARTED }"
+        errorLine2="            ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="30"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    val z = runTest { h.currentState = State.STARTED }"
+        errorLine2="            ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="31"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="    fun w() = runTest { h.currentState = State.STARTED } } }"
+        errorLine2="              ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="33"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="annotation class An(val x: String = &quot;&quot;) { class N { fun y() = runTest { h.currentState = State.STARTED } } }"
+        errorLine2="                                                              ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="34"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="interface If { fun y() = runTest { h.currentState = State.STARTED }; val x get() = runTest { h.currentState = State.STARTED }; private fun z() = runTest { h.currentState = State.STARTED } }"
+        errorLine2="                         ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="35"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="interface If { fun y() = runTest { h.currentState = State.STARTED }; val x get() = runTest { h.currentState = State.STARTED }; private fun z() = runTest { h.currentState = State.STARTED } }"
+        errorLine2="                                                                                   ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="35"
+            column="84"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="interface If { fun y() = runTest { h.currentState = State.STARTED }; val x get() = runTest { h.currentState = State.STARTED }; private fun z() = runTest { h.currentState = State.STARTED } }"
+        errorLine2="                                                                                                                                                 ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="35"
+            column="146"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="@JvmSynthetic fun top() = runTest { h.currentState = State.STARTED }"
+        errorLine2="                          ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="36"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="val topd by lazy { runTest { h.currentState = State.STARTED } }"
+        errorLine2="                   ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="38"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="@JvmName(&quot;q&quot;) fun topn() = runTest { h.currentState = State.STARTED }"
+        errorLine2="                           ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="39"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="@JvmSynthetic internal inline fun &lt;reified T> topi() = runTest { h.currentState = State.STARTED }"
+        errorLine2="                                                       ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="40"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="inline fun &lt;reified T> topj() = runTest { h.currentState = State.STARTED }"
+        errorLine2="                                ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="41"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class B0 : Runnable by Runnable({ runTest { h.currentState = State.STARTED } })"
+        errorLine2="                                  ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="42"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class B2 : B1(runTest { h.currentState = State.STARTED })"
+        errorLine2="              ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="44"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="class B3 : B1 { constructor() : super(runTest { h.currentState = State.STARTED }) }"
+        errorLine2="                                      ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="45"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="object B4 { init { runTest { h.currentState = State.STARTED } }; val y = runTest { h.currentState = State.STARTED }; const val z = 1 }"
+        errorLine2="                   ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="46"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="object B4 { init { runTest { h.currentState = State.STARTED } }; val y = runTest { h.currentState = State.STARTED }; const val z = 1 }"
+        errorLine2="                                                                         ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="46"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="data class B5(val x: Any = runTest { h.currentState = State.STARTED })"
+        errorLine2="                           ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="47"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="data class B5(val x: Any = runTest { h.currentState = State.STARTED })"
+        errorLine2="                           ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="47"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="enum class B6(val a: Any) { X(runTest { h.currentState = State.STARTED }), Y(runTest { h.currentState = State.STARTED }) }"
+        errorLine2="                              ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="48"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="enum class B6(val a: Any) { X(runTest { h.currentState = State.STARTED }), Y(runTest { h.currentState = State.STARTED }) }"
+        errorLine2="                                                                             ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="48"
+            column="78"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="fun loc4() = runTest { class V { @JvmSynthetic fun x() { h.currentState = State.STARTED } } }"
+        errorLine2="             ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="53"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="fun loc5() = runTest { class V { @JvmSynthetic constructor() { h.currentState = State.STARTED } } }"
+        errorLine2="             ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="54"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="fun loc7() = runTest { @JvmSynthetic fun x() { h.currentState = State.STARTED } }"
+        errorLine2="             ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="56"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="TestLifecycleOwnerInCoroutine"
+        severity="Error"
+        message="Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function."
+        category="Correctness"
+        priority="5"
+        summary="Use the suspending function setCurrentState(), rather than directly accessing the currentState property."
+        explanation="When using TestLifecycleOwner, one of the main use cases is to change                 the currentState property. Under the hood, we do this using runBlocking to keep                 it thread-safe. However, when using TestLifecycleOwner from the context of a                 coroutine (like runTest), this will cause the setter to hang, since coroutines                 should remain asynchronous."
+        errorLine1="fun loc8() = runTest { h.currentState = State.STARTED; class V { @JvmSynthetic val i = h.currentState == &quot;&quot; } }"
+        errorLine2="             ~~~~~~~">
+        <location
+            file="src/com/example/Visited.kt"
+            line="57"
+            column="14"/>
+    </issue>
+
+</issues>

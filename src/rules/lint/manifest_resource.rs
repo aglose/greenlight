@@ -135,9 +135,9 @@ impl LintCheck for Check {
 /// has read the folder: parsed, put in canonical spelling, and with the version its qualifiers
 /// imply added (`night` is `night-v8`, `sw600dp` is `sw600dp-v13`). The message quotes this
 /// string, not the folder's name.
-struct Configuration {
+pub(super) struct Configuration {
     /// `FolderConfiguration.getQualifierString()`: empty for the default folder.
-    qualifiers: String,
+    pub(super) qualifiers: String,
     /// Nothing but a density, a version, or both.
     only_density_and_version: bool,
 }
@@ -150,7 +150,7 @@ const VERSION: u8 = 23;
 impl Configuration {
     /// The configuration of a folder name's qualifiers (`es-rMX-night` of `values-es-rMX-night`),
     /// or `None` when they are not qualifiers in the order Android requires.
-    fn of_folder(config: &str) -> Option<Configuration> {
+    pub(super) fn of_folder(config: &str) -> Option<Configuration> {
         let mut qualifiers = String::new();
         if config.is_empty() {
             return Some(Configuration { qualifiers, only_density_and_version: true });

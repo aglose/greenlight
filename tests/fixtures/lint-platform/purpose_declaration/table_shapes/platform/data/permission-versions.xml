@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <permission name="A">
+        <valid-purpose name="x" minSdkVersion="38" />
+    </permission>
+    <permission name="B" requiresPurposeMinTargetSdkVersion="38">
+        <valid-purpose name="x" />
+    </permission>
+    <permission name="C" requiresPurposeMinTargetSdkVersion="38" />
+    <permission name="D" requiresPurposeMinTargetSdkVersion="38" requiresPurposeStringMinTargetSdkVersion="999999" />
+    <permission name="E" requiresPurposeMinTargetSdkVersion="x" requiresPurposeStringMinTargetSdkVersion="40" />
+    <permission name="F" requiresPurposeMinTargetSdkVersion="38" requiresPurposeStringMinTargetSdkVersion="40" />
+    <permission name="G" requiresPurposeMinTargetSdkVersion="38">
+        <group>
+            <valid-purpose name="x" minSdkVersion="38" />
+            <permission name="H" requiresPurposeMinTargetSdkVersion="38">
+                <valid-purpose name="y" minSdkVersion="38" />
+            </permission>
+        </group>
+    </permission>
+    <permission name="I" requiresPurposeStringMinTargetSdkVersion="38" />
+    <permission name="I" />
+    <permission name="J" requiresPurposeStringMinTargetSdkVersion="38" />
+    <permission name="J" requiresPurposeStringMinTargetSdkVersion="39" requiresPurposeMinTargetSdkVersion="39" />
+    <permission requiresPurposeStringMinTargetSdkVersion="38" />
+    <group>
+        <permission name="K" requiresPurposeStringMinTargetSdkVersion="38" />
+    </group>
+    <permission-group name="L" requiresPurposeStringMinTargetSdkVersion="38" />
+</permissions>

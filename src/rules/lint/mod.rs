@@ -9,6 +9,7 @@ pub mod composable;
 #[allow(dead_code)]
 pub(crate) mod dataflow;
 pub(crate) mod gradle_library;
+pub(crate) mod manifest_merger;
 pub(crate) mod resource_scope;
 pub(crate) mod smart_casts;
 pub mod types;
@@ -36,7 +37,9 @@ pub mod androidx_annotation_experimental;
 pub mod androidx_annotation_keep;
 pub mod androidx_appcompat;
 pub mod androidx_keep_plugin;
+pub mod androidx_credentials;
 pub mod androidx_lifecycle;
+pub mod androidx_lifecycle_testing;
 pub mod androidx_navigation;
 pub mod androidx_navigation_compose;
 pub mod androidx_protolayout;
@@ -105,6 +108,7 @@ pub mod data_binding;
 pub mod date_format;
 pub mod default_encoding;
 pub mod deleted_provider;
+pub mod dependency_detector;
 pub mod deprecated_since_api;
 pub mod deprecation;
 pub mod diff_util;
@@ -210,6 +214,7 @@ pub mod overdraw;
 pub mod override_concrete;
 pub mod package_manager;
 pub mod package_visibility;
+pub mod page_alignment;
 pub mod parcel;
 pub mod pending_intent_mutable_flag;
 pub mod pending_intent_mutable_implicit;
@@ -411,7 +416,9 @@ checks! {
     androidx_annotation_keep,
     androidx_appcompat,
     androidx_keep_plugin,
+    androidx_credentials,
     androidx_lifecycle,
+    androidx_lifecycle_testing,
     androidx_navigation,
     androidx_navigation_compose,
     androidx_protolayout,
@@ -585,6 +592,7 @@ checks! {
     override_concrete,
     package_manager,
     package_visibility,
+    page_alignment,
     parcel,
     pending_intent_mutable_flag,
     pending_intent_mutable_implicit,

@@ -1,0 +1,74 @@
+# `greenlight model` on the project, the writer's directories left out and the key blanked (the
+# test sets it for its copy of the project).
+greenlight-model	2
+key	-
+jdk	$JAVA_HOME/jmods/java.base.jmod
+jdk-release	21.0.13.1
+artifact	com.acme:cat-second-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/4732ba5eba2c77455fbfcfe92f31e85d/transformed/cat-second-so-1.0-api.jar
+artifact	com.acme:cat-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/ff17893deb7d4167fa6cb9f5c1998621/transformed/cat-so-1.0-api.jar
+artifact	com.acme:f-plain:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/530b078a4b86a7dcff50f2cd06725b73/transformed/f-plain-1.0-api.jar
+artifact	org.jetbrains.kotlin:kotlin-stdlib:2.2.10	$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.2.10/30de6faa127a4a012db8e71bf1b9c0a99b1402b2/kotlin-stdlib-2.2.10.jar
+artifact	org.jetbrains:annotations:13.0	$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.jetbrains/annotations/13.0/919f0dfe192fb4e063e7dacadee7f8bb9a2672a9/annotations-13.0.jar
+lib-manifest	com.acme:cat-second-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/3b473b28f7326a46c922796a2014d513/transformed/cat-second-so-1.0/AndroidManifest.xml
+lib-manifest	com.acme:cat-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/d55a8472c678e860d3b51bd2b90e80e3/transformed/cat-so-1.0/AndroidManifest.xml
+lib-manifest	com.acme:f-plain:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/c99c6bd33fe6e46d24b774237e613ef7/transformed/f-plain-1.0/AndroidManifest.xml
+module	:app	app
+kind	lib
+agp	9.6.0-alpha02
+sdk	24		37
+boot	$ANDROID_HOME/platforms/android-37.0/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugCompileClasspath	3 1 4
+classpath	releaseCompileClasspath	3 1 4
+classpath-projects	debugCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	test.app
+codegen	
+manifest-set	debugRuntimeClasspath	1
+manifest-set	releaseRuntimeClasspath	1
+lint-jar-set	
+lint-flag	ignoreTestSources	true
+lint-flag	abortOnError	false
+lint-list	checkOnly	Aligned16KB GlobalOptionInConsumerRules
+vector-support	false
+desugar	false
+src-dir	debug	java	app/src/debug/java
+src-dir	debug	kotlin	app/src/debug/java
+src-dir	debug	kotlin	app/src/debug/kotlin
+src-dir	main	java	app/src/main/java
+src-dir	main	kotlin	app/src/main/java
+src-dir	main	kotlin	app/src/main/kotlin
+src-dir	main	manifest	app/src/main/AndroidManifest.xml
+src-dir	release	java	app/src/release/java
+src-dir	release	kotlin	app/src/release/java
+src-dir	release	kotlin	app/src/release/kotlin
+module	:lib	lib
+kind	lib
+agp	9.6.0-alpha02
+sdk	24		37
+boot	$ANDROID_HOME/platforms/android-37.0/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugCompileClasspath	3 1 0 2 4
+classpath	releaseCompileClasspath	3 1 0 2 4
+classpath-projects	debugCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	test.lib
+codegen	
+manifest-set	debugRuntimeClasspath	1 0 2
+manifest-set	releaseRuntimeClasspath	1 0 2
+lint-jar-set	
+lint-flag	ignoreTestSources	true
+lint-flag	abortOnError	false
+lint-list	checkOnly	Aligned16KB GlobalOptionInConsumerRules
+vector-support	false
+desugar	false
+src-dir	debug	java	lib/src/debug/java
+src-dir	debug	kotlin	lib/src/debug/java
+src-dir	debug	kotlin	lib/src/debug/kotlin
+src-dir	main	java	lib/src/main/java
+src-dir	main	kotlin	lib/src/main/java
+src-dir	main	kotlin	lib/src/main/kotlin
+src-dir	main	manifest	lib/src/main/AndroidManifest.xml
+src-dir	release	java	lib/src/release/java
+src-dir	release	kotlin	lib/src/release/java
+src-dir	release	kotlin	lib/src/release/kotlin

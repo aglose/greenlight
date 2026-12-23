@@ -1,0 +1,51 @@
+# `greenlight model` on the project, the writer's directories left out and the key blanked (the
+# test sets it for its copy of the project).
+greenlight-model	2
+key	-
+jdk	$JAVA_HOME/jmods/java.base.jmod
+jdk-release	21.0.13.1
+artifact	com.acme:cat-keep:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/b30503b8d1e2481f98ca509f4fab50cf/transformed/cat-keep-1.0-api.jar
+artifact	com.acme:cat-second-keep:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/c5eb6234ceaf63c85cc30d4ab3323861/transformed/cat-second-keep-1.0-api.jar
+artifact	com.acme:cat-second-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/45f26e0d84d20070a6518c6d872b1fd8/transformed/cat-second-so-1.0-api.jar
+artifact	com.acme:cat-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/3c746dd3546431d219153950d877c6c5/transformed/cat-so-1.0-api.jar
+artifact	com.acme:f-plain:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/b282e42ae728da831faae159b919c991/transformed/f-plain-1.0-api.jar
+artifact	com.acme:f-twice:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/a822124439c98ed74b5660265450530b/transformed/f-twice-1.0-api.jar
+artifact	org.jetbrains.kotlin:kotlin-stdlib:2.2.10	$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.2.10/30de6faa127a4a012db8e71bf1b9c0a99b1402b2/kotlin-stdlib-2.2.10.jar
+artifact	org.jetbrains:annotations:13.0	$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.jetbrains/annotations/13.0/919f0dfe192fb4e063e7dacadee7f8bb9a2672a9/annotations-13.0.jar
+lib-manifest	com.acme:cat-keep:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/57bce45da3933342ab64517ed420eae4/transformed/cat-keep-1.0/AndroidManifest.xml
+lib-manifest	com.acme:cat-second-keep:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/2db828b2beef0c089755be97b2cff1be/transformed/cat-second-keep-1.0/AndroidManifest.xml
+lib-manifest	com.acme:cat-second-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/07d87982085ab703cf022d23b148a363/transformed/cat-second-so-1.0/AndroidManifest.xml
+lib-manifest	com.acme:cat-so:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/fa69999ab4ef0ff092eefe4edd3f98d2/transformed/cat-so-1.0/AndroidManifest.xml
+lib-manifest	com.acme:f-plain:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/01fdeef8e43a77567f4ad12bca5ab9a5/transformed/f-plain-1.0/AndroidManifest.xml
+lib-manifest	com.acme:f-runtime-only:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/9f1a21cb4335c5abb6bb857e271ff53f/transformed/f-runtime-only-1.0/AndroidManifest.xml
+lib-manifest	com.acme:f-twice:1.0	$GRADLE_USER_HOME/caches/9.7.1/transforms/51a2a446ea95c37e3c49fe213e89b7ed/transformed/f-twice-1.0/AndroidManifest.xml
+module	:lib	lib
+kind	lib
+agp	9.6.0-alpha02
+sdk	24		37
+boot	$ANDROID_HOME/platforms/android-37.0/android.jar
+boot	$ANDROID_HOME/build-tools/36.0.0/core-lambda-stubs.jar
+classpath	debugCompileClasspath	6 5 3 2 4 0-1 7
+classpath	releaseCompileClasspath	6 5 3 2 4 0-1 7
+classpath-projects	debugCompileClasspath	
+classpath-projects	releaseCompileClasspath	
+namespace	test.lib
+codegen	
+manifest-set	debugRuntimeClasspath	6 3 2 4 0-1 5
+manifest-set	releaseRuntimeClasspath	6 3 2 4 0-1 5
+lint-jar-set	
+lint-flag	ignoreTestSources	true
+lint-flag	abortOnError	false
+lint-list	checkOnly	Aligned16KB GlobalOptionInConsumerRules
+vector-support	false
+desugar	false
+src-dir	debug	java	lib/src/debug/java
+src-dir	debug	kotlin	lib/src/debug/java
+src-dir	debug	kotlin	lib/src/debug/kotlin
+src-dir	main	java	lib/src/main/java
+src-dir	main	kotlin	lib/src/main/java
+src-dir	main	kotlin	lib/src/main/kotlin
+src-dir	main	manifest	lib/src/main/AndroidManifest.xml
+src-dir	release	java	lib/src/release/java
+src-dir	release	kotlin	lib/src/release/java
+src-dir	release	kotlin	lib/src/release/kotlin

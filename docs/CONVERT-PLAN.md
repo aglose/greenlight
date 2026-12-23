@@ -22,8 +22,9 @@ Terms:
 **In short**
 
 - Converting a detekt rule to readable Rust works. A prototype generator turned 167 of the 170 rules
-  it was tuned on into complete Rust. Of 67 accepted rules it had never seen, it completed 28, and
-  refused the rest instead of getting them wrong.
+  it was tuned on into complete Rust. Of 67 accepted rules it was not tuned on, it completed 28, and
+  refused the rest instead of getting them wrong. 25 of the 28 are detekt's own, 7 of them counted
+  for both detekt versions. Only 3 come from third-party rule sets.
 - What limits a new consumer comes before that: the rules source mode accepts. It is 52% of the
   corpus source mode was built with. Of 199 published third-party rules it accepts 34, and only 5 of
   those run without stopping today. A few gaps cause most of this.
@@ -474,6 +475,16 @@ real detekt's at every step.
   port. One of the 28 turned out to be a copy of a corpus rule.
 - **Only against source mode:** the other 133 corpus rules. For 84 of all 167 the match rests on
   fewer than ten findings, and 20 fired only on files written for this test.
+- **On published project code** (added after the first version of this plan). The files behind the
+  numbers above were mostly fixtures and snippets. So the 167 rules were run again over the published
+  sources of eleven projects: 6,975 files, 1.8 million lines, with every `@Suppress` removed. 39,361
+  findings match the Kotlin and none differ. 69 of the rules fired, 22 of them fewer than ten times.
+- **Real detekt on the same code**, for two libraries (34 rules): 1,094 findings agree and none is
+  extra. 106 were missed in 23 files that source mode skips, 21 of them for a Markdown link in a doc
+  comment.
+- **Eight projects' own rules on their own code:** all findings match. RevenueCat has 358 and the
+  Anthropic Java SDK 1, which real detekt also reports. The other six have none, which proves little:
+  two of those rules look for an annotation that the published code never uses.
 - **Two fixes to source mode** were made in the copy used for comparison: the static type of a null
   `.orEmpty()`, and `Char + String`. The first uses the generator's own types, so for five rules the
   match has no independent check.
@@ -482,12 +493,14 @@ real detekt's at every step.
   lacked.
 - **Not built:** the Gradle init script of the hand-off, and generated rules in the own-binary
   setup.
-- **Not run:** macOS, arm64, Alpine itself, a GitHub release or Action run, a private repository, a
+- **Not run:** a whole switch in a real repository with its own `detekt.yml`, baseline and Gradle
+  build, macOS, arm64, Alpine itself, a GitHub release or Action run, a private repository, a
   real `./gradlew detekt` (Maven Central answered 429), 232 fixture checks that need types (same
   cause), and any private rule set.
 - **Timings** are from one four-core Linux machine shared with other builds.
 
-The prototypes are not in the repository. The lists they produced are in
+The prototypes are on the branch `claude/convert-prototypes`, which is not meant to be merged. Its
+`prototypes/convert/README.md` says how to run them. The lists they produced are in
 `docs/CONVERT-PLAN-DATA.md`.
 
 ## 10. Risks
@@ -496,6 +509,9 @@ The prototypes are not in the repository. The lists they produced are in
   most do. The switch is only as smooth as the hand-off in A1.
 - **A green switch that checks less.** An ignored plugin, option or report ends in exit 0 today.
   Every package has to list what does not run; none may drop it.
+- **Slow rules stay slow.** One corpus module of 37 rules takes about 7 s on 194 files from the Kotlin
+  and 9 to 10 s in Rust (measured): its rules look up every import's name for each call, and source
+  mode works that name out anew each time.
 - **Partial conversion and shared state.** If two rules share a changeable object and only one is
   converted, source mode stops the other with a warning (measured). `convert` has to convert or
   refuse such rules together.

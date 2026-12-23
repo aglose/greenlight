@@ -88,6 +88,8 @@ const SDK_23: u64 = 16;
 const AT_NAME: u64 = 32;
 /// The `<uses-sdk>` states a level that greenlight and lint may read differently.
 const ODD_LEVELS: u64 = 64;
+/// An element with its key stands before it, deeper in the manifest.
+const DEEPER: u64 = 128;
 
 /// `ANDROID_D_SDK_VERSION`.
 const FIRST_TARGET: i64 = 38;
@@ -207,6 +209,17 @@ fn purposes<'a>(f: &'a XmlFile, e: u32) -> impl Iterator<Item = u32> + 'a {
     f.children(e).filter(|&c| f.name(c).rsplit(|&b| b == b':').next() == Some(b"purpose"))
 }
 
+/// What tells an element from others with its tag, to the merger: the name, completed with the
+/// package, and the feature flag.
+fn identity(f: &XmlFile, root: u32, e: u32) -> (Vec<u8>, Vec<u8>) {
+    let value = |local: &[u8]| f.attr_uri(e, ANDROID_URI, local).map(|a| f.value(a).into_owned()).unwrap_or_default();
+    let mut name = value(b"name");
+    if name.starts_with(b".") {
+        name = [f.value_of(root, b"package").unwrap_or_default().as_ref(), &name].concat();
+    }
+    (name, value(b"featureFlag"))
+}
+
 /// Whether an element has `tools:` attributes the manifest merger may heed.
 fn edited(f: &XmlFile, e: u32) -> bool {
     f.attrs(e).iter().any(|a| f.attr_ns_uri(e, a) == Some(TOOLS_URI) && !matches!(f.local(a), b"ignore" | b"targetApi"))
@@ -266,6 +279,10 @@ impl LintCheck for Check {
             }
             if odd_levels {
                 n |= ODD_LEVELS;
+            }
+            let same = |o: u32| f.name(o) == f.name(e) && f.parent(o) != Some(root) && identity(f, root, o) == identity(f, root, e);
+            if f.elems().take_while(|&o| o != e).any(same) {
+                n |= DEEPER;
             }
             let at = f.element_location(e);
             if at != f.elem(e).start {
@@ -335,10 +352,12 @@ fn command_line(p: &Project, facts: &[Fact], out: &mut ProjectSink) {
         for &fact in &group {
             let Some(required) = table.get(p.s(fact.a)) else { continue };
             let findings = Findings::of(p, CLI, p.s(fact.a), required, sdks, &Request::read(p.s(fact.c)), p.android_library);
-            // The merger's records lead to the first element with this key and feature flag.
+            // The merger's records lead to the first element with this key and feature flag, wherever
+            // it is.
             let same = |f: &Fact| f.n & SDK_23 == fact.n & SDK_23 && p.s(f.a) == p.s(fact.a) && feature_flag(p.s(f.b)) == feature_flag(p.s(fact.b));
             let first = group.iter().copied().find(|f| same(f)).unwrap_or(fact);
             let at = match fact.n & (KEPT | LOST) {
+                KEPT | 0 if first.n & DEEPER != 0 => continue,
                 KEPT => first,
                 _ if fact.n & MISTAKEN != 0 => continue,
                 LOST => fact,

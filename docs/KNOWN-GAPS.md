@@ -793,6 +793,8 @@ In lint's command-line layout greenlight leaves to lint:
   because its place depends on it: a package without a dot (`state_package`), text in one of two
   elements with the same key (`state_twice_text`), two `<application>` or `<uses-sdk>`, a
   `<nav-graph>`.
+- **A permission asked for deeper in the manifest first** (`deeper_before`, a `<uses-permission>` in the
+  `<application>`): lint reports the root's at that one.
 - **A `targetSdkVersion` that is a codename** (`target_codename`): lint takes it for a level. So is a
   manifest whose `<uses-sdk>` states any level but in digits (`levels_signed`).
 - **A string that a folder of a minor version defines too** (`values-v36.1`, `string_minor_version`).

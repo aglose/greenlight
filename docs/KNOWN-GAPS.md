@@ -533,6 +533,75 @@ does not compile). Left to lint:
   non-inline one of navigation-compose. Before 2.7 it reports no `getBackStackEntry` at all: 2.4's
   lint.jar has another message and does not look at the keys. No fixture holds this: the class path
   the fixtures run with has one version of the library.
+
+## credentials' check (`androidx_credentials.rs`)
+
+`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 391 of 541
+findings of `tests/fixtures/lint-types/androidx_credentials/*`, none extra. The `Async` functions of
+`CredentialManager` are not reported, because lint does not either: the library's class file has no
+parameter names for its abstract methods. androidx's main branch leaves out backup agents and
+requests with restore credentials only, which no released lint.jar does. Left to lint:
+
+- **A `CredentialManager` in a property delegated without a written type**
+  (`private val manager by lazy { CredentialManager.create(this) }`): the resolver does not type it,
+  so no call on it is reported. With `lateinit var manager: CredentialManager` or an initializer it is.
+- **An `if`, `when`, `try` or `?:` as the argument or as the variable's initializer**: lint has their
+  common superclass, or the type expected there. The same for an initializer `x!!`.
+- **A context typed by a type parameter** (`<T : Context>`), destructured, or returned by a function
+  the resolver does not infer a type for (`run { activity }`), and a local class.
+- **Smart casts** where the code before checks the context for a type that the resolver does not say
+  it has: `c is Runnable`, `when { c is A -> … else -> … }`, an early return, or gives the variable
+  the value of an `if`, a `?:`, an operator (`c += x`, `c++`) or an object expression
+  (`smart_casts.rs`; see navigation-compose above). The same for `(c ?: x).also { … }` and
+  `requireNotNull(c)` after a comparison of `c` with `null`.
+- **What a lambda gets from a getter read by its bare name** (`activity?.let { … }` in a fragment, of
+  `getActivity()`): the resolver does not type it. `requireActivity()` and `val a = activity ?: return`
+  are reported.
+- **`super.getCredential(…)`**, a manager of a type parameter's type, a context parameter
+  (`context(c: Context)`), and `field` or the value in an accessor.
+- **A `@JvmField` property of another file**, or a constructor's property with a default: lint goes by
+  its initializer, which is not at hand (and which lint does not have of another module's).
+- **A context the resolver has no certain type for**: a type parameter with several or open bounds
+  that only the expected type decides (`val c: Context = bothOf()`), the elements of `listOf(a, b)`
+  of two classes, `view.context` in a class with a `context` of its own, a name with a private
+  property of the class and one of its companion object behind it.
+- **A property whose getter lint may not find**: one that is `@JvmSynthetic`, for which it has the field
+  and its initializer. A property of another file is left out where that file has any `@JvmSynthetic`.
+- **Code in what may have no light declaration** (`@JvmSynthetic` constructors, the constructors of a
+  value class): lint visits some of it.
+- **Code that does not compile**: lint reports a `createCredential(activity)` without a request.
+
+## lifecycle-runtime-testing's check (`androidx_lifecycle_testing.rs`)
+
+`TestLifecycleOwnerInCoroutine`, against lint 9.6 with lifecycle-runtime-testing 2.11.1's lint.jar:
+349 of 397 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
+is about `TestLifecycleOwner.currentState = …` in `runTest`, and up to 2.11 lint never reports that: the
+detector looks for a field, and the property has accessors (`upstream`). What it reports is a
+`currentState` that is a field to the compiler (private or `@JvmField`) and is set to, or compared with,
+a `Lifecycle.State`. greenlight does the same. Left to lint:
+
+- **What only the detector of 2.12 reports** (2.12.0-alpha07 and rc01 have it, alpha03 not): it takes
+  `setCurrentState` for the property, so it does report `TestLifecycleOwner.currentState = …`. To it
+  any other method on the left is one that does not set (`other = CONSTANT`, `f() == CONSTANT`), and
+  the last binary expression decides. greenlight does not tell the releases apart, so it reports what
+  both do, and leaves out a call where such an expression comes after the assignment. No fixture holds
+  this: the class path the fixtures run with has one version of the library.
+- **An operand the resolver does not know**: a `@JvmField` property of a local class,
+  `super.currentState`, `this.currentState` in `with(holder) { … }`, `this@Class::currentState`, an
+  enum entry declared in another file of the project. One after the assignment leaves the call out too,
+  since the last binary expression of two fields decides.
+- **Two such expressions whose order is not certain**: in the body and the condition of a `do`, in an
+  index, among the members of a class in the body.
+- **A field the compiler may rename or hide**: a `currentState` whose class has a companion object with
+  one too (`currentState$1`), one that is `@JvmSynthetic` or `@Deprecated`, a private one of a
+  `@file:JvmMultifileClass`.
+- **A property whose getter lint may not find**, which is its field to lint: one with a declared type that
+  is a value class (`val timeout: Duration`, `Duration.ZERO`) or not known, or a `@JvmSynthetic` getter,
+  as for credentials.
+- **Code in what may have no light declaration**, as for credentials.
+- **A `runTest` whose body is an `if`**, or whose arguments do not fit, and a project's own `runTest` in
+  package `kotlinx.coroutines.test` that is local or called infix.
+
 ## Remote Compose (`remote_compose.rs`, `wear_remote_material3.rs`)
 
 Measured against lint 9.6 with `remote-creation-compose` 1.0.0-alpha26 and Wear's

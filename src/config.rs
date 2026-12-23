@@ -1327,6 +1327,8 @@ pub const LINT_TEST_SCOPE: &[&str] = &[
     "ComposableDestinationInComposeScope",
     "ComposableNavGraphInComposeScope",
     "UnrememberedGetBackStackEntry",
+    "CredManMutableContext",
+    "TestLifecycleOwnerInCoroutine",
     "ModifierParameter",
     "ModifierFactoryExtensionFunction",
     "LocalContextConfigurationRead",

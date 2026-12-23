@@ -110,8 +110,8 @@ pub struct Sig {
     pub params: Vec<SParam>,
     pub ret: Ty,
     pub tparams: Vec<Box<str>>,
-    /// The upper bounds of `tparams`: (parameter, bound). Only those that name another of them
-    /// matter to inference, and only those need be here.
+    /// The upper bounds of `tparams`: (parameter, bound). To inference those matter that name
+    /// another of them, and the others where only an expected type says what the parameter is.
     pub bounds: Vec<(Box<str>, Ty)>,
     /// `stub::flag` bits.
     pub flags: u32,

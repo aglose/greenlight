@@ -1380,6 +1380,9 @@ impl<'a> Sem<'a> {
             let getters: Vec<&Mem> = gm.iter().filter(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty() && m.sig.decl.is_none() && m.sig.flags & flag::STATIC == 0).collect();
             if let Some(g) = getters.first() {
                 if self.is_java(&g.sig.owner) {
+                    // The project's override of it, where there is one, may narrow the type.
+                    let read = gm.iter().find(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty()).filter(|m| m.sig.decl.is_some());
+                    let g = read.unwrap_or(g);
                     return ty::erase_params(&subst(&g.sig.ret, &g.env));
                 }
             }

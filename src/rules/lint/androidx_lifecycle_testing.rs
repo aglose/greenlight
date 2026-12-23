@@ -19,6 +19,10 @@
 //! accessors, so the assignment the issue is about is not reported (`upstream`); a private property
 //! of a test class of that name is.
 //!
+//! The detector of 2.12 (as of 2.12.0-rc01) takes a method on the left too: `setCurrentState`, by which
+//! it reports `TestLifecycleOwner`'s, and any other as one that does not set. Which release a project
+//! has is not known here, so only what both report is.
+//!
 //! What the last binary expression is goes by the order lint visits them in: the source's, each
 //! before those inside it, and none inside one that sets `currentState`. The condition of a `do`
 //! comes before its body, and the members of a class have an order of their own. So nothing is
@@ -284,7 +288,10 @@ fn imported_entry(cx: &mut Typed, at: u32) -> Option<Target> {
 enum Target {
     /// A `PsiField` of this name.
     Field(String),
+    /// An accessor or a function, or possibly one.
     Other,
+    /// Certainly neither: a local variable, a literal.
+    Nothing,
     Unknown,
 }
 
@@ -314,7 +321,7 @@ fn target(cx: &mut Typed, operand: u32, access: Access) -> Target {
         K::NameRef => {
             let name = f.text(operand);
             match cx.sem.resolve_value(operand, name) {
-                Val::Local(_) | Val::Classifier(_) | Val::Package(_) => Target::Other,
+                Val::Local(_) | Val::Classifier(_) | Val::Package(_) => Target::Nothing,
                 Val::Member(m) => Target::of(is_field(cx, &m.sig, access), &m.sig.name),
                 Val::NodeMember(node) => Target::of(is_field_node(cx, node, access), name_str(name)),
                 Val::Top(sigs) => Target::of_sigs(cx, &sigs, access),
@@ -342,14 +349,15 @@ fn target(cx: &mut Typed, operand: u32, access: Access) -> Target {
             }
         }
         K::CallableRef => Target::Unknown,
-        _ => Target::Other,
+        K::Call | K::ArrayAccess | K::Prefix | K::Postfix => Target::Other,
+        _ => Target::Nothing,
     }
 }
 
 /// What a binary expression says to the detector.
 enum Says {
     Sets,
-    /// It is of two other fields.
+    /// It is of another field, or of a method, and a field.
     Not,
     Nothing,
     Unknown,
@@ -365,12 +373,14 @@ fn says(cx: &mut Typed, binary: u32) -> Says {
     let (Some(left), Some(right)) = (f.tree.first_child(binary), f.tree.last_child(binary)) else { return Says::Unknown };
     // The side that is syntax first.
     let right = target(cx, right, Access::Read);
-    if matches!(right, Target::Other) {
+    if matches!(right, Target::Other | Target::Nothing) {
         return Says::Nothing;
     }
     let access = if is_assignment(op) { Access::Write } else { Access::Read };
     match (target(cx, left, access), right) {
-        (Target::Other, _) => Says::Nothing,
+        (Target::Nothing, _) => Says::Nothing,
+        // Nothing to 2.11's detector; to 2.12's it is one that does not set, where this is a method.
+        (Target::Other, Target::Field(_)) => Says::Not,
         (Target::Field(l), Target::Field(r)) if l == "currentState" && STATES.contains(&&*r) => Says::Sets,
         (Target::Field(_), Target::Field(_)) => Says::Not,
         _ => Says::Unknown,

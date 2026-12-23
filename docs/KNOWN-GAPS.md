@@ -445,12 +445,18 @@ requests with restore credentials only, which no released lint.jar does. Left to
 ## lifecycle-runtime-testing's check (`androidx_lifecycle_testing.rs`)
 
 `TestLifecycleOwnerInCoroutine`, against lint 9.6 with lifecycle-runtime-testing 2.11.1's lint.jar:
-352 of 397 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
-is about `TestLifecycleOwner.currentState = …` in `runTest`, and lint never reports that: the detector
-looks for a field, and the property has accessors (`upstream`). What it reports is a `currentState`
-that is a field to the compiler (private or `@JvmField`) and is set to, or compared with, a
-`Lifecycle.State`. greenlight does the same. Left to lint:
+349 of 397 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
+is about `TestLifecycleOwner.currentState = …` in `runTest`, and up to 2.11 lint never reports that: the
+detector looks for a field, and the property has accessors (`upstream`). What it reports is a
+`currentState` that is a field to the compiler (private or `@JvmField`) and is set to, or compared with,
+a `Lifecycle.State`. greenlight does the same. Left to lint:
 
+- **What only the detector of 2.12 reports** (2.12.0-alpha07 and rc01 have it, alpha03 not): it takes
+  `setCurrentState` for the property, so it does report `TestLifecycleOwner.currentState = …`. To it
+  any other method on the left is one that does not set (`other = CONSTANT`, `f() == CONSTANT`), and
+  the last binary expression decides. greenlight does not tell the releases apart, so it reports what
+  both do, and leaves out a call where such an expression comes after the assignment. No fixture holds
+  this: the class path the fixtures run with has one version of the library.
 - **An operand the resolver does not know**: a `@JvmField` property of a local class,
   `super.currentState`, `this.currentState` in `with(holder) { … }`, `this@Class::currentState`, an
   enum entry declared in another file of the project. One after the assignment leaves the call out too,

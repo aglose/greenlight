@@ -1,14 +1,19 @@
 # Builds the release binaries for every target in parallel legs, checks each as an installed copy
 # would run, and makes a draft release; publishing the draft updates the Homebrew tap.
 # docs/RELEASING.md is the how-to.
-# - A push to main whose Cargo.toml version has no tag yet (a version bump, or what lands between it
-#   and its tag) runs `build`: one leg per target. Any other push to main builds nothing.
-# - A pushed tag vX.Y.Z runs `draft`: a DRAFT GitHub release with the archives main built of the
-#   tag's commit (tools/release/find-build.sh finds that run, and waits for it if it is still going),
+# - A pull request that changes Cargo.toml's version (a version bump) runs `build` in full: one leg
+#   per target. If it has all of main when it is merged, these are the archives of the release, and
+#   the wait for them, long when macOS runners are short, is over before the merge.
+# - A push to main whose Cargo.toml version has no tag yet runs `build`, unless it merges a pull
+#   request that already built the same files (tools/release/find-build.sh has the conditions): a
+#   bump that was behind main, or what lands between it and its tag. Any other push to main builds
+#   nothing.
+# - A pushed tag vX.Y.Z runs `draft`: a DRAFT GitHub release with the archives built of the tag's
+#   commit (find-build.sh finds that run, and waits for main's if it is still going),
 #   checksums.txt (sha256sum format) and a build provenance attestation
 #   (actions/attest-build-provenance, which `gh attestation verify` checks; its run is the tag's,
 #   whose summary links the run that built), plus the installer install.sh with this version as its
-#   default. A tag on a commit main did not build, or no longer has the archives of, runs `build`
+#   default. A tag on a commit that was not built, or whose archives are gone, runs `build`
 #   first. No Windows build: Windows is paused.
 # - The draft is protected: `draft` runs in the `release` environment (give it required reviewers
 #   in Settings -> Environments to gate every draft), checks that the tag is Cargo.toml's version,
@@ -34,8 +39,8 @@
 #   Those builds are unoptimized (`quick` below), a fifth of the time of the fat-LTO ones: what the
 #   legs check of a pull request (that each target compiles and links, against which glibc or none,
 #   and that the archive runs as installed and in clean containers) does not depend on optimization.
-#   A pull request that changes [profile.release], tools/release/build.sh or this file builds in
-#   full. Main always does; so does a manual run, which tries a branch's full build
+#   A pull request that changes the version, [profile.release], tools/release/build.sh or this file
+#   builds in full. Main always does; so does a manual run, which tries a branch's full build
 #   (`gh workflow run release.yml --ref BRANCH`).
 # - A new push to a pull request cancels its older run; main's, tag and release runs always finish.
 #
@@ -88,7 +93,7 @@ concurrency:
 
 jobs:
   # What there is to build: `release` false is nothing, `quick` is unoptimized, and `built` is the
-  # run on main whose archives a tag's draft takes. If this job fails, everything is built.
+  # run whose archives are this commit's: a tag's draft takes them, and main builds none. If this job fails, everything is built.
   changes:
     if: github.event_name != 'release'
     # A tag waits here for main's run of its commit, if that is still going (up to two hours:
@@ -98,6 +103,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read  # find-build.sh: the pull request a commit merged
     outputs:
       release: ${{ steps.diff.outputs.release }}
       quick: ${{ steps.diff.outputs.quick }}
@@ -120,8 +126,8 @@ jobs:
             files=$(git diff --no-renames --name-only "$BASE...$HEAD_SHA")
             pattern='^(\.github/workflows/release\.yml|tools/release/|Cargo\.(toml|lock)$|build\.rs$|src/plugin\.rs$|packaging/|scripts/install\.(sh|ps1)$)'
             printf '%s\n' "$files" | grep -qE "$pattern" || release=false
-            # Unoptimized, unless this pull request changes how a release is built.
-            profile() { git show "$1:Cargo.toml" | awk '/^\[/ { on = /^\[profile\.release/ } on'; }
+            # Unoptimized, unless this pull request is a version bump or changes how a release is built.
+            profile() { git show "$1:Cargo.toml" | awk '/^version = / && !v++ { print } /^\[/ { on = /^\[profile\.release/ } on'; }
             before=$(profile "$(git merge-base "$BASE" "$HEAD_SHA")")
             after=$(profile "$HEAD_SHA")
             if [ -n "$after" ] && [ "$before" = "$after" ] && ! printf '%s\n' "$files" | grep -qxE '(\.github/workflows/release\.yml|tools/release/build\.sh)'; then
@@ -130,7 +136,12 @@ jobs:
           elif [ "${{ github.event_name }}" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
             # The version is not tagged yet: this commit may be the one that will be.
             version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-            if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then release=false; fi
+            if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+              release=false
+            else
+              built=$(tools/release/find-build.sh "$(git rev-parse HEAD)" --pull-request)
+              if [ -n "$built" ]; then release=false; fi
+            fi
           elif [ "${{ github.event_name }}" = push ]; then
             built=$(tools/release/find-build.sh "$(git rev-parse HEAD)")
             if [ -n "$built" ]; then release=false; fi
@@ -142,7 +153,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "release legs: $release, unoptimized: $quick${built:+, archives of run $built}"
           if [ -n "$built" ]; then
-            echo "The archives are those of [main's run $built]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$built)." >> "$GITHUB_STEP_SUMMARY"
+            echo "The archives are those of [run $built]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$built)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
   build:
@@ -179,8 +190,12 @@ jobs:
           sparse-checkout-cone-mode: false
       # The commit `greenlight --version` prints. build.rs asks git, which the image may lack and
       # which refuses another user's checkout, so state it: the 9-character prefix build.rs uses.
+      # A pull request's is its head, which main keeps, not the test merge GitHub made for this run:
+      # if the archives become a release, the two have the same files.
       - name: Commit
-        run: echo "GREENLIGHT_GIT_SHA=${GITHUB_SHA::9}" >> "$GITHUB_ENV"
+        env:
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: echo "GREENLIGHT_GIT_SHA=${SHA::9}" >> "$GITHUB_ENV"
       - name: musl-tools
         if: endsWith(matrix.target, '-musl')
         run: sudo apt-get update -q && sudo apt-get install -y -q musl-tools
@@ -208,11 +223,14 @@ jobs:
         run: tools/release/check-containers.sh ${{ matrix.target }} dist/greenlight-${{ matrix.target }}.tar.gz
       - uses: actions/upload-artifact@v7
         with:
-          name: greenlight-${{ matrix.target }}
+          # Another name for what find-build.sh must never take for a release's: an unoptimized build,
+          # and one of a pull request into another branch than main. That one has the other branch's
+          # files too, and no new run replaces it if the pull request is then moved to main.
+          name: ${{ needs.changes.outputs.quick == 'true' && 'unoptimized' || github.base_ref && github.base_ref != 'main' && 'other-base' || 'greenlight' }}-${{ matrix.target }}
           path: dist/greenlight-${{ matrix.target }}.*
           if-no-files-found: error
-          # Main's outlast the 30 days a tag's `draft` can wait for its approval.
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 35 }}
+          # A release's outlast the 30 days a tag's `draft` can wait for its approval.
+          retention-days: ${{ needs.changes.outputs.quick == 'true' && 7 || 35 }}
 
   # A required check. It runs, and fails, unless `changes` passed and every leg it chose did (none
   # counts as passed); when they did it is skipped, which GitHub counts as passed: to say so it
@@ -232,7 +250,7 @@ jobs:
           echo "changes, build: $RESULTS"
           exit 1
 
-  # Once every leg passed, in this run or in main's run of the same commit (`built`): the draft
+  # Once every leg passed, in this run or in the one that built the same files (`built`): the draft
   # release, its checksums and the provenance attestation.
   draft:
     if: >-
@@ -247,7 +265,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-      actions: read  # main's run's archives
+      actions: read  # the archives of the run that built them
     steps:
       # This job can write releases: it runs nothing of the archives, and keeps no token on disk.
       - uses: actions/checkout@v7

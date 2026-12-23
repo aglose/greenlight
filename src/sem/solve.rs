@@ -1049,6 +1049,7 @@ impl<'a> Sem<'a> {
                 s.vars[j] = v;
             }
         }
+        let mut nothing: Vec<usize> = Vec::new();
         if lambdas && !shapes.is_empty() {
             let early: Env = (0..n).filter(|&j| needed[j]).filter_map(|j| fixed[j].clone().map(|t| (s.vars[j].name.clone(), t))).collect();
             for (l, _, ret) in &shapes {
@@ -1069,7 +1070,7 @@ impl<'a> Sem<'a> {
                             _ => s.spoil(&r),
                         }
                     }
-                    Value::Nothing => {}
+                    Value::Nothing => nothing.extend(if let Ty::Param { name, .. } = &r { s.find(name) } else { None }),
                     Value::Unknown => s.spoil(&r),
                 }
             }
@@ -1083,6 +1084,10 @@ impl<'a> Sem<'a> {
                 wv.low.push(Low::Ty(e));
             }
             wv.bad |= bad;
+        }
+        // Said by nothing but a lambda that returns: a `Nothing`, not the type expected.
+        for v in nothing {
+            s.vars[v].bad |= s.vars[v].low.is_empty() && s.vars[v].eq.is_none();
         }
         if lambdas {
             for j in 0..n {

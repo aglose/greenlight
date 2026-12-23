@@ -31,6 +31,7 @@ use super::composable_state_flow_value::inherits;
 use super::compose_coroutine_creation::may_name;
 use super::smart_casts;
 use super::types::{Callee, Typed};
+use crate::java::{is_java_identifier_part, is_java_identifier_start};
 use crate::rules::prelude::*;
 use crate::sem::infer::{Cand, Qual, Val};
 use crate::sem::stub::{flag, DeclKind};
@@ -198,6 +199,12 @@ fn getter_type(cx: &mut Typed, getter: &Cand) -> Ty {
     read.map_or_else(|| ty::subst(&getter.sig.ret, &getter.env), |m| ty::subst(&m.sig.ret, &m.env))
 }
 
+/// Whether lint finds a class by its qualified name: not one with a space or the like in it, nor one
+/// with a `$` inside, which stands before a nested class (``class `Main Test` : Activity()``).
+fn is_found(fq: &str) -> bool {
+    fq.split('.').all(|name| name.chars().next().is_some_and(is_java_identifier_start) && name.chars().all(|c| is_java_identifier_part(c) && c != '$'))
+}
+
 /// The class of an expression's type: its name in the message, and whether it is a
 /// `MutableContextWrapper`. `None`: not certain.
 fn class_of(cx: &mut Typed, e: u32) -> Option<(String, bool)> {
@@ -230,17 +237,22 @@ fn class_of(cx: &mut Typed, e: u32) -> Option<(String, bool)> {
         t => t,
     };
     let Ty::Class { fq, .. } = &t else { return None };
-    let before = smart_casts::checked(cx, e);
+    // What the expression asks inside counts too (`run { if (q == null) q!! else … }`), but for a
+    // cast that nothing comes after (`(activity as Host).context`).
+    let parts = [K::Lambda, K::ValueArgument, K::Binary, K::If, K::When, K::Try, K::ArrayAccess];
+    let end = if tree.descendants(e).any(|n| parts.contains(&tree.k(n))) { tree.end[e as usize] - 1 } else { e };
+    let before = smart_casts::checked(cx, end);
+    let aliased = smart_casts::may_be_aliased(f, e);
     for c in &before {
         // Said of another value, or no news. The compiler goes by a cast that cannot succeed too.
-        let same = ty::fq_of(&declared).is_some() && ty::fq_of(&declared) == ty::fq_of(&c.value);
+        let same = aliased || ty::fq_of(&declared).is_some() && ty::fq_of(&declared) == ty::fq_of(&c.value);
         let news = smart_casts::overlap(cx, &declared, &c.value) && (same || smart_casts::overlap(cx, &declared, &c.ty));
         if news && ty::fq_of(&c.ty).is_none_or(|checked| inherits(cx, fq, checked) != Some(true)) {
             return None;
         }
     }
-    let news = smart_casts::may_be_retyped(cx, e, Some(e), &before) || smart_casts::may_be_assigned(cx, e, e) || smart_casts::may_be_null(cx, e, e);
-    if news || inherits(cx, fq, CONTEXT) != Some(true) {
+    let news = smart_casts::may_be_retyped(cx, end, Some(e), &before) || smart_casts::may_be_assigned(cx, end, e) || smart_casts::may_be_null(cx, end, e);
+    if news || !is_found(fq) || inherits(cx, fq, CONTEXT) != Some(true) {
         return None;
     }
     let mutable = inherits(cx, fq, MUTABLE)?;

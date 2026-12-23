@@ -223,8 +223,10 @@ jobs:
         run: tools/release/check-containers.sh ${{ matrix.target }} dist/greenlight-${{ matrix.target }}.tar.gz
       - uses: actions/upload-artifact@v7
         with:
-          # Another name for an unoptimized build: find-build.sh must never take it for a release's.
-          name: ${{ needs.changes.outputs.quick == 'true' && 'unoptimized' || 'greenlight' }}-${{ matrix.target }}
+          # Another name for what find-build.sh must never take for a release's: an unoptimized build,
+          # and one of a pull request into another branch than main. That one has the other branch's
+          # files too, and no new run replaces it if the pull request is then moved to main.
+          name: ${{ needs.changes.outputs.quick == 'true' && 'unoptimized' || github.base_ref && github.base_ref != 'main' && 'other-base' || 'greenlight' }}-${{ matrix.target }}
           path: dist/greenlight-${{ matrix.target }}.*
           if-no-files-found: error
           # A release's outlast the 30 days a tag's `draft` can wait for its approval.

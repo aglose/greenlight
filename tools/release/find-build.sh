@@ -10,9 +10,11 @@
 # - COMMIT merges the pull request's head, that head already had all of main (COMMIT's first parent),
 #   and the two have the same files. So whatever main was when the run started, it built these files,
 #   by this same release.yml.
-# - It is a pull request of this repository into main, not of a fork, and the head is in no pull
-#   request into another branch: that one's run would have built other files.
-# An unoptimized build does not count: its archives have other names (`unoptimized-<target>`).
+# - It is a pull request of this repository into main, not of a fork.
+# - The run has the archives by their release names. release.yml gives other names to those of an
+#   unoptimized build (`unoptimized-<target>`), and of a run made while the pull request was into
+#   another branch (`other-base-<target>`): GitHub says only what the base is now, and that run
+#   built the other branch's files too.
 # --pull-request: only this, for a push to main, whose own run is the one asking.
 #
 # Else a run of release.yml for a push to main, of exactly COMMIT, that succeeded and still has the

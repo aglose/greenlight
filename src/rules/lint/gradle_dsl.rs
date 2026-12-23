@@ -41,6 +41,7 @@ pub static HIGH_APP_VERSION_CODE: RuleMeta = issue("HighAppVersionCode", "Correc
 pub static INSTANT_APP_DEPRECATION: RuleMeta = issue("InstantAppDeprecation", "Correctness", Severity::Warning, true);
 pub static JAVA_PLUGIN_LANGUAGE_LEVEL: RuleMeta = issue("JavaPluginLanguageLevel", "Interoperability", Severity::Warning, true);
 pub static JCENTER_REPOSITORY_OBSOLETE: RuleMeta = issue("JcenterRepositoryObsolete", "Correctness", Severity::Warning, true);
+pub static LIFECYCLE_ANNOTATION_PROCESSOR_WITH_JAVA8: RuleMeta = issue("LifecycleAnnotationProcessorWithJava8", "Performance", Severity::Warning, true);
 pub static MIN_SDK_TOO_LOW: RuleMeta = issue("MinSdkTooLow", "Correctness", Severity::Warning, false);
 pub static PATH: RuleMeta = issue("GradlePath", "Correctness", Severity::Warning, true);
 pub static PLUS: RuleMeta = issue("GradleDynamicVersion", "Correctness", Severity::Warning, true);
@@ -201,6 +202,9 @@ enum Out {
     Bom(u32, Vec<u8>),
     /// A deprecated configuration, at its name: the message may depend on the module's type.
     DeprecatedConfiguration(u32, Vec<u8>),
+    /// The Lifecycle annotation processor (`LifecycleAnnotationProcessorWithJava8`), at its value:
+    /// whether it is reported depends on the module's Java level.
+    Lifecycle(u32),
 }
 
 struct Visit<'a, 'f> {
@@ -308,7 +312,7 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
     let no_lint_task = !has_lint_task(v.state.applied_plugins.iter().map(String::as_str)) || contains(f.src, b"targetProjectPath");
     for (node, found) in v.found {
         match found {
-            Out::Bom(..) | Out::DeprecatedConfiguration(..) if no_lint_task => {}
+            Out::Bom(..) | Out::DeprecatedConfiguration(..) | Out::Lifecycle(..) if no_lint_task => {}
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
             Out::Target(at, sdk) => {
                 let at = f.span(at).0;
@@ -327,6 +331,10 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
                     Some(CompileSdk::Unknown) => (b"", super::SCRIPT_SDK_UNREAD),
                 };
                 out.fact(super::SCRIPT_DESUGAR, node, f.span(at).0, &version, alias, b"", compile_sdk);
+            }
+            Out::Lifecycle(at) => {
+                let flags = super::java_level::script_flags(f);
+                out.fact(super::SCRIPT_LIFECYCLE, node, f.span(at).0, b"", b"", b"", flags);
             }
             Out::Bom(at, alias) => out.fact(super::SCRIPT_BOM, node, f.span(at).0, &alias, b"", b"", 0),
             Out::DeprecatedConfiguration(at, name) => {
@@ -722,6 +730,19 @@ impl Visit<'_, '_> {
         };
         if names_one_of(f, at, ANNOTATION_PROCESSORS) {
             self.annotation_processor(configuration, property_at, statement);
+        }
+        // What lint would have to evaluate is not looked into (a miss).
+        let mut rendered = Vec::new();
+        if f.text(at).starts_with(b"\"") {
+            if f.tree.k(at) == K::DotQualified {
+                // `"g:n:VERSION".replace("VERSION", v)` counts as written.
+                rendered.extend_from_slice(f.text(at));
+            } else {
+                render(f, at, &mut rendered);
+            }
+        }
+        if super::java_level::is_processor(&rendered) {
+            self.found.push((value, Out::Lifecycle(value)));
         }
         // `checkForBomUsageWithoutPlatform`.
         if (matches!(configuration, b"implementation" | b"api") || configuration.ends_with(b"Implementation") || configuration.ends_with(b"Api"))

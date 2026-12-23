@@ -8,6 +8,7 @@
 
 use crate::engine::{FileKind, Finding, SourceFile};
 use crate::rules::lint::gradle_library;
+use crate::rules::lint::gradle::java_level::{java_levels, may_stop_lint, may_turn_off, JavaLevels};
 use crate::rules::{Fact, FactBuf, IdHash, RuleMeta, Severity, Str, CORE};
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -904,6 +905,11 @@ pub struct UnreadBuild {
     pub extends: bool,
     /// A manifest put elsewhere, added or changed, in the same scripts and sources.
     pub manifests: bool,
+    /// The Java levels set in the same, a catalog's versions unread.
+    pub java_levels: JavaLevels,
+    /// What may keep lint from running in a module, and options of lint's, in the same.
+    pub stops_lint: bool,
+    pub lint_options: bool,
 }
 
 /// Whether an external library may name `android.hardware.type.watch` in its manifest, by its
@@ -954,7 +960,9 @@ impl UnreadBuild {
                 let rel = join_rel(&dir, &name);
                 if e.file_type().is_ok_and(|t| t.is_dir()) {
                     let build = build || name == "buildSrc" || included.contains(&rel.as_str()) || ["settings.gradle.kts", "settings.gradle"].iter().any(|s| path.join(s).is_file());
-                    if !name.starts_with('.') && !crate::engine::SKIP_DIRS.contains(&&*name) && (build || name != "src") {
+                    // `buildSrc/src/main/kotlin/com/example/build`: a package may have any name.
+                    let skipped = crate::engine::SKIP_DIRS.contains(&&*name) && !(build && rel.split('/').any(|part| part == "src"));
+                    if !name.starts_with('.') && !skipped && (build || name != "src") {
                         dirs.push((rel, build));
                     }
                     continue;
@@ -999,6 +1007,13 @@ impl UnreadBuild {
                     let watch_library = shared && names_watch_library(&text);
                     found.watch_libraries |= watch_library;
                     found.variants |= shared && VARIANT_CHOICES.iter().any(|w| text.contains(w));
+                    if shared {
+                        found.java_levels = found.java_levels.and(java_levels(&text, |_| None));
+                        found.stops_lint |= may_stop_lint(&text);
+                        found.lint_options |= may_turn_off(&text);
+                        // Other sources and scripts, which are not looked for.
+                        found.java_levels.unread |= build && ["srcDir", "SrcDir", "apply(from", "apply from", "\"from\""].iter().any(|w| text.contains(w));
+                    }
                     found.extends |= shared && text.contains("extendsFrom");
                     // A task that only reads the merged manifest changes nothing.
                     let changes = text.contains("MERGED_MANIFEST") && ["toTransform", "toCreate"].iter().any(|w| text.contains(w));

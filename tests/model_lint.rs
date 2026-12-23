@@ -535,6 +535,122 @@ fn target_sdk_asks_the_model_for_wear_libraries() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `LifecycleAnnotationProcessorWithJava8` goes by the model's Java source level, and without one
+/// says nothing where a plugin or a script greenlight does not follow may set it.
+#[test]
+fn the_lifecycle_processor_is_judged_by_the_java_level() {
+    let dir = temp_dir("lifecycle-java8");
+    write_file(&dir, "settings.gradle.kts", "include(\":app\")\n");
+    let run = |plugin: &str, android: &str, model: Option<Option<u32>>| {
+        write_file(&dir, "app/build.gradle.kts", &format!("plugins {{ {plugin} }}\nandroid {{ {android} }}\ndependencies {{ kapt(\"androidx.lifecycle:lifecycle-compiler:2.8.0\") }}\n"));
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.only = vec!["LifecycleAnnotationProcessorWithJava8".into()];
+        cfg.model = model.map(|java_source| {
+            Arc::new(Model {
+                key: key::staleness_key(&dir),
+                modules: vec![Module { path: ":app".into(), dir: "app".into(), kind: Some("app".into()), java_source, ..Module::default() }],
+                ..Model::default()
+            })
+        });
+        Engine::new(cfg).run().findings.iter().map(|f| (f.line, f.col)).collect::<Vec<_>>()
+    };
+    let (app, convention) = ("id(\"com.android.application\")", "id(\"com.example.convention\")");
+    let own = "compileOptions { sourceCompatibility = JavaVersion.VERSION_17 }";
+    let (found, silent) = (vec![(3, 21)], vec![]);
+    // The model knows what a convention plugin sets.
+    for (level, expected) in [(8, &found), (17, &found), (7, &silent), (6, &silent), (99, &silent)] {
+        assert_eq!(&run(convention, "", Some(Some(level))), expected, "{level}");
+    }
+    // One written before the record is as good as none.
+    for model in [None, Some(None)] {
+        assert_eq!(run(app, "", model), found);
+        assert_eq!(run(convention, "", model), silent);
+        assert_eq!(run("`some-plugin`; id(\"com.android.application\")", "", model), silent);
+        // A plugin may lower the level the script sets, or have an id greenlight does not read.
+        assert_eq!(run(convention, own, model), silent);
+        assert_eq!(run(&format!("{app}; {convention}"), own, model), silent);
+        assert_eq!(run(&format!("{app}; id(libs.plugins.other.get().pluginId)"), own, model), silent);
+        assert_eq!(run(convention, &format!("if (x) {{ {own} }}"), model), silent);
+        assert_eq!(run(app, "compileOptions { sourceCompatibility = JavaVersion.VERSION_1_7 }", model), silent);
+        assert_eq!(run(app, &format!("}}\napply(from = \"levels.gradle\")\nrun {{ {own}"), model), silent);
+    }
+    // Without a Java plugin, `com.android.lint` has no task.
+    let lint = "id(\"com.android.lint\")";
+    assert_eq!(run(lint, "", None), silent);
+    assert_eq!(run(&format!("{lint}; `java-library`"), "", None), silent);
+    assert_eq!(run(&format!("{lint}; id(\"java-library\")"), "", None), found);
+    // A multiplatform module needs a JVM target.
+    let multiplatform = |statement: &str| run(&format!("{lint}; id(\"org.jetbrains.kotlin.multiplatform\")"), &format!("}}\n{statement}\nrun {{"), None);
+    for statement in ["kotlin { jvm() }", "kotlin { jvm(\"desktop\") }"] {
+        assert_eq!(multiplatform(statement), [(5, 21)], "{statement}");
+    }
+    for statement in ["kotlin { js() }", "kotlin { if (x) { jvm() } }", "kotlin { jvm(\"android\") }", "java { sourceCompatibility = JavaVersion.VERSION_17 }"] {
+        assert_eq!(multiplatform(statement), silent, "{statement}");
+    }
+    // What is applied, or put on the classpath, beside the `plugins { }`.
+    let applying = |statement: &str| run(app, &format!("{own} }}\n{statement}\nrun {{"), None);
+    for statement in ["apply(plugin = \"com.android.application\")", "buildscript { dependencies { classpath(\"com.android.tools.build:gradle:9.0.0\") } }"] {
+        assert_eq!(applying(statement), [(5, 21)], "{statement}");
+    }
+    for statement in ["apply(from = \"jdk.gradle\")", "apply { from(\"jdk.gradle\") }", "apply(plugin = \"x\")", "pluginManager.apply(\"x\")", "buildscript { dependencies { classpath(\"com.example:levels:1\") } }"] {
+        assert_eq!(applying(statement), silent, "{statement}");
+    }
+    // Gradle takes the Groovy script of the two.
+    write_file(&dir, "app/build.gradle", "");
+    assert_eq!(run(app, own, None), silent);
+    std::fs::remove_file(dir.join("app/build.gradle")).unwrap();
+    // Without variants lint does not run, which no model says.
+    for model in [None, Some(Some(17))] {
+        assert_eq!(run(app, &format!("{own} }}\nandroidComponents {{ beforeVariants {{ it.enable = false }}"), model), silent);
+    }
+    write_file(&dir, "known/settings.gradle.kts", "");
+    // The root project's script, and one of the build's.
+    let old = "subprojects { afterEvaluate { x.sourceCompatibility = JavaVersion.VERSION_1_7 } }\n";
+    for (file, text, unset, set) in [
+        ("build.gradle.kts", "subprojects { x.sourceCompatibility = JavaVersion.VERSION_1_8 }\n", &found, &found),
+        // A level greenlight does not read may be one below 8, and come later than the module's own.
+        ("build.gradle.kts", "subprojects { x.sourceCompatibility = level }\n", &silent, &silent),
+        ("build.gradle.kts", "plugins { id(\"com.example.levels\") }\n", &silent, &silent),
+        ("build.gradle.kts", "subprojects { afterEvaluate { lint.disable += ids } }\n", &silent, &silent),
+        ("build.gradle.kts", old, &silent, &silent),
+        ("buildSrc/src/main/kotlin/Levels.kt", old, &silent, &silent),
+        ("buildSrc/src/main/kotlin/com/example/build/Levels.kt", old, &silent, &silent),
+        ("gradle/jdk.gradle", "java.toolchain.languageVersion = JavaLanguageVersion.of(7)\n", &silent, &found),
+        // The build's own `JavaVersion`.
+        ("buildSrc/src/main/kotlin/JavaVersion.kt", "object JavaVersion { val VERSION_17 = old() }\n", &silent, &silent),
+        // More sources, and builds outside the root.
+        ("buildSrc/build.gradle.kts", "sourceSets { main { java.srcDir(\"../levels\") } }\n", &silent, &silent),
+        ("settings.gradle.kts", "include(\":app\")\nincludeBuild(\"../logic\")\n", &silent, &silent),
+        ("settings.gradle.kts", "include(\":app\")\nincludeBuild(\"known\")\n", &found, &found),
+    ] {
+        write_file(&dir, file, text);
+        assert_eq!((&run(app, "", None), &run(app, own, None)), (unset, set), "{text}");
+        std::fs::remove_file(dir.join(file)).unwrap();
+        write_file(&dir, "settings.gradle.kts", "include(\":app\")\n");
+    }
+    // The settings can give the catalog another version.
+    write_file(&dir, "gradle/libs.versions.toml", "[versions]\njava = \"17\"\n");
+    let from_catalog = "compileOptions { sourceCompatibility = JavaVersion.toVersion(libs.versions.java.get()) }";
+    assert_eq!(run(app, from_catalog, None), found);
+    write_file(&dir, "settings.gradle.kts", "include(\":app\")\ndependencyResolutionManagement { versionCatalogs { create(\"libs\") { version(\"java\", \"1.7\") } } }\n");
+    assert_eq!((run(app, from_catalog, None), run(app, own, None)), (silent.clone(), found.clone()));
+    // Another module's script.
+    write_file(&dir, "settings.gradle.kts", "include(\":app\", \":other\")\n");
+    let level = "x.compileOptions.sourceCompatibility = JavaVersion.VERSION_1_7";
+    for (text, expected) in [(format!("project(\":app\") {{ {level} }}"), &silent), (format!("project(\":app\").afterEvaluate {{ {level} }}"), &silent), (format!("dependencies {{ api(project(\":app\")) }}\n{level}"), &found)] {
+        write_file(&dir, "other/build.gradle.kts", &text);
+        assert_eq!(&run(app, own, None), expected, "{text}");
+    }
+    // `gradle lint` does not run in the projects of an included build, which the model has too.
+    std::fs::remove_file(dir.join("other/build.gradle.kts")).unwrap();
+    write_file(&dir, "settings.gradle.kts", "include(\":app\")\nincludeBuild(\"known\")\n");
+    assert_eq!(run(app, own, Some(Some(17))), found);
+    write_file(&dir, "app/settings.gradle.kts", "");
+    assert_eq!(run(app, own, Some(Some(17))), silent);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A manifest two modules share is each one's: an application that depends on the second is a Wear
 /// app as well.
 #[test]

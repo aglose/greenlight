@@ -64,6 +64,10 @@
 //!                                             is on (`compileOptions.isCoreLibraryDesugaringEnabled`)
 //!                                             and its `coreLibraryDesugaring` dependencies
 //!                                             (`group:name:version`, space-separated; may be absent)
+//! java-source   <level>                       of the module above: its Java source level (`8`, `17`):
+//!                                             `compileOptions.sourceCompatibility`, or, in a module
+//!                                             that is not Android's and applies `com.android.lint`,
+//!                                             the `java` extension's (may be absent)
 //! failed        <project path and what> <why> something Gradle could not resolve: a configuration
 //!                                             (`:app debugRuntimeClasspath`), one of its
 //!                                             dependencies (`:app debugCompileClasspath: g:n:v`),
@@ -290,6 +294,10 @@ pub struct Module {
     pub desugaring: Option<bool>,
     /// The `coreLibraryDesugaring` dependencies, as `group:name:version`.
     pub desugaring_libs: Vec<String>,
+    /// The Java source level lint goes by (`android.compileOptions.sourceCompatibility`, or the
+    /// `java` extension's where `com.android.lint` is applied), as the configured build has it;
+    /// `None` for any other module, or a model written before the `java-source` record.
+    pub java_source: Option<u32>,
     /// Android `sourceSets` directories and manifests (Java and Kotlin directories whether or not
     /// they exist, in models written since #186; the others only when they do).
     pub source_dirs: Vec<SourceDir>,
@@ -794,6 +802,10 @@ impl Model {
                     md.desugaring = Some(v);
                     md.desugaring_libs = f.get(2).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
                 }
+                "java-source" => {
+                    let v: u32 = field(1)?.parse().map_err(|_| bad())?;
+                    m.modules.last_mut().ok_or_else(bad)?.java_source = Some(v);
+                }
                 "src-dir" => {
                     let sd = SourceDir { set: field(1)?.to_string(), kind: field(2)?.to_string(), path: field(3)?.to_string() };
                     m.modules.last_mut().ok_or_else(bad)?.source_dirs.push(sd);
@@ -1234,6 +1246,9 @@ impl Model {
                 } else {
                     out.push_str(&format!("desugar\t{v}\t{}\n", m.desugaring_libs.join(" ")));
                 }
+            }
+            if let Some(v) = m.java_source {
+                out.push_str(&format!("java-source\t{v}\n"));
             }
             for sd in &m.source_dirs {
                 out.push_str(&format!("src-dir\t{}\t{}\t{}\n", sd.set, sd.kind, rel_or_port(&sd.path)));
@@ -2484,6 +2499,17 @@ classpath\tdebugCompileClasspath\t1
         assert_eq!((parsed.modules[1].desugaring, parsed.modules[1].desugaring_libs.len()), (Some(false), 0));
         // A model written before the record (or a module that is not Android's) says nothing.
         assert_eq!(parsed.modules[2].desugaring, None);
+    }
+
+    #[test]
+    fn the_java_source_record_round_trips() {
+        let module = |path: &str, java_source| Module { path: path.into(), dir: path.trim_start_matches(':').into(), java_source, ..Module::default() };
+        let m = Model { key: "00112233445566778899aabbccddeeff".into(), modules: vec![module(":app", Some(8)), module(":lib", None)], ..Model::default() };
+        let homes = portable::Homes::none();
+        let text = m.write_with(&homes);
+        assert_eq!(text.matches("java-source\t8\n").count(), 1, "{text}");
+        let parsed = Model::parse_with(&text, &homes).unwrap();
+        assert_eq!((parsed.modules[0].java_source, parsed.modules[1].java_source), (Some(8), None));
     }
 
     #[test]

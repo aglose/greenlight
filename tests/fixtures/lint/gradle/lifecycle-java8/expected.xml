@@ -1,0 +1,682 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02 (./gradlew lint)">
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="feature8/build.gradle.kts"
+            line="22"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    annotationProcessor(&quot;android.arch.lifecycle:compiler:1.1.1&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="31"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    annotationProcessor(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="32"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    testAnnotationProcessor(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="33"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    implementation(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="34"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    &quot;probe&quot;(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="35"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="36"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:$v&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="37"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:&quot; + v)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="38"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:${version()}&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="39"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:&quot; + &quot;lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="40"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;&quot;&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;&quot;&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="41"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler-extra:1.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="42"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;com.example.android.arch.lifecycle:compiler:1.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="43"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0@jar&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="44"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(platform(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;))"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="45"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(testFixtures(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;))"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="46"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="        implementation(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="48"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    @Suppress(&quot;X&quot;) probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="51"
+            column="26"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high1/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high10/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high2/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high3/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high4/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high5/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high6/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high7/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high8/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="high9/build.gradle.kts"
+            line="24"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="jvm/build.gradle.kts"
+            line="16"
+            column="11"/>
+    </issue>
+
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="jvm8/build.gradle.kts"
+            line="19"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="kotlin/build.gradle.kts"
+            line="27"
+            column="11"/>
+    </issue>
+
+
+
+
+
+
+
+
+
+
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="qualified/build.gradle.kts"
+            line="22"
+            column="11"/>
+    </issue>
+
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="target7/build.gradle.kts"
+            line="25"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="tool21/build.gradle.kts"
+            line="22"
+            column="11"/>
+    </issue>
+
+
+    <issue
+        id="LifecycleAnnotationProcessorWithJava8"
+        severity="Warning"
+        message="Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build."
+        category="Performance"
+        priority="6"
+        summary="Lifecycle Annotation Processor with Java 8 Compile Option"
+        explanation="For faster incremental build, switch to the Lifecycle Java 8 API with these steps:&#xA;&#xA;First replace&#xA;```gradle&#xA;annotationProcessor &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;kapt &quot;androidx.lifecycle:lifecycle-compiler:*version*&quot;&#xA;```&#xA;with&#xA;```gradle&#xA;implementation &quot;androidx.lifecycle:lifecycle-common-java8:*version*&quot;&#xA;```&#xA;Then remove any `OnLifecycleEvent` annotations from `Observer` classes and make them implement the `DefaultLifecycleObserver` interface."
+        url="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        urls="https://d.android.com/r/studio-ui/lifecycle-release-notes"
+        errorLine1="    probe(&quot;androidx.lifecycle:lifecycle-compiler:2.8.0&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="unset/build.gradle.kts"
+            line="22"
+            column="11"/>
+    </issue>
+
+
+</issues>

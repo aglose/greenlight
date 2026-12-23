@@ -20,6 +20,8 @@
 //   vector-support  <project path> <true|false>                    (vectorDrawables.useSupportLibrary)
 //   desugar         <project path> <true|false> <space-separated group:name:version>
 //                   (compileOptions.isCoreLibraryDesugaringEnabled, the coreLibraryDesugaring dependencies)
+//   java-source     <project path> <level: 8, 17>
+//                   (compileOptions.sourceCompatibility; the java extension's with com.android.lint)
 //   src-dir         <project path> <set> <java|kotlin|res|assets|manifest> <path>
 //   detekt-config   <project path> <task> <file>
 //   detekt-include  <project path> <task> <glob>
@@ -871,6 +873,17 @@ gradle.projectsEvaluated { g ->
                 }
                 if (agp != null && !GreenlightUtil.clean(agp).isEmpty()) {
                     emit("agp", projPath, agp)
+                }
+            } catch (Throwable ignored) {}
+            // The Java source level lint reads from the module's model. In a multiplatform module
+            // `com.android.lint` analyses the JVM targets only.
+            try {
+                def targets = prop(p.extensions.findByName("kotlin"), "targets")
+                def linted = targets == null || targets.any { String.valueOf(prop(it, "platformType")) == "jvm" && it.name != "android" }
+                def java = android != null ? prop(android, "compileOptions") : agpPlugin != null && linted ? p.extensions.findByName("java") : null
+                def level = prop(java, "sourceCompatibility")
+                if (level != null) {
+                    emit("java-source", projPath, JavaVersion.toVersion(level).majorVersion)
                 }
             } catch (Throwable ignored) {}
             // What generates classes the module's lint sees and greenlight does not read: an

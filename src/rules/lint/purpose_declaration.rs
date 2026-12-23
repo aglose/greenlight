@@ -35,7 +35,7 @@
 use super::credential_manager_digital_asset_link::{text_node, unescape_resource_string};
 use super::fine_location::{merged_groups, to_int_or_null};
 use super::foreground_service_permission::{target_of, CLI};
-use super::manifest_merger::{merge_state, throws};
+use super::manifest_merger::{merge_state, node_operation, throws};
 use super::manifest_resource::Configuration;
 use super::security::gradle_target_sdk;
 use crate::rules::prelude::*;
@@ -75,6 +75,10 @@ pub static UNPORTED: &[(&str, &str)] = &[];
 /// the detector reads of it (`Request`). `n`: the line (from bit 32) and column (from bit 8) of its
 /// `purposeString`'s value, and the flags below.
 const PERMISSION: u16 = 1;
+
+/// A manifest whose root has `tools:node="mergeOnlyAttributes"`: what the manifests of a lower
+/// priority ask for is not merged into it.
+const ATTRIBUTES_ONLY: u16 = 2;
 
 /// lint's own merge keeps its records, or loses them (neither: not known).
 const KEPT: u64 = 1;
@@ -247,6 +251,9 @@ impl LintCheck for Check {
         if throws(f) {
             return;
         }
+        if f.tools_attr(root, b"node").is_some_and(|a| node_operation(&f.value(a)) == Some(b"MERGE_ONLY_ATTRIBUTES")) {
+            out.fact(ATTRIBUTES_ONLY, root, f.elem(root).start, b"", b"", b"", 0);
+        }
         // lint reads digits; a reference is no level to either. (An empty one fails the merger.)
         let odd_levels = f.children(root).filter(|&c| f.name(c) == b"uses-sdk").any(|c| {
             [&b"minSdkVersion"[..], b"targetSdkVersion", b"maxSdkVersion"]
@@ -390,14 +397,12 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
     let dir = &p.modules[main as usize];
     let Some(model) = p.model.as_deref().filter(|_| !p.stale_modules.contains(dir)) else { return };
     let Some(module) = model.find_module(dir) else { return };
-    // A flavor's or a build type's own levels, of which lint's variant has those of some, or a preview.
+    // A flavor's or a build type's own levels, of which lint's variant has those of some.
     if !module.variant_sdks.is_empty() {
         return;
     }
-    // What the build gives a variant (`beforeVariants { it.minSdk = … }`), the model does not say.
-    let scripts: Vec<u32> = (0..).zip(p.files).filter(|(_, f)| f.kind == FileKind::Gradle).map(|(i, _)| i).collect();
-    let variants = p.read_files(&scripts, |_, text| text.is_none_or(|t| contains(t, b"beforeVariants") || contains(t, b"onVariants")));
-    if variants.contains(&true) || p.unread_build().variants {
+    // A level or a manifest that a script or a plugin gives a variant, or a model that does not say.
+    if module.variant_api.as_ref().is_none_or(|what| what.iter().any(|w| w == "sdk" || w == "manifest")) {
         return;
     }
     // The manifest of a dynamic feature is merged into the application's.
@@ -418,7 +423,11 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
     }
     let Some(external) = model.module_manifests(if dir.is_empty() { "." } else { dir }) else { return };
     let Some(external) = external.iter().map(|path| std::fs::read(path).ok()).collect::<Option<Vec<_>>>() else { return };
+    let Some(external) = external.iter().map(|manifest| permissions(manifest)).collect::<Option<Vec<_>>>() else { return };
     let in_module = |f: &&Fact| p.module(f.file) == main && !p.in_test_sources(f.file);
+    if p.own(ATTRIBUTES_ONLY).iter().any(|f| in_module(&f)) {
+        return;
+    }
     // An element without a name is there for its instructions (`tools:node="removeAll"`).
     if facts.iter().filter(in_module).any(|f| f.a.len == 0) {
         return;
@@ -429,11 +438,11 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
         if fact.n & EDITED != 0 || !in_main(p, model, main, fact.file) || contains(p.s(fact.b), b"${") {
             continue;
         }
-        let settled = facts.iter().filter(|f| !std::ptr::eq(*f, fact) && p.s(f.a) == name && !p.in_test_sources(f.file)).all(|other| {
+        let settled = facts.iter().filter(|f| !std::ptr::eq(*f, fact) && may_be(p.s(f.a), name) && !p.in_test_sources(f.file)).all(|other| {
             let module = p.module(other.file);
             module != main && (!dependencies.contains(&module) || (other.n & (EDITED | SDK_23) == fact.n & (EDITED | SDK_23) && p.s(other.b) == p.s(fact.b) && p.s(other.c) == p.s(fact.c)))
         });
-        if !settled || external.iter().any(|manifest| contains(manifest, name)) {
+        if !settled || external.iter().flatten().any(|asked| may_be(asked, name)) {
             continue;
         }
         let findings = Findings::of(p, main, name, required, (min as i64, target), &Request::read(p.s(fact.c)), false);
@@ -444,6 +453,28 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
             report_at(out, issue, fact, value_place(fact), message);
         }
     }
+}
+
+/// The names of the permissions a library's manifest asks for; `None` if it is not well-formed.
+fn permissions(manifest: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let mut src = manifest.to_vec();
+    let mut doc = XmlDoc::default();
+    doc.parse_file(&mut src);
+    if doc.errors > 0 {
+        return None;
+    }
+    let f = XmlFile { path: "AndroidManifest.xml", src: &src, doc: &doc, kind: XmlKind::Manifest };
+    let asked = f.elems().filter(|&e| matches!(f.name(e), b"uses-permission" | b"uses-permission-sdk-23"));
+    Some(asked.filter_map(|e| f.attr_uri(e, ANDROID_URI, b"name").map(|a| f.value(a).into_owned())).collect())
+}
+
+/// Whether a name in a manifest is this one, or can be with values for its placeholders
+/// (`${applicationId}.X`).
+fn may_be(written: &[u8], name: &[u8]) -> bool {
+    let Some(from) = written.windows(2).position(|w| w == b"${") else { return written == name };
+    let to = written.iter().rposition(|&b| b == b'}').map_or(from, |i| i + 1).max(from);
+    let (before, after) = (&written[..from], &written[to..]);
+    name.len() >= before.len() + after.len() && name.starts_with(before) && name.ends_with(after)
 }
 
 /// The `android:featureFlag` among a fact's attributes, which is part of an element's identity.
@@ -616,6 +647,9 @@ fn invalid_strings(p: &Project, main: u32, name: &[u8]) -> Option<Vec<String>> {
     }
     // Another source set, another module or a library may have one more.
     let module = model?.find_module(&p.modules[main as usize])?;
+    if module.variant_api.as_ref()?.iter().any(|w| w == "res") {
+        return None;
+    }
     let mentioned = p.read_files(&elsewhere, |_, bytes| bytes.is_none_or(|b| contains(b, name)));
     if mentioned.contains(&true) || module.res_values.iter().any(|v| v.name.as_bytes() == name) {
         return None;

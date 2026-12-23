@@ -41,6 +41,13 @@
 //!                                             test fixtures on a main compile classpath), `classDir`
 //!                                             (a directory of classes on one); empty: none; absent:
 //!                                             not known (a model of greenlight 0.4.2 and before)
+//! variant-api   <what>                        of the module above, an application: what its variants
+//!                                             have that the `android` block does not say, set by
+//!                                             `androidComponents` (a script's or any plugin's),
+//!                                             space-separated: `sdk` (a level, or a preview's),
+//!                                             `manifest` (a source, or a task that edits the merged
+//!                                             one), `res` (a source, or a string by `resValues`);
+//!                                             empty: nothing; absent: not known
 //! jvm-src-dir   <set>  <java|kotlin>  <path>  of the module above, one that is not Android's: a
 //!                                             source directory of its source set <set>, whether or
 //!                                             not it exists (absent in models before #186)
@@ -250,8 +257,7 @@ pub struct Module {
     pub target_sdk: Option<u32>,
     /// `android.compileSdk`, if known.
     pub compile_sdk: Option<u32>,
-    /// Per-flavor or per-build-type SDK overrides: `(scope, min_sdk, target_sdk)`. The scope
-    /// `preview`, without levels: one of the `defaultConfig`'s is a preview's codename.
+    /// Per-flavor or per-build-type SDK overrides: `(scope, min_sdk, target_sdk)`.
     pub variant_sdks: Vec<(String, Option<u32>, Option<u32>)>,
     /// `defaultConfig.resourceConfigurations` (`resConfigs`), e.g. `["en", "es", "xhdpi"]`.
     pub res_configs: Vec<String>,
@@ -273,6 +279,9 @@ pub struct Module {
     /// (`ksp`, `kapt`, `annotationProcessor`, `dataBinding`, `viewBinding`, `aidl`, `renderScript`,
     /// `plugin:<id>`), `testFixtures`, `classDir` (see the `codegen` record); `None`: not known.
     pub codegen: Option<Vec<String>>,
+    /// What an application's variants have that its `android` block does not say: `sdk`,
+    /// `manifest`, `res` (see the `variant-api` record); `None`: not known.
+    pub variant_api: Option<Vec<String>>,
     /// Its external library manifests: the configuration's name and indices into `Model::lib_manifests`.
     pub manifests: Vec<(String, Vec<usize>)>,
     /// Its `manifestPlaceholders`, from `defaultConfig`, the build types and the product flavors.
@@ -714,6 +723,10 @@ impl Model {
                 "codegen" => {
                     let what: Vec<String> = f.get(1).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
                     m.modules.last_mut().ok_or_else(bad)?.codegen = Some(what);
+                }
+                "variant-api" => {
+                    let what: Vec<String> = f.get(1).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                    m.modules.last_mut().ok_or_else(bad)?.variant_api = Some(what);
                 }
                 "manifest-set" => {
                     let ids = parse_ids(f.get(2).copied().unwrap_or(""), m.lib_manifests.len()).ok_or_else(bad)?;
@@ -1170,6 +1183,9 @@ impl Model {
             }
             if let Some(what) = &m.codegen {
                 out.push_str(&format!("codegen\t{}\n", what.join(" ")));
+            }
+            if let Some(what) = &m.variant_api {
+                out.push_str(&format!("variant-api\t{}\n", what.join(" ")));
             }
             for (name, ids) in &m.manifests {
                 out.push_str(&format!("manifest-set\t{name}\t{}\n", write_ids(ids)));
@@ -2519,9 +2535,10 @@ classpath\tdebugCompileClasspath\t1
                     classpath_projects: vec![("debugCompileClasspath".into(), vec![":core".into(), ":lib".into()]), ("releaseCompileClasspath".into(), Vec::new())],
                     namespace: Some("com.example.app".into()),
                     codegen: Some(vec!["kapt".into(), "viewBinding".into()]),
+                    variant_api: Some(vec!["manifest".into(), "sdk".into()]),
                     ..Module::default()
                 },
-                Module { path: ":lib".into(), dir: "lib".into(), codegen: Some(Vec::new()), ..Module::default() },
+                Module { path: ":lib".into(), dir: "lib".into(), codegen: Some(Vec::new()), variant_api: Some(Vec::new()), ..Module::default() },
                 Module { path: ":old".into(), dir: "old".into(), ..Module::default() },
             ],
             ..Model::default()
@@ -2534,7 +2551,7 @@ classpath\tdebugCompileClasspath\t1
         // A model written before the records says nothing of them.
         let old = "greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nmodule\t:app\tapp\nkind\tapp\n";
         let app = &Model::parse(old).unwrap().modules[0];
-        assert_eq!((app.classpath_projects.len(), &app.namespace, &app.codegen), (0, &None, &None));
+        assert_eq!((app.classpath_projects.len(), &app.namespace, &app.codegen, &app.variant_api), (0, &None, &None, &None));
     }
 
     /// A build of five modules: `:app` depends on `:lib`, `:lib:impl` is under `:lib`, `:tests`

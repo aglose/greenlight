@@ -56,7 +56,7 @@ fn constant_name(xml_name: &[u8]) -> Vec<u8> {
 }
 
 /// `tools:node`'s value as a `NodeOperationType` (`camelCaseToConstantName`), if it is one.
-fn node_operation(value: &[u8]) -> Option<&'static [u8]> {
+pub(super) fn node_operation(value: &[u8]) -> Option<&'static [u8]> {
     let mut name = Vec::new();
     for (i, b) in value.iter().enumerate() {
         if i > 0 && b.is_ascii_uppercase() {

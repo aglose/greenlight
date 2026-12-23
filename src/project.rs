@@ -882,8 +882,6 @@ pub struct UnreadBuild {
     pub res_configs: bool,
     /// `androidResources`.
     pub android_resources: bool,
-    /// `beforeVariants` or `onVariants`.
-    pub variants: bool,
 }
 
 impl UnreadBuild {
@@ -911,7 +909,6 @@ impl UnreadBuild {
                     // Java's `getResourceConfigurations()` too.
                     found.res_configs |= ["esourceConfigurations", "resConfig", "ResConfig"].iter().any(|w| text.contains(w));
                     found.android_resources |= text.contains("ndroidResources");
-                    found.variants |= ["beforeVariants", "onVariants"].iter().any(|w| text.contains(w));
                 }
             }
         }

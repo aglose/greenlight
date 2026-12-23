@@ -104,7 +104,6 @@ dependencies {
 project.dependencies { probe("androidx.lifecycle:lifecycle-compiler:2.8.0") }
 project.run { dependencies { probe("androidx.lifecycle:lifecycle-compiler:2.8.0") } }
 dependencies.implementation("androidx.lifecycle:lifecycle-compiler:2.8.0")
-dependencies.apply { implementation("androidx.lifecycle:lifecycle-compiler:2.8.0") }
 dependencies.add("probe", "androidx.lifecycle:lifecycle-compiler:2.8.0")
 with(dependencies) { implementation("androidx.lifecycle:lifecycle-compiler:2.8.0") }
 configurations { create("p2") { dependencies { probe("androidx.lifecycle:lifecycle-compiler:2.8.0") } } }

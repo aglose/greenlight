@@ -981,6 +981,8 @@ impl UnreadBuild {
                     found.variants |= shared && VARIANT_CHOICES.iter().any(|w| text.contains(w));
                     if shared {
                         found.java_levels = found.java_levels.and(java_levels(&text, |_| None));
+                        // Other sources and scripts, which are not looked for.
+                        found.java_levels.unread |= build && ["srcDir", "SrcDir", "apply(from", "apply from", "\"from\""].iter().any(|w| text.contains(w));
                     }
                     found.extends |= shared && text.contains("extendsFrom");
                     // A task that only reads the merged manifest changes nothing.

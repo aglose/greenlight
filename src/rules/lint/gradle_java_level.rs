@@ -5,15 +5,13 @@
 //! lint reads the level from the build model: `android.compileOptions.sourceCompatibility`, else the
 //! Java toolchain's version, else the plugin's default, 11 (8 before the plugin's version 9); in a
 //! JVM module that applies `com.android.lint`, the `java` extension's. greenlight takes the level of
-//! `.greenlight/model`. Without one it is silent unless it knows the module for one lint runs in, no
-//! script or source of the build sets a level that is below 8 or that greenlight cannot read, and
-//! either the module's script sets its own, in a statement that always runs, or nothing out of
-//! greenlight's sight can set one.
+//! `.greenlight/model`. Without one it reports only in a build it knows every part of: settings of no
+//! other statements than it reads ([`project_dirs`]), known plugins, no script applied, and no level
+//! below 8, or that greenlight cannot read, in what may set the module's.
 
 use super::contains;
 use super::dsl::LIFECYCLE_ANNOTATION_PROCESSOR_WITH_JAVA8;
 use crate::rules::prelude::*;
-use std::path::Path;
 
 const MESSAGE: &str = "Use the Lifecycle Java 8 API provided by the `lifecycle-common` library instead of Lifecycle annotations for faster incremental build.";
 
@@ -25,10 +23,8 @@ const NEWEST: u32 = 26;
 pub(super) const SETS_ANDROID: u64 = 1;
 /// It always sets `java.sourceCompatibility`.
 pub(super) const SETS_JAVA: u64 = 2;
-/// Its `plugins { }` has a statement that does not say which plugin it applies (`` `java-library` ``).
-pub(super) const OTHER_PLUGINS: u64 = 4;
 /// It always gives a multiplatform module a JVM target.
-pub(super) const JVM_TARGET: u64 = 8;
+pub(super) const JVM_TARGET: u64 = 4;
 
 /// The plugins beside [`super::target_sdk::is_known_plugin`]'s that set no Java level.
 const JAVA_PLUGINS: &[&str] = &["com.android.lint", "java", "java-library", "application", "groovy", "war", "java-gradle-plugin", "org.gradle.java", "org.gradle.java-library", "org.gradle.application"];
@@ -51,27 +47,10 @@ pub(super) fn script_flags(f: &KtFile) -> u64 {
             }
             K::Call if callee_name(f, n) == Some(b"sourceCompatibility") => flags |= sets_level(f, n, n),
             K::Call if callee_name(f, n) == Some(b"jvm") => flags |= jvm_target(f, n),
-            K::Call if callee_name(f, n) == Some(b"plugins") => {
-                let mut statements = tree.descendants(n).filter(|&b| tree.k(b) == K::Block).flat_map(|b| tree.children(b));
-                if statements.any(|s| !names_plugin(f, s)) {
-                    flags |= OTHER_PLUGINS;
-                }
-            }
             _ => {}
         }
     }
     flags
-}
-
-/// `id("…")`, `alias(…)` or `kotlin("…")`, with what may follow (`version "…" apply false`).
-fn names_plugin(f: &KtFile, statement: u32) -> bool {
-    let tree = f.tree;
-    let mut e = statement;
-    while matches!(tree.k(e), K::Binary | K::DotQualified) {
-        let Some(first) = tree.first_child(e) else { return false };
-        e = first;
-    }
-    tree.k(e) == K::Call && matches!(callee_name(f, e), Some(b"id" | b"alias" | b"kotlin"))
 }
 
 /// `JVM_TARGET` for the call `jvm(…)` of a `kotlin { jvm() }` that always runs.
@@ -158,110 +137,138 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
     let Some(kind) = super::module_kind(p, module) else { return false };
     // Gradle takes the Groovy script when there are both.
     let Some(settings) = ["settings.gradle", "settings.gradle.kts"].iter().find_map(|name| std::fs::read(p.root.join(name)).ok()) else { return false };
-    if p.model.as_deref().and_then(|m| m.find_module(dir)).is_none() && !includes(&String::from_utf8_lossy(&settings), dir) {
+    if p.root.join(dir).join("build.gradle").is_file() || !project_dirs(&String::from_utf8_lossy(&settings)).is_some_and(|dirs| dirs.contains(dir)) {
+        return false;
+    }
+    if super::target_sdk::reaches_outside(&settings) || has_libraries(&settings) {
         return false;
     }
     // The settings can give the catalog other versions.
-    let catalog = p.version_catalog().filter(|_| !contains(&settings, b"ersionCatalogs") && !super::target_sdk::may_apply_another(&settings));
+    let catalog = p.version_catalog().filter(|_| !contains(&settings, b"ersionCatalogs"));
     let version = |alias: &str| catalog.and_then(|c| super::plain_version(c, alias));
     // Its own script, the root project's, and any that reaches into other projects.
     let mut all = p.unread_build().java_levels;
-    let mut applies = false;
     for other in p.modules.iter().map(String::as_str).chain([""]) {
         let its = other == dir || other.is_empty();
         for text in super::scripts(p, other).filter(|text| its || configures_others(text)) {
-            all = all.and(java_levels(&String::from_utf8_lossy(&text), version));
-            if applies_unseen(&text, &p.root, other) {
+            let script = String::from_utf8_lossy(&text);
+            if super::target_sdk::may_apply_another(&text) || its && (!knows_plugins(&script) || has_libraries(&text)) {
                 return false;
             }
-            applies |= super::target_sdk::may_apply_another(&text);
+            all = all.and(java_levels(&script, version));
         }
-    }
-    if all.old || all.unread || includes_unseen(&settings, &p.root) || applies_unseen(&settings, &p.root, "") {
-        return false;
     }
     let plugins = |m: usize| p.module_info.get(m).map_or(&[][..], |info| &info.plugins);
     let own = plugins(module as usize);
+    let root = p.modules.iter().position(|d| d.is_empty()).map_or(&[][..], plugins);
+    if all.old || all.unread || !own.iter().chain(root).all(|id| is_known_plugin(id)) {
+        return false;
+    }
     // `com.android.lint` has a task only beside a Java plugin, and in a multiplatform module for its
-    // JVM targets. Another plugin may be either.
+    // JVM targets.
     let is_java = |id: &String| id != "com.android.lint" && JAVA_PLUGINS.contains(&id.as_str()) || id == "org.jetbrains.kotlin.jvm";
     let is_analysed = if own.iter().any(|id| id == "org.jetbrains.kotlin.multiplatform") { flags & JVM_TARGET != 0 } else { own.iter().any(is_java) };
     if kind == "jvm" && !is_analysed {
         return false;
     }
-    if flags & if kind == "jvm" { SETS_JAVA } else { SETS_ANDROID } != 0 {
-        return true;
-    }
-    // The default, or a toolchain's, unless something greenlight does not follow sets another.
-    let is_known = |id: &String| super::target_sdk::is_known_plugin(id) || JAVA_PLUGINS.contains(&id.as_str());
-    flags & OTHER_PLUGINS == 0
-        && !all.toolchain
-        && !applies
-        && own.iter().all(is_known)
-        && p.modules.iter().position(|d| d.is_empty()).is_none_or(|root| plugins(root).iter().all(is_known))
-        && !super::target_sdk::reaches_outside(&settings)
+    // Its own level, else the toolchain's or the default.
+    !all.toolchain || flags & if kind == "jvm" { SETS_JAVA } else { SETS_ANDROID } != 0
 }
 
-/// Whether the settings are certain to include the project in `dir`: an `include` of literals that
-/// always runs has it, at the directory its path or a literal `projectDir` that always runs says.
-/// The engine takes one under an `if` for included, and any directory with a build script for a
-/// module where it cannot read which there are.
-fn includes(settings: &str, dir: &str) -> bool {
-    if dir.is_empty() {
-        return true;
-    }
-    let settings = crate::rulesrc::modules::strip_comments(settings);
-    let certain = unconditional_statements(&settings);
-    let moves: Vec<&str> = certain.iter().copied().filter(|s| s.contains("projectDir")).collect();
-    if moves.iter().map(|s| s.matches("projectDir").count()).sum::<usize>() != settings.matches("projectDir").count() {
+fn is_known_plugin(id: &str) -> bool {
+    super::target_sdk::is_known_plugin(id) || JAVA_PLUGINS.contains(&id)
+}
+
+/// Whether each statement of a build script's `plugins { }` says which plugin it applies, as the
+/// engine reads them (`ModuleInfo::plugins`), or is one of Gradle's Java plugins by its name.
+fn knows_plugins(script: &str) -> bool {
+    let script = crate::rulesrc::modules::strip_comments(script);
+    let Some(statements) = statements(&script) else { return false };
+    // `@Suppress("X") plugins { … }`.
+    if statements.iter().any(|s| s.starts_with('@') && s.contains("plugins")) {
         return false;
     }
-    let moves = moves.join("\n");
-    let is_include = |s: &&&str| s.strip_prefix("include").is_some_and(|rest| rest.starts_with([' ', '\t', '(', '"', '\''])) && !s.contains(';');
-    certain.iter().filter(is_include).any(|s| crate::project::settings_project_dirs(&format!("{s}\n{moves}")).is_some_and(|dirs| dirs.iter().any(|d| d == dir)))
+    let blocks = statements.iter().filter_map(|s| block(s, "plugins"));
+    let names = |s: &&str| ["id(\"", "kotlin(\"", "alias("].iter().any(|call| s.starts_with(call)) || JAVA_PLUGINS.contains(&s.trim_matches('`'));
+    blocks.map(self::statements).all(|b| b.is_some_and(|b| b.iter().all(names)))
 }
 
-/// The statements of a script (its comments taken out) that are in no block and under no `if`, `else`
-/// or loop.
-fn unconditional_statements(script: &str) -> Vec<&str> {
+/// The directories of the projects a settings script includes. `None` when it has a statement that
+/// greenlight does not know to leave them, their build scripts and their configuration alone: an `if`,
+/// a loop, a function, `project(":x").buildFileName = …`, a plugin.
+fn project_dirs(settings: &str) -> Option<Vec<String>> {
+    const BLOCKS: &[&str] = &["pluginManagement", "dependencyResolutionManagement", "toolchainManagement", "buildscript", "buildCache", "develocity", "gradleEnterprise"];
+    const OTHERS: &[&str] = &["rootProject.name = ", "enableFeaturePreview(", "includeBuild(", "includeBuild ", "import org.gradle.", "@file:Suppress("];
+    const PLUGINS: &[&str] = &[
+        "com.android.settings",
+        "com.gradle.common-custom-user-data-gradle-plugin",
+        "com.gradle.develocity",
+        "com.gradle.enterprise",
+        "org.gradle.toolchains.foojay-resolver",
+        "org.gradle.toolchains.foojay-resolver-convention",
+    ];
+    let settings = crate::rulesrc::modules::strip_comments(settings);
+    let mut includes = String::new();
+    for s in statements(&settings)? {
+        let moves = || s.starts_with("project(\"") && s.contains(").projectDir = file(\"") && s.ends_with("\")") && s.matches('"').count() == 4;
+        if s.strip_prefix("include").is_some_and(|rest| rest.starts_with([' ', '('])) || moves() {
+            includes.push_str(s);
+            includes.push('\n');
+        } else if let Some(plugins) = block(s, "plugins") {
+            let is_known = |s: &&str| {
+                let id = s.strip_prefix("id").map(|rest| rest.trim_start_matches([' ', '(']));
+                id.and_then(|id| id.strip_prefix(['"', '\''])).and_then(|id| id.split(['"', '\'']).next()).is_some_and(|id| PLUGINS.contains(&id))
+            };
+            if !statements(plugins)?.iter().all(is_known) {
+                return None;
+            }
+        } else if !(OTHERS.iter().any(|other| s.starts_with(other)) || BLOCKS.iter().any(|name| block(s, name).is_some())) {
+            return None;
+        }
+    }
+    if includes.is_empty() { Some(vec![String::new()]) } else { crate::project::settings_project_dirs(&includes) }
+}
+
+/// What is in the braces of the statement `name { … }`.
+fn block<'s>(statement: &'s str, name: &str) -> Option<&'s str> {
+    statement.strip_prefix(name)?.trim_start().strip_prefix('{')?.strip_suffix('}')
+}
+
+/// The statements of a script or block (its comments taken out), each up to the line end or `;` that
+/// no bracket is open at. `None` when greenlight cannot tell where one ends.
+fn statements(script: &str) -> Option<Vec<&str>> {
     let mut statements: Vec<&str> = Vec::new();
-    let (mut braces, mut parens) = (0i32, 0i32);
-    let (mut quote, mut escaped, mut start) = (None::<(u8, bool)>, false, 0);
-    let mut conditional = false;
+    let mut open: Vec<u8> = Vec::new();
+    let (mut quote, mut start, mut i) = (None::<(u8, bool)>, 0, 0);
     let bytes = script.as_bytes();
-    let mut i = 0;
     while i <= bytes.len() {
         let c = bytes.get(i).copied().unwrap_or(b'\n');
         let is_raw = bytes[i..].starts_with(b"\"\"\"") || bytes[i..].starts_with(b"\'\'\'");
         match quote {
-            Some((q, raw)) => {
-                if escaped {
-                    escaped = false;
-                } else if c == b'\\' && !raw {
-                    escaped = true;
-                } else if c == q && (!raw || is_raw) {
-                    quote = None;
-                    i += if raw { 2 } else { 0 };
-                }
+            Some((_, false)) if c == b'\\' => i += 1,
+            Some((_, false)) if c == b'\n' => return None,
+            Some((q, raw)) if c == q && (!raw || is_raw) => {
+                quote = None;
+                i += if raw { 2 } else { 0 };
             }
+            Some(_) => {}
             None => match c {
                 b'"' | b'\'' => {
                     quote = Some((c, is_raw));
                     i += if is_raw { 2 } else { 0 };
                 }
-                b'{' => braces += 1,
-                b'}' => braces -= 1,
-                b'(' | b'[' => parens += 1,
-                b')' | b']' => parens -= 1,
-                b'\n' if braces == 0 && parens == 0 => {
-                    let statement = script[start..i.min(script.len())].trim();
-                    if !statement.is_empty() && !statement.ends_with(',') {
-                        if !conditional {
-                            statements.push(statement);
-                        }
-                        conditional = lacks_body(statement);
+                b'{' | b'(' | b'[' => open.push(c),
+                b'}' | b')' | b']' => {
+                    let its = if c == b')' { b'(' } else { c - 2 };
+                    if open.pop() != Some(its) {
+                        return None;
                     }
+                }
+                b'\n' | b';' if open.is_empty() => {
+                    let statement = script[start..i.min(script.len())].trim();
+                    // Groovy's `include ':a',` goes on.
                     if !statement.ends_with(',') {
+                        statements.extend(Some(statement).filter(|s| !s.is_empty()));
                         start = i + 1;
                     }
                 }
@@ -270,91 +277,30 @@ fn unconditional_statements(script: &str) -> Vec<&str> {
         }
         i += 1;
     }
-    statements
+    (quote.is_none() && open.is_empty() && start >= script.len()).then_some(statements)
 }
 
-/// Whether the statement is an `if (…)`, `else` or loop whose body is on the next line.
-fn lacks_body(statement: &str) -> bool {
-    let after = statement.strip_prefix("else").map_or(statement, str::trim_start);
-    let condition = ["if", "for", "while"].iter().find_map(|word| after.strip_prefix(word)).map(str::trim_start).filter(|rest| rest.starts_with('('));
-    let mut depth = 0;
-    let closes = |c: char| {
-        depth += i32::from(c == '(') - i32::from(c == ')');
-        depth == 0
-    };
-    statement.ends_with("else") || condition.is_some_and(|rest| rest.find(closes) == Some(rest.len() - 1))
-}
-
-/// Whether a build script may set up projects other than its own.
+/// Whether a build script may set up projects other than its own: it says more of projects than
+/// dependencies on them, `implementation(project(":x"))`.
 fn configures_others(script: &[u8]) -> bool {
-    const NAMES: &[&[u8]] = &[b"subprojects", b"allprojects", b"childProjects", b"beforeProject", b"afterProject", b"projectsEvaluated", b"evaluationDependsOn", b"findProject("];
-    // `project(":x") { … }`, `project(":x").…`, `configure(…)`; not `implementation(project(":x"))`.
-    let named = |at: usize| {
-        let rest = &script[at..];
-        let after = rest.iter().position(|&c| c == b')').map_or(&[][..], |end| rest[end + 1..].trim_ascii_start());
-        after.starts_with(b"{") || after.starts_with(b".")
+    const NAMES: &[&[u8]] = &[b"parent", b"Parent", b"istener", b"valuationDependsOn", b"getGradle", b"configure("];
+    const DEPENDENCIES: &[&[u8]] =
+        &[b"mplementation", b"api", b"Api", b"ompileOnly", b"untimeOnly", b"nnotationProcessor", b"kapt", b"ksp", b"lintChecks", b"lintPublish", b"testFixtures", b"latform", b"baselineProfile"];
+    let is_dependency = |at: usize| {
+        let before = script[..at].trim_ascii_end().strip_suffix(b"(");
+        let rest = script[at..].strip_prefix(b"project(").and_then(|rest| Some(&rest[rest.iter().position(|&c| c == b')')? + 1..]));
+        before.is_some_and(|b| DEPENDENCIES.iter().any(|name| b.ends_with(name)) || b.ends_with(b"\"")) && rest.is_some_and(|rest| rest.starts_with(b")"))
     };
-    NAMES.iter().any(|name| contains(script, name)) || contains(script, b"configure(") || super::target_sdk::words(script, b"project(").any(named)
+    let mut projects = super::target_sdk::words(script, b"roject").map(|end| end - b"roject".len());
+    // `gradle.allprojects { … }`, not `org.gradle.api.JavaVersion`.
+    let mut gradle = super::target_sdk::words(script, b"gradle.").map(|end| &script[..end - b"gradle.".len()]);
+    NAMES.iter().any(|name| contains(script, name)) || gradle.any(|before| !before.ends_with(b"org.")) || projects.any(|at| at == 0 || !is_dependency(at - 1))
 }
 
-/// Whether a script (of the module in `dir`) applies one that greenlight does not read for the build
-/// (`UnreadBuild`): `apply(from = …)` of anything but a literal path to a Gradle script there.
-fn applies_unseen(script: &[u8], root: &Path, dir: &str) -> bool {
-    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
-    super::target_sdk::words(script, b"apply").any(|at| {
-        let before = at.checked_sub(6).map(|b| script[b]);
-        let rest = script[at..].trim_ascii_start();
-        // Another word, or Kotlin's `x.apply { … }`.
-        if script.get(at).is_some_and(|&c| word(c)) || before.is_some_and(word) || before == Some(b'.') && rest.starts_with(b"{") {
-            return false;
-        }
-        let call = first_line(rest);
-        match super::target_sdk::words(call, b"from").count() {
-            // A block, or arguments on the lines that follow, may say it.
-            0 => return rest.starts_with(b"{") || call.trim_ascii_end().ends_with(b"("),
-            1 => {}
-            _ => return true,
-        }
-        let Some((before, path)) = first_string(call) else { return true };
-        let of_root = ["$rootDir/", "${rootDir}/", "${rootProject.projectDir}/"].iter().find_map(|prefix| path.strip_prefix(prefix));
-        let dir = if of_root.is_some() || contains(before, b"root") { "" } else { dir };
-        read_path(dir, of_root.unwrap_or(path)).is_none_or(|path| !(path.ends_with(".gradle") || path.ends_with(".gradle.kts")) || !root.join(path).is_file())
-    })
-}
-
-/// Whether the settings include a build whose sources greenlight does not read for the build's: one
-/// outside the root, or that has no settings script by which to know it.
-fn includes_unseen(settings: &[u8], root: &Path) -> bool {
-    super::target_sdk::words(settings, b"includeBuild").any(|at| {
-        let dir = first_string(first_line(&settings[at..])).and_then(|(_, path)| read_path("", path));
-        !dir.is_some_and(|dir| ["settings.gradle.kts", "settings.gradle"].iter().any(|name| root.join(&dir).join(name).is_file()))
-    })
-}
-
-fn first_line(text: &[u8]) -> &[u8] {
-    &text[..text.iter().position(|&c| c == b'\n').unwrap_or(text.len())]
-}
-
-/// The first string of a line, and what is before it.
-fn first_string(line: &[u8]) -> Option<(&[u8], &str)> {
-    let mut parts = line.split(|c| matches!(c, b'"' | b'\''));
-    let before = parts.next()?;
-    Some((before, std::str::from_utf8(parts.next()?).ok()?))
-}
-
-/// A path from `dir`, as one from the root, when `UnreadBuild` reads what is there: below the root
-/// and in none of the directories it leaves out.
-fn read_path(dir: &str, path: &str) -> Option<String> {
-    let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
-    for part in path.split('/').filter(|part| !matches!(*part, "" | ".")) {
-        if part == ".." {
-            parts.pop()?;
-        } else {
-            parts.push(part);
-        }
-    }
-    let skipped = |part: &&str| part.starts_with('.') || *part == "src" || crate::engine::SKIP_DIRS.contains(part);
-    (!path.starts_with('/') && !parts.iter().any(skipped)).then(|| parts.join("/"))
+/// Whether a script puts a library on the classpath of the build whose functions may set a level.
+fn has_libraries(script: &[u8]) -> bool {
+    const KNOWN: &[&[u8]] = &[b"(\"com.android.tools", b"(\"org.jetbrains.kotlin:", b"(\"com.google.", b"(\"androidx."];
+    super::target_sdk::words(script, b"classpath").any(|at| !KNOWN.iter().any(|known| script[at..].starts_with(known)))
 }
 
 /// What a file of the build may set Java's source level to.
@@ -490,41 +436,78 @@ mod tests {
     }
 
     #[test]
-    fn projects_the_settings_are_certain_to_include() {
-        let included = |settings: &str| includes(settings, "app");
+    fn projects_of_settings_greenlight_knows_all_of() {
         for s in [
             "include(\":app\")",
             "include(\"app\", \":lib\")",
             "include ':lib',\n    ':app'",
             "include(\n    \":lib\", // it\n    \":app\",\n)",
-            "if (x) include(\":lib\")\ninclude(\":app\")",
-            "if (x) {\n    include(\":lib\")\n}\ninclude(\":app\")",
-            "val s = \"}{(\" + '{' + \"\"\"{\"\\\"\"\"\ninclude(\":app\")",
-            "File(\"x\").list()!!.forEach { include(it) }\ninclude(\":app\")",
+            "include(\":lib\"); include(\":app\")",
+            "rootProject.name = \"}{(\" + '{' + \"\"\"{\"\\\"\"\"\ninclude(\":app\")",
+            "import org.gradle.api.initialization.resolve.RepositoriesMode\npluginManagement {\n    includeBuild(\"logic\")\n}\ninclude(\":app\")",
+            "plugins {\n    id(\"com.gradle.develocity\") version \"4.0\"\n    id 'com.android.settings'\n}\nenableFeaturePreview(\"X\")\ninclude(\":app\")",
             "include(\":a:b\")\nproject(\":a:b\").projectDir = file(\"app\")",
             "include(\":app:lib\")",
         ] {
-            assert!(included(s), "{s}");
+            assert!(project_dirs(s).is_some_and(|dirs| dirs.iter().any(|d| d == "app")), "{s}");
+        }
+        assert_eq!(project_dirs("rootProject.name = \"x\""), Some(vec![String::new()]));
+        for s in ["include(\":lib:app\")", "// include(\":app\")\ninclude(\":lib\")", "include(\":app\")\nproject(\":app\").projectDir = file(\"other\")"] {
+            assert!(project_dirs(s).is_some_and(|dirs| !dirs.iter().any(|d| d == "app")), "{s}");
         }
         for s in [
-            "",
-            "include(\":lib:app\")",
-            "// include(\":app\")",
-            "/* include(\":app\") */",
             "if (x) include(\":app\")",
-            "if (x)\n\n    include(\":app\")",
-            "if (x) include(\":lib\") else\n    include(\":app\")",
-            "if (x) {\n    include(\":app\")\n}",
+            "if (x) {\n} else if (y)\n    include(\":app\")",
             "x?.let { include(\":app\") }",
-            "listOf(\"app\").forEach { include(it) }",
+            "x ?:\n    include(\":app\")",
+            "listOf(\"app\").forEach { include(it) }\ninclude(\":app\")",
             "val skipped = listOf(\"app\")",
             "include(\":lib\"); if (x) include(\":app\")",
             "include(\":$app\")",
-            "include(\":app\")\nproject(\":app\").projectDir = file(\"other\")",
-            "include(\":app\")\nif (x) {\n    project(\":app\").projectDir = file(\"other\")\n}",
+            "include(\":app\".substring(2))",
+            "if (!all) return\ninclude ':app'",
+            "fun include(path: String) {}\ninclude(\":app\")",
+            "import com.example.include\ninclude(\":app\")",
+            "include(\":app\")\nproject(\":app\").setProjectDir(file(\"other\"))",
+            "include(\":app\")\nproject(\":app\").projectDir = file(\"app\").resolve(\"x\")",
+            "include(\":app\")\nproject(\":app\").buildFileName = \"app.gradle.kts\"",
             "include(\":app\")\nrootProject.children.forEach { it.projectDir = file(\"x\") }",
+            "plugins {\n    id(\"com.example.projects\") version \"1\"\n}\ninclude(\":app\")",
+            "plugins {\n    alias(x)\n}\ninclude(\":app\")",
+            "pluginManagement { }.also { x() }\ninclude(\":app\")",
+            "include(\":app\"",
+            "def re = /\"/\ninclude ':app'",
         ] {
-            assert!(!included(s), "{s}");
+            assert_eq!(project_dirs(s), None, "{s}");
+        }
+    }
+
+    #[test]
+    fn plugins_greenlight_knows() {
+        for s in ["", "plugins {\n    id(\"x\") version \"1\" apply false // it\n    alias(libs.plugins.x)\n    `java-library`\n}", "plugins { java; kotlin(\"jvm\") }"] {
+            assert!(knows_plugins(s), "{s}");
+        }
+        for s in ["plugins {\n    id(libs.plugins.x.get().pluginId)\n}", "plugins {\n    `example-library`\n}", "plugins {\n    if (x) id(\"y\")\n}", "plugins {\n    example\n}"] {
+            assert!(!knows_plugins(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn scripts_that_may_set_up_other_projects() {
+        for s in ["", "implementation(project(\":x\"))\ntestImplementation(platform(project(\":x\")))", "\"probe\"(project(\":x\"))", "implementation(libs.x)", "import org.gradle.api.JavaVersion"] {
+            assert!(!configures_others(s.as_bytes()), "{s}");
+        }
+        for s in [
+            "project(\":x\") {",
+            "val x = project(\":x\")\nx.afterEvaluate {",
+            "with(project(\":x\")) {",
+            "listOf(project(\":x\")).forEach {",
+            "project.getSubprojects().forEach {",
+            "subprojects {",
+            "parent!!.extensions",
+            "gradle.addListener(x)",
+        ] {
+            assert!(configures_others(s.as_bytes()), "{s}");
         }
     }
 

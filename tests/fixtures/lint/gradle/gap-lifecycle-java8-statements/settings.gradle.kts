@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "fixture"
-include(":app", ":file")
+include(":app", ":file", ":scope")

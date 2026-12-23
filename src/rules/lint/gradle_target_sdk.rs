@@ -253,13 +253,13 @@ const KNOWN_PLUGINS: &[&str] = &[
     "kotlin-parcelize",
 ];
 
-fn is_known_plugin(id: &str) -> bool {
+pub(super) fn is_known_plugin(id: &str) -> bool {
     KNOWN_PLUGINS.iter().any(|known| id == *known || known.ends_with('.') && id.starts_with(known))
 }
 
 /// Whether a script may apply what greenlight does not follow: the word `apply` but for `apply false`
 /// and `apply(plugin = "…")` of a known plugin.
-fn may_apply_another(script: &[u8]) -> bool {
+pub(super) fn may_apply_another(script: &[u8]) -> bool {
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     words(script, b"apply").any(|at| {
         let rest = script[at..].trim_ascii_start();
@@ -279,7 +279,7 @@ fn mentions_projects(script: &[u8]) -> usize {
 
 /// Whether the settings may have a module, an included build or a catalog outside the root, where
 /// greenlight does not look, or are in part another script's.
-fn reaches_outside(settings: &[u8]) -> bool {
+pub(super) fn reaches_outside(settings: &[u8]) -> bool {
     [&b"includeFlat"[..], b"../", b"/..\"", b"\"..\"", b".parent", b"getParent"].iter().any(|name| super::contains(settings, name)) || may_apply_another(settings)
 }
 
@@ -302,7 +302,7 @@ fn takes_files_unseen(script: &[u8]) -> bool {
 }
 
 /// Where each occurrence of `word` in a script ends.
-fn words<'s>(script: &'s [u8], word: &'s [u8]) -> impl Iterator<Item = usize> + 's {
+pub(super) fn words<'s>(script: &'s [u8], word: &'s [u8]) -> impl Iterator<Item = usize> + 's {
     script.windows(word.len()).enumerate().filter(move |(_, w)| *w == word).map(move |(at, _)| at + word.len())
 }
 

@@ -34,11 +34,10 @@
 //!   the merger's records. Outside Gradle lint merges the manifest itself, and for many ordinary
 //!   manifests (any `<intent-filter>`, a keyed element without its key, two different elements
 //!   with one key, `tools:node="removeAll"`, …) those records are lost: lint then reports a
-//!   `UniquePermission` with no line and a `DataExtractionRules` at the `<application` tag. A
-//!   manifest is sorted into one of those two cases by what was measured with lint 9.6
-//!   (`merge_state`); one with constructs whose effect was not measured is not decided for these
-//!   two issues. In a Gradle build the build's merger records are used and the findings go to
-//!   the attribute.
+//!   `UniquePermission` with no line and a `DataExtractionRules` at the `<application` tag. Which
+//!   of the two becomes of a manifest is `manifest_merger::merge_state`; one it cannot tell is not
+//!   decided for these two issues. In a Gradle build the build's merger records are used and the
+//!   findings go to the attribute.
 //! - *Which densities does the build keep?* `MipmapIcons` is only for a project whose variant's
 //!   `resourceConfigurations` name one (`Project.getApplicableDensities`), so never outside
 //!   Gradle. greenlight has them from the module's `build.gradle.kts` or the model
@@ -54,6 +53,7 @@ use crate::rules::prelude::*;
 use std::borrow::Cow;
 
 use super::foreground_service_permission::{target_of, CLI};
+use super::manifest_merger::merge_state;
 
 pub const IMPLEMENTED: bool = true;
 
@@ -298,6 +298,9 @@ const P_SEQ_SHIFT: u32 = 8;
 const A_WATCH_FACE_PROPERTY: u64 = 1;
 /// No attributes and no content at all: what the manifest merger injects, and lint skips.
 const A_EMPTY: u64 = 2;
+/// The root's first node, without white space before it: lint does not find its element again
+/// when its own merge loses the records.
+const A_FIRST_NODE: u64 = 4;
 
 #[derive(Default)]
 pub struct Check;
@@ -528,6 +531,9 @@ impl LintCheck for Check {
             }
             if f.children(application).any(|c| f.name(c) == b"property" && android_value(f, c, b"name").as_ref() == b"com.google.wear.watchface.format.version") {
                 flags |= A_WATCH_FACE_PROPERTY;
+            }
+            if el.start == f.elem(root).open_end {
+                flags |= A_FIRST_NODE;
             }
             out.fact(APPLICATION, application, el.name_start, b"", b"", b"", flags);
             let (line, col) = f.line_col(el.start);
@@ -940,7 +946,7 @@ fn merged_application<'p>(p: &'p Project, out: &mut ProjectSink, manifest_of: &d
             let wff = app.n & A_WATCH_FACE_PROPERTY != 0 || watch_faces.iter().any(|w| p.module(w.file) == u32::MAX);
             let place = if m.n & M_MERGE_CLEAN != 0 {
                 Some(false)
-            } else if m.n & M_MERGE_LOST != 0 {
+            } else if m.n & M_MERGE_LOST != 0 && app.n & A_FIRST_NODE == 0 {
                 Some(true)
             } else {
                 None
@@ -1096,162 +1102,6 @@ fn permissions(f: &XmlFile, root: u32, out: &mut Sink) {
         out.fact(PERMISSION, e, first.name_start, &name, b"", b"", group | seq << P_SEQ_SHIFT);
         seq += 1;
     }
-}
-
-/// Whether lint's own manifest merge (outside Gradle) keeps the records that map merged nodes to
-/// the source: `Some(true)` when it does, `Some(false)` when it loses them, `None` when the
-/// manifest has something whose effect was not measured.
-///
-/// The records are lost when the merger reports an error (lint then falls back to a document
-/// without them, and a finding on an attribute lands on its element). Measured with lint 9.6:
-/// lost with `tools:node="removeAll"`, another `tools:node` value than merge/replace/remove,
-/// `tools:selector`, a `tools:replace` of an attribute the element does not have or a
-/// `tools:remove` of one it has, an element of a type the merger keys by an attribute without it
-/// (an `<action>` or `<category>` of an intent filter without a name, an `<intent-filter>` with no
-/// child element), two elements with one key that differ, and an `<activity>`,
-/// `<activity-alias>`, `<service>` or `<receiver>` of the `<application>` with an
-/// `<intent-filter>` and no `android:exported` when the manifest's target level is above 30
-/// (`ManifestMerger2.checkExportedDeclaration`). Kept with none of those in a manifest of only
-/// the elements below.
-pub(super) fn merge_state(f: &XmlFile, root: u32) -> Option<bool> {
-    let mut unknown = false;
-    let (mut applications, mut uses_sdks) = (0, 0);
-    for e in f.elems() {
-        let tag = f.name(e);
-        for a in f.attrs(e) {
-            if f.attr_ns_uri(e, a) != Some(TOOLS_URI) {
-                continue;
-            }
-            let value = f.value(a);
-            match f.local(a) {
-                b"ignore" | b"targetApi" => {}
-                b"node" => match value.as_ref() {
-                    b"merge" | b"replace" | b"remove" => {}
-                    _ => return Some(false),
-                },
-                b"selector" => return Some(false),
-                b"replace" | b"remove" => {
-                    let want = f.local(a) == b"replace";
-                    for name in value.split(|&b| b == b',') {
-                        let name = java_trim(name);
-                        if f.attr(e, name).is_some() != want {
-                            return Some(false);
-                        }
-                    }
-                }
-                _ => unknown = true,
-            }
-        }
-        if e == root {
-            continue;
-        }
-        let in_filter = || f.parent(e).is_some_and(|p| f.name(p) == b"intent-filter");
-        let key: &[&[u8]] = match tag {
-            // Keyed by its actions and categories (and data); with no child element it has no
-            // key. Two alike are not an error, whatever they hold.
-            b"intent-filter" => {
-                if !f.elem(e).has_child_elems {
-                    return Some(false);
-                }
-                &[]
-            }
-            b"action" | b"category" if in_filter() => &[b"name"],
-            b"data" if in_filter() => &[],
-            b"application" => {
-                applications += 1;
-                &[]
-            }
-            b"uses-sdk" => {
-                uses_sdks += 1;
-                &[]
-            }
-            b"supports-screens" | b"profileable" | b"queries" => &[],
-            // Keyed by a resolver of its own, measured only with a name.
-            b"provider" => {
-                if android(f, e, b"name").is_none() {
-                    unknown = true;
-                }
-                &[]
-            }
-            b"uses-feature" => &[b"name", b"glEsVersion"],
-            b"activity" | b"activity-alias" | b"service" | b"receiver" | b"uses-permission" | b"uses-permission-sdk-23" | b"permission" | b"permission-group"
-            | b"permission-tree" | b"meta-data" | b"uses-library" | b"package" | b"property" => &[b"name"],
-            // Elements of the merger's model whose effect was not measured.
-            b"manifest" | b"action" | b"category" | b"data" | b"intent" | b"compatible-screens" | b"screen" | b"grant-uri-permission" | b"path-permission" | b"instrumentation"
-            | b"key-sets" | b"module" | b"original-package" | b"restrict-update" | b"protected-broadcast" | b"nav-graph" | b"processes" | b"sdk-library"
-            | b"supports-gl-texture" | b"uses-configuration" | b"purpose" | b"general-purpose" | b"specific-purpose" | b"uses-sdk-library" | b"attribution"
-            | b"allow-component-access" => {
-                unknown = true;
-                &[]
-            }
-            // Anything else is no element of the merger's model (measured with one).
-            t if t.contains(&b':') => {
-                unknown = true;
-                &[]
-            }
-            _ => &[],
-        };
-        if key.is_empty() {
-            continue;
-        }
-        let key_of = |el: u32| key.iter().find_map(|k| android(f, el, k).map(|a| f.value(a)).filter(|v| !v.is_empty()));
-        let Some(k) = key_of(e) else { return Some(false) };
-        // An earlier sibling with the same key: the same element twice is a warning, two that
-        // differ an error.
-        let Some(parent) = f.parent(e) else { continue };
-        for s in f.children(parent).take_while(|&s| s != e) {
-            if f.name(s) != tag || key_of(s).as_deref() != Some(k.as_ref()) {
-                continue;
-            }
-            if f.elem(s).has_child_elems || f.elem(e).has_child_elems {
-                unknown = true;
-            } else if !same_attributes(f, s, e) {
-                return Some(false);
-            }
-        }
-    }
-    // `checkExportedDeclaration`: the target level is the `<uses-sdk>`'s `targetSdkVersion`, else
-    // its `minSdkVersion`, else 1. A codename or another value is not decided here.
-    let target = || -> Option<u32> {
-        let Some(uses_sdk) = f.elems().find(|&e| f.name(e) == b"uses-sdk") else { return Some(1) };
-        if uses_sdks > 1 || f.parent(uses_sdk) != Some(root) {
-            return None;
-        }
-        let Some(a) = android(f, uses_sdk, b"targetSdkVersion").or_else(|| android(f, uses_sdk, b"minSdkVersion")) else { return Some(1) };
-        let v = f.value(a);
-        if v.is_empty() || !v.iter().all(u8::is_ascii_digit) {
-            return None;
-        }
-        std::str::from_utf8(&v).ok()?.parse().ok()
-    };
-    let application = f.children(root).find(|&c| f.name(c) == b"application");
-    let needs_exported = application.is_some_and(|app| {
-        f.children(app).any(|c| {
-            matches!(f.name(c), b"activity" | b"activity-alias" | b"service" | b"receiver")
-                && f.children(c).any(|i| f.name(i) == b"intent-filter")
-                && android(f, c, b"exported").is_none()
-        })
-    });
-    if needs_exported {
-        match target() {
-            Some(t) if t > 30 => return Some(false),
-            Some(_) => {}
-            None => unknown = true,
-        }
-    }
-    if unknown || applications > 1 || uses_sdks > 1 {
-        None
-    } else {
-        Some(true)
-    }
-}
-
-/// The same attributes with the same values, in any order; `tools:` attributes (instructions to
-/// the merger) do not count.
-fn same_attributes(f: &XmlFile, a: u32, b: u32) -> bool {
-    let own = |e: u32| -> Vec<&Attr> { f.attrs(e).iter().filter(|p| f.attr_ns_uri(e, p) != Some(TOOLS_URI)).collect() };
-    let (x, y) = (own(a), own(b));
-    x.len() == y.len() && x.iter().all(|p| y.iter().any(|q| f.attr_name(q) == f.attr_name(p) && f.value(q) == f.value(p)))
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {

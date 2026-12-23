@@ -1316,6 +1316,21 @@ impl<'a> Sem<'a> {
         Ok(Some(Cand { sig: s.sig, env: s.env, recv: Some(t.clone()) }))
     }
 
+    /// Whether `name(…)` on a `t` without a member of that name may be of the Java getter's property
+    /// `name` (`deque.first()`, of `getFirst()`): an extension `invoke` in scope is of its type. The
+    /// compiler takes that before an extension `name`.
+    fn may_invoke_accessor(&mut self, t: &Ty, n: &str) -> bool {
+        let (exts, _) = self.exts(b"invoke");
+        // The standard library's is of a `DeepRecursiveFunction`.
+        let invokes: Vec<&Arc<Sig>> = exts.iter().filter(|e| e.kind == SigKind::Fun && !e.owner.starts_with("kotlin")).collect();
+        if invokes.is_empty() {
+            return false;
+        }
+        let Ok(Some(getter)) = self.java_accessor_of(t, n, false) else { return false };
+        let t = ty::erase_params(&subst(&getter.sig.ret, &getter.env));
+        invokes.iter().any(|e| !matches!(self.ext_applies(e, &t), Tri::No))
+    }
+
     /// The type of `recv.name`.
     fn selector_type(&mut self, recv: u32, sel: u32) -> Ty {
         let f = self.f;
@@ -1380,6 +1395,10 @@ impl<'a> Sem<'a> {
             let getters: Vec<&Mem> = gm.iter().filter(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty() && m.sig.decl.is_none() && m.sig.flags & flag::STATIC == 0).collect();
             if let Some(g) = getters.first() {
                 if self.is_java(&g.sig.owner) {
+                    // The project's override of it, where there is one, may narrow the type (not an `int`).
+                    let narrows = !matches!(&g.sig.ret, Ty::Class { fq, null: Null::NotNull, .. } if super::flow::FINAL_BUILTINS.contains(&&**fq));
+                    let read = gm.iter().find(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty()).filter(|m| narrows && m.sig.decl.is_some());
+                    let g = read.unwrap_or(g);
                     return ty::erase_params(&subst(&g.sig.ret, &g.env));
                 }
             }
@@ -1901,6 +1920,9 @@ impl<'a> Sem<'a> {
                         return self.property_invoke(&mems, n, &shape);
                     }
                     let members: Vec<Cand> = mems.into_iter().filter(|m| m.sig.flags & flag::STATIC == 0 && m.sig.recv.is_none()).map(|m| Cand { sig: m.sig, env: m.env, recv: Some(t.clone()) }).collect();
+                    if members.is_empty() && self.may_invoke_accessor(&t, n) {
+                        return Err(self.why(Why::Unsupported));
+                    }
                     match self.receiver_exts(call, name, &t) {
                         Ok(exts) => {
                             out.extend(members);
@@ -2335,6 +2357,9 @@ impl<'a> Sem<'a> {
                     }
                     // A data class's own `copy` is not among its members here, and may be meant.
                     if n == "copy" && self.is_data(&r) {
+                        return Err(self.why(Why::Unsupported));
+                    }
+                    if here.is_empty() && self.may_invoke_accessor(&r.ty, n) {
                         return Err(self.why(Why::Unsupported));
                     }
                     // A nested class of the receiver's class, called as a constructor.

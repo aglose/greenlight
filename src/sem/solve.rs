@@ -849,6 +849,30 @@ impl<'a> Sem<'a> {
         Some(j)
     }
 
+    /// `fix` for a variable of the declared bounds `bounds`, which matter where nothing but an
+    /// expected type says what it is: `val c: Context = getApplication()`, of a `T : Application`,
+    /// is an `Application`. With each bound, whether it names one of the variables.
+    fn fix_in_bounds(&mut self, v: &Var, bounds: &[(Ty, bool)], in_ret: Occ, expect: bool) -> Option<Ty> {
+        let mut t = self.fix(v, in_ret, expect)?;
+        if v.eq.is_some() || !v.low.is_empty() {
+            return Some(t);
+        }
+        for (b, open) in bounds.iter().filter(|(b, _)| !ty::is_class(b, "kotlin.Any")) {
+            // Another parameter, or a class that is not known.
+            let (Some(bound), Some(fq)) = (ty::fq_of(b), ty::fq_of(&t).map(str::to_string)) else { return None };
+            let within = self.as_super(&t, bound);
+            if matches!(within, Ok(Some(_))) {
+                continue;
+            }
+            match self.as_super(b, &fq) {
+                Ok(Some(_)) if !open => t = ty::with_null(b.clone(), null_of(&t)),
+                Err(()) if within == Ok(None) => {}
+                _ => return None,
+            }
+        }
+        Some(t)
+    }
+
     /// The candidate's environment: the class's type arguments it was found with, and its own
     /// type parameters as the call binds them. With `lambdas`, the results of lambda arguments
     /// count too; without, the parameters are bound as they are when the lambdas' parameters
@@ -1017,14 +1041,16 @@ impl<'a> Sem<'a> {
         };
         // The variables the lambdas' parameters need are fixed before the lambdas are analysed.
         let mut fixed: Vec<Option<Ty>> = vec![None; n];
+        let bounds: Vec<Vec<(Ty, bool)>> = own.iter().map(|v| sig.bounds.iter().filter(|(n, _)| **n == **v).map(|(_, b)| (subst(b, &class_env), s.mentions(b))).collect()).collect();
         for j in 0..n {
             if needed[j] || !lambdas {
                 let o = self.occ(&s, j, &ret, Variance::Out);
                 let v = std::mem::take(&mut s.vars[j]);
-                fixed[j] = self.fix(&v, o, expect);
+                fixed[j] = self.fix_in_bounds(&v, &bounds[j], o, expect);
                 s.vars[j] = v;
             }
         }
+        let mut nothing: Vec<usize> = Vec::new();
         if lambdas && !shapes.is_empty() {
             let early: Env = (0..n).filter(|&j| needed[j]).filter_map(|j| fixed[j].clone().map(|t| (s.vars[j].name.clone(), t))).collect();
             for (l, _, ret) in &shapes {
@@ -1045,7 +1071,7 @@ impl<'a> Sem<'a> {
                             _ => s.spoil(&r),
                         }
                     }
-                    Value::Nothing => {}
+                    Value::Nothing => nothing.extend(if let Ty::Param { name, .. } = &r { s.find(name) } else { None }),
                     Value::Unknown => s.spoil(&r),
                 }
             }
@@ -1060,12 +1086,16 @@ impl<'a> Sem<'a> {
             }
             wv.bad |= bad;
         }
+        // Said by nothing but a lambda that returns: a `Nothing`, not the type expected.
+        for v in nothing {
+            s.vars[v].bad |= s.vars[v].low.is_empty() && s.vars[v].eq.is_none();
+        }
         if lambdas {
             for j in 0..n {
                 if !needed[j] {
                     let o = self.occ(&s, j, &ret, Variance::Out);
                     let v = std::mem::take(&mut s.vars[j]);
-                    fixed[j] = self.fix(&v, o, expect);
+                    fixed[j] = self.fix_in_bounds(&v, &bounds[j], o, expect);
                     s.vars[j] = v;
                 }
             }

@@ -6,9 +6,11 @@ use crate::rules::Origin;
 
 /// (origin, rule set or category, id, on by default, why greenlight does not run it).
 pub static NOT_PORTED: &[(Origin, &str, &str, bool, &str)] = &[
-    (Origin::Lint, "Correctness", "Aligned16KB", true, "needs bytecode or binary files"),
-    (Origin::Lint, "Correctness", "InvalidPackage", false, "ClassScanner on Scope.JAVA_LIBRARY_SCOPE only (reports on external .jar libraries, 0 findings on source files)"),
-    (Origin::Lint, "Security", "TrulyRandom", true, "ClassScanner on Scope.CLASS_FILE_SCOPE only (reports on compiled .class bytecode, 0 findings on source files)"),
+    // One finding per package, at the first jar on the runtime classpath whose classes use it: a path in
+    // the Gradle cache, or a jar of the project's own with the machine's path of it in the message.
+    (Origin::Lint, "Correctness", "InvalidPackage", false, "reported at a jar, not at a source file: in the Gradle cache, or a local jar whose message names its absolute path"),
+    // See docs/KNOWN-GAPS.md for what lint was measured to report.
+    (Origin::Lint, "Security", "TrulyRandom", true, "one finding per module with a minSdk of 18 or less, at the first call in the order of its compiled classes, generated and Java ones included"),
 ];
 
 #[cfg(test)]

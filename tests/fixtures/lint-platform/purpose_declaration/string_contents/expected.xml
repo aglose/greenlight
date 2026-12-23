@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: empty (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_empty&quot; android:purposeString=&quot;@string/empty&quot; />"
+        errorLine2="                                                                   ~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="7"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: closed (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_closed&quot; android:purposeString=&quot;@string/closed&quot; />"
+        errorLine2="                                                                    ~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="8"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: spaces (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_spaces&quot; android:purposeString=&quot;@string/spaces&quot; />"
+        errorLine2="                                                                    ~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="9"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: quoted (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_quoted&quot; android:purposeString=&quot;@string/quoted&quot; />"
+        errorLine2="                                                                    ~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="10"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: escaped (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_escaped&quot; android:purposeString=&quot;@string/escaped&quot; />"
+        errorLine2="                                                                     ~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="11"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: nbsp (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_nbsp&quot; android:purposeString=&quot;@string/nbsp&quot; />"
+        errorLine2="                                                                  ~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="12"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: nbsp_escaped (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_nbsp_escaped&quot; android:purposeString=&quot;@string/nbsp_escaped&quot; />"
+        errorLine2="                                                                          ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="13"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: quoted_long (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_quoted_long&quot; android:purposeString=&quot;@string/quoted_long&quot; />"
+        errorLine2="                                                                         ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="17"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: emoji (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_emoji&quot; android:purposeString=&quot;@string/emoji&quot; />"
+        errorLine2="                                                                   ~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="19"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: markup (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_markup&quot; android:purposeString=&quot;@string/markup&quot; />"
+        errorLine2="                                                                    ~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="21"
+            column="69"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: only_markup (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_only_markup&quot; android:purposeString=&quot;@string/only_markup&quot; />"
+        errorLine2="                                                                         ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="22"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: cdata (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_cdata&quot; android:purposeString=&quot;@string/cdata&quot; />"
+        errorLine2="                                                                   ~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="23"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: xliff (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_xliff&quot; android:purposeString=&quot;@string/xliff&quot; />"
+        errorLine2="                                                                   ~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="24"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: comment (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_comment&quot; android:purposeString=&quot;@string/comment&quot; />"
+        errorLine2="                                                                     ~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="26"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: item (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_item&quot; android:purposeString=&quot;@string/item&quot; />"
+        errorLine2="                                                                  ~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="28"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: dotted.name (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_dotted.name&quot; android:purposeString=&quot;@string/dotted.name&quot; />"
+        errorLine2="                                                                         ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="32"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: untranslated (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_untranslated&quot; android:purposeString=&quot;@string/untranslated&quot; />"
+        errorLine2="                                                                          ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="33"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: suppressed (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_suppressed&quot; android:purposeString=&quot;@string/suppressed&quot; />"
+        errorLine2="                                                                        ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="34"
+            column="73"/>
+    </issue>
+
+</issues>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="test.pkg">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="46" />
+    <!-- größe --><uses-permission android:name='USE_FOO' /> <uses-permission
+        android:name = "S1"
+	android:purposeString = 'text'/>
+    <uses-permission android:name="S2" android:label="é😀ö" android:purposeString="@string/bad" /><uses-permission android:name="S3" android:label="é😀ö" android:purposeString="te&amp;xt" />
+    <uses-permission
+        android:label="a
+b" android:purposeString="x"
+        android:name="S4"
+        >
+        <!-- c -->
+    </uses-permission>
+	<uses-permission android:name="S5"/>
+    <application android:label="x" />
+</manifest>

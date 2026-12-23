@@ -1,0 +1,4 @@
+plugins { id "com.android.library" }
+android { namespace "test.both"; compileSdk 37; defaultConfig { minSdk 24 }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17 }
+  lint { checkOnly "LifecycleAnnotationProcessorWithJava8"; abortOnError false; xmlReport true } }

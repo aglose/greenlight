@@ -14,9 +14,9 @@ Measured on this branch, release build, 12 cores:
 | Element X | 4,462 Kotlin, 2,538 XML, 281 Gradle | 501k | 0.38 to 0.51 s | 1.2 s | 262 MB |
 | Large app (from #27) | about 12k Kotlin | | about 2 s | | |
 
-What is missing (`greenlight rules --unported`, 35 entries after #80–#125, #64, #144, Batch 3,
+What is missing (`greenlight rules --unported`, 30 entries after #80–#125, #64, #144, Batch 3,
 `Deprecation` and the lint 9.6 batch below, all of them lint; it was 377 when this plan was written;
-1,011 rules are ported: 630 lint, 279 detekt, 102 ktlint):
+1,018 rules are ported: 637 lint, 279 detekt, 102 ktlint):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,
@@ -31,18 +31,18 @@ What is missing (`greenlight rules --unported`, 35 entries after #80–#125, #64
   `Deprecation` last, as the certain subset of the compiler's `DEPRECATION`: calls and type
   references of project declarations and Java libraries; what it leaves to detekt is in
   `docs/KNOWN-GAPS.md`).
-- **lint**: 35 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
+- **lint**: 30 issues (down from 66 after #144 ported the 11 typed compose runtime checks,
   `WrongSdkInt`, `MissingExplicitUriGrant`, `ThreadConstraint`, `StaticInitializerThreadConstraint`
   and `CompileTimeConstant`, and #45 partially ported `Immutable`, against the lint 9.6 oracle,
   `MemberExtensionConflict` its certain subset after, and `CoreLibDesugaringV1`,
   `SimilarGradleDependency` and `UElementAsPsi` (#50) were ported; then the lint 9.6 batch: `GuardedBy`, `ReflectionAnnotation`, `MipmapIcons`,
   `BomWithoutPlatform`, `GradleDeprecatedConfiguration`, `InstantAppCall`, `CoilErrorFunction`, `ExpiredTargetSdkVersion`,
-  `ExpiringTargetSdkVersion`, `FragmentGradleConfiguration`, `TestManifestGradleConfiguration` and
-  `MissingKeepAnnotationPlugin` from this list, and 23
-  issues of library `lint.jar`s that were not on it; 630 ported). The 35 are triaged by blocker in
-  `docs/CI-PARITY-PLAN.md` (B1.2): 12 need network or external data, 3 AGP build state or
-  build-script-only, 6 Java-only, 4 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 SDK-data,
-  2 other. All feasible lint-8.9-verifiable
+  `ExpiringTargetSdkVersion`, `FragmentGradleConfiguration`, `TestManifestGradleConfiguration`,
+  `MissingKeepAnnotationPlugin`, `Aligned16KB`, `GlobalOptionInConsumerRules`, `LifecycleAnnotationProcessorWithJava8`,
+  `MissingPurpose` and `InvalidPurposeString` from this list, and 25
+  issues of library `lint.jar`s that were not on it; 637 ported). The 30 are triaged by blocker in
+  `docs/CI-PARITY-PLAN.md` (B1.2): 12 need network or external data, 1 AGP build state,
+  6 Java-only, 3 bytecode/library-only, 3 IDE-only, 3 Groovy-only, 2 other. All feasible lint-8.9-verifiable
   type checks from
   `CheckResult`, `UseCheckPermission`, `Range`, `WrongConstant`, `RestrictedApi`, `VisibleForTests`,
   `SetTextI18n`, `UnspecifiedRegisterReceiverFlag`, `UnusedAttribute`, `InlinedApi`, `NewApi`, `ResourceType`,
@@ -406,8 +406,8 @@ Each closes an issue on its own.
   tool's own semantics; unmatched entries of unported rules kept in a pending section.
 - **#19, first half** file sizes and header bytes (image dimensions and format, ELF magic, key
   markers), read lazily in `finish`. Images: done in round 4 (`ConvertToWebp` in `#79`,
-  `ActivityIconColor` in `#112`, `VulnerableCordovaVersion` in `#120`; `InvalidPackage` `.jar`-only,
-  `TrulyRandom` `.class`-only, and `Aligned16KB` kept in `NOT_PORTED`). `src/image/` answers as `ImageIO`
+  `ActivityIconColor` in `#112`, `VulnerableCordovaVersion` in `#120`; `InvalidPackage` `.jar`-only
+  and `TrulyRandom` `.class`-only kept in `NOT_PORTED`). `src/image/` answers as `ImageIO`
   does (format by content, the size a reader states, `getRGB` pixels of PNG and GIF, JPEG as
   opaque, lint's WebP header) or says unknown; checked pixel for pixel against JDK 21 on 847
   files. `Project::read_files` reads each file once, on every core. Ported: IconExtension,

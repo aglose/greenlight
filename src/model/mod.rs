@@ -41,6 +41,14 @@
 //!                                             test fixtures on a main compile classpath), `classDir`
 //!                                             (a directory of classes on one); empty: none; absent:
 //!                                             not known (a model of greenlight 0.4.2 and before)
+//! variant-api   <what>                        of the module above, an application: what its variants
+//!                                             have that the other records do not say, most of it set
+//!                                             by `androidComponents` (a script's or any plugin's),
+//!                                             space-separated: `sdk` (a level, or a preview's),
+//!                                             `manifest` (a source, or a task that edits the merged
+//!                                             one), `res` (a source, or a string by `resValues`),
+//!                                             `libraries` (a variant without a manifest-set); empty:
+//!                                             nothing; absent: not known
 //! jvm-src-dir   <set>  <java|kotlin>  <path>  of the module above, one that is not Android's: a
 //!                                             source directory of its source set <set>, whether or
 //!                                             not it exists (absent in models before #186)
@@ -64,6 +72,10 @@
 //!                                             is on (`compileOptions.isCoreLibraryDesugaringEnabled`)
 //!                                             and its `coreLibraryDesugaring` dependencies
 //!                                             (`group:name:version`, space-separated; may be absent)
+//! java-source   <level>                       of the module above: its Java source level (`8`, `17`):
+//!                                             `compileOptions.sourceCompatibility`, or, in a module
+//!                                             that is not Android's and applies `com.android.lint`,
+//!                                             the `java` extension's (may be absent)
 //! failed        <project path and what> <why> something Gradle could not resolve: a configuration
 //!                                             (`:app debugRuntimeClasspath`), one of its
 //!                                             dependencies (`:app debugCompileClasspath: g:n:v`),
@@ -272,6 +284,9 @@ pub struct Module {
     /// (`ksp`, `kapt`, `annotationProcessor`, `dataBinding`, `viewBinding`, `aidl`, `renderScript`,
     /// `plugin:<id>`), `testFixtures`, `classDir` (see the `codegen` record); `None`: not known.
     pub codegen: Option<Vec<String>>,
+    /// What an application's variants have that the rest does not say: `sdk`, `manifest`, `res`,
+    /// `libraries` (see the `variant-api` record); `None`: not known.
+    pub variant_api: Option<Vec<String>>,
     /// Its external library manifests: the configuration's name and indices into `Model::lib_manifests`.
     pub manifests: Vec<(String, Vec<usize>)>,
     /// Its `manifestPlaceholders`, from `defaultConfig`, the build types and the product flavors.
@@ -290,6 +305,10 @@ pub struct Module {
     pub desugaring: Option<bool>,
     /// The `coreLibraryDesugaring` dependencies, as `group:name:version`.
     pub desugaring_libs: Vec<String>,
+    /// The Java source level lint goes by (`android.compileOptions.sourceCompatibility`, or the
+    /// `java` extension's where `com.android.lint` is applied), as the configured build has it;
+    /// `None` for any other module, or a model written before the `java-source` record.
+    pub java_source: Option<u32>,
     /// Android `sourceSets` directories and manifests (Java and Kotlin directories whether or not
     /// they exist, in models written since #186; the others only when they do).
     pub source_dirs: Vec<SourceDir>,
@@ -343,7 +362,7 @@ impl Module {
     }
 }
 
-fn norm_dir(d: &str) -> &str {
+pub(crate) fn norm_dir(d: &str) -> &str {
     let trimmed = d.trim_matches('/');
     if trimmed.is_empty() { "." } else { trimmed }
 }
@@ -714,6 +733,10 @@ impl Model {
                     let what: Vec<String> = f.get(1).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
                     m.modules.last_mut().ok_or_else(bad)?.codegen = Some(what);
                 }
+                "variant-api" => {
+                    let what: Vec<String> = f.get(1).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                    m.modules.last_mut().ok_or_else(bad)?.variant_api = Some(what);
+                }
                 "manifest-set" => {
                     let ids = parse_ids(f.get(2).copied().unwrap_or(""), m.lib_manifests.len()).ok_or_else(bad)?;
                     let name = field(1)?.to_string();
@@ -793,6 +816,10 @@ impl Model {
                     let md = m.modules.last_mut().ok_or_else(bad)?;
                     md.desugaring = Some(v);
                     md.desugaring_libs = f.get(2).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                }
+                "java-source" => {
+                    let v: u32 = field(1)?.parse().map_err(|_| bad())?;
+                    m.modules.last_mut().ok_or_else(bad)?.java_source = Some(v);
                 }
                 "src-dir" => {
                     let sd = SourceDir { set: field(1)?.to_string(), kind: field(2)?.to_string(), path: field(3)?.to_string() };
@@ -1170,6 +1197,9 @@ impl Model {
             if let Some(what) = &m.codegen {
                 out.push_str(&format!("codegen\t{}\n", what.join(" ")));
             }
+            if let Some(what) = &m.variant_api {
+                out.push_str(&format!("variant-api\t{}\n", what.join(" ")));
+            }
             for (name, ids) in &m.manifests {
                 out.push_str(&format!("manifest-set\t{name}\t{}\n", write_ids(ids)));
             }
@@ -1234,6 +1264,9 @@ impl Model {
                 } else {
                     out.push_str(&format!("desugar\t{v}\t{}\n", m.desugaring_libs.join(" ")));
                 }
+            }
+            if let Some(v) = m.java_source {
+                out.push_str(&format!("java-source\t{v}\n"));
             }
             for sd in &m.source_dirs {
                 out.push_str(&format!("src-dir\t{}\t{}\t{}\n", sd.set, sd.kind, rel_or_port(&sd.path)));
@@ -2487,6 +2520,17 @@ classpath\tdebugCompileClasspath\t1
     }
 
     #[test]
+    fn the_java_source_record_round_trips() {
+        let module = |path: &str, java_source| Module { path: path.into(), dir: path.trim_start_matches(':').into(), java_source, ..Module::default() };
+        let m = Model { key: "00112233445566778899aabbccddeeff".into(), modules: vec![module(":app", Some(8)), module(":lib", None)], ..Model::default() };
+        let homes = portable::Homes::none();
+        let text = m.write_with(&homes);
+        assert_eq!(text.matches("java-source\t8\n").count(), 1, "{text}");
+        let parsed = Model::parse_with(&text, &homes).unwrap();
+        assert_eq!((parsed.modules[0].java_source, parsed.modules[1].java_source), (Some(8), None));
+    }
+
+    #[test]
     fn the_agp_record_round_trips() {
         let module = |path: &str, agp: Option<&str>| Module { path: path.into(), dir: path.trim_start_matches(':').into(), kind: Some("app".into()), agp: agp.map(str::to_string), ..Module::default() };
         let m = Model {
@@ -2518,9 +2562,10 @@ classpath\tdebugCompileClasspath\t1
                     classpath_projects: vec![("debugCompileClasspath".into(), vec![":core".into(), ":lib".into()]), ("releaseCompileClasspath".into(), Vec::new())],
                     namespace: Some("com.example.app".into()),
                     codegen: Some(vec!["kapt".into(), "viewBinding".into()]),
+                    variant_api: Some(vec!["manifest".into(), "sdk".into()]),
                     ..Module::default()
                 },
-                Module { path: ":lib".into(), dir: "lib".into(), codegen: Some(Vec::new()), ..Module::default() },
+                Module { path: ":lib".into(), dir: "lib".into(), codegen: Some(Vec::new()), variant_api: Some(Vec::new()), ..Module::default() },
                 Module { path: ":old".into(), dir: "old".into(), ..Module::default() },
             ],
             ..Model::default()
@@ -2533,7 +2578,7 @@ classpath\tdebugCompileClasspath\t1
         // A model written before the records says nothing of them.
         let old = "greenlight-model\t2\nkey\t0123456789abcdef0123456789abcdef\nmodule\t:app\tapp\nkind\tapp\n";
         let app = &Model::parse(old).unwrap().modules[0];
-        assert_eq!((app.classpath_projects.len(), &app.namespace, &app.codegen), (0, &None, &None));
+        assert_eq!((app.classpath_projects.len(), &app.namespace, &app.codegen, &app.variant_api), (0, &None, &None, &None));
     }
 
     /// A build of five modules: `:app` depends on `:lib`, `:lib:impl` is under `:lib`, `:tests`

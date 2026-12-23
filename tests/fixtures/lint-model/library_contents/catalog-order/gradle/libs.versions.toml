@@ -1,0 +1,8 @@
+[libraries]
+managed = { module = "com.acme:f-twice" }
+runtime = "com.acme:f-runtime-only:1.0"
+# noinspection Aligned16KB
+z-so = "com.acme:cat-so:1.0"
+a-so = "com.acme:cat-second-so:1.0"
+z-keep = { group = "com.acme", name = "cat-keep", version = { require = "1.0" } }
+a-keep = "com.acme:cat-second-keep:1.0"

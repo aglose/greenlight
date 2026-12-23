@@ -196,23 +196,25 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion` (`gradle_target_sdk`) | exact but for the `gap-target-sdk*` cases | | Lint 9.6 looks nothing up, so the old blocker was wrong. `OldTargetApi` moved here. Silent where a module may be a Wear app and greenlight cannot tell. |
    | `FragmentGradleConfiguration`, `TestManifestGradleConfiguration` (`gradle_library`) | exact but for the `gap-gradle_*` cases | | From the lint.jars of fragment-testing and ui-test-manifest. Silent where a build may not load that lint.jar. |
    | `MissingKeepAnnotationPlugin` (`androidx_keep_plugin`) | exact but for the `gap-gradle_*` cases | | From annotation-keep's lint.jar. |
+   | `CredManMutableContext` (`androidx_credentials`) | 585 | 409 | From credentials' lint.jar. Silent where a smart cast before the call may change the context's type. |
+   | `TestLifecycleOwnerInCoroutine` (`androidx_lifecycle_testing`) | 398 | 350 | From lifecycle-runtime-testing's lint.jar, 2.11.1. Reports what its detector and that of 2.12 agree on. |
+   | `MissingPurpose`, `InvalidPurposeString` (`purpose_declaration`) | 230 | 204 | No published SDK platform ships the `permission-versions.xml` they go by, so neither tool reports them yet. In a Gradle build they need the model. |
+   | `Aligned16KB`, `GlobalOptionInConsumerRules` (`dependency_detector`) | 99 | 77 | Need the model. Only libraries a script or catalog names: lint reports the others inside Gradle's transform cache (10 of these), so `[import] lint` keeps both. |
+   | `LifecycleAnnotationProcessorWithJava8` (`gradle_java_level`) | exact but for the `gap-lifecycle-java8*` cases | | Without a model, only in a build greenlight knows every part of. |
 
-   The remaining **35** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
+   The remaining **30** unported lint checks, by what blocks them (`greenlight rules --unported` gives each one's exact reason; all are covered by `[import] lint`):
 
    | Blocker | Count | Checks |
    |---|---|---|
    | Network or external data (Maven, Play SDK Index, `assetlinks.json`) | 12 | `AndroidGradlePluginVersion`, `AppLinksAutoVerify`, `GradleDependency`, `GradlePluginVersion`, `KtxExtensionAvailable`, `NewerVersionAvailable`, `OutdatedLibrary`, `PlaySdkIndexDeprecated`, `PlaySdkIndexGenericIssues`, `PlaySdkIndexNonCompliant`, `PlaySdkIndexVulnerability`, `RiskyLibrary` |
-   | AGP build state or build-script-only checks | 3 | `GlobalOptionInConsumerRules`, `LifecycleAnnotationProcessorWithJava8`, `R8GradualApi` |
+   | AGP build state | 1 | `R8GradualApi` (lint never reports it in a Gradle run) |
    | Java sources only (out of scope per `AGENTS.md`) | 6 | `FindViewByIdCast`, `KotlinPropertyAccess`, `LambdaLast`, `LintImplUseKotlin`, `NoHardKeywords`, `NotificationTrampoline` |
-   | Compiled bytecode or library jars only | 4 | `Aligned16KB`, `BadPeriodicWorkRequestEnqueue`, `InvalidPackage`, `TrulyRandom` |
+   | Compiled bytecode or library jars only | 3 | `BadPeriodicWorkRequestEnqueue`, `InvalidPackage`, `TrulyRandom` |
    | IDE-only or lint's own history | 3 | `DevModeObsolete`, `EditedTargetSdkVersion`, `GradleIdeError` |
    | Groovy build scripts only | 3 | `AccidentalOctal`, `GradleGetter`, `NotInterpolated` |
-   | SDK platform data greenlight does not read (`permission-versions.xml`) | 2 | `InvalidPurposeString`, `MissingPurpose` |
    | Silent in lint itself | 2 | `ContextCastToActivity`, `WearWidgetEmptyBackground` (its detector visits nothing) |
 
    `CoreLibDesugaringV1` is ported (`gradle_dsl.rs`, fixtures `tests/fixtures/lint/gradle/desugar` and `desugar-sdk`, exact against lint 9.6 run by `./gradlew lint`): the literal `com.android.tools:desugar_jdk_libs:1.x` declarations of a module whose compile SDK is 35 or later. Its misses are in `docs/KNOWN-GAPS.md`.
-
-   `GlobalOptionInConsumerRules` stays unported after an assessment against lint 9.6 (AGP 9.6.0-alpha02). It reads the `proguard.txt` of resolved external AARs only: AGP itself fails the build for a global option in a module's own consumer rules. Under `./gradlew lint` lint reports a library at its literal declaration in the build script when there is one. Every other copy is at the AAR's `proguard.txt` in the Gradle transform cache (an absolute path with a hash, no line), one per analysed compile classpath, or at a version catalog entry. Only the literal-declaration subset could be exact, which misses most findings of a catalog-based project.
 
    On the detekt side nothing is left unported: the last rule, `Deprecation` (off by default), is ported as the certain subset of the compiler's `DEPRECATION` (calls and type references of project declarations and Java libraries; 209 of 275 findings on its fixture, 0 extra). What it leaves to detekt, Kotlin libraries' deprecations and properties first, is in `docs/KNOWN-GAPS.md`.
 3. **Run a real `./gradlew lint` parity comparison on one composite with `.greenlight/model` (after B0):**

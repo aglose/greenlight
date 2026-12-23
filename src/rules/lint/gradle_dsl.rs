@@ -41,6 +41,7 @@ pub static HIGH_APP_VERSION_CODE: RuleMeta = issue("HighAppVersionCode", "Correc
 pub static INSTANT_APP_DEPRECATION: RuleMeta = issue("InstantAppDeprecation", "Correctness", Severity::Warning, true);
 pub static JAVA_PLUGIN_LANGUAGE_LEVEL: RuleMeta = issue("JavaPluginLanguageLevel", "Interoperability", Severity::Warning, true);
 pub static JCENTER_REPOSITORY_OBSOLETE: RuleMeta = issue("JcenterRepositoryObsolete", "Correctness", Severity::Warning, true);
+pub static LIFECYCLE_ANNOTATION_PROCESSOR_WITH_JAVA8: RuleMeta = issue("LifecycleAnnotationProcessorWithJava8", "Performance", Severity::Warning, true);
 pub static MIN_SDK_TOO_LOW: RuleMeta = issue("MinSdkTooLow", "Correctness", Severity::Warning, false);
 pub static PATH: RuleMeta = issue("GradlePath", "Correctness", Severity::Warning, true);
 pub static PLUS: RuleMeta = issue("GradleDynamicVersion", "Correctness", Severity::Warning, true);
@@ -201,12 +202,32 @@ enum Out {
     Bom(u32, Vec<u8>),
     /// A deprecated configuration, at its name: the message may depend on the module's type.
     DeprecatedConfiguration(u32, Vec<u8>),
+    /// The Lifecycle annotation processor (`LifecycleAnnotationProcessorWithJava8`), at its value:
+    /// whether it is reported depends on the module's Java level.
+    Lifecycle(u32),
 }
 
 struct Visit<'a, 'f> {
     f: &'a KtFile<'f>,
     state: State,
     found: Vec<(u32, Out)>,
+    /// The strings `dependency_strings` asks for.
+    strings: Option<Vec<(u32, Option<Vec<u8>>)>>,
+}
+
+/// The strings a `dependencies { }` block of the script gives as `configuration("…")`, in lint's
+/// order, each with its `group:name`: `None` where greenlight cannot tell what lint makes of it. A
+/// value that is no string (`libs.x`, `project(…)`, a variable) is not listed.
+pub fn dependency_strings(f: &KtFile) -> Vec<(u32, Option<Vec<u8>>)> {
+    let mut v = Visit { f, state: State::default(), found: Vec::new(), strings: Some(Vec::new()) };
+    for n in 0..f.tree.len() {
+        match f.tree.k(n) {
+            K::Call => v.call(n),
+            K::Binary => v.binary(n),
+            _ => {}
+        }
+    }
+    v.strings.unwrap_or_default()
 }
 
 /// What the visitor says of a call: its name, and the names of what is around it.
@@ -218,7 +239,7 @@ pub struct CallNames {
 
 /// The names lint hands `checkMethodCall` with a call (`K::Call`); `None` for one with no name.
 pub fn call_names(f: &KtFile, call: u32) -> Option<CallNames> {
-    Visit { f, state: State::default(), found: Vec::new() }.call_names(call)
+    Visit { f, state: State::default(), found: Vec::new(), strings: None }.call_names(call)
 }
 
 /// What the visitor hands `checkDslPropertyAssignment`: the property and the names around it, and
@@ -232,7 +253,7 @@ pub struct Property {
 /// The property a node sets for lint, if it does: an assignment (`K::Binary`), wherever it is, or
 /// a call (`K::Call`) of one unnamed argument that is a statement of a lambda.
 pub fn property(f: &KtFile, n: u32) -> Option<Property> {
-    let v = Visit { f, state: State::default(), found: Vec::new() };
+    let v = Visit { f, state: State::default(), found: Vec::new(), strings: None };
     match f.tree.k(n) {
         K::Binary => v.assignment(n),
         K::Call => {
@@ -247,7 +268,7 @@ pub fn property(f: &KtFile, n: u32) -> Option<Property> {
 /// without its checks (`ANDROID_SCRIPT`). It reads the calls named `android`, `id` and `apply`
 /// only, and stops at the first that says so.
 pub fn says_android(f: &KtFile) -> bool {
-    let v = Visit { f, state: State::default(), found: Vec::new() };
+    let v = Visit { f, state: State::default(), found: Vec::new(), strings: None };
     let tree = f.tree;
     (0..tree.len()).any(|n| {
         if tree.k(n) != K::Call {
@@ -262,7 +283,7 @@ pub fn says_android(f: &KtFile) -> bool {
 
 /// The checks of one build script; whether it is one lint analyses by what it says itself.
 pub fn script(f: &KtFile, out: &mut Sink) -> bool {
-    let mut v = Visit { f, state: State::default(), found: Vec::new() };
+    let mut v = Visit { f, state: State::default(), found: Vec::new(), strings: None };
     let tree = f.tree;
     for n in 0..tree.len() {
         match tree.k(n) {
@@ -291,7 +312,7 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
     let no_lint_task = !has_lint_task(v.state.applied_plugins.iter().map(String::as_str)) || contains(f.src, b"targetProjectPath");
     for (node, found) in v.found {
         match found {
-            Out::Bom(..) | Out::DeprecatedConfiguration(..) if no_lint_task => {}
+            Out::Bom(..) | Out::DeprecatedConfiguration(..) | Out::Lifecycle(..) if no_lint_task => {}
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
             Out::Target(at, sdk) => {
                 let at = f.span(at).0;
@@ -310,6 +331,10 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
                     Some(CompileSdk::Unknown) => (b"", super::SCRIPT_SDK_UNREAD),
                 };
                 out.fact(super::SCRIPT_DESUGAR, node, f.span(at).0, &version, alias, b"", compile_sdk);
+            }
+            Out::Lifecycle(at) => {
+                let flags = super::java_level::script_flags(f);
+                out.fact(super::SCRIPT_LIFECYCLE, node, f.span(at).0, b"", b"", b"", flags);
             }
             Out::Bom(at, alias) => out.fact(super::SCRIPT_BOM, node, f.span(at).0, &alias, b"", b"", 0),
             Out::DeprecatedConfiguration(at, name) => {
@@ -645,6 +670,8 @@ impl Visit<'_, '_> {
             }
         } else if parent_parent == Some(b"plugins") && property == b"version" {
             // The plugin's version: another issue's business.
+        } else if let (b"dependencies", Some(strings)) = (parent, &mut self.strings) {
+            strings.extend(dependency_string(f, value).map(|library| (value, library)));
         } else if parent == b"dependencies" || parent == b"declarativeDependencies" || parent_parent == Some(b"dependencies") && property == b"implementation" {
             self.dependency_value(property, value, property_at, statement);
         } else if property == b"packageNameSuffix" {
@@ -703,6 +730,19 @@ impl Visit<'_, '_> {
         };
         if names_one_of(f, at, ANNOTATION_PROCESSORS) {
             self.annotation_processor(configuration, property_at, statement);
+        }
+        // What lint would have to evaluate is not looked into (a miss).
+        let mut rendered = Vec::new();
+        if f.text(at).starts_with(b"\"") {
+            if f.tree.k(at) == K::DotQualified {
+                // `"g:n:VERSION".replace("VERSION", v)` counts as written.
+                rendered.extend_from_slice(f.text(at));
+            } else {
+                render(f, at, &mut rendered);
+            }
+        }
+        if super::java_level::is_processor(&rendered) {
+            self.found.push((value, Out::Lifecycle(value)));
         }
         // `checkForBomUsageWithoutPlatform`.
         if (matches!(configuration, b"implementation" | b"api") || configuration.ends_with(b"Implementation") || configuration.ends_with(b"Api"))
@@ -922,6 +962,33 @@ fn literal(f: &KtFile, e: u32) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     // lint takes a value for a string when it starts with a quote.
     (f.text(e).starts_with(b"\"") && append(f, e, &mut out)).then_some(out)
+}
+
+/// `getStringLiteralValue` and `Dependency.parse` of a value: `None` when it is no string or has no
+/// group, `Some(None)` when greenlight cannot tell its `group:name`.
+fn dependency_string(f: &KtFile, value: u32) -> Option<Option<Vec<u8>>> {
+    let text = f.text(value);
+    if text.len() <= 2 {
+        return None;
+    }
+    if !text.starts_with(b"\"") {
+        // A sum that starts with something else may be a string, and one of several dollars is;
+        // `getNamedDependency` reads any text with a `version:`.
+        let unsure = f.tree.k(value) == K::Binary || text.starts_with(b"$") || contains(text, b"version:");
+        return unsure.then_some(None);
+    }
+    let mut rendered = Vec::new();
+    if !render(f, value, &mut rendered) {
+        return Some(None);
+    }
+    let end = rendered.iter().rposition(|&b| b == b'@').unwrap_or(rendered.len());
+    let mut colons = rendered[..end].iter().enumerate().filter(|(_, &b)| b == b':').map(|(i, _)| i);
+    let first = colons.next();
+    let library = &rendered[..colons.next().unwrap_or(end)];
+    if library.iter().any(|b| matches!(b, b'$' | b'\\')) {
+        return Some(None);
+    }
+    first.map(|_| Some(library.to_vec()))
 }
 
 fn append(f: &KtFile, e: u32, out: &mut Vec<u8>) -> bool {

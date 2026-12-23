@@ -1,0 +1,14 @@
+[versions]
+agp = "9.6.0-alpha02"
+kotlin = "2.2.10"
+java = "17"
+lifecycle = "2.8.0"
+
+[libraries]
+lifecycle-compiler = { module = "androidx.lifecycle:lifecycle-compiler", version.ref = "lifecycle" }
+
+[plugins]
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+test-library = { id = "test.library" }

@@ -533,6 +533,86 @@ does not compile). Left to lint:
   non-inline one of navigation-compose. Before 2.7 it reports no `getBackStackEntry` at all: 2.4's
   lint.jar has another message and does not look at the keys. No fixture holds this: the class path
   the fixtures run with has one version of the library.
+
+## credentials' check (`androidx_credentials.rs`)
+
+`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 402 of 562
+`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 409 of 585
+findings of `tests/fixtures/lint-types/androidx_credentials/*`, none extra. The `Async` functions of
+`CredentialManager` are not reported, because lint does not either: the library's class file has no
+parameter names for its abstract methods. androidx's main branch leaves out backup agents and
+requests with restore credentials only, which no released lint.jar does. Left to lint:
+
+- **A `CredentialManager` in a property delegated without a written type**
+  (`private val manager by lazy { CredentialManager.create(this) }`): the resolver does not type it,
+  so no call on it is reported. With `lateinit var manager: CredentialManager` or an initializer it is.
+- **An `if`, `when`, `try` or `?:` as the argument or as the variable's initializer**: lint has their
+  common superclass, or the type expected there. The same for an initializer `x!!`.
+- **A context typed by a type parameter** (`<T : Context>`), destructured, or returned by a function
+  the resolver does not infer a type for (`run { activity }`), and a local class.
+- **Smart casts** where the code before checks the context for a type that the resolver does not say
+  it has: `c is Runnable`, `when { c is A -> … else -> … }`, an early return, or gives the variable
+  the value of an `if`, a `?:`, an operator (`c += x`, `c++`) or an object expression
+  (`smart_casts.rs`; see navigation-compose above). The same for `(c ?: x).also { … }` and
+  `requireNotNull(c)` after a comparison of `c` with `null`. A check inside the argument, and one of a
+  variable that was given the context's value, count as well (`names`).
+- **A class whose name lint does not find**: one with a space or a `$` in it (``class `Main Test` ``).
+- **What a lambda gets from a getter read by its bare name** (`activity?.let { … }` in a fragment, of
+  `getActivity()`): the resolver does not type it. `requireActivity()` and `val a = activity ?: return`
+  are reported.
+- **`super.getCredential(…)`**, a manager of a type parameter's type, a context parameter
+  (`context(c: Context)`), and `field` or the value in an accessor.
+- **A `@JvmField` property of another file**, or a constructor's property with a default: lint goes by
+  its initializer, which is not at hand (and which lint does not have of another module's).
+- **A context the resolver has no certain type for**: a type parameter with several or open bounds
+  that only the expected type decides (`val c: Context = bothOf()`), the elements of `listOf(a, b)`
+  of two classes, `view.context` in a class with a `context` of its own, a name with a private
+  property of the class and one of its companion object behind it.
+- **A property whose getter lint may not find**: one that is `@JvmSynthetic`, for which it has the field
+  and its initializer. A property of another file is left out where that file has any `@JvmSynthetic`.
+- **Code in what may have no light declaration** (`@JvmSynthetic` constructors, the constructors of a
+  value class): lint visits some of it.
+- **Classes of the project's Java files**, and what they are: a subclass of one, the type of its fields
+  and methods (`java`). A Java class of a file's own package also hides one of a star import or a
+  default one (`import android.app.*` beside an `Activity.java`), so nothing is reported in a file
+  that uses such a name where a Java file is called that, nor of a class whose superclass a file of
+  that package may mean by it (`java_hidden`). A class that a Java file of another name declares
+  is not seen, nor is a Java file that `exclude` leaves out: there greenlight may report what lint does not.
+- **Code that does not compile**: lint reports a `createCredential(activity)` without a request, and
+  `with(x) { activity }` for an `x` without a type (`broken`).
+
+## lifecycle-runtime-testing's check (`androidx_lifecycle_testing.rs`)
+
+`TestLifecycleOwnerInCoroutine`, against lint 9.6 with lifecycle-runtime-testing 2.11.1's lint.jar:
+350 of 398 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
+is about `TestLifecycleOwner.currentState = …` in `runTest`, and up to 2.11 lint never reports that: the
+detector looks for a field, and the property has accessors (`upstream`). What it reports is a
+`currentState` that is a field to the compiler (private or `@JvmField`) and is set to, or compared with,
+a `Lifecycle.State`. greenlight does the same. Left to lint:
+
+- **What only the detector of 2.12 reports** (2.12.0-alpha07 and rc01 have it, alpha03 not): it takes
+  `setCurrentState` for the property, so it does report `TestLifecycleOwner.currentState = …`. To it
+  any other method on the left is one that does not set (`other = CONSTANT`, `f() == CONSTANT`), and
+  the last binary expression decides. greenlight does not tell the releases apart, so it reports what
+  both do, and leaves out a call where such an expression comes after the assignment. No fixture holds
+  this: the class path the fixtures run with has one version of the library.
+- **An operand the resolver does not know**: a `@JvmField` property of a local class,
+  `super.currentState`, `this.currentState` in `with(holder) { … }`, `this@Class::currentState`, an
+  enum entry declared in another file of the project. One after the assignment leaves the call out too,
+  since the last binary expression of two fields decides.
+- **Two such expressions whose order is not certain**: in the body and the condition of a `do`, in an
+  index, among the members of a class in the body.
+- **A field the compiler may rename or hide**: a `currentState` whose class has a companion object with
+  one too (`currentState$1`), one that is `@JvmSynthetic` or `@Deprecated`, a private one of a
+  `@file:JvmMultifileClass`.
+- **A property whose getter lint may not find**, which is its field to lint: one with a declared type that
+  is a value class (`val timeout: Duration`, `Duration.ZERO`) or not known, or a `@JvmSynthetic` getter,
+  as for credentials.
+- **Code in what may have no light declaration**, and a file with a name a Java class of its package
+  may hide, as for credentials.
+- **A `runTest` whose body is an `if`**, or whose arguments do not fit, and a project's own `runTest` in
+  package `kotlinx.coroutines.test` that is local or called infix.
+
 ## Remote Compose (`remote_compose.rs`, `wear_remote_material3.rs`)
 
 Measured against lint 9.6 with `remote-creation-compose` 1.0.0-alpha26 and Wear's
@@ -974,6 +1054,56 @@ repository (online, or its cached index; lint is silent when it has neither). gr
 the message differs until that constant is updated from
 `https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/maven-metadata.xml`.
 
+## `Aligned16KB`, `GlobalOptionInConsumerRules` (`dependency_detector.rs`)
+
+Both open the AARs a module depends on, for native libraries that are not 16 KB aligned and for
+global options in `proguard.txt`. Ported against lint 9.6 run by `./gradlew lint`
+(`tests/fixtures/lint-model/library_contents`, judged in `tests/model_lint.rs`: no extra). They need
+the build model (`.greenlight/model`), whose AAR directories they read. What they leave to lint:
+
+- **A library that no build script or catalog names**, or that a script names only as `libs.x`
+  and the catalog's one finding is another library's. lint reports it inside the unpacked AAR, an
+  absolute path in Gradle's transform cache with a hash of its own. These are most of the findings
+  of a project that uses a catalog: lint gives a catalog one finding per check, for the first of its
+  libraries with a problem. For this reason the hand-off keeps both checks with lint.
+- **A library that not every variant has** (`debugImplementation`), has in two versions, or that is
+  on the compile classpath alone (`compileOnly`): the model does not say which variant lint
+  analyses, or where the AAR is unpacked. When such a library is in the catalog before the first one
+  with a problem, no library of the catalog is reported, unless its AAR can be read and is fine.
+- **A declaration that has to be evaluated** (`"com.acme:$name:1.0"`), and every one after it in that
+  script, as lint reports only the first that names the library.
+- **Several catalogs with a problem**, a catalog greenlight cannot read whole, and one where it does
+  not know which project's run reads it: then no library of a catalog is reported, in scripts either.
+- **A script the build script applies** (`apply(from = "deps.gradle.kts")`): lint looks for
+  declarations there too, after the module's own script.
+- **Test artifacts.** Unless `ignoreTestSources` is set, lint reports the libraries again for the
+  tests, in the cache.
+- **Dynamic features, Groovy build scripts, a module whose dependencies the model does not have**, and
+  a model of another machine (`greenlight model --bundle` has the AARs' manifests only).
+
+## `InvalidPackage`, `TrulyRandom` (not ported)
+
+Both read compiled classes, so lint's command line on sources reports neither. Measured with
+`./gradlew lint` (lint 9.6):
+
+- **`InvalidPackage`** (off by default) is reported at a jar, without a line. One of a repository, and
+  one in another module of the project, are at an absolute path (the Gradle cache). One of
+  `files("libs/foo.jar")` is at that file, but the message names it with the machine's path
+  (`Invalid package reference in __local_aars__:/home/…/app/libs/foo.jar; …`). Each package is
+  reported once, for the first jar on the runtime classpath that uses it: with a jar of a repository
+  and a local one that both use `java.awt`, only the local one was reported. The build model does not
+  have the jars of the runtime classpath, so greenlight could not tell which comes first.
+- **`TrulyRandom`** is reported in the source, at a line of the class's debug information
+  (`KeyGenerator.getInstance(…)`, `SecureRandom()`, `Cipher.init(Cipher.ENCRYPT_MODE, …)`), but
+  only in a module whose `minSdk` is 18 or less or not set, and once: for the first such call in the
+  order of the compiled classes and their methods. In a class with two functions and a property that
+  each make a `SecureRandom`, it is the property's, the last in the file. A Java class comes in that
+  order too, a call in an inline function is reported in the file that calls it without a line, a
+  call the compiler drops is not reported, and a suppressed first call or a
+  `Class.forName("org.apache.harmony.xnet.provider.jsse.NativeCrypto")` anywhere silences the module.
+  A module with one such call could be judged from its source; that is not done, for a check that says
+  nothing of an app for Android 4.4 and later.
+
 ## `BomWithoutPlatform`, `GradleDeprecatedConfiguration` (`gradle_dsl.rs`)
 
 Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/bom`,
@@ -1074,6 +1204,109 @@ the debug variant has. What it leaves to lint (the `gap-gradle_*` cases beside t
   Left alone are a script with one of several such dependencies in a property's getter or delegate, and
   one with several where the first are in different functions, in a class or object, in a
   `do … while`, or in what is called when it is no name (`a("x")("y")`).
+## `LifecycleAnnotationProcessorWithJava8` (`gradle_java_level.rs`)
+
+Ported against lint 9.6 run by `./gradlew lint` (`tests/fixtures/lint/gradle/lifecycle-java8`,
+exact): a dependency on `android.arch.lifecycle:compiler` or `androidx.lifecycle:lifecycle-compiler`,
+in any configuration, in the `build.gradle.kts` of a module whose Java source level is 8 or later.
+lint asks the build model for that level: `compileOptions.sourceCompatibility`, else the Java
+toolchain's version, else the plugin's default (11). greenlight takes the level of
+`.greenlight/model` (its `java-source` record). What it leaves to lint (`gap-lifecycle-java8*`):
+
+- **A coordinate that needs evaluating** before its version: a template, a constant or an escape in
+  the group or the name; and one inside an expression lint does not evaluate (`"x:${"…".length}"`,
+  `"…" as Any`, `"…" to 1`: `gap-lifecycle-java8-statements`).
+- **Without a model, any build with a part greenlight does not know.** Something it does not know may
+  set a level below 8 after the module's own, leave the module out, or keep lint from running there,
+  so greenlight reports only when all of this holds:
+  - The settings script is made of literal `include`s, literal `project(":x").projectDir = file("…")`
+    moves, the usual blocks (`pluginManagement`, `dependencyResolutionManagement`, …) and a few
+    statements that change no project (`rootProject.name = …`), with no plugin but Android's,
+    Develocity's and Foojay's. An `if`, a loop, a function, `buildFileName` or `return` silences every module
+    (`gap-lifecycle-java8-conditional`, `-listed`, `-return`, `-settings`, `-walked`).
+  - The module's plugins and the root project's are of a list of Android's, Google's, Kotlin's and Gradle's
+    own, named by a literal or the catalog. Any other may lower the level, as `gap-lifecycle-java8-plugins`
+    does, so a module of a convention plugin needs the model.
+  - No script is applied, and nothing else applies a plugin (`gap-lifecycle-java8-applied`; a scope
+    function `apply { }` counts, `gap-lifecycle-java8-statements`), and no other library is on the
+    `classpath` of the build scripts.
+  - No level below 8, or that greenlight cannot read, is in the module's script, the root project's,
+    another module's that says more of projects than dependencies on them, a script beside the modules'
+    own, or the sources of `buildSrc` or an included build (`gap-lifecycle-java8-build`, `-logic`,
+    `-parents`, `-setters`, `-conventions`). It reads `JavaVersion.VERSION_17`,
+    `JavaVersion.toVersion(…)` and `valueOf(…)` of a literal or, in a module's script, of
+    `libs.versions.x.get()` (unless the settings make catalogs of their own),
+    `JavaVersion.current()`, `"1.8"` and `17`. A toolchain it cannot read counts where the module sets
+    no level.
+  - The same files turn no lint option on or off, but for literals in the module's own `lint { }`
+    (`gap-lifecycle-java8-silenced`).
+  - The module has no `build.gradle` beside its `build.gradle.kts`.
+- **Variants or tasks that may be off** (`beforeVariants`, `variantFilter`, `enabled = false`,
+  `onlyIf`) in the same files, with a model too: lint may not run in the module.
+- **A JVM module with `com.android.lint`** whose Java plugin greenlight does not see, and a multiplatform
+  one that does not say `kotlin { jvm() }` in its script, without a model: lint analyses its JVM
+  targets only. The `android { }` target of `com.android.kotlin.multiplatform.library` is left to
+  lint, with a model too (`gap-lifecycle-java8-kinds`).
+- **A dependency in the `buildscript { }` of the settings script**, which lint reports when the root
+  project is an Android module, and one in a script that the module applies (`more.gradle.kts`).
+
+A library that `buildSrc` or an included build depends on is taken to set no level.
+
+`R8GradualApi` is not ported, as lint never reports it in a Gradle run: the Android Gradle Plugin always
+writes the property it asks for (`highlightGradualR8Api`) as false.
+## `MissingPurpose` and `InvalidPurposeString` (`purpose_declaration.rs`)
+
+lint reads which permissions require a purpose from the compile SDK platform's
+`data/permission-versions.xml`, and greenlight reads the same file beside `android.jar`. No platform up
+to 38.0-beta2 ships it, so on those neither tool reports anything. The fixtures
+(`tests/fixtures/lint-platform/purpose_declaration/`) were recorded on a platform with such a file
+added (`tools/lint/oracle-platform.sh`), in the shape lint's own tests give it. When a platform
+ships one, record them again on it.
+
+In lint's command-line layout greenlight leaves to lint:
+
+- **A manifest whose merge fails and where lint then finds the wrong element** (`lost_first_child`,
+  `lost_plain_name`): one with no white space before its first element, or a permission with an
+  attribute `name` or `id` without a prefix. So is a duplicate permission where it does not know
+  whether the merge fails.
+- **A finding about a `purposeString` where greenlight does not know whether the merge fails**,
+  because its place depends on it: a package without a dot (`state_package`), text in one of two
+  elements with the same key (`state_twice_text`), two `<application>` or `<uses-sdk>`, a
+  `<nav-graph>`.
+- **A permission asked for deeper in the manifest first** (`deeper_before`, a `<uses-permission>` in the
+  `<application>`): lint reports the root's at that one.
+- **A `targetSdkVersion` that is a codename** (`target_codename`): lint takes it for a level. So is a
+  manifest whose `<uses-sdk>` states any level but in digits (`levels_signed`).
+- **A string that a folder of a minor version defines too** (`values-v36.1`, `string_minor_version`).
+- **Libraries named in `project.properties`** (`library_reference`), whose manifests are merged.
+- **A manifest that declares entities** (`<!ENTITY …>`, `entities`), here and in a Gradle build.
+
+In a Gradle build it needs an up-to-date project model, and decides for application modules only,
+for a permission of `src/main/AndroidManifest.xml` that is asked for once and with nothing else in the
+merge to change it (`gradle-modules`: 8 of lint's 20 findings, no extra). Left to lint:
+
+- **A library module's own report**, whose target level is its `lint { targetSdk }`.
+- **A permission from another module's or an AAR's manifest**: lint reports it in a file of the build
+  directory.
+- **A permission that another manifest of the module or an AAR's asks for too, or a module it depends on
+  in other words**, one asked for twice, one with instructions to the merger (`tools:node`) or a
+  placeholder (its purposes' too), and one of `src/debug` or a flavor. So is a permission that one of
+  them may name by a placeholder (`${permission}`, `gradle-sources`).
+- **A module whose `minSdk` or `targetSdk` is a preview**, one with flavors or build types that set SDK
+  levels of their own, and one whose variants a script or any plugin gives a level, a manifest or an edit
+  of the merged manifest (`beforeVariants`, `onVariants`, `gradle-variants`): the model says that they
+  do (`variant-api`), not what. A model of a greenlight that did not record it decides nothing.
+- **A module with a variant whose libraries the model leaves out**: one with `test` in its name
+  (`latestDebug`, `gradle-sources`), or one that `greenlight model --variant` did not ask for.
+- **A module with a manifest that greenlight does not read as its own**, or that depends on one: outside
+  the project, in a directory it passes over, shared by two modules, or a flavor's taken for a test's
+  (`abTest`); and one whose overlay has `tools:node="mergeOnlyAttributes"` on its root
+  (`gradle-sources`).
+- **An application with dynamic features** (`gradle-merged`): their manifests are merged into its own.
+- **A purpose string that `src/main/res` does not define**, or defines once wrongly while another source
+  set, another module, a `resValue`, a task or an AAR may define it too, or a values file that greenlight
+  does not read: the message names two of them. (With two in `src/main/res`, lint names those.)
+- **A run that leaves files out** (`exclude`, `include`): one of them may be such a manifest.
 
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 
@@ -1741,8 +1974,9 @@ Plan and measurements: `docs/TWO-TIER-CI-PLAN.md`.
   whole when the project has `.java` files lint checks and those of build scripts when a module
   has a Groovy `build.gradle`, as greenlight reads neither, and always keeps the checks ported from
   lint's `GradleScanner` (`check_dsl_property_assignment`, `check_method_call`), which greenlight
-  hands only a part of what lint hands the original; it cannot keep only the Java files'
-  share. A `.java` file counts only in a module's source directories (the model's `src-dir`
+  hands only a part of what lint hands the original, and `Aligned16KB` and
+  `GlobalOptionInConsumerRules`, whose findings are mostly in libraries no file of the project names;
+  it cannot keep only the Java files' share. A `.java` file counts only in a module's source directories (the model's `src-dir`
   records, else `<module>/src/`) and outside `exclude`; a module the model has no Java or Kotlin
   `src-dir` for (a KMP module) is looked through whole under its `src/`, so Java in a source set
   that no variant compiles still keeps the checks.
@@ -1820,7 +2054,11 @@ Measured against `./gradlew lintDebug` (AGP 9.6.0-alpha02); fixtures in `tests/f
   first one's baseline is read for its files. Entries that match nothing (lint's
   `LintBaselineFixed`) are not reported.
 - `checkOnly` was checked with severity lists only; with a `lint.xml` severity it is untested.
+- A script of another project that takes issues back out of a module's `checkOnly`
+  (`subprojects { afterEvaluate { … checkOnly.clear() } }` in the root script) is not seen in full: a literal
+  `checkOnly += "X"` of the module's own `lint { }` still counts, with a model too, so `X` is reported where lint
+  leaves it out.
 - A finding a check reports with its own severity (`Incident.overrideSeverity`) and no option
   naming the issue keeps it; whether lint lets `lint.xml` override it was not measured.
 - `<option>` elements under `<issue>` in `lint.xml` are parsed and resolved across the `lint.xml` / `lintConfig` inheritance chain (`#120`, `src/lintopts.rs` and `src/config.rs`); individual lint checks read options via `LintOptions`/`Effective::option` on demand.
-- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` (`.jar`-only `JAVA_LIBRARY_SCOPE`), `TrulyRandom` (`.class`-only `CLASS_FILE_SCOPE`), and `Aligned16KB` (absent from lint 8.9.0) remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3, and Layer-7 `Deprecation` later as its certain subset: see its section above). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.
+- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` and `TrulyRandom` remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3, and Layer-7 `Deprecation` later as its certain subset: see its section above). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.

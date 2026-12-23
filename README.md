@@ -759,11 +759,13 @@ kind of runner (run it by hand once a release exists).
 
 ## Tests
 
-`tools/ci/test.sh` runs exactly what CI runs (`.github/workflows/ci.yml` calls it): a build with
+`tools/ci/test.sh` runs what CI runs (`.github/workflows/ci.yml` calls it): a build with
 warnings as errors, then every test binary, without stopping at the first failure. It has four
-parts, which CI runs in jobs side by side; `--part` picks one: `unit` (the library's unit tests),
-`lint` (`tests/lint_*.rs`), `gradle` (`tests/model_gradle.rs`, for which `GREENLIGHT_TEST_GRADLE`
-names a Gradle launcher) and `suite` (the rest of `tests/`). All but `unit` build with
+parts; `--part` picks one: `unit` (the library's unit tests), `lint` (`tests/lint_*.rs`), `gradle`
+(`tests/model_gradle.rs`, for which `GREENLIGHT_TEST_GRADLE` names a Gradle launcher) and `suite`
+(the rest of `tests/`). Two more run only when picked: `docs` (the API docs, broken links as errors)
+and `msrv` (everything compiles with the oldest Rust the crate supports). With `--together`, as in
+CI, the parts run side by side. All but `unit`, `docs` and `msrv` build with
 `opt-level = 1`. The type
 fixtures (`tests/fixtures/types/`) read three libraries they were recorded with: kotlin-stdlib,
 kotlinx-coroutines and the JDK's `java.base.jmod`. `tools/ci/classpath.sh` fetches the two jars from

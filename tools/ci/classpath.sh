@@ -12,6 +12,7 @@
 #   GREENLIGHT_CI_JARS  where the jars are kept (default: target/ci-libs in the checkout). A jar
 #                      already there with the right sum is not fetched again.
 #   GREENLIGHT_CI_SUMS  the sums file (default: classpath.sha256 beside this script).
+#   GREENLIGHT_CI_JMOD  a java.base.jmod to use in place of a JDK's (CI keeps the one it needs).
 #   MAVEN_REPO         the repository (default: https://repo.maven.apache.org/maven2).
 set -eu
 
@@ -76,15 +77,20 @@ fetch org.jetbrains.kotlin kotlin-stdlib 2.4.21
 fetch org.jetbrains.kotlinx kotlinx-coroutines-core-jvm 1.9.0
 
 # The JDK.
-if [ -n "${JAVA_HOME:-}" ]; then
-  jdk=$JAVA_HOME
-elif command -v java >/dev/null 2>&1; then
-  jdk=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.home = //p')
+if [ -n "${GREENLIGHT_CI_JMOD:-}" ]; then
+  jmod=$GREENLIGHT_CI_JMOD
+  [ -f "$jmod" ] || die "GREENLIGHT_CI_JMOD: $jmod does not exist"
 else
-  die "no JDK: set JAVA_HOME (java.base.jmod is read from \$JAVA_HOME/jmods)"
+  if [ -n "${JAVA_HOME:-}" ]; then
+    jdk=$JAVA_HOME
+  elif command -v java >/dev/null 2>&1; then
+    jdk=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.home = //p')
+  else
+    die "no JDK: set JAVA_HOME (java.base.jmod is read from \$JAVA_HOME/jmods)"
+  fi
+  jmod=$jdk/jmods/java.base.jmod
+  [ -f "$jmod" ] || die "$jmod does not exist: JAVA_HOME must be a full JDK, not a JRE"
 fi
-jmod=$jdk/jmods/java.base.jmod
-[ -f "$jmod" ] || die "$jmod does not exist: JAVA_HOME must be a full JDK, not a JRE"
 say "java.base.jmod: $jmod"
 
 mkdir -p "$(dirname "$list")"

@@ -390,6 +390,7 @@ package 0. Every package ends with a gate that can fail.
 | In the files of a `[[detekt.sets]]` set, a port reports next to the source rule it replaces, and a rule crate's untyped rules report twice | Extra findings | `src/config.rs:573`, `src/engine.rs` |
 | Typed plugin rules go silent everywhere once a set takes a Kotlin file, and a rule crate's go silent in the set's files | Lost findings, no warning | `src/engine.rs:1177` |
 | A rule that panics hangs the run when greenlight is built to unwind, cargo's default for a rule crate (measured on the prototype) | The run never ends | `src/engine.rs`, the work queue |
+| `check` skips every folder named `build`, also a package such as `com.example.build`, and even when a file in it is named on the command line. Exit 0, no note | Lost findings, no warning: over 80% of them in one repository | `SKIP_DIRS` in `src/engine.rs` |
 | The hand-off command says `--input .`, so detekt also checks the rule module's own tests | A clean tree fails | `src/rulesrc/handoff.rs:82`, `docs/CUSTOM-RULES.md:489` |
 | `rules --sources` says `runs` for a typed rule while types are off | Looks covered, is not | `src/rulesrc/mod.rs` |
 | `parity` prints "100.00%" and exits 0 when no rule was on to compare, and `--custom` leaves out a rule that shares a built-in id | False proof | `src/cli.rs:2041`, `:2160` |
@@ -418,7 +419,9 @@ with only the second one fixed, a lost finding becomes a duplicate.
 - **A3. Published rules**, from a sources jar. *Gate:* three published rule sets run, each exact
   against detekt.
 - **A4. Acceptance.** First the seven gaps of section 4, then its table, plus two known gaps:
-  `.orEmpty()` on null, and 1.x files whose KDoc has a Markdown link. *Gate per row:* the proof
+  `.orEmpty()` on null, and 1.x files whose KDoc has a Markdown link. The link accounts for
+  370 of the 373 files skipped in section 9's published sources, and a byte order mark has the same
+  effect. Both are valid Kotlin, but the note calls them syntax errors. *Gate per row:* the proof
   `docs/RULESRC.md` already asks for. *Gate for the package:* before the work starts, pick a second
   list of rule sets, measure it once and use it for nothing else. The share that source mode accepts
   and runs without stopping has at least doubled at the end.
@@ -435,8 +438,11 @@ with only the second one fixed, a lost finding becomes a duplicate.
   uses its nullability to choose a shape, never as proof. The prototype is about 9,500 lines,
   written fast, and has to be rewritten rather than merged. Next come a project's own helper
   classes, which stop Koin, and a mutable top-level collection, which came out without a hole and
-  did not compile. *Gate:* at least 160 of the 170 corpus rules, and 75% of the accepted rules in
-  A4's second list, convert completely. Every one compiles, fires, and equals real detekt.
+  did not compile. Converted code also needs the interpreter's limit on nested calls: one corpus rule
+  recurses without end on `val a = scope.async { use(a) }`. Source mode stops that rule with a
+  warning, and the converted one aborts the whole run (measured). *Gate:* at least 160 of the 170
+  corpus rules, and 75% of the accepted rules in A4's second list, convert completely.
+  Every one compiles, fires, and equals real detekt.
 - **B3. One file as input.** Source mode wants a module, so a lone `.kt` file is a case of its own:
   climb to the enclosing module, or else make up a provider (`--rule-set ID`), and name any class
   the file refers to that was not given. *Gate:* the example of section 2, alone in an empty
@@ -467,40 +473,52 @@ real detekt's at every step.
 
 ## 9. What the evidence covers
 
-- **Corpus rules against real detekt:** 34 rules, from two libraries. 11,235 findings agree and none
-  is extra. 248 were missed, all in files that source mode skips for syntax errors.
+- **Corpus rules against real detekt**, all 167 that converted:
+
+  | Code | Rules | detekt | Rust, all matching | Extra | Missed |
+  |---|---:|---:|---:|---:|---:|
+  | Published sources of eleven projects: 6,975 files, 1.8 million lines | 167 | 41,475 | 39,543 | 0 | 1,932 |
+  | Eight whole repositories with their tests: about 23,800 files | 133 | 374,157 | 366,206 | 0 | 7,951 |
+  | Fixtures and snippets that source mode reads | 133 | 203,370 | 203,370 | 0 | 0 |
+  | Fixtures and snippets, some of which it skips | 34 | 11,483 | 11,235 | 0 | 248 |
+
+  All misses but six are in files that source mode skips; those six are in `.github`, which greenlight
+  does not walk. In the published sources that is 373 files for detekt 1.x, 370 of them for a Markdown
+  link in a doc comment, and 3 for 2.x. The third row leaves such files out, so it can't show a miss.
+- **How much each rule was tested varies.** Every rule fired at least once, and 108 of the 167 on real
+  project code. For 64 the match rests on fewer than ten findings, and some fired only on files
+  written for this test.
+- **How detekt was run:** from its command line, every rule on, default options, no type resolution,
+  and version 1.23.8 or 2.0.0-alpha.7 whatever the project uses. The published sources had every
+  `@Suppress` removed. In the eight repositories, folders named `build` were renamed (package 0), and
+  template files that crash detekt 2 were left out. One slow module of 37 rules ran on ten of the
+  eleven projects and three of the eight repositories.
 - **Unseen rules against real detekt:** of the 28, 22 match on their findings. Two print a wrong
   message, and two have 3 extra findings because the test renamed their rule set, which broke a
   `@Suppress`. The last, counted for both detekt versions, was compared only with greenlight's own
   port. One of the 28 turned out to be a copy of a corpus rule.
-- **Only against source mode:** the other 133 corpus rules. For 84 of all 167 the match rests on
-  fewer than ten findings, and 20 fired only on files written for this test.
-- **On published project code** (added after the first version of this plan). The files behind the
-  numbers above were mostly fixtures and snippets. So the 167 rules were run again over the published
-  sources of eleven projects: 6,975 files, 1.8 million lines, with every `@Suppress` removed. 39,361
-  findings match the Kotlin and none differ. 69 of the rules fired, 22 of them fewer than ten times.
-- **Real detekt on the same code**, for two libraries (34 rules): 1,094 findings agree and none is
-  extra. 106 were missed in 23 files that source mode skips, 21 of them for a Markdown link in a doc
-  comment.
-- **Eight projects' own rules on their own code:** all findings match. RevenueCat has 358 and the
-  Anthropic Java SDK 1, which real detekt also reports. The other six have none, which proves little:
-  two of those rules look for an annotation that the published code never uses.
+- **Eight projects' own rules on their own code**, with default options: detekt reports 385
+  findings for RevenueCat, 9 for the Anthropic Java SDK and 1 for LiveKit. The Rust gives 361, 9 and
+  0, and nothing extra. The 25 misses are in skipped files. The other five have no findings, which
+  proves little: two of those rules look for an annotation that the published code never uses.
 - **Two fixes to source mode** were made in the copy used for comparison: the static type of a null
-  `.orEmpty()`, and `Char + String`. The first uses the generator's own types, so for five rules the
-  match has no independent check.
+  `.orEmpty()`, and `Char + String`. The comparison with real detekt does not depend on them.
 - **Inputs were adapted.** detekt's own providers extend an internal class that source mode does not
   know, so they were rewritten to the public one, and one published jar got the services file it
-  lacked.
+  lacked. For real detekt, five corpus rules got a generated provider, because their own needs files
+  that do not compile against detekt 2.0.0-alpha.7. Two 1.x modules needed the newer Kotlin compiler
+  that comes with that version.
 - **Not built:** the Gradle init script of the hand-off, and generated rules in the own-binary
   setup.
 - **Not run:** a whole switch in a real repository with its own `detekt.yml`, baseline and Gradle
-  build, macOS, arm64, Alpine itself, a GitHub release or Action run, a private repository, a
-  real `./gradlew detekt` (Maven Central answered 429), 232 fixture checks that need types (same
-  cause), and any private rule set.
+  build, converted rules with other than their default options, macOS, arm64, Alpine itself, a GitHub
+  release or Action run, a private repository, a real `./gradlew detekt` (Maven Central answered
+  429), 232 fixture checks that need types (same cause), and any private rule set.
 - **Timings** are from one four-core Linux machine shared with other builds.
 
 The prototypes are on the branch `claude/convert-prototypes`, which is not meant to be merged. Its
-`prototypes/convert/README.md` says how to run them. The lists they produced are in
+`prototypes/convert/README.md` says how to run them; the scripts that ran real detekt are not there.
+The lists they produced are in
 `docs/CONVERT-PLAN-DATA.md`.
 
 ## 10. Risks
@@ -509,9 +527,10 @@ The prototypes are on the branch `claude/convert-prototypes`, which is not meant
   most do. The switch is only as smooth as the hand-off in A1.
 - **A green switch that checks less.** An ignored plugin, option or report ends in exit 0 today.
   Every package has to list what does not run; none may drop it.
-- **Slow rules stay slow.** One corpus module of 37 rules takes about 7 s on 194 files from the Kotlin
-  and 9 to 10 s in Rust (measured): its rules look up every import's name for each call, and source
-  mode works that name out anew each time.
+- **Slow rules stay slow.** One corpus module of 37 rules takes about 50 s in Rust on 2,482 files,
+  using four cores. Real detekt takes 55 to 60 s on one thread and about 32 s with `--parallel`, with
+  a third to a half of the CPU time (measured). The rules look up every import's name for each call,
+  and source mode works that name out anew each time.
 - **Partial conversion and shared state.** If two rules share a changeable object and only one is
   converted, source mode stops the other with a warning (measured). `convert` has to convert or
   refuse such rules together.

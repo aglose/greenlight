@@ -65,7 +65,11 @@ if [ "$(uname -sm)" = 'Linux aarch64' ]; then
   lld=$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld
   case $lld in
     *' '*) ;;  # RUSTFLAGS has no way to say it
-    *) [ ! -x "$lld/ld.lld" ] || RUSTFLAGS="$RUSTFLAGS -C link-arg=-fuse-ld=lld -C link-arg=-B$lld" ;;
+    *)
+      # GCC before 9 does not know the option.
+      if [ -x "$lld/ld.lld" ] && cc -fuse-ld=lld "-B$lld" -Wl,--version >/dev/null 2>&1; then
+        RUSTFLAGS="$RUSTFLAGS -C link-arg=-fuse-ld=lld -C link-arg=-B$lld"
+      fi ;;
   esac
 fi
 export RUSTFLAGS
@@ -213,19 +217,32 @@ run_part() (
   [ -z "${GITHUB_OUTPUT:-}" ] || [ -n "$no_run" ] || echo "$part=passed" >> "$GITHUB_OUTPUT"
 )
 
-# Stops process $1 and all it started.
+# Stops process $1 and then all it started: the other way round it could start something in between.
 stop_tree() {
-  for child in $(ps -A -o pid= -o ppid= 2>/dev/null | awk -v of="$1" '$2 == of { print $1 }'); do
+  # shellcheck disable=SC2046 # a list of process ids
+  set -- "$1" $(ps -A -o pid= -o ppid= 2>/dev/null | awk -v of="$1" '$2 == of { print $1 }')
+  kill -TERM "$1" 2>/dev/null || :
+  shift
+  for child; do
     stop_tree "$child"
   done
-  kill -TERM "$1" 2>/dev/null || :
 }
 
-# Ends the script with status $1, and the parts that run beside it.
-interrupted() {
-  trap '' INT TERM
+# Stops the parts that are not done: `running` has PART:PID of each.
+stop_parts() {
   for job in $running; do
     stop_tree "${job#*:}"
+  done
+}
+
+# Ends the script with status $1, and the parts that run beside it: them first, as what the script
+# prints to may be gone.
+interrupted() {
+  trap '' INT TERM
+  stop_parts
+  stopped=$running
+  running=
+  for job in $stopped; do
     echo "${job%:*}: stopped; its last lines:"
     tail -n 5 "$work/${job%:*}.log" || :
   done
@@ -239,14 +256,22 @@ if [ -z "$together" ]; then
     run_part "$part" "$@" || failed="$failed $part"
   done
 else
-  # The parts are in the background, where Ctrl-C does not reach them.
+  case ${GREENLIGHT_TEST_LIMIT:-0} in
+    *[!0-9]*) echo "test.sh: GREENLIGHT_TEST_LIMIT is a number of seconds, not '$GREENLIGHT_TEST_LIMIT'" >&2; exit 2 ;;
+  esac
+  # What stop_tree finds a part's processes with.
+  ps -A -o pid= -o ppid= >/dev/null 2>&1 || { echo "test.sh: --together needs a ps that takes -A and -o" >&2; exit 2; }
+  # The parts are in the background, where Ctrl-C does not reach them, and would outlive the script.
+  running=
+  trap 'stop_parts; rm -rf "$work"' EXIT
   trap 'interrupted 130' INT
   trap 'interrupted 143' TERM
+  # Whatever reads the output is gone. dash runs no EXIT trap if the signal itself ends it.
+  trap 'exit 141' PIPE
   began=$(date +%s)
-  running=
   for part in $parts; do
     (
-      trap - INT TERM
+      trap - INT TERM PIPE EXIT
       status=0
       run_part "$part" "$@" > "$work/$part.log" 2>&1 || status=$?
       echo "$status $(($(date +%s) - began))" > "$work/$part.end"
@@ -276,7 +301,7 @@ else
       if [ "$status" = 0 ]; then
         [ -z "${GITHUB_ACTIONS:-}" ] || printf '::group::'
         echo "$part: passed in $seconds s"
-        cat "$work/$part.log"
+        cat "$work/$part.log" || :
         [ -z "${GITHUB_ACTIONS:-}" ] || echo '::endgroup::'
       else
         failed="$failed $part"

@@ -43,6 +43,9 @@
 //                   viewBinding aidl renderScript plugin:<id> testFixtures classDir>   (what puts
 //                   classes on lint's lookup that greenlight does not read; none when empty; the
 //                   records of a module add up)
+//   variant-api     <project path> <space-separated: sdk manifest res libraries>   (an application:
+//                   what its variants have that the other records do not say, by
+//                   `androidComponents`, a preview level or what was left out; none when empty)
 //   jvm-src-dir     <project path> <set> <java|kotlin> <path>     (a module that is not Android's)
 //   manifest-config <project path> <configuration>
 //   manifest        <project path> <configuration> <group:name:version> <file>
@@ -77,6 +80,7 @@
 // `Transformer`/`Spec` classes so Gradle's configuration cache can store and reuse the task.
 import java.util.function.BiFunction
 import java.util.regex.Pattern
+import org.gradle.api.Action
 import org.gradle.api.DefaultTask
 import org.gradle.api.Transformer
 import org.gradle.api.artifacts.ArtifactCollection
@@ -497,7 +501,19 @@ def greenlightTreeBuilds = { gr ->
     }
 }
 
+// Each application's variants as `androidComponents` hands them out, by project directory: read in
+// `projectsEvaluated`, when every plugin has had its say about them.
+def greenlightVariants = new HashMap<File, List>()
+
 allprojects { p ->
+    p.plugins.withId("com.android.application") {
+        try {
+            def components = p.extensions.getByName("androidComponents")
+            def variants = []
+            components.onVariants(components.selector().all(), { v -> variants.add(v) } as Action)
+            greenlightVariants.put(p.projectDir, variants)
+        } catch (Throwable ignored) {}
+    }
     p.tasks.register("greenlightModel", GreenlightModelTask) { t ->
         // The command line's `greenlightModel` names the root build's tasks only: the root build's
         // root task runs every included build's, and an included build's root task runs its other
@@ -996,6 +1012,45 @@ gradle.projectsEvaluated { g ->
                     }
                     if (!rc.isEmpty()) {
                         emit("res-config", projPath, rc.sort().join(" "))
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    def variants = greenlightVariants.get(p.projectDir)
+                    if (variants) {
+                        def levels = { String name ->
+                            def scopes = [android.defaultConfig]
+                            scopes.addAll(android.productFlavors)
+                            scopes.addAll(android.buildTypes)
+                            scopes.collect { prop(it, name) ?: prop(prop(it, name + "Version"), "apiLevel") }
+                        }
+                        def (mins, targets) = [levels("minSdk"), levels("targetSdk")]
+                        def manifests = android.sourceSets.collect { asFile(it.manifest.srcFile) }
+                        def res = new HashSet<File>()
+                        android.sourceSets.each { res.addAll(it.res.srcDirs) }
+                        def strings = new HashSet<String>()
+                        [android.defaultConfig, android.productFlavors, android.buildTypes].flatten().each { strings.addAll(it.resValues.values().collect { r -> r.name }) }
+                        // What a task makes cannot be asked for yet, and is no source of the block's.
+                        def only = { Closure<Boolean> sources -> try { sources() } catch (Throwable ignored) { false } }
+                        def differs = new TreeSet<String>()
+                        variants.each { v ->
+                            // Without a `targetSdk` the variant's is a default of the plugin's.
+                            if (v.minSdk.codename != null || v.targetSdk.codename != null || !mins.contains(v.minSdk.apiLevel) || !targets.contains(v.targetSdk.apiLevel)) {
+                                differs << "sdk"
+                            }
+                            // One the `manifest` records leave out (`latestDebug` as a test's, `--variant`).
+                            if (!runtimeWanted.any { it.name == v.name + "RuntimeClasspath" }) { differs << "libraries" }
+                            // A manifest file of its own, or a task that edits the merged one: the
+                            // artifact is in the directory of the last task that writes it.
+                            def merged = v.getClass().classLoader.loadClass('com.android.build.api.artifact.SingleArtifact$MERGED_MANIFEST').getField("INSTANCE").get(null)
+                            def writer = v.artifacts.get(merged).get().asFile.parentFile.name
+                            if (!only({ v.sources.manifests.all.get().every { manifests.contains(it.asFile) } }) || writer != "process" + v.name.capitalize() + "MainManifest") {
+                                differs << "manifest"
+                            }
+                            if (!only({ v.sources.res.all.get().flatten().every { res.contains(it.asFile) } && v.resValues.keySet().get().every { it.type != "string" || strings.contains(it.name) } })) {
+                                differs << "res"
+                            }
+                        }
+                        emit("variant-api", projPath, differs.join(" "))
                     }
                 } catch (Throwable ignored) {}
                 try {

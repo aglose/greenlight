@@ -89,7 +89,7 @@ const USED: u16 = 2;
 /// Any `<permission>`: `a` its name, `b` the manifest's `package`.
 const NAMED: u16 = 3;
 /// A manifest whose merge by lint's command line fails, losing the records that trace merged
-/// nodes to the source (`manifest::merge_state`), at its root.
+/// nodes to the source (`manifest_merger::merge_state`), at its root.
 const MERGE_LOST: u16 = 4;
 
 #[derive(Default)]
@@ -114,7 +114,7 @@ impl LintCheck for Check {
 
     fn xml_file(&self, f: &XmlFile, out: &mut Sink) {
         let Some(root) = f.root() else { return };
-        if super::manifest::merge_state(f, root) == Some(false) {
+        if super::manifest_merger::merge_state(f, root) == Some(false) {
             out.fact(MERGE_LOST, root, f.elem(root).start, b"", b"", b"", 0);
         }
     }
@@ -222,7 +222,7 @@ impl LintCheck for Check {
                 // The first declared permission within three edits, in the order declared.
                 let Some(almost) = defs.iter().map(|d| p.s(d.a)).find(|d| (1..=3).contains(&edit_distance_text(name, d, 4))) else { continue };
                 // Outside Gradle lint merges the manifest itself. When that merge fails (see
-                // `manifest::merge_state`) the records that trace a merged node back to the
+                // `manifest_merger::merge_state`) the records that trace a merged node back to the
                 // source are lost, and the finding lands on the start of its own element. (A
                 // manifest whose merge was not measured is taken as merged cleanly.)
                 if *main == CLI && lost_merges.iter().any(|m| m.file == fact.file) {

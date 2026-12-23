@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="test.pkg">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="46" />
+    <uses-permission android:name="P_missing" android:purposeString="@string/missing" />
+    <uses-permission android:name="P_framework" android:purposeString="@android:string/ok" />
+    <uses-permission android:name="P_package" android:purposeString="@test.pkg:string/why" />
+    <uses-permission android:name="P_create" android:purposeString="@+string/why" />
+    <uses-permission android:name="P_theme" android:purposeString="?string/why" />
+    <uses-permission android:name="P_theme_name" android:purposeString="?why" />
+    <uses-permission android:name="P_null" android:purposeString="@null" />
+    <uses-permission android:name="P_empty_attr" android:purposeString="" />
+    <uses-permission android:name="P_blank" android:purposeString=" " />
+    <uses-permission android:name="P_spaced" android:purposeString=" @string/why" />
+    <uses-permission android:name="P_no_name" android:purposeString="@string/" />
+    <uses-permission android:name="P_dotted" android:purposeString="@string/a_b" />
+    <uses-permission android:name="P_id" android:purposeString="@id/why" />
+    <uses-permission android:name="P_literal" android:purposeString="why" />
+    <uses-permission android:name="P_unknown" android:purposeString="@nothing/why" />
+    <uses-permission android:name="P_type_first" android:purposeString="@string/other:why" />
+    <uses-permission android:name="P_raw" android:purposeString="@raw/x" />
+    <uses-permission android:name="P_aapt" android:purposeString="@aapt:_aapt/x" />
+    <application android:label="x" />
+</manifest>

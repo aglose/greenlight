@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE manifest [
+    <!ENTITY purpose "p">
+    <!ENTITY string "@string/why">
+    <!ENTITY permission "PLAIN">
+]>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="test.pkg">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="41" />
+    <uses-permission android:name="PLAIN">
+        <purpose android:name="&purpose;" />
+    </uses-permission>
+    <uses-permission android:name="STRING" android:purposeString="&string;" />
+    <uses-permission-sdk-23 android:name="&permission;" />
+</manifest>

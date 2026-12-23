@@ -11,7 +11,7 @@
 //! app's manifests merged with its modules' and libraries': greenlight takes the union of the
 //! project's own (`mains`), and decides only where the merger cannot change the answer (no
 //! `tools:` instructions on these permissions, declarations of one permission agreeing).
-//! The merger also rejects a manifest for reasons of other elements (`manifest::merge_state`).
+//! The merger also rejects a manifest for reasons of other elements (`manifest_merger::merge_state`).
 //! Not seen: libraries' (AARs') manifests.
 
 use crate::rules::prelude::*;
@@ -41,7 +41,7 @@ use super::foreground_service_permission::{mains, target_of, CLI};
 /// each (what the manifest merger compares two declarations of one permission by).
 const LOCATION: u16 = 1;
 
-/// A manifest lint's command line fails to merge (`manifest::merge_state`), at its root.
+/// A manifest lint's command line fails to merge (`manifest_merger::merge_state`), at its root.
 const MERGE_LOST: u16 = 2;
 
 const FINE: u64 = 1;
@@ -132,7 +132,7 @@ impl LintCheck for Check {
 
     fn xml_file(&self, f: &XmlFile, out: &mut Sink) {
         let Some(root) = f.root() else { return };
-        if super::manifest::merge_state(f, root) == Some(false) {
+        if super::manifest_merger::merge_state(f, root) == Some(false) {
             out.fact(MERGE_LOST, root, f.elem(root).start, b"", b"", b"", 0);
         }
     }
@@ -191,7 +191,7 @@ impl LintCheck for Check {
                 // make it fail, and lint then reads the manifest as it is, where the last of
                 // each that applies decides. Otherwise the merged manifest has the first
                 // declaration of each, `tools:` attributes and all.
-                // The merge also fails for reasons of other elements (`manifest::merge_state`).
+                // The merge also fails for reasons of other elements (`manifest_merger::merge_state`).
                 let conflict = group.iter().enumerate().any(|(i, a)| {
                     group[..i].iter().any(|b| (a.n & FINE) == (b.n & FINE) && p.s(a.a) != p.s(b.a))
                 }) || p.own(MERGE_LOST).iter().any(|m| m.file == group[0].file);

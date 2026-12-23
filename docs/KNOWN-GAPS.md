@@ -1174,6 +1174,59 @@ A library that `buildSrc` or an included build depends on is taken to set no lev
 
 `R8GradualApi` is not ported, as lint never reports it in a Gradle run: the Android Gradle Plugin always
 writes the property it asks for (`highlightGradualR8Api`) as false.
+## `MissingPurpose` and `InvalidPurposeString` (`purpose_declaration.rs`)
+
+lint reads which permissions require a purpose from the compile SDK platform's
+`data/permission-versions.xml`, and greenlight reads the same file beside `android.jar`. No platform up
+to 38.0-beta2 ships it, so on those neither tool reports anything. The fixtures
+(`tests/fixtures/lint-platform/purpose_declaration/`) were recorded on a platform with such a file
+added (`tools/lint/oracle-platform.sh`), in the shape lint's own tests give it. When a platform
+ships one, record them again on it.
+
+In lint's command-line layout greenlight leaves to lint:
+
+- **A manifest whose merge fails and where lint then finds the wrong element** (`lost_first_child`,
+  `lost_plain_name`): one with no white space before its first element, or a permission with an
+  attribute `name` or `id` without a prefix. So is a duplicate permission where it does not know
+  whether the merge fails.
+- **A finding about a `purposeString` where greenlight does not know whether the merge fails**,
+  because its place depends on it: a package without a dot (`state_package`), text in one of two
+  elements with the same key (`state_twice_text`), two `<application>` or `<uses-sdk>`, a
+  `<nav-graph>`.
+- **A permission asked for deeper in the manifest first** (`deeper_before`, a `<uses-permission>` in the
+  `<application>`): lint reports the root's at that one.
+- **A `targetSdkVersion` that is a codename** (`target_codename`): lint takes it for a level. So is a
+  manifest whose `<uses-sdk>` states any level but in digits (`levels_signed`).
+- **A string that a folder of a minor version defines too** (`values-v36.1`, `string_minor_version`).
+- **Libraries named in `project.properties`** (`library_reference`), whose manifests are merged.
+- **A manifest that declares entities** (`<!ENTITY …>`, `entities`), here and in a Gradle build.
+
+In a Gradle build it needs an up-to-date project model, and decides for application modules only,
+for a permission of `src/main/AndroidManifest.xml` that is asked for once and with nothing else in the
+merge to change it (`gradle-modules`: 8 of lint's 20 findings, no extra). Left to lint:
+
+- **A library module's own report**, whose target level is its `lint { targetSdk }`.
+- **A permission from another module's or an AAR's manifest**: lint reports it in a file of the build
+  directory.
+- **A permission that another manifest of the module or an AAR's asks for too, or a module it depends on
+  in other words**, one asked for twice, one with instructions to the merger (`tools:node`) or a
+  placeholder (its purposes' too), and one of `src/debug` or a flavor. So is a permission that one of
+  them may name by a placeholder (`${permission}`, `gradle-sources`).
+- **A module whose `minSdk` or `targetSdk` is a preview**, one with flavors or build types that set SDK
+  levels of their own, and one whose variants a script or any plugin gives a level, a manifest or an edit
+  of the merged manifest (`beforeVariants`, `onVariants`, `gradle-variants`): the model says that they
+  do (`variant-api`), not what. A model of a greenlight that did not record it decides nothing.
+- **A module with a variant whose libraries the model leaves out**: one with `test` in its name
+  (`latestDebug`, `gradle-sources`), or one that `greenlight model --variant` did not ask for.
+- **A module with a manifest that greenlight does not read as its own**, or that depends on one: outside
+  the project, in a directory it passes over, shared by two modules, or a flavor's taken for a test's
+  (`abTest`); and one whose overlay has `tools:node="mergeOnlyAttributes"` on its root
+  (`gradle-sources`).
+- **An application with dynamic features** (`gradle-merged`): their manifests are merged into its own.
+- **A purpose string that `src/main/res` does not define**, or defines once wrongly while another source
+  set, another module, a `resValue`, a task or an AAR may define it too, or a values file that greenlight
+  does not read: the message names two of them. (With two in `src/main/res`, lint names those.)
+- **A run that leaves files out** (`exclude`, `include`): one of them may be such a manifest.
 
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)
 

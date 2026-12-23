@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <permission name="USE_FOO" requiresPurposeMinTargetSdkVersion="38">
+        <valid-purpose name="foo38" minSdkVersion="38" />
+        <valid-purpose name="foo39" minSdkVersion="39" />
+        <valid-purpose name="foo38b" minSdkVersion="38" />
+        <valid-purpose name="fooOnly40" minSdkVersion="40" maxSdkVersion="40" />
+    </permission>
+    <permission name="USE_BAR" requiresPurposeMinTargetSdkVersion="39" requiresPurposeMaxSdkVersion="41">
+        <valid-purpose name="bar39" minSdkVersion="39" />
+    </permission>
+    <permission name="USE_STRING" requiresPurposeStringMinTargetSdkVersion="38" />
+    <permission name="USE_OLD_STRING" requiresPurposeStringMinTargetSdkVersion="36" requiresPurposeStringMaxSdkVersion="37" />
+    <permission name="USE_BOTH" requiresPurposeMinTargetSdkVersion="38" requiresPurposeStringMinTargetSdkVersion="39">
+        <valid-purpose name="both38" minSdkVersion="38" />
+    </permission>
+    <permission name="USE_PLAIN" />
+    <permission name="android.permission.CAMERA" requiresPurposeMinTargetSdkVersion="38">
+        <valid-purpose name="photos" minSdkVersion="38" />
+    </permission>
+</permissions>

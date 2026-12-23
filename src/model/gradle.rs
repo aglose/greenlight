@@ -1012,6 +1012,7 @@ struct RawModule {
     classpath_projects: BTreeMap<String, Vec<String>>,
     namespace: Option<String>,
     codegen: Option<Vec<String>>,
+    variant_api: Option<Vec<String>>,
     /// Configuration → its library manifests' numbers, in the order given.
     manifests: BTreeMap<String, Vec<usize>>,
     compile_sdk: Option<u32>,
@@ -1282,6 +1283,10 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                     }
                 }
             }
+            (Some("variant-api"), n) if n >= 2 => {
+                let what = f.get(2).copied().unwrap_or("").split(' ').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                modules.entry(f[1]).or_default().variant_api = Some(what);
+            }
             (Some("config"), 3) => {
                 modules.entry(f[1]).or_default().classpaths.entry(f[2].into()).or_default();
             }
@@ -1384,6 +1389,7 @@ fn read_raw(raw: &str, root: &Path) -> (Model, Option<PathBuf>) {
                     w.sort();
                     w
                 }),
+                variant_api: m.variant_api,
                 manifests: m.manifests.into_iter().map(|(n, ids)| (n, ids.into_iter().map(|i| m_number[i]).collect())).collect(),
                 placeholders: m.placeholders,
                 res_values: m.res_values,
@@ -1469,8 +1475,10 @@ mod tests {
                    codegen\t:app\tksp\n\
                    codegen\t:app\tdataBinding kapt\n\
                    codegen\t:app\tksp\n\
+                   variant-api\t:app\tmanifest sdk\n\
                    module\t:lib\t/p/lib\n\
                    codegen\t:lib\t\n\
+                   variant-api\t:lib\t\n\
                    namespace\t:lib\t\n\
                    module\t:old\t/p/old\n";
         let model = read_raw(raw, Path::new("/p")).0;
@@ -1479,9 +1487,10 @@ mod tests {
         assert_eq!(m(":app").namespace.as_deref(), Some("com.example.app"));
         assert_eq!(m(":app").codegen, Some(vec!["dataBinding".to_string(), "kapt".to_string(), "ksp".to_string()]));
         assert_eq!((m(":lib").codegen.clone(), m(":lib").namespace.clone()), (Some(Vec::new()), None));
+        assert_eq!((m(":app").variant_api.clone(), m(":lib").variant_api.clone(), m(":old").variant_api.clone()), (Some(vec!["manifest".to_string(), "sdk".to_string()]), Some(Vec::new()), None));
         assert_eq!((m(":old").codegen.clone(), m(":old").classpath_projects.len()), (None, 0));
         // The init script writes the lines it is read for.
-        for line in ["\"classpath-projects\"", "\"classpath-project-dep\"", "\"namespace\"", "\"codegen\""] {
+        for line in ["\"classpath-projects\"", "\"classpath-project-dep\"", "\"namespace\"", "\"codegen\"", "\"variant-api\""] {
             assert!(super::INIT_SCRIPT.contains(line), "{line}");
         }
     }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: more (fr)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;P_more&quot; android:purposeString=&quot;@string/more&quot; />"
+        errorLine2="                                                                  ~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="8"
+            column="67"/>
+    </issue>
+
+</issues>

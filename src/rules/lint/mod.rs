@@ -9,6 +9,7 @@ pub mod composable;
 #[allow(dead_code)]
 pub(crate) mod dataflow;
 pub(crate) mod gradle_library;
+pub(crate) mod manifest_merger;
 pub(crate) mod resource_scope;
 pub(crate) mod smart_casts;
 pub mod types;

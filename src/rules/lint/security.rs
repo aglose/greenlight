@@ -648,7 +648,7 @@ fn sdk_version(value: &[u8]) -> Level {
 /// script sets either in a way greenlight does not read (a computed value, different values in
 /// different places, a convention plugin), the target configured for greenlight (`--target-sdk`)
 /// stands for it, else `None`.
-fn gradle_target_sdk(p: &Project, main: u32) -> Option<i64> {
+pub(super) fn gradle_target_sdk(p: &Project, main: u32) -> Option<i64> {
     let dir = &p.modules[main as usize];
     if let Some(t) = p.model.as_deref().and_then(|m| m.modules.iter().find(|mm| mm.dir == *dir)).and_then(|mm| mm.target_sdk) {
         return Some(i64::from(t));

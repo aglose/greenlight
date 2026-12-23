@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="test.pkg">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="46" />
+    <uses-permission android:name="USE_FOO">
+        <purpose android:name="foo38" android:minSdkVersion="35" android:maxSdkVersion="37" />
+        <purpose android:name="foo38b" android:minSdkVersion="40" android:maxSdkVersion="40" />
+        <purpose android:name="foo39" android:minSdkVersion="42" android:maxSdkVersion="43" />
+        <purpose android:name="nope" android:minSdkVersion="43" />
+    </uses-permission>
+    <application android:label="x" />
+</manifest>

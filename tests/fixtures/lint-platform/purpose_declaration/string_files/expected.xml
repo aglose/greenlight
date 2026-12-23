@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="XML document structures must start and end within the same entity."
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="res/values/d.xml"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: s1 (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;S1&quot; android:purposeString=&quot;@string/s1&quot; />"
+        errorLine2="                                                              ~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="7"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: s2 (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;S2&quot; android:purposeString=&quot;@string/s2&quot; />"
+        errorLine2="                                                              ~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="8"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: s6 (Default), s6 (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;S6&quot; android:purposeString=&quot;@string/s6&quot; />"
+        errorLine2="                                                              ~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="12"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: s7 (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;S7&quot; android:purposeString=&quot;@string/s7&quot; />"
+        errorLine2="                                                              ~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="13"
+            column="63"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: s17 (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;S17&quot; android:purposeString=&quot;@string/s17&quot; />"
+        errorLine2="                                                               ~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="23"
+            column="64"/>
+    </issue>
+
+    <issue
+        id="InvalidPurposeString"
+        severity="Fatal"
+        message="The referenced `purposeString` must be non-blank and have no more than 300 characters. Invalid example(s) include: s20 (Default)"
+        category="Correctness"
+        priority="9"
+        summary="Invalid purpose string for permission"
+        explanation="If a permission requires a purpose string, a valid `android:purposeString` attribute should be declared. This attribute must reference a localized string resource that&apos;s no more than 300 characters (150 recommended) for all locales the app supports as the text is displayed on user-facing surfaces."
+        errorLine1="    &lt;uses-permission android:name=&quot;S20&quot; android:purposeString=&quot;@string/s20&quot; />"
+        errorLine2="                                                               ~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="26"
+            column="64"/>
+    </issue>
+
+</issues>

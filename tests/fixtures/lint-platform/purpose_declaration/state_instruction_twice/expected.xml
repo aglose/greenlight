@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha02">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="Unexpected failure during lint analysis (this is a bug in lint or one of the libraries it depends on)&#xA;&#xA;Message: Multiple entries with same key: tools:label=REPLACE and android:label=REPLACE&#xA;&#xA;The crash seems to involve the detector `com.android.tools.lint.checks.PurposeDeclarationDetector`.&#xA;You can try disabling it with something like this:&#xA;    android {&#xA;        lint {&#xA;            disable &quot;InvalidPurposeString&quot;, &quot;MissingPurpose&quot;&#xA;        }&#xA;    }&#xA;&#xA;Stack: `IllegalArgumentException:ImmutableMap.conflictException(ImmutableMap.java:384)←ImmutableMap.checkNoConflict(ImmutableMap.java:378)←RegularImmutableMap.checkNoConflictInKeyBucket(RegularImmutableMap.java:249)←RegularImmutableMap.fromEntryArrayCheckingBucketOverflow(RegularImmutableMap.java:136)←RegularImmutableMap.fromEntryArray(RegularImmutableMap.java:98)←ImmutableMap$Builder.build(ImmutableMap.java:581)←ImmutableMap$Builder.buildOrThrow(ImmutableMap.java:609)←ImmutableMap$Builder.build(ImmutableMap.java:596)←XmlElement.extractOperationAndSelectors(XmlElement.java:261)←XmlElement.&lt;init>(XmlElement.java:89)←XmlElement.lambda$initMergeableChildren$2(XmlElement.java:1325)←Optional.orElseGet(Optional.java:364)←XmlElement.initMergeableChildren(XmlElement.java:1325)←XmlElement.&lt;init>(XmlElement.java:91)←XmlDocument.getRootNode(XmlDocument.java:299)←XmlDocument.getPackage(XmlDocument.java:332)←ManifestMerger2.load(ManifestMerger2.java:1137)←ManifestMerger2.merge(ManifestMerger2.java:188)←ManifestMerger2$Invoker.merge(ManifestMerger2.java:2192)←LintCliClient.getMergedManifest(LintCliClient.kt:1555)←Main$MainLintClient.getMergedManifest(Main.java:776)←Project.getMergedManifest(Project.java:355)←PurposeDeclarationDetector.checkMergedProject(PurposeDeclarationDetector.kt:64)←LintDriver$checkProject$1.run(LintDriver.kt:1053)←LintClient.runReadAction(LintClient.kt:1655)←LintCliClient.runReadAction(LintCliClient.kt:231)←LintDriver$LintClientWrapper.runReadAction(LintDriver.kt:2731)←LintDriver.checkProject(LintDriver.kt:1045)←LintDriver.checkProjectRoot(LintDriver.kt:607)←LintDriver.analyze$lambda$0(LintDriver.kt:413)←LintDriver.doAnalyze(LintDriver.kt:490)←LintDriver.doAnalyze$default(LintDriver.kt:466)←LintDriver.analyze(LintDriver.kt:410)←LintCliClient.run$lambda$0(LintCliClient.kt:238)←LintCliClient.run(LintCliClient.kt:311)←LintCliClient.run(LintCliClient.kt:238)←Main.run(Main.java:1786)←Main.run(Main.java:287)←Main.main(Main.java:225)`&#xA;&#xA;You can run with --stacktrace or set environment variable `LINT_PRINT_STACKTRACE=true` to dump a full stacktrace to stdout."
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="state_instruction_twice"/>
+    </issue>
+
+</issues>

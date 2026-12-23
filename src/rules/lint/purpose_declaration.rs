@@ -38,6 +38,7 @@ use super::foreground_service_permission::{target_of, CLI};
 use super::manifest_merger::{merge_state, node_operation, throws};
 use super::manifest_resource::Configuration;
 use super::security::gradle_target_sdk;
+use crate::model::{Model, Module};
 use crate::rules::prelude::*;
 use crate::xml::XmlDoc;
 use std::collections::HashMap;
@@ -401,8 +402,9 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
     if !module.variant_sdks.is_empty() {
         return;
     }
-    // A level or a manifest that a script or a plugin gives a variant, or a model that does not say.
-    if module.variant_api.as_ref().is_none_or(|what| what.iter().any(|w| w == "sdk" || w == "manifest")) {
+    // A level or a manifest that a script or a plugin gives a variant, libraries the model leaves
+    // out, or a model that does not say.
+    if module.variant_api.as_ref().is_none_or(|what| what.iter().any(|w| w != "res")) {
         return;
     }
     // The manifest of a dynamic feature is merged into the application's.
@@ -417,8 +419,8 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
         return;
     }
     let dependencies = p.transitive_deps(main);
-    // A module the run does not see may have a manifest too.
-    if model.transitive_project_deps(module).len() >= dependencies.len() {
+    let Some(merged) = with_dependencies(p, model, module, &dependencies) else { return };
+    if merged.iter().any(|m| !reads_manifests(p, model, m)) {
         return;
     }
     let Some(external) = model.module_manifests(if dir.is_empty() { "." } else { dir }) else { return };
@@ -453,6 +455,41 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
             report_at(out, issue, fact, value_place(fact), message);
         }
     }
+}
+
+/// A module and those it depends on; `None` where the run does not have one of them, or the model
+/// does not.
+fn with_dependencies<'m>(p: &Project, model: &'m Model, module: &'m Module, dependencies: &[u32]) -> Option<Vec<&'m Module>> {
+    let mut all = model.transitive_project_deps(module);
+    all.push(module);
+    let known = |path: &String| all.iter().any(|m| m.path == *path);
+    let seen = |m: &Module| dependencies.iter().any(|&d| p.modules[d as usize] == if m.dir == "." { "" } else { m.dir.as_str() });
+    all.iter().all(|m| seen(m) && m.project_deps.iter().all(known)).then_some(all)
+}
+
+/// The sources of a kind the build gives a module's variants, and not its tests.
+fn sources<'m>(m: &'m Module, kind: &'m str) -> impl Iterator<Item = &'m str> {
+    m.source_dirs.iter().filter(move |d| d.kind == kind && !d.set.starts_with("test") && !d.set.starts_with("androidTest")).map(|d| d.path.as_str())
+}
+
+/// Whether the run reads every manifest of a module, and as that module's: one may be outside the
+/// project, in a directory greenlight passes over, another module's too, or a flavor's that is
+/// taken for a test's (`abTest`).
+fn reads_manifests(p: &Project, model: &Model, m: &Module) -> bool {
+    sources(m, "manifest").all(|path| !model.shared_source_dir(path) && (0..).zip(p.files).any(|(i, f)| f.rel == path && !p.in_test_sources(i)))
+}
+
+/// The same for its values files.
+fn reads_values(p: &Project, model: &Model, m: &Module) -> bool {
+    let entries = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
+    sources(m, "res").all(|res| {
+        let dir = p.root.join(res);
+        !model.shared_source_dir(res)
+            && entries(&dir).iter().filter(|folder| folder.starts_with("values")).all(|folder| {
+                let files = entries(&dir.join(folder));
+                files.iter().filter(|file| file.ends_with(".xml")).all(|file| p.files.iter().any(|f| f.rel == format!("{res}/{folder}/{file}")))
+            })
+    })
 }
 
 /// The names of the permissions a library's manifest asks for; `None` if it is not well-formed.
@@ -502,7 +539,7 @@ fn android_jar(entries: &[PathBuf]) -> Option<&PathBuf> {
 }
 
 /// Whether a file of a Gradle module is in its `main` source set.
-fn in_main(p: &Project, model: &crate::model::Model, module: u32, file: u32) -> bool {
+fn in_main(p: &Project, model: &Model, module: u32, file: u32) -> bool {
     let path = p.path(file);
     if let Some((_, dir)) = model.source_dir_for_file(path) {
         return dir.set == "main";
@@ -646,15 +683,16 @@ fn invalid_strings(p: &Project, main: u32, name: &[u8]) -> Option<Vec<String>> {
         return Some(names);
     }
     // Another source set, another module or a library may have one more.
-    let module = model?.find_module(&p.modules[main as usize])?;
-    if module.variant_api.as_ref()?.iter().any(|w| w == "res") {
+    let model = model?;
+    let module = model.find_module(&p.modules[main as usize])?;
+    if module.variant_api.as_ref()?.iter().any(|w| w == "res") || !with_dependencies(p, model, module, &dependencies)?.iter().all(|m| reads_values(p, model, m)) {
         return None;
     }
     let mentioned = p.read_files(&elsewhere, |_, bytes| bytes.is_none_or(|b| contains(b, name)));
     if mentioned.contains(&true) || module.res_values.iter().any(|v| v.name.as_bytes() == name) {
         return None;
     }
-    for manifest in model?.module_manifests(if module.dir.is_empty() { "." } else { &module.dir })? {
+    for manifest in model.module_manifests(if module.dir.is_empty() { "." } else { &module.dir })? {
         // Beside the manifest of an unpacked AAR, `R.txt` lists its resources: `int string name 0x…`.
         let symbols = std::fs::read(manifest.with_file_name("R.txt")).ok()?;
         if contains(&symbols, &[b" string ", name, b" "].concat()) {

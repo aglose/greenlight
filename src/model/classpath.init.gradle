@@ -41,9 +41,9 @@
 //                   viewBinding aidl renderScript plugin:<id> testFixtures classDir>   (what puts
 //                   classes on lint's lookup that greenlight does not read; none when empty; the
 //                   records of a module add up)
-//   variant-api     <project path> <space-separated: sdk manifest res>   (an application: what its
-//                   variants have that the `android` block does not say, by `androidComponents` or
-//                   a preview level; none when empty)
+//   variant-api     <project path> <space-separated: sdk manifest res libraries>   (an application:
+//                   what its variants have that the other records do not say, by
+//                   `androidComponents`, a preview level or what was left out; none when empty)
 //   jvm-src-dir     <project path> <set> <java|kotlin> <path>     (a module that is not Android's)
 //   manifest-config <project path> <configuration>
 //   manifest        <project path> <configuration> <group:name:version> <file>
@@ -1016,6 +1016,8 @@ gradle.projectsEvaluated { g ->
                         android.sourceSets.each { res.addAll(it.res.srcDirs) }
                         def strings = new HashSet<String>()
                         [android.defaultConfig, android.productFlavors, android.buildTypes].flatten().each { strings.addAll(it.resValues.values().collect { r -> r.name }) }
+                        // What a task makes cannot be asked for yet, and is no source of the block's.
+                        def only = { Closure<Boolean> sources -> try { sources() } catch (Throwable ignored) { false } }
                         def differs = new TreeSet<String>()
                         variants.each { v ->
                             // Without a `targetSdk` the variant's is its `minSdk`.
@@ -1023,14 +1025,16 @@ gradle.projectsEvaluated { g ->
                                     || !(targets.contains(v.targetSdk.apiLevel) || targets.every { it == null })) {
                                 differs << "sdk"
                             }
+                            // One the `manifest` records leave out (`latestDebug` as a test's, `--variant`).
+                            if (!runtimeWanted.any { it.name == v.name + "RuntimeClasspath" }) { differs << "libraries" }
                             // A manifest file of its own, or a task that edits the merged one: the
                             // artifact is in the directory of the last task that writes it.
                             def merged = v.getClass().classLoader.loadClass('com.android.build.api.artifact.SingleArtifact$MERGED_MANIFEST').getField("INSTANCE").get(null)
                             def writer = v.artifacts.get(merged).get().asFile.parentFile.name
-                            if (!v.sources.manifests.all.get().every { manifests.contains(it.asFile) } || writer != "process" + v.name.capitalize() + "MainManifest") {
+                            if (!only({ v.sources.manifests.all.get().every { manifests.contains(it.asFile) } }) || writer != "process" + v.name.capitalize() + "MainManifest") {
                                 differs << "manifest"
                             }
-                            if (!v.sources.res.all.get().flatten().every { res.contains(it.asFile) } || !v.resValues.keySet().get().every { it.type != "string" || strings.contains(it.name) }) {
+                            if (!only({ v.sources.res.all.get().flatten().every { res.contains(it.asFile) } && v.resValues.keySet().get().every { it.type != "string" || strings.contains(it.name) } })) {
                                 differs << "res"
                             }
                         }

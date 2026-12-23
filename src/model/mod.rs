@@ -42,12 +42,13 @@
 //!                                             (a directory of classes on one); empty: none; absent:
 //!                                             not known (a model of greenlight 0.4.2 and before)
 //! variant-api   <what>                        of the module above, an application: what its variants
-//!                                             have that the `android` block does not say, set by
-//!                                             `androidComponents` (a script's or any plugin's),
+//!                                             have that the other records do not say, most of it set
+//!                                             by `androidComponents` (a script's or any plugin's),
 //!                                             space-separated: `sdk` (a level, or a preview's),
 //!                                             `manifest` (a source, or a task that edits the merged
-//!                                             one), `res` (a source, or a string by `resValues`);
-//!                                             empty: nothing; absent: not known
+//!                                             one), `res` (a source, or a string by `resValues`),
+//!                                             `libraries` (a variant without a manifest-set); empty:
+//!                                             nothing; absent: not known
 //! jvm-src-dir   <set>  <java|kotlin>  <path>  of the module above, one that is not Android's: a
 //!                                             source directory of its source set <set>, whether or
 //!                                             not it exists (absent in models before #186)
@@ -279,8 +280,8 @@ pub struct Module {
     /// (`ksp`, `kapt`, `annotationProcessor`, `dataBinding`, `viewBinding`, `aidl`, `renderScript`,
     /// `plugin:<id>`), `testFixtures`, `classDir` (see the `codegen` record); `None`: not known.
     pub codegen: Option<Vec<String>>,
-    /// What an application's variants have that its `android` block does not say: `sdk`,
-    /// `manifest`, `res` (see the `variant-api` record); `None`: not known.
+    /// What an application's variants have that the rest does not say: `sdk`, `manifest`, `res`,
+    /// `libraries` (see the `variant-api` record); `None`: not known.
     pub variant_api: Option<Vec<String>>,
     /// Its external library manifests: the configuration's name and indices into `Model::lib_manifests`.
     pub manifests: Vec<(String, Vec<usize>)>,

@@ -344,6 +344,11 @@ cmd_tag() {
     fi
     [ "${pending:-0}" -eq 0 ] || die "$pending check(s) still running on ${sha:0:9}: tag with --wait, or rerun when they finish (--force to tag now)"
     case $checks in ok=0\ *) die "no checks on ${sha:0:9} yet: tag with --wait (--force to tag anyway)" ;; esac
+    # Skipped on a pull request, so a commit that only had one (--ref) was never tested on arm64.
+    local arm64
+    arm64=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=linux-arm64&per_page=100" \
+      --jq '[.check_runs[] | select(.conclusion == "success")] | length' 2>/dev/null) || gh_die "cannot read the checks of $sha"
+    [ "$arm64" -gt 0 ] || die "linux-arm64 did not run on ${sha:0:9}, it does on main only: tag a commit of main (--force to anyway)"
   fi
   git tag "$tag" "$sha"
   git push -q origin "refs/tags/$tag" || { git tag -d "$tag" > /dev/null; die "push of $tag failed"; }

@@ -4,8 +4,9 @@
 # A pull request has one job, `test`, which runs everything at once (tools/ci/test.sh --together). As
 # jobs of their own the parts would each wait for a runner, and the slowest of those waits, then one
 # more for a job that only reads their results, took most of a pull request's time: the jobs of all
-# the account's repositories count towards one limit. For the same reason `msrv` and `release-checks`
-# start only if there is something to say: a job skipped by its `if` is a check that passed.
+# the account's repositories count towards one limit. For the same reason `linux-arm64` runs on main
+# only, and `msrv` and `release-checks` start only if there is something to say: a job skipped by its
+# `if` is a check that passed.
 #
 # Build state: the tests start from rustc's incremental state of main (`incremental` in the build
 # directories of `--together`, nothing else of target/), so a pull request compiles what it
@@ -160,8 +161,11 @@ jobs:
 
   # The tests on arm64, natively, on the runner the aarch64 release legs build on (the type fixtures
   # against the aarch64 Temurin build included). That image has no Android SDK, so test.sh skips the
-  # lint-type fixtures.
+  # lint-type fixtures. On main only, so what fails on arm64 alone shows after the merge, and before a
+  # release: release.sh refuses to tag a commit that did not pass this. It saves no build state, as
+  # no pull request would read it.
   linux-arm64:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:

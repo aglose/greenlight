@@ -71,7 +71,8 @@ gate the user set up on purpose, as are publishing and merging. Do those only wh
   there. Open the PR with pull_request_create and link it. Wait for checks with watch_pull_request, or
   without that tool `gh pr checks N --watch --fail-fast` in the background. Merge with pull_request_merge only if
   step 0 said to; otherwise hand back. Main requires `test`, `linux-arm64`,
-  `msrv` and `release-checks` to pass, admins included.
+  `msrv` and `release-checks` to pass, admins included. On a pull request `linux-arm64` is skipped,
+  which counts as passed: it runs on main, after the merge.
   Remove the worktree after the merge.
 
 ## 2. Local check (optional, ~5 min)

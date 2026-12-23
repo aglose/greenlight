@@ -34,8 +34,10 @@ agent's playbook built on it.
    or `git fetch origin main && git tag v1.2.3 origin/main && git push origin v1.2.3`. The tag's
    `Release` run takes the archives that were built of that commit and `draft` makes a **draft** release
    of the six of them, `install.sh` (with this version as its default), `checksums.txt` and a build
-   provenance attestation. That takes a minute or two. A tag pushed before `main` has finished waits
-   for it, up to two hours. A tag on a commit that was not built, whose run failed, or whose
+   provenance attestation. That takes a minute or two. A tag pushed before `main`'s
+   `Release` run has finished waits for it, up to two hours. It does not wait for the tests, and those
+   on arm64 (`linux-arm64`) first run on `main`, after the merge: `release.sh tag` checks that they
+   passed. A tag on a commit that was not built, whose run failed, or whose
    archives have expired (after 35 days) builds and checks every target first.
 
    The draft is protected. `draft` runs in the `release` environment, so with required reviewers

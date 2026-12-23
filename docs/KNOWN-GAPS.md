@@ -809,15 +809,22 @@ merge to change it (`gradle-modules`: 8 of lint's 20 findings, no extra). Left t
   directory.
 - **A permission that another manifest of the module or an AAR's asks for too, or a module it depends on
   in other words**, one asked for twice, one with instructions to the merger (`tools:node`) or a
-  placeholder (its purposes' too), and one of `src/debug` or a flavor.
+  placeholder (its purposes' too), and one of `src/debug` or a flavor. So is a permission that one of
+  them may name by a placeholder (`${permission}`, `gradle-sources`).
 - **A module whose `minSdk` or `targetSdk` is a preview**, one with flavors or build types that set SDK
-  levels of their own, and a build whose scripts
-  or own plugins change variants (`beforeVariants`, `onVariants`): the model does not have what they
-  set (`gradle-variants`). (A plugin from a repository that sets a variant's level is not seen: the
-  message then names the levels of the `defaultConfig`.)
+  levels of their own, and one whose variants a script or any plugin gives a level, a manifest or an edit
+  of the merged manifest (`beforeVariants`, `onVariants`, `gradle-variants`): the model says that they
+  do (`variant-api`), not what. A model of a greenlight that did not record it decides nothing.
+- **A module with a variant whose libraries the model leaves out**: one with `test` in its name
+  (`latestDebug`, `gradle-sources`), or one that `greenlight model --variant` did not ask for.
+- **A module with a manifest that greenlight does not read as its own**, or that depends on one: outside
+  the project, in a directory it passes over, shared by two modules, or a flavor's taken for a test's
+  (`abTest`); and one whose overlay has `tools:node="mergeOnlyAttributes"` on its root
+  (`gradle-sources`).
 - **An application with dynamic features** (`gradle-merged`): their manifests are merged into its own.
 - **A purpose string that `src/main/res` does not define**, or defines once wrongly while another source
-  set, another module, a `resValue` or an AAR may define it too: the message names two of them.
+  set, another module, a `resValue`, a task or an AAR may define it too, or a values file that greenlight
+  does not read: the message names two of them. (With two in `src/main/res`, lint names those.)
 - **A run that leaves files out** (`exclude`, `include`): one of them may be such a manifest.
 
 ## The densities a build keeps (`MipmapIcons`, `IconDensities`, `IconMissingDensityFolder`)

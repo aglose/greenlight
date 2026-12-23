@@ -23,10 +23,11 @@
 //!   each is reported at itself (`matchXmlElement` goes by its place among its like), and a
 //!   finding about the `purposeString` at the element's `<`.
 //! - a Gradle build: greenlight decides for an application module that a project model describes and
-//!   that has no dynamic features (their manifests are merged into its own), in a build that changes no
-//!   variants, and for a permission of its `main` manifest that nothing else in the merge can change:
-//!   no other manifest of the module and no library's (AAR's) asks for it, those of the modules it
-//!   depends on ask for it in the same words if they do, and it has no instructions to the merger.
+//!   that has no dynamic features (their manifests are merged into its own), whose variants have the
+//!   levels and manifests its `android` block says (`Module::variant_api`), and for a permission of its
+//!   `main` manifest that nothing else in the merge can change: no other manifest of the module and
+//!   no library's (AAR's) asks for it, those of the modules it depends on ask for it in the same
+//!   words if they do, and it has no instructions to the merger. greenlight must have read them all.
 //!   lint reports a permission of another module's manifest in that module's build directory.
 //!
 //! The string's value is the resource repository's, in every configuration, the first two that are
@@ -794,15 +795,16 @@ mod tests {
         let case = fixtures().join("gradle-modules");
         let work = std::env::temp_dir().join(format!("greenlight-purpose-{}", std::process::id()));
         std::fs::create_dir_all(&work).unwrap();
-        let model = |libraries: &str, app: &str| {
+        let model_of = |libraries: &str, app: &str, variants: &str| {
             let manifests = if libraries.is_empty() { "" } else { "0" };
             let boot = case.join("platform/android.jar");
             format!(
-                "greenlight-model\t2\nkey\t0\n{libraries}module\t:app\tapp\nkind\tapp\nsdk\t30\t41\t37\nboot\t{}\nproject-deps\t:lib\nmanifest-set\tdebugRuntimeClasspath\t{manifests}\n{app}module\t:lib\tlib\nkind\tlib\nsdk\t30\t\t37\nboot\t{}\nmanifest-set\tdebugRuntimeClasspath\t\n",
+                "greenlight-model\t2\nkey\t0\n{libraries}module\t:app\tapp\nkind\tapp\nsdk\t30\t41\t37\nboot\t{}\nproject-deps\t:lib\n{variants}manifest-set\tdebugRuntimeClasspath\t{manifests}\n{app}module\t:lib\tlib\nkind\tlib\nsdk\t30\t\t37\nboot\t{}\nmanifest-set\tdebugRuntimeClasspath\t\n",
                 boot.display(),
                 boot.display()
             )
         };
+        let model = |libraries: &str, app: &str| model_of(libraries, app, "variant-api\t\n");
         let found = |model: Option<String>| {
             let (both, missed, differ) = compare(&case, &case.join("platform"), |cfg| cfg.model = model.map(|m| std::sync::Arc::new(crate::model::Model::parse(&m).unwrap())));
             assert_eq!(differ, "");
@@ -813,7 +815,12 @@ mod tests {
         // Nothing says what the merged manifest is made of, or which levels lint's variant has.
         assert_eq!(found(None), 0);
         assert_eq!(found(Some(model("", "variant-sdk\tflavor:free\t\t38\n"))), 0);
-        assert_eq!(found(Some(model("", "variant-sdk\tpreview\t\t\n"))), 0);
+        // Nor what a plugin gave its variants. One more string may be a second one to name.
+        assert_eq!(found(Some(model_of("", "", ""))), 0);
+        assert_eq!(found(Some(model_of("", "", "variant-api\tsdk\n"))), 0);
+        assert_eq!(found(Some(model_of("", "", "variant-api\tmanifest res\n"))), 0);
+        assert_eq!(found(Some(model_of("", "", "variant-api\tlibraries\n"))), 0);
+        assert_eq!(found(Some(model_of("", "", "variant-api\tres\n"))), 7);
         assert_eq!(found(Some(model("", "failed\t:app debugRuntimeClasspath\tno\n"))), 0);
         // A library that asks for APP_ONLY may give it a purpose. One whose resources are not known
         // may define the string of STRING_APP, and so may one that says it has a string of the name.
@@ -825,8 +832,14 @@ mod tests {
         assert_eq!(found(Some(model(&libraries, ""))), 7);
         std::fs::write(work.join("R.txt"), "int string application 0x7f010001\n").unwrap();
         assert_eq!(found(Some(model(&libraries, ""))), 8);
-        std::fs::write(&library, "<manifest><uses-permission android:name=\"APP_ONLY\"/></manifest>").unwrap();
-        assert_eq!(found(Some(model(&libraries, ""))), 7);
+        // By any spelling, or perhaps by a placeholder.
+        for (name, matched) in [("APP_ONLY", 7), ("&#65;PP_ONLY", 7), ("${x}_ONLY", 7), ("${applicationId}.APP_ONLY", 8), ("NOT_APP_ONLY", 8)] {
+            let asks = format!("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><uses-permission android:name=\"{name}\"/></manifest>");
+            std::fs::write(&library, asks).unwrap();
+            assert_eq!(found(Some(model(&libraries, ""))), matched, "{name}");
+        }
+        std::fs::write(&library, "<manifest><").unwrap();
+        assert_eq!(found(Some(model(&libraries, ""))), 0);
         let _ = std::fs::remove_dir_all(&work);
     }
 
@@ -840,12 +853,38 @@ mod tests {
             for (module, kind, rest) in modules {
                 let target = if *kind == "app" { "41" } else { "" };
                 let boot = case.join("platform/android.jar");
-                model.push_str(&format!("module\t:{module}\t{module}\nkind\t{kind}\nsdk\t30\t{target}\t37\nboot\t{}\n{rest}manifest-set\tdebugRuntimeClasspath\t\n", boot.display()));
+                model.push_str(&format!("module\t:{module}\t{module}\nkind\t{kind}\nsdk\t30\t{target}\t37\nboot\t{}\nvariant-api\t{rest}manifest-set\tdebugRuntimeClasspath\t\n", boot.display()));
             }
             compare(&case, &case.join("platform"), |cfg| cfg.model = Some(std::sync::Arc::new(crate::model::Model::parse(&model).unwrap())))
         };
         // PLAIN in :app is found, and nothing in :base.
-        assert_eq!(found("gradle-merged", &[("app", "app", ""), ("base", "app", ""), ("feature", "feature", "project-deps\t:base\n")]), (1, 3, String::new()));
-        assert_eq!(found("gradle-variants", &[("app", "app", "")]), (0, 1, String::new()));
+        assert_eq!(found("gradle-merged", &[("app", "app", "\n"), ("base", "app", "\n"), ("feature", "feature", "\nproject-deps\t:base\n")]), (1, 3, String::new()));
+        assert_eq!(found("gradle-variants", &[("app", "app", "sdk\n")]), (0, 1, String::new()));
+        // Sources of a variant's that another file names, or that greenlight does not read: only the
+        // permission of :plain and that of :values are found.
+        let sources = |module: &str, more: &[(&str, &str, &str)]| {
+            let main = format!("{module}/src/main/AndroidManifest.xml");
+            more.iter().chain([&("main", "manifest", main.as_str())]).map(|(set, kind, path)| format!("src-dir\t{set}\t{kind}\t{path}\n")).collect::<String>()
+        };
+        let plain = format!("\n{}", sources("plain", &[]));
+        let placeholder = format!("\n{}", sources("placeholder", &[("debug", "manifest", "placeholder/src/debug/AndroidManifest.xml")]));
+        let attributes = format!("\n{}", sources("attributes", &[("debug", "manifest", "attributes/src/debug/AndroidManifest.xml")]));
+        let skipped = format!("\n{}", sources("skipped", &[("debug", "manifest", "skipped/node_modules/debug/AndroidManifest.xml")]));
+        let shared = format!("\n{}", sources("shared", &[("debug", "manifest", "common/Debug.xml")]));
+        let sharing = format!("\n{}", sources("sharing", &[("debug", "manifest", "common/Debug.xml")]));
+        // Without the word of the libraries, to see that the flavor's manifest alone settles it.
+        let flavors = format!("\n{}", sources("flavors", &[("abTest", "manifest", "flavors/src/abTest/AndroidManifest.xml")]));
+        let values = format!("\n{}", sources("values", &[("debug", "res", "values/node_modules/res"), ("main", "res", "values/src/main/res")]));
+        let modules = [
+            ("plain", "app", plain.as_str()),
+            ("placeholder", "app", &placeholder),
+            ("attributes", "app", &attributes),
+            ("skipped", "app", &skipped),
+            ("shared", "app", &shared),
+            ("sharing", "app", &sharing),
+            ("flavors", "app", &flavors),
+            ("values", "app", &values),
+        ];
+        assert_eq!(found("gradle-sources", &modules), (2, 1, String::new()));
     }
 }

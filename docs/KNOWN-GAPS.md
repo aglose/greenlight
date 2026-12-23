@@ -537,6 +537,7 @@ does not compile). Left to lint:
 ## credentials' check (`androidx_credentials.rs`)
 
 `CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 402 of 562
+`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 409 of 585
 findings of `tests/fixtures/lint-types/androidx_credentials/*`, none extra. The `Async` functions of
 `CredentialManager` are not reported, because lint does not either: the library's class file has no
 parameter names for its abstract methods. androidx's main branch leaves out backup agents and
@@ -571,12 +572,19 @@ requests with restore credentials only, which no released lint.jar does. Left to
   and its initializer. A property of another file is left out where that file has any `@JvmSynthetic`.
 - **Code in what may have no light declaration** (`@JvmSynthetic` constructors, the constructors of a
   value class): lint visits some of it.
-- **Code that does not compile**: lint reports a `createCredential(activity)` without a request.
+- **Classes of the project's Java files**, and what they are: a subclass of one, the type of its fields
+  and methods (`java`). A Java class of a file's own package also hides one of a star import or a
+  default one (`import android.app.*` beside an `Activity.java`), so nothing is reported in a file
+  that uses such a name where a Java file is called that, nor of a class whose superclass a file of
+  that package may mean by it (`java_hidden`). A class that a Java file of another name declares
+  is not seen.
+- **Code that does not compile**: lint reports a `createCredential(activity)` without a request, and
+  `with(x) { activity }` for an `x` without a type (`broken`).
 
 ## lifecycle-runtime-testing's check (`androidx_lifecycle_testing.rs`)
 
 `TestLifecycleOwnerInCoroutine`, against lint 9.6 with lifecycle-runtime-testing 2.11.1's lint.jar:
-349 of 397 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
+350 of 398 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
 is about `TestLifecycleOwner.currentState = …` in `runTest`, and up to 2.11 lint never reports that: the
 detector looks for a field, and the property has accessors (`upstream`). What it reports is a
 `currentState` that is a field to the compiler (private or `@JvmField`) and is set to, or compared with,
@@ -600,7 +608,8 @@ a `Lifecycle.State`. greenlight does the same. Left to lint:
 - **A property whose getter lint may not find**, which is its field to lint: one with a declared type that
   is a value class (`val timeout: Duration`, `Duration.ZERO`) or not known, or a `@JvmSynthetic` getter,
   as for credentials.
-- **Code in what may have no light declaration**, as for credentials.
+- **Code in what may have no light declaration**, and a file with a name a Java class of its package
+  may hide, as for credentials.
 - **A `runTest` whose body is an `if`**, or whose arguments do not fit, and a project's own `runTest` in
   package `kotlinx.coroutines.test` that is local or called infix.
 

@@ -2043,6 +2043,10 @@ Measured against `./gradlew lintDebug` (AGP 9.6.0-alpha02); fixtures in `tests/f
   first one's baseline is read for its files. Entries that match nothing (lint's
   `LintBaselineFixed`) are not reported.
 - `checkOnly` was checked with severity lists only; with a `lint.xml` severity it is untested.
+- A script of another project that takes issues back out of a module's `checkOnly`
+  (`subprojects { afterEvaluate { … checkOnly.clear() } }` in the root script) is not seen in full: a literal
+  `checkOnly += "X"` of the module's own `lint { }` still counts, with a model too, so `X` is reported where lint
+  leaves it out.
 - A finding a check reports with its own severity (`Incident.overrideSeverity`) and no option
   naming the issue keeps it; whether lint lets `lint.xml` override it was not measured.
 - `<option>` elements under `<issue>` in `lint.xml` are parsed and resolved across the `lint.xml` / `lintConfig` inheritance chain (`#120`, `src/lintopts.rs` and `src/config.rs`); individual lint checks read options via `LintOptions`/`Effective::option` on demand.

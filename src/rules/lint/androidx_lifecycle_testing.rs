@@ -36,11 +36,12 @@ use super::types::Typed;
 use crate::classpath::{class_flags, CallableKind, Ty};
 use crate::rules::prelude::*;
 use crate::rules::psi;
+use crate::sem::fx::FxSet;
 use crate::sem::infer::{Qual, Val};
 use crate::sem::solve::is_assignment;
 use crate::sem::stub::{flag, Decl, DeclId, DeclKind, Hint};
 use crate::sem::ty;
-use crate::sem::{name_str, Cls, Sig, SigKind};
+use crate::sem::{name_str, Cls, Scopes, Sig, SigKind};
 
 pub const IMPLEMENTED: bool = true;
 
@@ -63,6 +64,8 @@ const MESSAGE: &str = "Incorrect use of currentState property inside of Coroutin
 const JVM_FIELD: &str = "kotlin.jvm.JvmField";
 /// The annotations that may hide a property's field from Java, and from lint's `PsiField`s.
 const HIDING: &[&str] = &["kotlin.jvm.JvmSynthetic", "kotlin.Deprecated"];
+/// A finding, unless a class it goes by is a Java one (`joined` names).
+const FOUND: u16 = 1;
 const STATES: &[&str] = &["INITIALIZED", "DESTROYED", "CREATED", "STARTED", "RESUMED"];
 
 #[derive(Default)]
@@ -400,9 +403,47 @@ fn is_visited_before(f: &KtFile, first: u32, second: u32) -> bool {
 }
 
 /// Whether lint certainly visits the code at `n`: `is_visited`, and it is in nothing that has no
-/// light declaration to start from (a `@JvmSynthetic` property, an accessor of a value class).
+/// light declaration to start from (a `@JvmSynthetic` property, an accessor of a value class, a
+/// block among a class's members, as after `get() { … };`, where a setter is a syntax error).
 pub(super) fn is_surely_visited(f: &KtFile, n: u32) -> bool {
-    is_visited(f, n) && intent_null_action::is_visited(f, n)
+    let is_stray = |p: u32| f.tree.k(p) == K::Fun && f.name(p).is_none() && f.tree.parent_of(p).is_some_and(|b| matches!(f.tree.k(b), K::ClassBody | K::File));
+    is_visited(f, n) && intent_null_action::is_visited(f, n) && !std::iter::successors(Some(n), |&n| f.tree.parent_of(n)).any(is_stray)
+}
+
+/// `package` and a class's name, as one.
+pub(super) fn qualified(package: &str, name: &str) -> String {
+    if package.is_empty() {
+        name.to_string()
+    } else {
+        format!("{package}.{name}")
+    }
+}
+
+/// What a Java class of this file's package would be called that hides one the file names, where only
+/// a star import or a default one gives it. The resolver does not know the project's Java
+/// (`may_be_java`).
+pub(super) fn hiding_names(cx: &mut Typed) -> FxSet<String> {
+    let f = cx.f;
+    let fs = cx.sem.fs;
+    let names: FxSet<&str> = (0..f.tree.len()).filter(|&n| f.tree.k(n) == K::NameRef).map(|n| name_str(f.text(n))).collect();
+    let is_star = |sc: &Scopes| sc.classes[..2].iter().all(Option::is_none) && sc.classes[2..].iter().any(Option::is_some);
+    names.into_iter().filter(|name| is_star(&cx.sem.scan_scopes(fs, name))).map(|name| qualified(&fs.package, name)).collect()
+}
+
+/// `names`, as a fact holds them.
+pub(super) fn joined(names: FxSet<String>) -> Vec<u8> {
+    let mut names: Vec<String> = names.into_iter().collect();
+    names.sort_unstable();
+    names.join("\n").into_bytes()
+}
+
+/// Whether the project has a Java file of one of the `joined` classes.
+pub(super) fn may_be_java(p: &Project, names: &[u8]) -> bool {
+    let is = |class: &[u8], package: &[u8], name: &[u8]| match class.strip_prefix(package) {
+        Some(rest) if !package.is_empty() => rest.strip_prefix(b".") == Some(name),
+        _ => package.is_empty() && class == name,
+    };
+    p.core(core::JAVA_FILE).iter().any(|j| names.split(|&b| b == b'\n').any(|class| is(class, p.s(j.a), p.s(j.b))))
 }
 
 /// Whether `body` sets a `currentState` to the detector.
@@ -452,7 +493,19 @@ impl LintCheck for Check {
         }
         let body = cx.for_all_callees(call, |cx, c| Some(cx.arguments(call, c)?.into_iter().find(|&(_, i)| &*c.sig.params[i].name == "testBody")?.0));
         if body.is_some_and(|body| sets_current_state(cx, body)) {
-            out.report(&TEST_LIFECYCLE_OWNER_IN_COROUTINE, call, f.span(callee).0, MESSAGE);
+            out.fact(FOUND, call, f.span(callee).0, &joined(hiding_names(cx)), b"", b"", 0);
+        }
+    }
+
+    fn wants_project(&self) -> bool {
+        true
+    }
+
+    fn finish(&self, p: &Project, out: &mut ProjectSink) {
+        for found in p.own(FOUND) {
+            if !may_be_java(p, p.s(found.a)) {
+                out.report(&TEST_LIFECYCLE_OWNER_IN_COROUTINE, found, MESSAGE);
+            }
         }
     }
 }

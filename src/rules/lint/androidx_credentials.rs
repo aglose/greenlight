@@ -25,7 +25,7 @@
 //! parameter, and a value the code before it checks for a type that the resolver does not say it has
 //! (`smart_casts`).
 
-use super::androidx_lifecycle_testing::{is_field, is_surely_visited, Access};
+use super::androidx_lifecycle_testing::{hiding_names, is_field, is_surely_visited, joined, may_be_java, qualified, Access};
 use super::androidx_navigation_compose::{callee_name_node, function};
 use super::composable_state_flow_value::inherits;
 use super::compose_coroutine_creation::may_name;
@@ -57,6 +57,9 @@ pub static UNPORTED: &[(&str, &str)] = &[];
 const MANAGER: &str = "androidx.credentials.CredentialManager";
 const CONTEXT: &str = "android.content.Context";
 const MUTABLE: &str = "android.content.MutableContextWrapper";
+
+/// A finding's message, unless a class it goes by is a Java one (`joined` names).
+const FOUND: u16 = 1;
 
 /// The detector's `getApplicableMethodNames()`.
 const NAMES: &[&[u8]] = &[b"getCredential", b"getCredentialAsync", b"createCredential", b"createCredentialAsync"];
@@ -205,8 +208,18 @@ fn is_found(fq: &str) -> bool {
     fq.split('.').all(|name| name.chars().next().is_some_and(is_java_identifier_start) && name.chars().all(|c| is_java_identifier_part(c) && c != '$'))
 }
 
-/// The class of an expression's type: its name in the message, and whether it is a
-/// `MutableContextWrapper`. `None`: not certain.
+/// Whether a call's type may be an error to the compiler where it is one of its type parameters:
+/// an argument has no type, as `fr: Fragment` with two star imports that have a `Fragment`
+/// (`with(fr) { activity }`).
+fn may_be_error(cx: &mut Typed, call: u32) -> bool {
+    let f = cx.f;
+    let generic = cx.sem.call_cands_rc(call).is_ok_and(|c| c.iter().any(|c| matches!(c.sig.ret, Ty::Param { .. })));
+    let arguments = value_args(f, call).filter_map(|a| arg_expression(f, a)).filter(|&a| !matches!(f.tree.k(a), K::Lambda | K::Fun | K::CallableRef));
+    generic && arguments.into_iter().any(|a| cx.sem.type_of(a) == Ty::Unknown)
+}
+
+/// The class of an expression's type: its qualified name (`null` for an object expression's, as in
+/// the message), and whether it is a `MutableContextWrapper`. `None`: not certain.
 fn class_of(cx: &mut Typed, e: u32) -> Option<(String, bool)> {
     let f = cx.f;
     let tree = f.tree;
@@ -224,6 +237,9 @@ fn class_of(cx: &mut Typed, e: u32) -> Option<(String, bool)> {
         K::NameRef | K::This | K::DotQualified | K::SafeQualified | K::Call | K::ArrayAccess | K::BinaryWithType => {}
         K::Postfix if f.op_kind(e) == T::ExclExcl => {}
         _ => return None,
+    }
+    if tree.descendants(e).chain([e]).any(|n| tree.k(n) == K::Call && may_be_error(cx, n)) {
+        return None;
     }
     // `applicationContext` and `context!!`, the getter of a `this`.
     let name = if tree.k(e) == K::Postfix { deparenthesize(f, tree.first_child(e)?) } else { e };
@@ -256,7 +272,7 @@ fn class_of(cx: &mut Typed, e: u32) -> Option<(String, bool)> {
         return None;
     }
     let mutable = inherits(cx, fq, MUTABLE)?;
-    Some((fq.rsplit('.').next().unwrap_or(fq).to_string(), mutable))
+    Some((fq.to_string(), mutable))
 }
 
 /// `class_of` for an initializer, where `x ?: return` is of the type of `x`. `x!!` is of the type
@@ -297,11 +313,31 @@ impl LintCheck for Check {
             Initializer::Unknown => None,
             _ => class_of(cx, argument),
         };
-        if let Some((name, false)) = class {
+        if let Some((fq, false)) = class {
+            let name = fq.rsplit('.').next().unwrap_or(&fq);
             // An annotation on the argument is not in lint's location.
             let argument = std::iter::successors(Some(argument), |&a| f.tree.last_child(a).filter(|_| f.tree.k(a) == K::Annotated)).last().unwrap_or(argument);
             let message = format!("Use a `MutableContextWrapper` instead of a raw `{name}` for credential operations to properly handle activity configuration changes.");
-            out.report(&CRED_MAN_MUTABLE_CONTEXT, call, f.span(argument).0, &message);
+            let mut names = hiding_names(cx);
+            // The superclasses' too, in the files that may name them.
+            let lin = cx.sem.lin(&fq);
+            for (package, class) in lin.items.iter().filter_map(ty::fq_of).filter_map(|c| c.rsplit_once('.')) {
+                let naming = cx.sem.w.files.iter().filter(|f| f.imports.iter().any(|i| i.star && &*i.path == package));
+                names.extend(naming.map(|f| qualified(&f.package, class)));
+            }
+            out.fact(FOUND, call, f.span(argument).0, message.as_bytes(), &joined(names), b"", 0);
+        }
+    }
+
+    fn wants_project(&self) -> bool {
+        true
+    }
+
+    fn finish(&self, p: &Project, out: &mut ProjectSink) {
+        for found in p.own(FOUND) {
+            if !may_be_java(p, p.s(found.b)) {
+                out.report(&CRED_MAN_MUTABLE_CONTEXT, found, String::from_utf8_lossy(p.s(found.a)));
+            }
         }
     }
 }

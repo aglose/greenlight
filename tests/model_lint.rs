@@ -478,9 +478,10 @@ fn the_lifecycle_processor_is_judged_by_the_java_level() {
         assert_eq!(run(app, "", model), found);
         assert_eq!(run(convention, "", model), silent);
         assert_eq!(run("`some-plugin`; id(\"com.android.application\")", "", model), silent);
-        // It may be a module of tests, in which lint does not run, unless the model says.
-        assert_eq!(run(convention, own, model), if model.is_some() { found.clone() } else { silent.clone() });
-        assert_eq!(run(&format!("{app}; {convention}"), own, model), found);
+        // A plugin may lower the level the script sets, or have an id greenlight does not read.
+        assert_eq!(run(convention, own, model), silent);
+        assert_eq!(run(&format!("{app}; {convention}"), own, model), silent);
+        assert_eq!(run(&format!("{app}; id(libs.plugins.other.get().pluginId)"), own, model), silent);
         assert_eq!(run(convention, &format!("if (x) {{ {own} }}"), model), silent);
         assert_eq!(run(app, "compileOptions { sourceCompatibility = JavaVersion.VERSION_1_7 }", model), silent);
         assert_eq!(run(app, &format!("}}\napply(from = \"levels.gradle\")\nrun {{ {own}"), model), silent);
@@ -490,7 +491,7 @@ fn the_lifecycle_processor_is_judged_by_the_java_level() {
     assert_eq!(run(lint, "", None), silent);
     assert_eq!(run(&format!("{lint}; `java-library`"), "", None), silent);
     assert_eq!(run(&format!("{lint}; id(\"java-library\")"), "", None), found);
-    // A multiplatform module needs a JVM target; what an unknown plugin makes of a module is not known.
+    // A multiplatform module needs a JVM target.
     let multiplatform = |statement: &str| run(&format!("{lint}; id(\"org.jetbrains.kotlin.multiplatform\")"), &format!("}}\n{statement}\nrun {{"), None);
     for statement in ["kotlin { jvm() }", "kotlin { jvm(\"desktop\") }"] {
         assert_eq!(multiplatform(statement), [(5, 21)], "{statement}");
@@ -498,16 +499,21 @@ fn the_lifecycle_processor_is_judged_by_the_java_level() {
     for statement in ["kotlin { js() }", "kotlin { if (x) { jvm() } }", "kotlin { jvm(\"android\") }", "java { sourceCompatibility = JavaVersion.VERSION_17 }"] {
         assert_eq!(multiplatform(statement), silent, "{statement}");
     }
-    let own_java = "}\njava { sourceCompatibility = JavaVersion.VERSION_17 }\nrun {";
-    assert_eq!((run(&format!("{lint}; {convention}"), own_java, None), run(&format!("{lint}; {convention}; id(\"java\")"), own_java, None)), (silent.clone(), vec![(5, 21)]));
-    // What a script applies, and whether greenlight reads it.
-    write_file(&dir, "app/jdk.gradle", "ext.jdk = 17\n");
+    // What is applied, or put on the classpath, beside the `plugins { }`.
     let applying = |statement: &str| run(app, &format!("{own} }}\n{statement}\nrun {{"), None);
-    for statement in ["apply(from = \"jdk.gradle\")", "apply(from = \"$rootDir/app/jdk.gradle\")", "apply(from = rootProject.file(\"app/jdk.gradle\"))", "apply { from(\"jdk.gradle\") }", "apply(plugin = \"x\")", "x.apply { from(y) }"] {
+    for statement in ["apply(plugin = \"com.android.application\")", "buildscript { dependencies { classpath(\"com.android.tools.build:gradle:9.0.0\") } }"] {
         assert_eq!(applying(statement), [(5, 21)], "{statement}");
     }
-    for statement in ["apply(from = \"other.gradle\")", "apply(from = \"../../jdk.gradle\")", "apply(from = \"https://example.com/jdk.gradle\")", "apply(from = jdk)", "apply { from(\"jdk.gradle\"); from(jdk) }", "apply {\nfrom(jdk) }", "apply(\nfrom = jdk)"] {
+    for statement in ["apply(from = \"jdk.gradle\")", "apply { from(\"jdk.gradle\") }", "apply(plugin = \"x\")", "pluginManager.apply(\"x\")", "buildscript { dependencies { classpath(\"com.example:levels:1\") } }"] {
         assert_eq!(applying(statement), silent, "{statement}");
+    }
+    // Gradle takes the Groovy script of the two.
+    write_file(&dir, "app/build.gradle", "");
+    assert_eq!(run(app, own, None), silent);
+    std::fs::remove_file(dir.join("app/build.gradle")).unwrap();
+    // Without variants lint does not run, which no model says.
+    for model in [None, Some(Some(17))] {
+        assert_eq!(run(app, &format!("{own} }}\nandroidComponents {{ beforeVariants {{ it.enable = false }}"), model), silent);
     }
     write_file(&dir, "known/settings.gradle.kts", "");
     // The root project's script, and one of the build's.
@@ -516,15 +522,16 @@ fn the_lifecycle_processor_is_judged_by_the_java_level() {
         ("build.gradle.kts", "subprojects { x.sourceCompatibility = JavaVersion.VERSION_1_8 }\n", &found, &found),
         // A level greenlight does not read may be one below 8, and come later than the module's own.
         ("build.gradle.kts", "subprojects { x.sourceCompatibility = level }\n", &silent, &silent),
-        ("build.gradle.kts", "plugins { id(\"com.example.levels\") }\n", &silent, &found),
+        ("build.gradle.kts", "plugins { id(\"com.example.levels\") }\n", &silent, &silent),
+        ("build.gradle.kts", "subprojects { afterEvaluate { lint.disable += ids } }\n", &silent, &silent),
         ("build.gradle.kts", old, &silent, &silent),
         ("buildSrc/src/main/kotlin/Levels.kt", old, &silent, &silent),
         ("buildSrc/src/main/kotlin/com/example/build/Levels.kt", old, &silent, &silent),
         ("gradle/jdk.gradle", "java.toolchain.languageVersion = JavaLanguageVersion.of(7)\n", &silent, &found),
         // The build's own `JavaVersion`.
         ("buildSrc/src/main/kotlin/JavaVersion.kt", "object JavaVersion { val VERSION_17 = old() }\n", &silent, &silent),
-        // Builds whose sources greenlight does not take for the build's, and one it does.
-        ("settings.gradle.kts", "include(\":app\")\nincludeBuild(\"logic\")\n", &silent, &silent),
+        // More sources, and builds outside the root.
+        ("buildSrc/build.gradle.kts", "sourceSets { main { java.srcDir(\"../levels\") } }\n", &silent, &silent),
         ("settings.gradle.kts", "include(\":app\")\nincludeBuild(\"../logic\")\n", &silent, &silent),
         ("settings.gradle.kts", "include(\":app\")\nincludeBuild(\"known\")\n", &found, &found),
     ] {

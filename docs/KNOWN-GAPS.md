@@ -786,35 +786,41 @@ toolchain's version, else the plugin's default (11). greenlight takes the level 
 - **A coordinate that needs evaluating** before its version: a template, a constant or an escape in
   the group or the name; and one inside an expression lint does not evaluate (`"x:${"…".length}"`,
   `"…" as Any`, `"…" to 1`: `gap-lifecycle-java8-statements`).
-- **A level greenlight cannot read, without a model**, wherever the build sets it: the module's script,
-  the root project's, another module's that sets up projects beside its own (`subprojects`,
-  `project(":x") { … }`), a script beside the modules' own, or the sources of `buildSrc` or an
-  included build. It may be one below 8, set after the module's own. greenlight reads
-  `JavaVersion.VERSION_17`, `JavaVersion.toVersion(…)` and `valueOf(…)` of a literal or, in a module's
-  script, of `libs.versions.x.get()` (unless the settings make catalogs of their own),
-  `JavaVersion.current()`, `"1.8"` and `17`.
-- **A level below 8 in one of those places, without a model**, for whatever module, in a comment, or
-  where a later statement or an `if` makes it another. Elsewhere than in the module's own script it
-  silences every module.
-- **Scripts and builds out of greenlight's sight, without a model**: `apply(from = …)` of anything but a
-  literal path to a script it reads, and `includeBuild` of a build outside the root or without a
-  settings script.
-- **A module the settings are not certain to include, without a model**: only an `include` of literals
-  that always runs counts, with a literal `projectDir` if any. One under an `if`, in a loop
-  (`rootDir.walk()…`) or by a settings plugin may leave the project out, and lint then does not run
-  in it (`gap-lifecycle-java8-walked`, `gap-lifecycle-java8-listed`).
+- **Without a model, any build with a part greenlight does not know.** Something it does not know may
+  set a level below 8 after the module's own, leave the module out, or keep lint from running there,
+  so greenlight reports only when all of this holds:
+  - The settings script is made of literal `include`s, literal `project(":x").projectDir = file("…")`
+    moves, the usual blocks (`pluginManagement`, `dependencyResolutionManagement`, …) and a few
+    statements that change no project (`rootProject.name = …`), with no plugin but Android's,
+    Develocity's and Foojay's. An `if`, a loop, a function, `buildFileName` or `return` silences every module
+    (`gap-lifecycle-java8-conditional`, `-listed`, `-return`, `-settings`, `-walked`).
+  - The module's plugins and the root project's are of a list of Android's, Google's, Kotlin's and Gradle's
+    own, named by a literal or the catalog. Any other may lower the level, as `lifecycle-java8-plugins`
+    does, so a module of a convention plugin needs the model.
+  - No script is applied, and nothing else applies a plugin (`gap-lifecycle-java8-applied`; a scope
+    function `apply { }` counts, `gap-lifecycle-java8-statements`), and no other library is on the
+    `classpath` of the build scripts.
+  - No level below 8, or that greenlight cannot read, is in the module's script, the root project's,
+    another module's that says more of projects than dependencies on them, a script beside the modules'
+    own, or the sources of `buildSrc` or an included build (`gap-lifecycle-java8-build`, `-logic`,
+    `-parents`, `-setters`, `-conventions`). It reads `JavaVersion.VERSION_17`,
+    `JavaVersion.toVersion(…)` and `valueOf(…)` of a literal or, in a module's script, of
+    `libs.versions.x.get()` (unless the settings make catalogs of their own),
+    `JavaVersion.current()`, `"1.8"` and `17`. A toolchain it cannot read counts where the module sets
+    no level.
+  - The same files turn no lint option on or off, but for literals in the module's own `lint { }`
+    (`gap-lifecycle-java8-silenced`).
+  - The module has no `build.gradle` beside its `build.gradle.kts`.
+- **Variants or tasks that may be off** (`beforeVariants`, `variantFilter`, `enabled = false`,
+  `onlyIf`) in the same files, with a model too: lint may not run in the module.
 - **A JVM module with `com.android.lint`** whose Java plugin greenlight does not see, and a multiplatform
   one that does not say `kotlin { jvm() }` in its script, without a model: lint analyses its JVM
   targets only. The `android { }` target of `com.android.kotlin.multiplatform.library` is left to
   lint, with a model too (`gap-lifecycle-java8-kinds`).
-- **A module whose convention plugin alone makes it an Android module, without a model**: it may be a
-  module of tests, in which lint does not run.
-- **A module that states no level of its own in a statement that always runs, without a model**, where
-  something out of greenlight's sight may set one: a plugin of the module or of the root project that is
-  not Android's, Google's, Kotlin's or Gradle's Java ones, a script or plugin that a script applies, a
-  toolchain greenlight cannot read in the rest of the build, or settings that reach outside the root.
-  A module that does state one is judged by it beside such a plugin: greenlight takes it that no
-  published plugin lowers the level to one below 8.
+- **A dependency in the `buildscript { }` of the settings script**, which lint reports when the root
+  project is an Android module, and one in a script that the module applies (`more.gradle.kts`).
+
+A library that `buildSrc` or an included build depends on is taken to set no level.
 
 `R8GradualApi` is not ported, as lint never reports it in a Gradle run: the Android Gradle Plugin always
 writes the property it asks for (`highlightGradualR8Api`) as false.

@@ -155,8 +155,12 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
     if unread.lint_options || super::target_sdk::reaches_outside(&settings) || has_libraries(&settings) {
         return false;
     }
-    // The settings can give the catalog other versions.
-    let catalog = p.version_catalog().filter(|_| !contains(&settings, b"ersionCatalogs"));
+    // The settings can give the catalog other versions, and its plugins other ids.
+    let is_own_catalog = !contains(&settings, b"ersionCatalogs");
+    if !is_own_catalog && contains(&settings, b"plugin(") {
+        return false;
+    }
+    let catalog = p.version_catalog().filter(|_| is_own_catalog);
     let version = |alias: &str| catalog.and_then(|c| super::plain_version(c, alias));
     let mut all = unread.java_levels;
     for (its, text) in &scripts {
@@ -293,8 +297,9 @@ fn statements(script: &str) -> Option<Vec<&str>> {
     (quote.is_none() && open.is_empty() && start >= script.len()).then_some(statements)
 }
 
-/// Whether a build script (its comments taken out) may set up projects other than its own: it says more of projects than
-/// dependencies on them, `implementation(project(":x"))`, and the `targetProjectPath` of a module of tests.
+/// Whether a build script (its comments taken out) may set up projects other than its own: it says
+/// more of projects than dependencies on them, `implementation(project(":x"))`, and the
+/// `targetProjectPath` of a module of tests.
 fn configures_others(script: &[u8]) -> bool {
     const NAMES: &[&[u8]] = &[b"parent", b"Parent", b"istener", b"valuationDependsOn", b"getGradle", b"configure("];
     const DEPENDENCIES: &[&[u8]] =

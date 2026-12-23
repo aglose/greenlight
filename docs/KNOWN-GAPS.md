@@ -577,7 +577,7 @@ requests with restore credentials only, which no released lint.jar does. Left to
   default one (`import android.app.*` beside an `Activity.java`), so nothing is reported in a file
   that uses such a name where a Java file is called that, nor of a class whose superclass a file of
   that package may mean by it (`java_hidden`). A class that a Java file of another name declares
-  is not seen.
+  is not seen, nor is a Java file that `exclude` leaves out: there greenlight may report what lint does not.
 - **Code that does not compile**: lint reports a `createCredential(activity)` without a request, and
   `with(x) { activity }` for an `x` without a type (`broken`).
 

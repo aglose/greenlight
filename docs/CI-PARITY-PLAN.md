@@ -196,8 +196,8 @@ Remaining work to reach real parity on `callisto`/`home`:
    | `ExpiredTargetSdkVersion`, `ExpiringTargetSdkVersion` (`gradle_target_sdk`) | exact but for the `gap-target-sdk*` cases | | Lint 9.6 looks nothing up, so the old blocker was wrong. `OldTargetApi` moved here. Silent where a module may be a Wear app and greenlight cannot tell. |
    | `FragmentGradleConfiguration`, `TestManifestGradleConfiguration` (`gradle_library`) | exact but for the `gap-gradle_*` cases | | From the lint.jars of fragment-testing and ui-test-manifest. Silent where a build may not load that lint.jar. |
    | `MissingKeepAnnotationPlugin` (`androidx_keep_plugin`) | exact but for the `gap-gradle_*` cases | | From annotation-keep's lint.jar. |
-   | `CredManMutableContext` (`androidx_credentials`) | 562 | 402 | From credentials' lint.jar. Silent where a smart cast before the call may change the context's type. |
-   | `TestLifecycleOwnerInCoroutine` (`androidx_lifecycle_testing`) | 397 | 349 | From lifecycle-runtime-testing's lint.jar, 2.11.1. Reports what its detector and that of 2.12 agree on. |
+   | `CredManMutableContext` (`androidx_credentials`) | 585 | 409 | From credentials' lint.jar. Silent where a smart cast before the call may change the context's type. |
+   | `TestLifecycleOwnerInCoroutine` (`androidx_lifecycle_testing`) | 398 | 350 | From lifecycle-runtime-testing's lint.jar, 2.11.1. Reports what its detector and that of 2.12 agree on. |
    | `MissingPurpose`, `InvalidPurposeString` (`purpose_declaration`) | 230 | 204 | No published SDK platform ships the `permission-versions.xml` they go by, so neither tool reports them yet. In a Gradle build they need the model. |
    | `Aligned16KB`, `GlobalOptionInConsumerRules` (`dependency_detector`) | 99 | 77 | Need the model. Only libraries a script or catalog names: lint reports the others inside Gradle's transform cache (10 of these), so `[import] lint` keeps both. |
    | `LifecycleAnnotationProcessorWithJava8` (`gradle_java_level`) | exact but for the `gap-lifecycle-java8*` cases | | Without a model, only in a build greenlight knows every part of. |

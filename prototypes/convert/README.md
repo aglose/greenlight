@@ -66,34 +66,43 @@ from, run by source mode with the two fixes:
   Anthropic SDK.
 - One module of 37 rules was too slow for the SDK and was run on the other ten projects only.
 
-**Against real detekt.** Two rule libraries were compiled and run in detekt itself, over the same
-eleven projects:
+**Against real detekt.** All 167 converted rules were also compiled from their Kotlin and run in detekt
+itself: 1.23.8, or 2.0.0-alpha.7 for detekt 2 rules, with default options and no type resolution.
 
-| Rules | detekt | Rust | Extra | Missed |
-|---|---:|---:|---:|---:|
-| Anthropic, 11 rules (1.23.8) | 1,095 | 989 | 0 | 106 |
-| Faire, 23 rules (2.0.0-alpha.7) | 105 | 105 | 0 | 0 |
+| Code | Rules | detekt | Rust, all matching | Extra | Missed |
+|---|---:|---:|---:|---:|---:|
+| The eleven projects | 167 | 41,475 | 39,543 | 0 | 1,932 |
+| Eight whole repositories with their tests: about 23,800 files | 133 | 374,157 | 366,206 | 0 | 7,951 |
+| Fixtures and snippets that source mode reads | 133 | 203,370 | 203,370 | 0 | 0 |
+| Fixtures and snippets, some of which it skips | 34 | 11,483 | 11,235 | 0 | 248 |
 
-The 106 missed findings are all in 23 files that source mode skips for detekt 1.x, 21 of them for a
-Markdown link in a doc comment. It skips 326 of the SDK's 4,493 files for the same reason.
+- All misses but six are in files that source mode skips; those six are in `.github`, which greenlight
+  does not walk. In the eleven projects that is 373 files for detekt 1.x, 370 of them for a Markdown
+  link in a doc comment, and 3 for 2.x. The third row leaves such files out, so it can't show a miss.
+- Every rule fired at least once, and 108 of the 167 on real project code. For 64 the match rests on
+  fewer than ten findings.
+- In the eight repositories, folders named `build` were renamed, because greenlight never looks inside
+  them, and template files that crash detekt 2 were left out. The slow module of 37 rules ran on three
+  of them. RevenueCat and Viaduct are also among the eleven projects.
+
+The scripts that compiled the rules and ran detekt are not on this branch.
 
 **Each project's own rules on its own code.** The converted rules of eight of the eleven projects, all
-switched on:
+switched on with default options, and with every `@Suppress` removed:
 
-| Project | Files | Own rules converted | Findings, `@Suppress` kept | `@Suppress` removed |
+| Project | Files | Own rules converted | detekt | Rust, all matching |
 |---|---:|---:|---:|---:|
-| RevenueCat Purchases | 556 | 3 of 3 | 358 | 361 |
-| Anthropic Java SDK | 4,493 | 11 of 20 | 1 | 9 |
+| RevenueCat Purchases | 556 | 3 of 3 | 385 | 361 |
+| Anthropic Java SDK | 4,493 | 11 of 20 | 9 | 9 |
+| LiveKit | 194 | 1 of 1 | 1 | 0 |
 | Airwallex | 170 | 1 of 1 | 0 | 0 |
 | DivKit | 568 | 1 of 2 | 0 | 0 |
 | github-workflows-kt | 87 | 1 of 1 | 0 | 0 |
-| LiveKit | 194 | 1 of 1 | 0 | 0, and one missed |
 | Corda | 248 | 1 of 1 | 0 | 0 |
 | Viaduct | 36 | 1 of 4 | 0 | 0 |
 
-The Rust and the Kotlin agree in every row, and for the Anthropic SDK so does real detekt. The zeros
-prove little: Corda's rule needs a `@Test` and Viaduct's a `@StableApi`, and the published code has
-neither. LiveKit suppresses its rule once, in a file that source mode skips for a Markdown link.
+The 25 misses are in skipped files. The zeros prove little: Corda's rule needs a `@Test` and Viaduct's
+a `@StableApi`, and the published code has neither.
 
 The code is each project's latest published source jar, mostly one module, without tests. The rules
 come from the repository, so the two can be some commits apart.
@@ -101,14 +110,16 @@ come from the repository, so the two can be some commits apart.
 ## Known limits
 
 - **What source mode refuses is not converted.** That is the main limit, as the first table shows.
-- **Speed can be bad.** One module of 37 rules takes 9 to 10 s on 194 files in Rust, and about 7 s from
-  the Kotlin. Its rules look up every import's name for each call, and `Q::fq_of` works it out anew
-  each time.
+- **Speed can be bad.** One module of 37 rules takes about 50 s in Rust on 2,482 files, using four
+  cores. Real detekt takes 55 to 60 s on one thread and about 32 s with `--parallel`. The rules look
+  up every import's name for each call, and `Q::fq_of` works it out anew each time.
+- **Endless recursion aborts the run.** The converted `UnusedDeferred` rule overflows the stack on
+  `val a = scope.async { use(a) }` and takes the whole process down, without naming the rule or file.
+  Source mode stops only that rule, with a warning.
 - Two of greenlight's own fixture rules convert to Rust that does not compile (a shared object that
   changes). `convert.py` leaves such rules out and lists them.
 - Not tested: a whole switch in a real repository with its own `detekt.yml`, excludes, baseline and
-  Gradle build; real detekt over the rules of the other projects; the projects' test code and
-  unpublished modules.
+  Gradle build; rules with other than their default options.
 
 ## The rejected approaches
 

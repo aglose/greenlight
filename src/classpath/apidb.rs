@@ -1017,7 +1017,7 @@ pub struct ApiDb {
     xml: PathBuf,
     cache_dir: Option<PathBuf>,
     open: OnceLock<Option<Open>>,
-    /// Bytes read from a compiled file, and whether this run compiled the XML.
+    /// Bytes read from a compiled file, and whether this database compiled the XML.
     read: std::sync::atomic::AtomicU64,
     compiled: std::sync::atomic::AtomicBool,
 }
@@ -1051,7 +1051,8 @@ impl ApiDb {
         static LAST: Mutex<Option<Made>> = Mutex::new(None);
         // Held while one is made, so that it is made once.
         let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-        let stamp = FileStamp::of(&self.xml)?;
+        // Without a stamp (a file dated before 1970, say) nothing tells whether it changed.
+        let Some(stamp) = FileStamp::of(&self.xml) else { return self.compile_now(b"").map(Arc::new) };
         if let Some((xml, of, image)) = &*last {
             if *xml == self.xml && *of == stamp {
                 return Some(image.clone());
@@ -1168,7 +1169,8 @@ impl ApiDb {
         self.open().map_or(&[], |o| &o.sdks)
     }
 
-    /// Bytes read from the compiled file so far, and whether this run compiled the XML.
+    /// Bytes read from the compiled file so far, and whether this database compiled the XML: not if
+    /// a kept file, or what another database of the process compiled, had the answers.
     pub fn stats(&self) -> (u64, bool) {
         (self.read.load(std::sync::atomic::Ordering::Relaxed), self.compiled.load(std::sync::atomic::Ordering::Relaxed))
     }

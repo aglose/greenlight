@@ -38,10 +38,11 @@ concurrency:
 
 jobs:
   # `test` on x86_64, and the same on arm64 natively, on the runner the aarch64 release legs build on
-  # (the type fixtures against the aarch64 Temurin build included). What needs one machine only is
-  # split between the two: tests/model_gradle.rs (`greenlight model` against real composite builds,
-  # which need nothing from the network) and the lint-type fixtures, for which the arm64 image has no
-  # Android SDK, are in `test`; the API docs and the oldest toolchain's check in `linux-arm64`.
+  # (the type fixtures against the aarch64 Temurin build included). What one of them is enough for is
+  # in `test` if it needs the Android SDK, which the arm64 image lacks: the lint-type fixtures. The
+  # rest is in `linux-arm64`, which is much the faster of the two at doing all this at once:
+  # tests/model_gradle.rs (`greenlight model` against real composite builds, which need nothing from
+  # the network), the API docs and the oldest toolchain's check.
   tests:
     name: ${{ matrix.check }}
     strategy:
@@ -50,10 +51,10 @@ jobs:
         include:
           - check: test
             os: ubuntu-latest
-            parts: --part suite --part lint --part unit --part gradle
+            parts: --part suite --part lint --part unit
           - check: linux-arm64
             os: ubuntu-24.04-arm
-            parts: --part suite --part lint --part unit --part msrv --part docs
+            parts: --part suite --part lint --part unit --part gradle --part msrv --part docs
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     outputs:
@@ -111,21 +112,22 @@ jobs:
       # compiled build scripts. The projects, and their configuration caches, are the tests' own
       # temporary directories and are made anew.
       - name: Gradle, its API jar and compiled scripts
-        if: matrix.check == 'test'
+        if: contains(matrix.parts, 'gradle')
         id: gradle-home
         uses: actions/cache@v6
         with:
           path: |
             target/ci-gradle
             ~/.gradle/caches
-          key: gradle-${{ hashFiles('tools/ci/gradle.sh') }}-${{ hashFiles('src/model/*.gradle', 'tests/model_gradle.rs') }}
-          restore-keys: gradle-${{ hashFiles('tools/ci/gradle.sh') }}-
+          key: gradle-${{ runner.arch }}-${{ hashFiles('tools/ci/gradle.sh') }}-${{ hashFiles('src/model/*.gradle', 'tests/model_gradle.rs') }}
+          restore-keys: gradle-${{ runner.arch }}-${{ hashFiles('tools/ci/gradle.sh') }}-
+      # The images name it X64 on arm64 too.
       - name: Gradle, on the image's JDK 21
-        if: matrix.check == 'test'
+        if: contains(matrix.parts, 'gradle')
         run: |
           launcher=$(tools/ci/gradle.sh)
           echo "GREENLIGHT_TEST_GRADLE=$launcher" >> "$GITHUB_ENV"
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=${JAVA_HOME_21_X64:?}" >> "$GITHUB_ENV"
       - name: Key of the build state
         id: state
         run: tools/ci/build-state-key.sh >> "$GITHUB_OUTPUT"
@@ -139,7 +141,7 @@ jobs:
           key: ${{ steps.state.outputs.key }}-${{ github.sha }}
           restore-keys: ${{ steps.state.outputs.key }}-
       # With warnings as errors. A push that fixes a failed test starts from this run's state too, so
-      # whether to save it is asked of the build alone.
+      # whether to save it is asked of the build alone: the binary is there once the library compiled.
       - name: Build and test
         id: run
         env:
@@ -147,7 +149,7 @@ jobs:
         run: |
           status=0
           tools/ci/test.sh --together $PARTS || status=$?
-          if [ -f target/debug/libgreenlight.rlib ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ $SECONDS -ge 90 ]; }; then
+          if [ -x target/debug/greenlight ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ $SECONDS -ge 90 ]; }; then
             echo "save=true" >> "$GITHUB_OUTPUT"
           fi
           exit $status
@@ -160,7 +162,7 @@ jobs:
             target/unit/debug/incremental
           key: ${{ steps.state.outputs.key }}-${{ github.sha }}
       - name: Stop the Gradle daemon before its caches are saved
-        if: matrix.check == 'test' && steps.gradle-home.outputs.cache-hit != 'true'
+        if: contains(matrix.parts, 'gradle') && steps.gradle-home.outputs.cache-hit != 'true'
         run: $GREENLIGHT_TEST_GRADLE --stop
 
   # The check with the oldest toolchain (Cargo.toml's `rust-version`), if `linux-arm64` does not say

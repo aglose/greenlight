@@ -186,11 +186,13 @@ run_part() (
       msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
       echo "== $part: check with Rust $msrv, warnings as errors"
       own_target msrv
-      # Nothing starts from its state.
+      # Nothing starts from its state. build.rs by itself: Cargo has no RUSTFLAGS for it where
+      # --target is given, so its warnings would pass.
       export CARGO_INCREMENTAL=0
       { [ -n "$msrv" ] \
         && rustup toolchain install "$msrv" --profile minimal --target x86_64-unknown-linux-gnu \
-        && cargo +"$msrv" check --locked --all-targets --target x86_64-unknown-linux-gnu
+        && cargo +"$msrv" check --locked --all-targets --target x86_64-unknown-linux-gnu \
+        && rustc +"$msrv" --edition 2021 --crate-type bin --emit metadata --out-dir "$work" -D warnings build.rs
       } || failed="$failed $part" ;;
   esac
   [ -z "$failed" ] || { echo "== $part: failed:$failed"; exit 1; }

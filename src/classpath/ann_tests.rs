@@ -490,6 +490,40 @@ fn check_small_database(db: &ApiDb) {
     assert!(db.has_package("p") && db.has_package("q") && !db.has_package("r"));
 }
 
+/// With no cache directory, a process compiles a file once, for as long as it stays what it was; one
+/// whose date says nothing is compiled each time, and still answers.
+#[test]
+fn api_database_in_memory_is_shared() {
+    use std::time::{Duration, SystemTime};
+    let dir = scratch_dir("apidb-shared");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let dated = |name: &str, xml: &str, date: SystemTime| {
+        let path = dir.join(name);
+        std::fs::write(&path, xml).unwrap();
+        std::fs::File::options().write(true).open(&path).unwrap().set_modified(date).unwrap();
+        path
+    };
+    let compiled = |xml: &std::path::Path| {
+        let db = ApiDb::new(xml, None);
+        check_small_database(&db);
+        db.stats().1
+    };
+    let (hour, epoch) = (Duration::from_secs(3600), SystemTime::UNIX_EPOCH);
+    let xml = dated("api-versions.xml", API_XML, SystemTime::now() - hour);
+    // The unit tests of a process run at once, and one file is remembered: another test's may take
+    // its place between two of these.
+    assert!(compiled(&xml));
+    assert!((0..50).any(|_| !compiled(&xml)));
+    // Another file, and the same path with other contents.
+    let other = dated("other.xml", "<api version=\"4\"></api>", SystemTime::now() - hour);
+    assert_eq!(ApiDb::new(&other, None).class("p/Sub"), None);
+    dated("api-versions.xml", "<api version=\"4\"></api>", SystemTime::now() - 2 * hour);
+    assert_eq!(ApiDb::new(&xml, None).class("p/Sub"), None);
+    let before_1970 = dated("old.xml", API_XML, epoch - 2 * hour);
+    assert!(compiled(&before_1970) && compiled(&before_1970));
+}
+
 #[test]
 fn api_database_small() {
     let dir = scratch_dir("apidb-small");

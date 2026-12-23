@@ -78,9 +78,10 @@ pub static UNPORTED: &[(&str, &str)] = &[];
 /// `purposeString`'s value, and the flags below.
 const PERMISSION: u16 = 1;
 
-/// A manifest whose root has `tools:node="mergeOnlyAttributes"`: what the manifests of a lower
-/// priority ask for is not merged into it.
-const ATTRIBUTES_ONLY: u16 = 2;
+/// A manifest that leaves open what the merged one asks for: its root has
+/// `tools:node="mergeOnlyAttributes"`, and what the manifests of a lower priority ask for is not
+/// merged into it, or it declares entities, which greenlight does not put in.
+const OPEN: u16 = 2;
 
 /// lint's own merge keeps its records, or loses them (neither: not known).
 const KEPT: u64 = 1;
@@ -253,8 +254,12 @@ impl LintCheck for Check {
         if throws(f) {
             return;
         }
-        if f.tools_attr(root, b"node").is_some_and(|a| node_operation(&f.value(a)) == Some(b"MERGE_ONLY_ATTRIBUTES")) {
-            out.fact(ATTRIBUTES_ONLY, root, f.elem(root).start, b"", b"", b"", 0);
+        let entities = declares_entities(f, root);
+        if entities || f.tools_attr(root, b"node").is_some_and(|a| node_operation(&f.value(a)) == Some(b"MERGE_ONLY_ATTRIBUTES")) {
+            out.fact(OPEN, root, f.elem(root).start, b"", b"", b"", 0);
+        }
+        if entities {
+            return;
         }
         // lint reads digits; a reference is no level to either. (An empty one fails the merger.)
         let odd_levels = f.children(root).filter(|&c| f.name(c) == b"uses-sdk").any(|c| {
@@ -428,7 +433,7 @@ fn application(p: &Project, main: u32, facts: &[Fact], out: &mut ProjectSink) {
     let Some(external) = external.iter().map(|path| std::fs::read(path).ok()).collect::<Option<Vec<_>>>() else { return };
     let Some(external) = external.iter().map(|manifest| permissions(manifest)).collect::<Option<Vec<_>>>() else { return };
     let in_module = |f: &&Fact| p.module(f.file) == main && !p.in_test_sources(f.file);
-    if p.own(ATTRIBUTES_ONLY).iter().any(|f| in_module(&f)) {
+    if p.own(OPEN).iter().any(|f| dependencies.contains(&p.module(f.file)) && !p.in_test_sources(f.file)) {
         return;
     }
     // An element without a name is there for its instructions (`tools:node="removeAll"`).
@@ -493,7 +498,13 @@ fn reads_values(p: &Project, model: &Model, m: &Module) -> bool {
     })
 }
 
-/// The names of the permissions a library's manifest asks for; `None` if it is not well-formed.
+/// Whether the document type before the root declares entities.
+fn declares_entities(f: &XmlFile, root: u32) -> bool {
+    contains(&f.src[..f.elem(root).start as usize], b"<!ENTITY")
+}
+
+/// The names of the permissions a library's manifest asks for; `None` if it is not well-formed, or
+/// declares entities.
 fn permissions(manifest: &[u8]) -> Option<Vec<Vec<u8>>> {
     let mut src = manifest.to_vec();
     let mut doc = XmlDoc::default();
@@ -502,6 +513,9 @@ fn permissions(manifest: &[u8]) -> Option<Vec<Vec<u8>>> {
         return None;
     }
     let f = XmlFile { path: "AndroidManifest.xml", src: &src, doc: &doc, kind: XmlKind::Manifest };
+    if f.root().is_some_and(|root| declares_entities(&f, root)) {
+        return None;
+    }
     let asked = f.elems().filter(|&e| matches!(f.name(e), b"uses-permission" | b"uses-permission-sdk-23"));
     Some(asked.filter_map(|e| f.attr_uri(e, ANDROID_URI, b"name").map(|a| f.value(a).into_owned())).collect())
 }
@@ -838,6 +852,8 @@ mod tests {
             std::fs::write(&library, asks).unwrap();
             assert_eq!(found(Some(model(&libraries, ""))), matched, "{name}");
         }
+        std::fs::write(&library, "<!DOCTYPE manifest [<!ENTITY a \"APP_ONLY\">]><manifest/>").unwrap();
+        assert_eq!(found(Some(model(&libraries, ""))), 0);
         std::fs::write(&library, "<manifest><").unwrap();
         assert_eq!(found(Some(model(&libraries, ""))), 0);
         let _ = std::fs::remove_dir_all(&work);

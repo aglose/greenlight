@@ -799,6 +799,7 @@ In lint's command-line layout greenlight leaves to lint:
   manifest whose `<uses-sdk>` states any level but in digits (`levels_signed`).
 - **A string that a folder of a minor version defines too** (`values-v36.1`, `string_minor_version`).
 - **Libraries named in `project.properties`** (`library_reference`), whose manifests are merged.
+- **A manifest that declares entities** (`<!ENTITY …>`, `entities`), here and in a Gradle build.
 
 In a Gradle build it needs an up-to-date project model, and decides for application modules only,
 for a permission of `src/main/AndroidManifest.xml` that is asked for once and with nothing else in the

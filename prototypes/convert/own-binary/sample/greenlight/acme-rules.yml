@@ -1,0 +1,11 @@
+pack: AcmeRules
+version: 1.0.0
+rules:
+  - id: RouteFormat
+    message: "Route argument must be lower case."
+    severity: error
+    kind: [StringTemplate]
+    regex: "route:[a-z]+/[a-z]*[A-Z]"
+    tests:
+      match: ["val r = \"route:home/userId\""]
+      no-match: ["val r = \"route:home/user\""]

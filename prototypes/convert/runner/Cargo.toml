@@ -1,0 +1,20 @@
+[package]
+name = "converted-rules"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+greenlight = { path = "../../.." }
+
+# A rule that throws must stop that rule, not the run, so this has to unwind.
+[profile.spike]
+inherits = "release"
+opt-level = 1
+lto = "off"
+codegen-units = 16
+panic = "unwind"
+debug = false
+overflow-checks = false
+
+[workspace]

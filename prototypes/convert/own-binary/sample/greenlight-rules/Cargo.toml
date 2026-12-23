@@ -1,0 +1,27 @@
+[package]
+name = "acme-greenlight"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "greenlight"
+path = "src/main.rs"
+
+[dependencies]
+# A real crate has: greenlight = { git = "https://github.com/aglose/greenlight", tag = "vX.Y.Z" }
+greenlight = { path = "../../../../.." }
+
+# greenlight's own release profile, but for `panic`: a rule that throws must stop that rule alone.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 16
+panic = "unwind"
+debug = false
+strip = true
+
+[profile.dev]
+debug = false
+
+[workspace]

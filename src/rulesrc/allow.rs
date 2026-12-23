@@ -26,7 +26,7 @@ use super::ir::{ClassRef, Pos, Ty};
 use super::psi::{FileCx, PsiId, VisitMethod};
 use super::spec::{ApiGen, Budgets, RefusalKind, Stop};
 use super::value::{KStr, Res, Unwind, Value};
-use std::collections::HashMap;
+use crate::sem::fx::FxMap as HashMap;
 use std::sync::OnceLock;
 
 /// A row of the table: its index.

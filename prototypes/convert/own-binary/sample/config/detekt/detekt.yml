@@ -1,0 +1,49 @@
+config:
+  validation: true
+  excludes: ['AcmeRules', 'AcmeRules>.*', 'V2Rules', 'V2Rules>.*', 'Compose', 'Compose>.*']
+
+complexity:
+  LongMethod:
+    allowedLines: 80
+
+style:
+  MagicNumber:
+    active: true
+  ForbiddenComment:
+    active: false
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+
+Compose:
+  ModifierMissing:
+    active: true
+
+AcmeRules:
+  active: true
+  RunCatchingMisuse:
+    active: true
+  NoPreferencesDataStoreDelegate:
+    active: true
+  NoBlockingSleep:
+    active: true
+    excludes: ['**/src/test/**']
+  NoForbiddenImport:
+    active: true
+    forbidden: ['android.util.Log', 'java.util.Date']
+  NoTestPrefixFunction:
+    active: false
+  RouteFormat:
+    active: true
+  ExposedMutableState:
+    active: true
+
+V2Rules:
+  active: true
+  PrunedWalk:
+    active: false
+  OffsetReport:
+    active: true
+  OptionReader:
+    active: false

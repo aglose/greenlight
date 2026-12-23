@@ -446,7 +446,28 @@ pub enum Body {
     Abstract,
     /// Lowering stopped at `Program::refusals[id]`.
     Refused(RefusalId),
+    /// (prototype) Compiled from Kotlin to Rust (`codegen.rs`).
+    Native(NativeFn),
 }
+
+/// (prototype) A function body written in Rust: receivers `[dispatch, extension]`, placed arguments.
+#[derive(Clone, Copy)]
+pub struct NativeFn(pub fn(&mut super::eval::Interp<'_>, [Option<super::value::Value>; 2], &[Option<super::value::Value>]) -> super::value::Res<super::value::Value>);
+
+impl std::fmt::Debug for NativeFn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("NativeFn")
+    }
+}
+
+impl PartialEq for NativeFn {
+    fn eq(&self, o: &NativeFn) -> bool {
+        self.0 as usize == o.0 as usize
+    }
+}
+
+impl Eq for NativeFn {}
+
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FunKind {
@@ -540,6 +561,8 @@ pub enum InitStep {
     Delegate { field: u16, delegate: ExprId },
     /// `init { }`.
     Block(ExprId),
+    /// (prototype) The whole constructor, superclass call included.
+    Native(NativeFn),
 }
 
 #[derive(Clone, Debug, PartialEq)]

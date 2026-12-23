@@ -88,6 +88,9 @@ pub struct Lowered {
     pub providers: Vec<ProviderLow>,
     /// (P-lower, additive) For each index class, whether its file has syntax errors.
     pub class_in_bad_file: Vec<bool>,
+    /// Prototype: expression -> (file, node); function -> (file, node).
+    pub nodes: Vec<(u32, u32)>,
+    pub fun_nodes: HashMap<FunId, (u32, u32)>,
 }
 
 /// A provider class and the factory of each rule class it registers (`Err`: the factory could
@@ -131,7 +134,7 @@ pub fn lower_in(gen: Option<ApiGen>, idx: &ModuleIndex, rows: &dyn Rows, foreign
     lw.foreign = foreign.iter().filter(|p| !idx.files.iter().any(|f| &f.package == *p)).cloned().collect();
     lw.run();
     let class_in_bad_file = idx.classes.iter().map(|c| lw.bad[c.file as usize]).collect();
-    Lowered { program: lw.p, class_ids: lw.cid, providers: lw.providers, class_in_bad_file }
+    Lowered { program: lw.p, class_ids: lw.cid, providers: lw.providers, class_in_bad_file, nodes: lw.nodes, fun_nodes: { let mut m = lw.fun_nodes; m.extend(lw.acc_nodes); m } }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -544,6 +547,7 @@ struct Lw<'a> {
     nodes: Vec<(u32, u32)>,
     /// Declared functions' file and node.
     fun_nodes: HashMap<FunId, (u32, u32)>,
+    acc_nodes: HashMap<FunId, (u32, u32)>,
     /// Declared functions' parameters: whether each has a default.
     fun_defaults: HashMap<FunId, Vec<bool>>,
     /// Packages only other modules of the load declare.
@@ -572,7 +576,7 @@ impl<'a> Lw<'a> {
     fn new(gen: Option<ApiGen>, idx: &'a ModuleIndex, rows: &'a dyn Rows) -> Lw<'a> {
         let p = Program { gen, files: idx.files.iter().map(|f| Arc::from(f.rel.as_str())).collect(), ..Program::default() };
         let bad = idx.files.iter().map(|f| f.ws.syntax_errors > 0 || f.ws.tree.len() == 0).collect();
-        Lw { idx, gen: gen.unwrap_or(ApiGen::V2), rows, p, syms: HashMap::new(), bad, cid: vec![None; idx.classes.len()], cm: Vec::new(), by_fq: HashMap::new(), tops: Vec::new(), top_props: Vec::new(), jobs: Vec::new(), providers: Vec::new(), bad_names: Vec::new(), nodes: Vec::new(), fun_nodes: HashMap::new(), fun_defaults: HashMap::new(), foreign: Vec::new(), ety: HashMap::new(), prop_nodes: HashMap::new(), lambda_params: None, unchecked_casts: false, ext_fn_types: false, deleg_prop_nodes: HashMap::new() }
+        Lw { idx, gen: gen.unwrap_or(ApiGen::V2), rows, p, syms: HashMap::new(), bad, cid: vec![None; idx.classes.len()], cm: Vec::new(), by_fq: HashMap::new(), tops: Vec::new(), top_props: Vec::new(), jobs: Vec::new(), providers: Vec::new(), bad_names: Vec::new(), nodes: Vec::new(), fun_nodes: HashMap::new(), acc_nodes: HashMap::new(), fun_defaults: HashMap::new(), foreign: Vec::new(), ety: HashMap::new(), prop_nodes: HashMap::new(), lambda_params: None, unchecked_casts: false, ext_fn_types: false, deleg_prop_nodes: HashMap::new() }
     }
 
     fn sym(&mut self, s: &str) -> Sym {
@@ -1044,7 +1048,7 @@ impl<'a> Lw<'a> {
         let mods = self.mods(file, prop);
         let fun = Fun { name: self.sym(name), kind, owner: Some(owner), receiver, frame_size: params.len() as u16, params: params.into_boxed_slice(), body: Body::Abstract, mods, label: None, pos: self.pos(file, acc) };
         self.p.funs.push(fun);
-        (self.p.funs.len() - 1) as FunId
+        { let id = (self.p.funs.len() - 1) as FunId; self.acc_nodes.insert(id, (file, acc)); id }
     }
 
     fn declare_tops(&mut self) {
@@ -1116,7 +1120,7 @@ impl<'a> Lw<'a> {
         let mods = self.mods(file, prop);
         let fun = Fun { name: self.sym(name), kind: FunKind::Getter, owner: None, receiver, params: Box::new([]), frame_size: 0, body: Body::Abstract, mods, label: None, pos: self.pos(file, acc) };
         self.p.funs.push(fun);
-        (self.p.funs.len() - 1) as FunId
+        { let id = (self.p.funs.len() - 1) as FunId; self.acc_nodes.insert(id, (file, acc)); id }
     }
 
     // --- Type names -----------------------------------------------------------------------------
@@ -5374,6 +5378,7 @@ pub fn render(p: &Program) -> String {
             Body::Expr(e) => expr_text(p, *e),
             Body::Abstract => "abstract".into(),
             Body::Refused(r) => format!("REFUSED {}", p.refusals[*r as usize].message()),
+            Body::Native(_) => "native".into(),
         }
     };
     for (i, c) in p.classes.iter().enumerate() {
@@ -5398,6 +5403,7 @@ pub fn render(p: &Program) -> String {
                 InitStep::Field { field, init } => out.push_str(&format!("  init field {} = {}\n", p.sym(c.fields[*field as usize].name), expr_text(p, *init))),
                 InitStep::Delegate { field, delegate } => out.push_str(&format!("  init field {} by {}\n", p.sym(c.fields[*field as usize].name), expr_text(p, *delegate))),
                 InitStep::Block(b) => out.push_str(&format!("  init {}\n", expr_text(p, *b))),
+                InitStep::Native(_) => out.push_str("  init native\n"),
             }
         }
         for e in c.entries.iter() {
@@ -5499,6 +5505,7 @@ fn lambda_text(p: &Program, f: FunId) -> String {
         Body::Expr(e) => expr_text(p, e),
         Body::Abstract => "abstract".into(),
         Body::Refused(r) => format!("REFUSED {}", p.refusals[r as usize].message()),
+        Body::Native(_) => "native".into(),
     };
     format!("{label}{{#{f}{recv} ({}) -> {b}}}", params.join(", "))
 }

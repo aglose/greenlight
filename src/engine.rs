@@ -996,7 +996,9 @@ impl Engine {
         }
         // The project's own detekt rules, read from source (`[detekt] rule-sources`): the
         // inventory and its notes, and a rule per admitted source rule (`rulesrc::run::register`).
+        let stale = crate::rulesrc::converted::settle(&mut cfg, &mut registry);
         let rule_sources = crate::rulesrc::attach(&mut cfg, &mut registry);
+        crate::api::psi::attach(&mut cfg, &registry);
         let metas = registry.metas();
         // The main run's only: a `[[detekt.sets]]` run (`files_within`) loads no plugin or rule
         // pack, whose sets it would take for unknown, and would repeat the main run's notes.
@@ -1019,6 +1021,7 @@ impl Engine {
         };
         let mut enabled: Vec<bool> = states.iter().map(|s| s.active).collect();
         let mut config_errors = set_errors;
+        config_errors.extend(stale);
         let kt_count = registry.kt.len();
         for (i, r) in registry.kt.iter_mut().enumerate() {
             if states[i].active {

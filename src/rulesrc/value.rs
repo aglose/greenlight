@@ -333,7 +333,11 @@ pub enum FunVal {
     Member { name: Sym, bound: Option<Value> },
     /// `::RuleA`.
     Ctor(ClassId),
+    /// (prototype) A Rust closure (`rt::lambda`).
+    Native { params: usize, f: NativeLambda },
 }
+
+pub type NativeLambda = Rc<dyn Fn(&mut super::eval::Interp<'_>, Option<Value>, &[Value]) -> Res<Value>>;
 
 pub struct Closure {
     pub fun: FunId,

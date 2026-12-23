@@ -10,14 +10,14 @@ use super::classes::{self, PsiClass};
 use super::{FileCx, PsiId, PsiView};
 use crate::kotlin::KtFile;
 use crate::rulesrc::spec::ApiGen;
-use std::collections::HashMap;
+use crate::sem::fx::FxMap as HashMap;
 use std::sync::OnceLock;
 
 /// A class by simple name (cached).
 pub fn cls(name: &str) -> PsiClass {
     static MAP: OnceLock<HashMap<&'static str, PsiClass>> = OnceLock::new();
     let m = MAP.get_or_init(|| {
-        let mut m = HashMap::new();
+        let mut m = HashMap::default();
         for (i, c) in super::gen::CLASSES.iter().enumerate() {
             m.insert(c.name, PsiClass(i as u16));
         }

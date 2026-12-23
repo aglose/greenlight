@@ -918,6 +918,18 @@ struct Walk<'a> {
 
 type R = Result<(), Refusal>;
 
+/// Prototype: what the walk reached.
+#[derive(Default, Debug, Clone)]
+pub struct Trace { pub exprs: Vec<ExprId>, pub rows: Vec<(ExprId, RowId)>, pub nodes: Vec<(char, u32)>, pub proj: Vec<(ExprId, usize)> }
+thread_local! { pub static TRACE: std::cell::RefCell<Option<Trace>> = const { std::cell::RefCell::new(None) }; }
+fn tr(f: impl FnOnce(&mut Trace)) { TRACE.with(|t| if let Some(t) = t.borrow_mut().as_mut() { f(t) }) }
+pub fn trace_rule(p: &Program, rows: &dyn Rows, class: ClassId, gen: ApiGen, factory: Factory) -> (Admission, Option<RuleEntry>, Trace) {
+    TRACE.with(|t| *t.borrow_mut() = Some(Trace::default()));
+    let (a, e) = admit_rule_with(p, rows, class, gen, factory);
+    let t = TRACE.with(|t| t.borrow_mut().take()).unwrap();
+    (a, e, t)
+}
+
 /// The top-level stdlib functions that throw by design (`Walk::note_throw`).
 const THROWING: &[&str] = &["error", "check", "require", "checkNotNull", "requireNotNull", "TODO"];
 
@@ -1001,6 +1013,7 @@ impl<'a> Walk<'a> {
         if !self.done.insert(n) {
             return Ok(());
         }
+        tr(|t| t.nodes.push(match n { GNode::Fun(f) => ('f', f), GNode::Ctor(c) => ('c', c), GNode::Global(g) => ('g', g) }));
         self.path.push(label.to_string());
         let r = self.node_inner(n);
         self.path.pop();
@@ -1040,6 +1053,7 @@ impl<'a> Walk<'a> {
                         InitStep::Field { init, .. } => *init,
                         InitStep::Delegate { delegate, .. } => *delegate,
                         InitStep::Block(b) => *b,
+                        InitStep::Native(_) => continue,
                     };
                     self.expr(e, &mut frames)?;
                 }
@@ -1095,6 +1109,7 @@ impl<'a> Walk<'a> {
                 let gl = &p.globals[g as usize];
                 match gl.init {
                     Body::Refused(id) => return Err(self.refused(id)),
+                    Body::Native(_) => {}
                     Body::Expr(e) => self.expr(e, &mut vec![Fr { dispatch: None, ext: None }])?,
                     Body::Abstract => {}
                 }
@@ -1111,6 +1126,7 @@ impl<'a> Walk<'a> {
         let fm = &self.p.funs[f as usize];
         match fm.body {
             Body::Refused(id) => Err(self.refused(id)),
+            Body::Native(_) => Ok(()),
             Body::Abstract => Ok(()),
             Body::Expr(b) => {
                 for prm in fm.params.iter() {
@@ -1128,6 +1144,7 @@ impl<'a> Walk<'a> {
     }
 
     fn row(&self, id: RowId, e: ExprId) -> R {
+        tr(|t| t.rows.push((e, id)));
         if !self.typed && self.rows.needs_analysis(id) {
             let d = self.rows.describe(id);
             return Err(self.stamp(Refusal::new(RefusalKind::Typed, format!("{d} in a rule that does not implement RequiresAnalysisApi"), self.here(e))));
@@ -1250,6 +1267,7 @@ impl<'a> Walk<'a> {
             return self.rows_of(e, None, name, call, argc);
         }
         let (nodes, found) = self.project_members(rc, name, call, argc);
+        tr(|t| t.proj.push((e, nodes.len())));
         for n in nodes {
             let l = self.label(n);
             self.node(n, &l)?;
@@ -1378,6 +1396,7 @@ impl<'a> Walk<'a> {
 
     fn expr(&mut self, e: ExprId, frames: &mut Vec<Fr>) -> R {
         let p = self.p;
+        tr(|t| t.exprs.push(e));
         self.note_throw(e);
         match p.expr(e) {
             Expr::Lambda(f) => {

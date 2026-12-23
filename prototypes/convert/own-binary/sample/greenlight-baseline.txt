@@ -1,0 +1,19 @@
+# greenlight baseline v1
+app/src/main/kotlin/com/acme/app/Main.kt
+  MagicNumber b4e8ae9e 9587eaa6
+  NoBlockingSleep b4e8ae9e
+  NoForbiddenImport 51ef6467
+  NoPreferencesDataStoreDelegate 4c2686d8
+  RunCatchingMisuse 9587eaa6
+core/common/src/main/kotlin/com/acme/common/Clock.kt
+  MagicNumber 9ebedca8
+  NoBlockingSleep 9ebedca8
+  NoForbiddenImport d150c220
+core/common/src/test/kotlin/com/acme/common/ClockTest.kt
+  RunCatchingMisuse 9d556c1b
+core/network/src/main/kotlin/com/acme/network/Api.kt
+  FunctionOnlyReturningConstant 42e5d1ec
+  RunCatchingMisuse 0c475a4f
+#pending	detekt	app	RouteFormat	Main.kt	Main$"route:home/userId"
+#pending	detekt	core/network	OffsetReport	Api.kt	Api$"secret:$path"
+#pending	detekt	feature/home	RouteFormat	HomeScreen.kt	"route:detail/itemId"

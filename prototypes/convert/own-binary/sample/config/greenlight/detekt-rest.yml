@@ -1,0 +1,21 @@
+# detekt configuration for the rules of `[detekt] rule-sources` that greenlight 0.6.1 does not run.
+# The active ones greenlight does not run (`greenlight rules --sources` says why for each): 2.
+#
+# Run detekt with only this configuration and the rule module, and give greenlight the report:
+#
+#   java -jar detekt-cli-VERSION-all.jar --input . --base-path "$PWD" \
+#     --disable-default-rulesets --plugins RULE-MODULE.jar --config THIS-FILE \
+#     --report checkstyle:build/reports/detekt/rule-sources.xml      (detekt 1.x: --report xml:…)
+#
+# and in greenlight.toml:
+#
+#   [import]
+#   detekt = ["build/reports/detekt/rule-sources.xml"]
+#
+# docs/CUSTOM-RULES.md ("Rules you already have as jars") has the Gradle form and the caveats.
+AcmeRules:
+  active: true
+  RouteFormat:
+    active: true
+  ExposedMutableState:
+    active: true

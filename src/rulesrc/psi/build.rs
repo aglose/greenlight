@@ -291,6 +291,28 @@ impl Out {
 
 /// The element type of node `i`.
 fn type_of(f: &KtFile, a: &Ast, tok_of: &[u32], i: u32, gen: ApiGen) -> ElementType {
+    use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
+    static BY_ET: [AtomicU16; 512] = [const { AtomicU16::new(u16::MAX) }; 512];
+    static BY_TOK: [AtomicU16; 256] = [const { AtomicU16::new(u16::MAX) }; 256];
+    let ty = a.ty(i);
+    let slot = if ty < et::WHITE_SPACE || matches!(ty, et::WHITE_SPACE | et::EOL_COMMENT | et::BLOCK_COMMENT | et::SHEBANG_COMMENT | et::KDOC_START | et::KDOC_END | et::KDOC_LEADING_ASTERISK | et::KDOC_TOKEN | et::IDENTIFIER) {
+        Some(&BY_ET[ty as usize + 256 * (gen == ApiGen::V2) as usize])
+    } else {
+        let t = tok_of.get(i as usize).copied().unwrap_or(NONE);
+        if t == NONE { None } else {
+            let k = f.tok(t).kind;
+            (!matches!(k, T::Ident | T::OpenQuote) && token(k).is_some()).then(|| &BY_TOK[k as usize])
+        }
+    };
+    let Some(slot) = slot else { return type_of_slow(f, a, tok_of, i, gen) };
+    let v = slot.load(Relaxed);
+    if v != u16::MAX { return ElementType(v); }
+    let r = type_of_slow(f, a, tok_of, i, gen);
+    slot.store(r.0, Relaxed);
+    r
+}
+
+fn type_of_slow(f: &KtFile, a: &Ast, tok_of: &[u32], i: u32, gen: ApiGen) -> ElementType {
     let ty = a.ty(i);
     let leafy = ty >= et::WHITE_SPACE;
     if !leafy {
@@ -404,6 +426,12 @@ fn token(k: T) -> Option<&'static str> {
 
 /// The PSI class of an element of a type.
 fn class_of(ty: ElementType, gen: ApiGen) -> PsiClass {
+    static T: OnceLock<[Vec<PsiClass>; 2]> = OnceLock::new();
+    let t = T.get_or_init(|| [ApiGen::V1, ApiGen::V2].map(|g| (0..super::gen::ELEMENT_TYPES.len()).map(|i| class_of_slow(ElementType(i as u16), g)).collect()));
+    t[(gen == ApiGen::V2) as usize].get(ty.0 as usize).copied().unwrap_or(PsiClass::PSI_ELEMENT)
+}
+
+fn class_of_slow(ty: ElementType, gen: ApiGen) -> PsiClass {
     let info = ty.info();
     let name = if !info.composite {
         match info.field {

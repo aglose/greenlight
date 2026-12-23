@@ -104,7 +104,10 @@ pub fn reachable(gen: ApiGen, m: VisitMethod) -> bool {
 /// A visitor method by name: what lowering resolves a rule's `override fun visitX` to. `None`
 /// refuses the rule (`RefusalKind::UnknownHook`).
 pub fn by_name(gen: ApiGen, name: &str) -> Option<VisitMethod> {
-    table(gen).iter().position(|v| v.name == name).map(|i| VisitMethod(i as u16))
+    static T: std::sync::OnceLock<[crate::sem::fx::FxMap<&'static str, u16>; 2]> = std::sync::OnceLock::new();
+    if !name.starts_with("visit") { return None; }
+    let t = T.get_or_init(|| [ApiGen::V1, ApiGen::V2].map(|g| { let mut m = crate::sem::fx::FxMap::default(); for (i, v) in table(g).iter().enumerate() { m.entry(v.name).or_insert(i as u16); } m }));
+    t[(gen == ApiGen::V2) as usize].get(name).map(|&i| VisitMethod(i))
 }
 
 /// The generations a hook exists in.

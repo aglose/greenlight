@@ -1,0 +1,1649 @@
+M	PsiElement	children	children	Vec<PsiElement<'f>>
+M	PsiElement	containingFile	containing_file	PsiFile<'f>
+M	PsiElement	endOffset	end_offset	i32
+M	PsiElement	firstChild	first_child	Option<PsiElement<'f>>
+M	PsiElement	lastChild	last_child	Option<PsiElement<'f>>
+M	PsiElement	parent	parent	Option<PsiElement<'f>>
+M	PsiElement	parents	parents	Vec<PsiElement<'f>>
+M	PsiElement	parentsWithSelf	parents_with_self	Vec<PsiElement<'f>>
+M	PsiElement	startOffset	start_offset	i32
+M	PsiElement	text	text	&'f str
+M	PsiElement	textLength	text_length	i32
+M	PsiElement	textOffset	text_offset	i32
+M	PsiElement	textRange	text_range	TextRange
+M	KDocLink	containingClass	containing_class	Option<KtClass<'f>>
+M	KDocLink	containingKtFile	containing_kt_file	KtFile<'f>
+M	KDocLink	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KDocName	containingClass	containing_class	Option<KtClass<'f>>
+M	KDocName	containingKtFile	containing_kt_file	KtFile<'f>
+M	KDocName	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtAnnotated	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtAnnotated	containingClass	containing_class	Option<KtClass<'f>>
+M	KtAnnotated	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtAnnotated	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtAnnotatedExpression	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtAnnotatedExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtAnnotatedExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtAnnotatedExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtAnnotatedExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtAnnotatedExpression	isInImportDirective	is_in_import_directive	bool
+M	KtAnnotatedExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtAnnotation	containingClass	containing_class	Option<KtClass<'f>>
+M	KtAnnotation	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtAnnotation	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtAnnotationEntry	calleeExpression	callee_expression	Option<KtConstructorCalleeExpression<'f>>
+M	KtAnnotationEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtAnnotationEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtAnnotationEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtAnnotationEntry	shortName	short_name	Option<Name<'f>>
+M	KtAnnotationEntry	typeArguments	type_arguments	Vec<KtTypeProjection<'f>>
+M	KtAnnotationEntry	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtAnnotationEntry	valueArgumentList	value_argument_list	Option<KtValueArgumentList<'f>>
+M	KtAnnotationEntry	valueArguments	value_arguments	Vec<KtValueArgument<'f>>
+M	KtAnnotationUseSiteTarget	containingClass	containing_class	Option<KtClass<'f>>
+M	KtAnnotationUseSiteTarget	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtAnnotationUseSiteTarget	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtAnnotationsContainer	containingClass	containing_class	Option<KtClass<'f>>
+M	KtAnnotationsContainer	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtAnnotationsContainer	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtAnonymousInitializer	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtAnonymousInitializer	containingClass	containing_class	Option<KtClass<'f>>
+M	KtAnonymousInitializer	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtAnonymousInitializer	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtAnonymousInitializer	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtAnonymousInitializer	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtAnonymousInitializer	isInImportDirective	is_in_import_directive	bool
+M	KtAnonymousInitializer	isPrivate	is_private	bool
+M	KtAnonymousInitializer	isProtected	is_protected	bool
+M	KtAnonymousInitializer	isPublic	is_public	bool
+M	KtAnonymousInitializer	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtAnonymousInitializer	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtAnonymousInitializer	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtArrayAccessExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtArrayAccessExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtArrayAccessExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtArrayAccessExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtArrayAccessExpression	isInImportDirective	is_in_import_directive	bool
+M	KtArrayAccessExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtBackingField	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtBackingField	containingClass	containing_class	Option<KtClass<'f>>
+M	KtBackingField	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtBackingField	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtBackingField	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtBackingField	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtBackingField	isInImportDirective	is_in_import_directive	bool
+M	KtBackingField	isPrivate	is_private	bool
+M	KtBackingField	isProtected	is_protected	bool
+M	KtBackingField	isPublic	is_public	bool
+M	KtBackingField	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtBackingField	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtBackingField	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtBinaryExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtBinaryExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtBinaryExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtBinaryExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtBinaryExpression	isInImportDirective	is_in_import_directive	bool
+M	KtBinaryExpression	left	left	Option<KtExpression<'f>>
+M	KtBinaryExpression	operationReference	operation_reference	KtOperationReferenceExpression<'f>
+M	KtBinaryExpression	operationToken	operation_token	KtToken
+M	KtBinaryExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtBinaryExpression	right	right	Option<KtExpression<'f>>
+M	KtBinaryExpressionWithTypeRHS	containingClass	containing_class	Option<KtClass<'f>>
+M	KtBinaryExpressionWithTypeRHS	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtBinaryExpressionWithTypeRHS	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtBinaryExpressionWithTypeRHS	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtBinaryExpressionWithTypeRHS	isInImportDirective	is_in_import_directive	bool
+M	KtBinaryExpressionWithTypeRHS	left	left	KtExpression<'f>
+M	KtBinaryExpressionWithTypeRHS	operationReference	operation_reference	KtSimpleNameExpression<'f>
+M	KtBinaryExpressionWithTypeRHS	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtBinaryExpressionWithTypeRHS	right	right	Option<KtTypeReference<'f>>
+M	KtBlockCodeFragment	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtBlockCodeFragment	containingClass	containing_class	Option<KtClass<'f>>
+M	KtBlockCodeFragment	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtBlockCodeFragment	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtBlockCodeFragment	fileAnnotationList	file_annotation_list	Option<KtFileAnnotationList<'f>>
+M	KtBlockCodeFragment	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtBlockCodeFragment	importDirectives	import_directives	Vec<KtImportDirective<'f>>
+M	KtBlockCodeFragment	importList	import_list	Option<KtImportList<'f>>
+M	KtBlockCodeFragment	isScript	is_script	bool
+M	KtBlockCodeFragment	name	name	&'f str
+M	KtBlockCodeFragment	packageDirective	package_directive	Option<KtPackageDirective<'f>>
+M	KtBlockCodeFragment	packageFqName	package_fq_name	FqName<'f>
+M	KtBlockCodeFragment	virtualFilePath	virtual_file_path	&'f str
+M	KtBlockExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtBlockExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtBlockExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtBlockExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtBlockExpression	isInImportDirective	is_in_import_directive	bool
+M	KtBlockExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtBlockExpression	statements	statements	Vec<KtExpression<'f>>
+M	KtBlockStringTemplateEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtBlockStringTemplateEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtBlockStringTemplateEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtBreakExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtBreakExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtBreakExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtBreakExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtBreakExpression	isInImportDirective	is_in_import_directive	bool
+M	KtBreakExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtCallElement	calleeExpression	callee_expression	Option<KtExpression<'f>>
+M	KtCallElement	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCallElement	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCallElement	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtCallElement	typeArguments	type_arguments	Vec<KtTypeProjection<'f>>
+M	KtCallElement	valueArgumentList	value_argument_list	Option<KtValueArgumentList<'f>>
+M	KtCallElement	valueArguments	value_arguments	Vec<KtValueArgument<'f>>
+M	KtCallExpression	calleeExpression	callee_expression	Option<KtExpression<'f>>
+M	KtCallExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCallExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCallExpression	getCallNameExpression	get_call_name_expression	Option<KtSimpleNameExpression<'f>>
+M	KtCallExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtCallExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtCallExpression	isInImportDirective	is_in_import_directive	bool
+M	KtCallExpression	lambdaArguments	lambda_arguments	Vec<KtLambdaArgument<'f>>
+M	KtCallExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtCallExpression	typeArguments	type_arguments	Vec<KtTypeProjection<'f>>
+M	KtCallExpression	valueArgumentList	value_argument_list	Option<KtValueArgumentList<'f>>
+M	KtCallExpression	valueArguments	value_arguments	Vec<KtValueArgument<'f>>
+M	KtCallableDeclaration	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtCallableDeclaration	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCallableDeclaration	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtCallableDeclaration	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCallableDeclaration	fqName	fq_name	Option<FqName<'f>>
+M	KtCallableDeclaration	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtCallableDeclaration	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtCallableDeclaration	isExtensionDeclaration	is_extension_declaration	bool
+M	KtCallableDeclaration	isInImportDirective	is_in_import_directive	bool
+M	KtCallableDeclaration	isPrivate	is_private	bool
+M	KtCallableDeclaration	isProtected	is_protected	bool
+M	KtCallableDeclaration	isPublic	is_public	bool
+M	KtCallableDeclaration	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtCallableDeclaration	name	name	Option<&'f str>
+M	KtCallableDeclaration	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtCallableDeclaration	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtCallableDeclaration	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtCallableDeclaration	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtCallableDeclaration	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtCallableDeclaration	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtCallableDeclaration	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtCallableReferenceExpression	callableReference	callable_reference	KtSimpleNameExpression<'f>
+M	KtCallableReferenceExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCallableReferenceExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCallableReferenceExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtCallableReferenceExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtCallableReferenceExpression	isInImportDirective	is_in_import_directive	bool
+M	KtCallableReferenceExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtCatchClause	catchBody	catch_body	Option<KtExpression<'f>>
+M	KtCatchClause	catchParameter	catch_parameter	Option<KtParameter<'f>>
+M	KtCatchClause	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCatchClause	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCatchClause	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtClass	allConstructors	all_constructors	Vec<KtConstructor<'f>>
+M	KtClass	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtClass	body	body	Option<KtClassBody<'f>>
+M	KtClass	companionObjects	companion_objects	Vec<KtObjectDeclaration<'f>>
+M	KtClass	containingClass	containing_class	Option<KtClass<'f>>
+M	KtClass	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtClass	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtClass	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtClass	fqName	fq_name	Option<FqName<'f>>
+M	KtClass	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtClass	getPrimaryConstructorParameterList	get_primary_constructor_parameter_list	Option<KtParameterList<'f>>
+M	KtClass	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtClass	getSuperNames	get_super_names	Vec<&'f str>
+M	KtClass	isAbstract	is_abstract	bool
+M	KtClass	isAnnotation	is_annotation	bool
+M	KtClass	isData	is_data	bool
+M	KtClass	isEnum	is_enum	bool
+M	KtClass	isInImportDirective	is_in_import_directive	bool
+M	KtClass	isInner	is_inner	bool
+M	KtClass	isInterface	is_interface	bool
+M	KtClass	isLocal	is_local	bool
+M	KtClass	isPrivate	is_private	bool
+M	KtClass	isProtected	is_protected	bool
+M	KtClass	isPublic	is_public	bool
+M	KtClass	isSealed	is_sealed	bool
+M	KtClass	isTopLevel	is_top_level	bool
+M	KtClass	isValue	is_value	bool
+M	KtClass	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtClass	name	name	Option<&'f str>
+M	KtClass	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtClass	primaryConstructor	primary_constructor	Option<KtPrimaryConstructor<'f>>
+M	KtClass	primaryConstructorParameters	primary_constructor_parameters	Vec<KtParameter<'f>>
+M	KtClass	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtClass	secondaryConstructors	secondary_constructors	Vec<KtSecondaryConstructor<'f>>
+M	KtClass	superNames	super_names	Vec<&'f str>
+M	KtClass	superTypeListEntries	super_type_list_entries	Vec<KtSuperTypeListEntry<'f>>
+M	KtClass	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtClassBody	containingClass	containing_class	Option<KtClass<'f>>
+M	KtClassBody	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtClassBody	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtClassBody	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtClassBody	properties	properties	Vec<KtProperty<'f>>
+M	KtClassInitializer	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtClassInitializer	containingClass	containing_class	Option<KtClass<'f>>
+M	KtClassInitializer	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtClassInitializer	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtClassInitializer	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtClassInitializer	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtClassInitializer	isInImportDirective	is_in_import_directive	bool
+M	KtClassInitializer	isPrivate	is_private	bool
+M	KtClassInitializer	isProtected	is_protected	bool
+M	KtClassInitializer	isPublic	is_public	bool
+M	KtClassInitializer	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtClassInitializer	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtClassInitializer	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtClassLikeDeclaration	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtClassLikeDeclaration	containingClass	containing_class	Option<KtClass<'f>>
+M	KtClassLikeDeclaration	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtClassLikeDeclaration	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtClassLikeDeclaration	fqName	fq_name	Option<FqName<'f>>
+M	KtClassLikeDeclaration	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtClassLikeDeclaration	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtClassLikeDeclaration	isInImportDirective	is_in_import_directive	bool
+M	KtClassLikeDeclaration	isPrivate	is_private	bool
+M	KtClassLikeDeclaration	isProtected	is_protected	bool
+M	KtClassLikeDeclaration	isPublic	is_public	bool
+M	KtClassLikeDeclaration	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtClassLikeDeclaration	name	name	Option<&'f str>
+M	KtClassLikeDeclaration	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtClassLikeDeclaration	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtClassLikeDeclaration	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtClassLiteralExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtClassLiteralExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtClassLiteralExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtClassLiteralExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtClassLiteralExpression	isInImportDirective	is_in_import_directive	bool
+M	KtClassLiteralExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtClassOrObject	allConstructors	all_constructors	Vec<KtConstructor<'f>>
+M	KtClassOrObject	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtClassOrObject	body	body	Option<KtClassBody<'f>>
+M	KtClassOrObject	companionObjects	companion_objects	Vec<KtObjectDeclaration<'f>>
+M	KtClassOrObject	containingClass	containing_class	Option<KtClass<'f>>
+M	KtClassOrObject	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtClassOrObject	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtClassOrObject	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtClassOrObject	fqName	fq_name	Option<FqName<'f>>
+M	KtClassOrObject	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtClassOrObject	getPrimaryConstructorParameterList	get_primary_constructor_parameter_list	Option<KtParameterList<'f>>
+M	KtClassOrObject	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtClassOrObject	getSuperNames	get_super_names	Vec<&'f str>
+M	KtClassOrObject	isInImportDirective	is_in_import_directive	bool
+M	KtClassOrObject	isLocal	is_local	bool
+M	KtClassOrObject	isPrivate	is_private	bool
+M	KtClassOrObject	isProtected	is_protected	bool
+M	KtClassOrObject	isPublic	is_public	bool
+M	KtClassOrObject	isTopLevel	is_top_level	bool
+M	KtClassOrObject	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtClassOrObject	name	name	Option<&'f str>
+M	KtClassOrObject	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtClassOrObject	primaryConstructor	primary_constructor	Option<KtPrimaryConstructor<'f>>
+M	KtClassOrObject	primaryConstructorParameters	primary_constructor_parameters	Vec<KtParameter<'f>>
+M	KtClassOrObject	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtClassOrObject	secondaryConstructors	secondary_constructors	Vec<KtSecondaryConstructor<'f>>
+M	KtClassOrObject	superNames	super_names	Vec<&'f str>
+M	KtClassOrObject	superTypeListEntries	super_type_list_entries	Vec<KtSuperTypeListEntry<'f>>
+M	KtClassOrObject	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtCodeFragment	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtCodeFragment	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCodeFragment	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCodeFragment	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtCodeFragment	fileAnnotationList	file_annotation_list	Option<KtFileAnnotationList<'f>>
+M	KtCodeFragment	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtCodeFragment	importDirectives	import_directives	Vec<KtImportDirective<'f>>
+M	KtCodeFragment	importList	import_list	Option<KtImportList<'f>>
+M	KtCodeFragment	isScript	is_script	bool
+M	KtCodeFragment	name	name	&'f str
+M	KtCodeFragment	packageDirective	package_directive	Option<KtPackageDirective<'f>>
+M	KtCodeFragment	packageFqName	package_fq_name	FqName<'f>
+M	KtCodeFragment	virtualFilePath	virtual_file_path	&'f str
+M	KtCollectionLiteralExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCollectionLiteralExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCollectionLiteralExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtCollectionLiteralExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtCollectionLiteralExpression	isInImportDirective	is_in_import_directive	bool
+M	KtCollectionLiteralExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtCommonFile	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtCommonFile	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCommonFile	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCommonFile	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtCommonFile	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtCompanionBlock	containingClass	containing_class	Option<KtClass<'f>>
+M	KtCompanionBlock	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtCompanionBlock	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtCompanionBlock	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtConstantExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtConstantExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtConstantExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtConstantExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtConstantExpression	isInImportDirective	is_in_import_directive	bool
+M	KtConstantExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtConstructor	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtConstructor	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtConstructor	bodyExpression	body_expression	Option<KtBlockExpression<'f>>
+M	KtConstructor	containingClass	containing_class	Option<KtClass<'f>>
+M	KtConstructor	containingClassOrObject	containing_class_or_object	KtClassOrObject<'f>
+M	KtConstructor	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtConstructor	fqName	fq_name	Option<FqName<'f>>
+M	KtConstructor	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtConstructor	getContainingClassOrObject	get_containing_class_or_object	KtClassOrObject<'f>
+M	KtConstructor	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtConstructor	hasBlockBody	has_block_body	bool
+M	KtConstructor	hasBody	has_body	bool
+M	KtConstructor	isExtensionDeclaration	is_extension_declaration	bool
+M	KtConstructor	isInImportDirective	is_in_import_directive	bool
+M	KtConstructor	isPrivate	is_private	bool
+M	KtConstructor	isProtected	is_protected	bool
+M	KtConstructor	isPublic	is_public	bool
+M	KtConstructor	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtConstructor	name	name	Option<&'f str>
+M	KtConstructor	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtConstructor	receiverTypeReference	receiver_type_reference	Option<PsiElement<'f>>
+M	KtConstructor	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtConstructor	typeReference	type_reference	Option<PsiElement<'f>>
+M	KtConstructor	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtConstructor	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtConstructor	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtConstructorCalleeExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtConstructorCalleeExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtConstructorCalleeExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtConstructorCalleeExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtConstructorCalleeExpression	isInImportDirective	is_in_import_directive	bool
+M	KtConstructorCalleeExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtConstructorDelegationCall	calleeExpression	callee_expression	Option<KtConstructorDelegationReferenceExpression<'f>>
+M	KtConstructorDelegationCall	containingClass	containing_class	Option<KtClass<'f>>
+M	KtConstructorDelegationCall	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtConstructorDelegationCall	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtConstructorDelegationCall	typeArguments	type_arguments	Vec<KtTypeProjection<'f>>
+M	KtConstructorDelegationCall	valueArgumentList	value_argument_list	Option<KtValueArgumentList<'f>>
+M	KtConstructorDelegationCall	valueArguments	value_arguments	Vec<KtValueArgument<'f>>
+M	KtConstructorDelegationReferenceExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtConstructorDelegationReferenceExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtConstructorDelegationReferenceExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtConstructorDelegationReferenceExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtConstructorDelegationReferenceExpression	isInImportDirective	is_in_import_directive	bool
+M	KtConstructorDelegationReferenceExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtContainerNode	containingClass	containing_class	Option<KtClass<'f>>
+M	KtContainerNode	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtContainerNode	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtContainerNodeForControlStructureBody	containingClass	containing_class	Option<KtClass<'f>>
+M	KtContainerNodeForControlStructureBody	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtContainerNodeForControlStructureBody	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtContextParameterList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtContextParameterList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtContextParameterList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtContextReceiver	containingClass	containing_class	Option<KtClass<'f>>
+M	KtContextReceiver	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtContextReceiver	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtContextReceiverList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtContextReceiverList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtContextReceiverList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtContinueExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtContinueExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtContinueExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtContinueExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtContinueExpression	isInImportDirective	is_in_import_directive	bool
+M	KtContinueExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtContractEffect	containingClass	containing_class	Option<KtClass<'f>>
+M	KtContractEffect	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtContractEffect	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtContractEffectList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtContractEffectList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtContractEffectList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDeclaration	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtDeclaration	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDeclaration	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtDeclaration	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDeclaration	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDeclaration	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDeclaration	isInImportDirective	is_in_import_directive	bool
+M	KtDeclaration	isPrivate	is_private	bool
+M	KtDeclaration	isProtected	is_protected	bool
+M	KtDeclaration	isPublic	is_public	bool
+M	KtDeclaration	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtDeclaration	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDeclaration	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtDeclarationContainer	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtDeclarationImpl	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtDeclarationImpl	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDeclarationImpl	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtDeclarationImpl	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDeclarationImpl	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDeclarationImpl	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDeclarationImpl	isInImportDirective	is_in_import_directive	bool
+M	KtDeclarationImpl	isPrivate	is_private	bool
+M	KtDeclarationImpl	isProtected	is_protected	bool
+M	KtDeclarationImpl	isPublic	is_public	bool
+M	KtDeclarationImpl	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtDeclarationImpl	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDeclarationImpl	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtDeclarationModifierList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDeclarationModifierList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDeclarationModifierList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDeclarationStub	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtDeclarationStub	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDeclarationStub	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtDeclarationStub	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDeclarationStub	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDeclarationStub	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDeclarationStub	isInImportDirective	is_in_import_directive	bool
+M	KtDeclarationStub	isPrivate	is_private	bool
+M	KtDeclarationStub	isProtected	is_protected	bool
+M	KtDeclarationStub	isPublic	is_public	bool
+M	KtDeclarationStub	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtDeclarationStub	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDeclarationStub	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtDeclarationWithBody	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtDeclarationWithBody	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtDeclarationWithBody	bodyExpression	body_expression	Option<KtExpression<'f>>
+M	KtDeclarationWithBody	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDeclarationWithBody	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtDeclarationWithBody	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDeclarationWithBody	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDeclarationWithBody	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDeclarationWithBody	hasBlockBody	has_block_body	bool
+M	KtDeclarationWithBody	hasBody	has_body	bool
+M	KtDeclarationWithBody	isInImportDirective	is_in_import_directive	bool
+M	KtDeclarationWithBody	isPrivate	is_private	bool
+M	KtDeclarationWithBody	isProtected	is_protected	bool
+M	KtDeclarationWithBody	isPublic	is_public	bool
+M	KtDeclarationWithBody	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtDeclarationWithBody	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDeclarationWithBody	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtDeclarationWithInitializer	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtDeclarationWithInitializer	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDeclarationWithInitializer	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtDeclarationWithInitializer	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDeclarationWithInitializer	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDeclarationWithInitializer	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDeclarationWithInitializer	isInImportDirective	is_in_import_directive	bool
+M	KtDeclarationWithInitializer	isPrivate	is_private	bool
+M	KtDeclarationWithInitializer	isProtected	is_protected	bool
+M	KtDeclarationWithInitializer	isPublic	is_public	bool
+M	KtDeclarationWithInitializer	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtDeclarationWithInitializer	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDeclarationWithInitializer	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtDeclarationWithReturnType	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtDeclarationWithReturnType	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDeclarationWithReturnType	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtDeclarationWithReturnType	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDeclarationWithReturnType	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDeclarationWithReturnType	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDeclarationWithReturnType	isInImportDirective	is_in_import_directive	bool
+M	KtDeclarationWithReturnType	isPrivate	is_private	bool
+M	KtDeclarationWithReturnType	isProtected	is_protected	bool
+M	KtDeclarationWithReturnType	isPublic	is_public	bool
+M	KtDeclarationWithReturnType	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtDeclarationWithReturnType	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDeclarationWithReturnType	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtDelegatedSuperTypeEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDelegatedSuperTypeEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDelegatedSuperTypeEntry	delegateExpression	delegate_expression	Option<KtExpression<'f>>
+M	KtDelegatedSuperTypeEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDelegatedSuperTypeEntry	typeAsUserType	type_as_user_type	Option<KtUserType<'f>>
+M	KtDelegatedSuperTypeEntry	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtDestructuringDeclaration	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtDestructuringDeclaration	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDestructuringDeclaration	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtDestructuringDeclaration	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDestructuringDeclaration	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDestructuringDeclaration	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDestructuringDeclaration	isInImportDirective	is_in_import_directive	bool
+M	KtDestructuringDeclaration	isPrivate	is_private	bool
+M	KtDestructuringDeclaration	isProtected	is_protected	bool
+M	KtDestructuringDeclaration	isPublic	is_public	bool
+M	KtDestructuringDeclaration	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtDestructuringDeclaration	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDestructuringDeclaration	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtDestructuringDeclarationEntry	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtDestructuringDeclarationEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDestructuringDeclarationEntry	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtDestructuringDeclarationEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDestructuringDeclarationEntry	fqName	fq_name	Option<FqName<'f>>
+M	KtDestructuringDeclarationEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDestructuringDeclarationEntry	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDestructuringDeclarationEntry	isExtensionDeclaration	is_extension_declaration	bool
+M	KtDestructuringDeclarationEntry	isInImportDirective	is_in_import_directive	bool
+M	KtDestructuringDeclarationEntry	isPrivate	is_private	bool
+M	KtDestructuringDeclarationEntry	isProtected	is_protected	bool
+M	KtDestructuringDeclarationEntry	isPublic	is_public	bool
+M	KtDestructuringDeclarationEntry	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtDestructuringDeclarationEntry	name	name	Option<&'f str>
+M	KtDestructuringDeclarationEntry	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtDestructuringDeclarationEntry	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtDestructuringDeclarationEntry	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDestructuringDeclarationEntry	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtDestructuringDeclarationEntry	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtDestructuringDeclarationEntry	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtDestructuringDeclarationEntry	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtDoWhileExpression	condition	condition	Option<KtExpression<'f>>
+M	KtDoWhileExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDoWhileExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDoWhileExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDoWhileExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDoWhileExpression	isInImportDirective	is_in_import_directive	bool
+M	KtDoWhileExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDotQualifiedExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDotQualifiedExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDotQualifiedExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDotQualifiedExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDotQualifiedExpression	isInImportDirective	is_in_import_directive	bool
+M	KtDotQualifiedExpression	receiverExpression	receiver_expression	KtExpression<'f>
+M	KtDotQualifiedExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDotQualifiedExpression	selectorExpression	selector_expression	Option<KtExpression<'f>>
+M	KtDoubleColonExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDoubleColonExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDoubleColonExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtDoubleColonExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtDoubleColonExpression	isInImportDirective	is_in_import_directive	bool
+M	KtDoubleColonExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtDynamicType	containingClass	containing_class	Option<KtClass<'f>>
+M	KtDynamicType	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtDynamicType	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtElement	containingClass	containing_class	Option<KtClass<'f>>
+M	KtElement	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtElement	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtElementImpl	containingClass	containing_class	Option<KtClass<'f>>
+M	KtElementImpl	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtElementImpl	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtElementImplStub	containingClass	containing_class	Option<KtClass<'f>>
+M	KtElementImplStub	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtElementImplStub	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtEnumEntry	allConstructors	all_constructors	Vec<KtConstructor<'f>>
+M	KtEnumEntry	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtEnumEntry	body	body	Option<KtClassBody<'f>>
+M	KtEnumEntry	companionObjects	companion_objects	Vec<KtObjectDeclaration<'f>>
+M	KtEnumEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtEnumEntry	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtEnumEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtEnumEntry	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtEnumEntry	fqName	fq_name	Option<FqName<'f>>
+M	KtEnumEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtEnumEntry	getPrimaryConstructorParameterList	get_primary_constructor_parameter_list	Option<KtParameterList<'f>>
+M	KtEnumEntry	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtEnumEntry	getSuperNames	get_super_names	Vec<&'f str>
+M	KtEnumEntry	isAbstract	is_abstract	bool
+M	KtEnumEntry	isAnnotation	is_annotation	bool
+M	KtEnumEntry	isData	is_data	bool
+M	KtEnumEntry	isEnum	is_enum	bool
+M	KtEnumEntry	isInImportDirective	is_in_import_directive	bool
+M	KtEnumEntry	isInner	is_inner	bool
+M	KtEnumEntry	isInterface	is_interface	bool
+M	KtEnumEntry	isLocal	is_local	bool
+M	KtEnumEntry	isPrivate	is_private	bool
+M	KtEnumEntry	isProtected	is_protected	bool
+M	KtEnumEntry	isPublic	is_public	bool
+M	KtEnumEntry	isSealed	is_sealed	bool
+M	KtEnumEntry	isTopLevel	is_top_level	bool
+M	KtEnumEntry	isValue	is_value	bool
+M	KtEnumEntry	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtEnumEntry	name	name	Option<&'f str>
+M	KtEnumEntry	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtEnumEntry	primaryConstructor	primary_constructor	Option<KtPrimaryConstructor<'f>>
+M	KtEnumEntry	primaryConstructorParameters	primary_constructor_parameters	Vec<KtParameter<'f>>
+M	KtEnumEntry	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtEnumEntry	secondaryConstructors	secondary_constructors	Vec<KtSecondaryConstructor<'f>>
+M	KtEnumEntry	superNames	super_names	Vec<&'f str>
+M	KtEnumEntry	superTypeListEntries	super_type_list_entries	Vec<KtSuperTypeListEntry<'f>>
+M	KtEnumEntry	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtEnumEntrySuperclassReferenceExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtEnumEntrySuperclassReferenceExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtEnumEntrySuperclassReferenceExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtEnumEntrySuperclassReferenceExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtEnumEntrySuperclassReferenceExpression	getReferencedName	get_referenced_name	&'f str
+M	KtEnumEntrySuperclassReferenceExpression	isInImportDirective	is_in_import_directive	bool
+M	KtEnumEntrySuperclassReferenceExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtEscapeStringTemplateEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtEscapeStringTemplateEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtEscapeStringTemplateEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtExpression	isInImportDirective	is_in_import_directive	bool
+M	KtExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtExpressionCodeFragment	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtExpressionCodeFragment	containingClass	containing_class	Option<KtClass<'f>>
+M	KtExpressionCodeFragment	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtExpressionCodeFragment	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtExpressionCodeFragment	fileAnnotationList	file_annotation_list	Option<KtFileAnnotationList<'f>>
+M	KtExpressionCodeFragment	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtExpressionCodeFragment	importDirectives	import_directives	Vec<KtImportDirective<'f>>
+M	KtExpressionCodeFragment	importList	import_list	Option<KtImportList<'f>>
+M	KtExpressionCodeFragment	isScript	is_script	bool
+M	KtExpressionCodeFragment	name	name	&'f str
+M	KtExpressionCodeFragment	packageDirective	package_directive	Option<KtPackageDirective<'f>>
+M	KtExpressionCodeFragment	packageFqName	package_fq_name	FqName<'f>
+M	KtExpressionCodeFragment	virtualFilePath	virtual_file_path	&'f str
+M	KtExpressionImpl	containingClass	containing_class	Option<KtClass<'f>>
+M	KtExpressionImpl	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtExpressionImpl	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtExpressionImpl	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtExpressionImpl	isInImportDirective	is_in_import_directive	bool
+M	KtExpressionImpl	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtExpressionImplStub	containingClass	containing_class	Option<KtClass<'f>>
+M	KtExpressionImplStub	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtExpressionImplStub	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtExpressionImplStub	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtExpressionImplStub	isInImportDirective	is_in_import_directive	bool
+M	KtExpressionImplStub	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtExpressionWithLabel	containingClass	containing_class	Option<KtClass<'f>>
+M	KtExpressionWithLabel	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtExpressionWithLabel	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtExpressionWithLabel	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtExpressionWithLabel	isInImportDirective	is_in_import_directive	bool
+M	KtExpressionWithLabel	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtFile	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtFile	containingClass	containing_class	Option<KtClass<'f>>
+M	KtFile	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtFile	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtFile	fileAnnotationList	file_annotation_list	Option<KtFileAnnotationList<'f>>
+M	KtFile	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtFile	importDirectives	import_directives	Vec<KtImportDirective<'f>>
+M	KtFile	importList	import_list	Option<KtImportList<'f>>
+M	KtFile	isScript	is_script	bool
+M	KtFile	name	name	&'f str
+M	KtFile	packageDirective	package_directive	Option<KtPackageDirective<'f>>
+M	KtFile	packageFqName	package_fq_name	FqName<'f>
+M	KtFile	virtualFilePath	virtual_file_path	&'f str
+M	KtFileAnnotationList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtFileAnnotationList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtFileAnnotationList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtFinallySection	containingClass	containing_class	Option<KtClass<'f>>
+M	KtFinallySection	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtFinallySection	finalExpression	final_expression	Option<KtBlockExpression<'f>>
+M	KtFinallySection	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtForExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtForExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtForExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtForExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtForExpression	isInImportDirective	is_in_import_directive	bool
+M	KtForExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtFunction	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtFunction	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtFunction	bodyExpression	body_expression	Option<KtExpression<'f>>
+M	KtFunction	containingClass	containing_class	Option<KtClass<'f>>
+M	KtFunction	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtFunction	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtFunction	fqName	fq_name	Option<FqName<'f>>
+M	KtFunction	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtFunction	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtFunction	hasBlockBody	has_block_body	bool
+M	KtFunction	hasBody	has_body	bool
+M	KtFunction	isExtensionDeclaration	is_extension_declaration	bool
+M	KtFunction	isInImportDirective	is_in_import_directive	bool
+M	KtFunction	isPrivate	is_private	bool
+M	KtFunction	isProtected	is_protected	bool
+M	KtFunction	isPublic	is_public	bool
+M	KtFunction	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtFunction	name	name	Option<&'f str>
+M	KtFunction	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtFunction	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtFunction	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtFunction	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtFunction	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtFunction	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtFunction	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtFunctionLiteral	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtFunctionLiteral	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtFunctionLiteral	bodyExpression	body_expression	Option<KtBlockExpression<'f>>
+M	KtFunctionLiteral	containingClass	containing_class	Option<KtClass<'f>>
+M	KtFunctionLiteral	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtFunctionLiteral	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtFunctionLiteral	fqName	fq_name	Option<FqName<'f>>
+M	KtFunctionLiteral	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtFunctionLiteral	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtFunctionLiteral	hasBlockBody	has_block_body	bool
+M	KtFunctionLiteral	hasBody	has_body	bool
+M	KtFunctionLiteral	isExtensionDeclaration	is_extension_declaration	bool
+M	KtFunctionLiteral	isInImportDirective	is_in_import_directive	bool
+M	KtFunctionLiteral	isPrivate	is_private	bool
+M	KtFunctionLiteral	isProtected	is_protected	bool
+M	KtFunctionLiteral	isPublic	is_public	bool
+M	KtFunctionLiteral	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtFunctionLiteral	name	name	Option<&'f str>
+M	KtFunctionLiteral	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtFunctionLiteral	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtFunctionLiteral	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtFunctionLiteral	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtFunctionLiteral	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtFunctionLiteral	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtFunctionLiteral	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtFunctionNotStubbed	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtFunctionNotStubbed	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtFunctionNotStubbed	bodyExpression	body_expression	Option<KtExpression<'f>>
+M	KtFunctionNotStubbed	containingClass	containing_class	Option<KtClass<'f>>
+M	KtFunctionNotStubbed	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtFunctionNotStubbed	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtFunctionNotStubbed	fqName	fq_name	Option<FqName<'f>>
+M	KtFunctionNotStubbed	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtFunctionNotStubbed	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtFunctionNotStubbed	hasBlockBody	has_block_body	bool
+M	KtFunctionNotStubbed	hasBody	has_body	bool
+M	KtFunctionNotStubbed	isExtensionDeclaration	is_extension_declaration	bool
+M	KtFunctionNotStubbed	isInImportDirective	is_in_import_directive	bool
+M	KtFunctionNotStubbed	isPrivate	is_private	bool
+M	KtFunctionNotStubbed	isProtected	is_protected	bool
+M	KtFunctionNotStubbed	isPublic	is_public	bool
+M	KtFunctionNotStubbed	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtFunctionNotStubbed	name	name	Option<&'f str>
+M	KtFunctionNotStubbed	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtFunctionNotStubbed	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtFunctionNotStubbed	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtFunctionNotStubbed	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtFunctionNotStubbed	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtFunctionNotStubbed	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtFunctionNotStubbed	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtFunctionType	containingClass	containing_class	Option<KtClass<'f>>
+M	KtFunctionType	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtFunctionType	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtFunctionTypeReceiver	containingClass	containing_class	Option<KtClass<'f>>
+M	KtFunctionTypeReceiver	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtFunctionTypeReceiver	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtIfExpression	condition	condition	Option<KtExpression<'f>>
+M	KtIfExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtIfExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtIfExpression	else	else_	Option<KtExpression<'f>>
+M	KtIfExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtIfExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtIfExpression	isInImportDirective	is_in_import_directive	bool
+M	KtIfExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtIfExpression	then	then	Option<KtExpression<'f>>
+M	KtImportAlias	containingClass	containing_class	Option<KtClass<'f>>
+M	KtImportAlias	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtImportAlias	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtImportDirective	aliasName	alias_name	Option<&'f str>
+M	KtImportDirective	containingClass	containing_class	Option<KtClass<'f>>
+M	KtImportDirective	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtImportDirective	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtImportDirective	importPath	import_path	Option<ImportPath<'f>>
+M	KtImportDirective	importedFqName	imported_fq_name	Option<FqName<'f>>
+M	KtImportDirective	importedReference	imported_reference	Option<KtExpression<'f>>
+M	KtImportDirective	isAllUnder	is_all_under	bool
+M	KtImportList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtImportList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtImportList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtImportList	imports	imports	Vec<KtImportDirective<'f>>
+M	KtInitializerList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtInitializerList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtInitializerList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtInstanceExpressionWithLabel	containingClass	containing_class	Option<KtClass<'f>>
+M	KtInstanceExpressionWithLabel	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtInstanceExpressionWithLabel	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtInstanceExpressionWithLabel	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtInstanceExpressionWithLabel	isInImportDirective	is_in_import_directive	bool
+M	KtInstanceExpressionWithLabel	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtIntersectionType	containingClass	containing_class	Option<KtClass<'f>>
+M	KtIntersectionType	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtIntersectionType	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtIsExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtIsExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtIsExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtIsExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtIsExpression	isInImportDirective	is_in_import_directive	bool
+M	KtIsExpression	isNegated	is_negated	bool
+M	KtIsExpression	leftHandSide	left_hand_side	KtExpression<'f>
+M	KtIsExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtIsExpression	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtLabelReferenceExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtLabelReferenceExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtLabelReferenceExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtLabelReferenceExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtLabelReferenceExpression	getReferencedName	get_referenced_name	&'f str
+M	KtLabelReferenceExpression	isInImportDirective	is_in_import_directive	bool
+M	KtLabelReferenceExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtLabeledExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtLabeledExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtLabeledExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtLabeledExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtLabeledExpression	isInImportDirective	is_in_import_directive	bool
+M	KtLabeledExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtLambdaArgument	asElement	as_element	KtElement<'f>
+M	KtLambdaArgument	containingClass	containing_class	Option<KtClass<'f>>
+M	KtLambdaArgument	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtLambdaArgument	getArgumentExpression	get_argument_expression	Option<KtExpression<'f>>
+M	KtLambdaArgument	getArgumentName	get_argument_name	Option<KtValueArgumentName<'f>>
+M	KtLambdaArgument	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtLambdaArgument	getLambdaExpression	get_lambda_expression	Option<KtLambdaExpression<'f>>
+M	KtLambdaArgument	isNamed	is_named	bool
+M	KtLambdaArgument	isSpread	is_spread	bool
+M	KtLambdaExpression	bodyExpression	body_expression	Option<KtBlockExpression<'f>>
+M	KtLambdaExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtLambdaExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtLambdaExpression	functionLiteral	function_literal	KtFunctionLiteral<'f>
+M	KtLambdaExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtLambdaExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtLambdaExpression	isInImportDirective	is_in_import_directive	bool
+M	KtLambdaExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtLambdaExpression	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtLiteralStringTemplateEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtLiteralStringTemplateEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtLiteralStringTemplateEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtLoopExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtLoopExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtLoopExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtLoopExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtLoopExpression	isInImportDirective	is_in_import_directive	bool
+M	KtLoopExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtModifierList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtModifierList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtModifierList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtModifierListOwner	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtModifierListOwner	containingClass	containing_class	Option<KtClass<'f>>
+M	KtModifierListOwner	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtModifierListOwner	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtModifierListOwner	isPrivate	is_private	bool
+M	KtModifierListOwner	isProtected	is_protected	bool
+M	KtModifierListOwner	isPublic	is_public	bool
+M	KtModifierListOwner	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtModifierListOwner	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtModifierListOwnerStub	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtModifierListOwnerStub	containingClass	containing_class	Option<KtClass<'f>>
+M	KtModifierListOwnerStub	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtModifierListOwnerStub	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtModifierListOwnerStub	isPrivate	is_private	bool
+M	KtModifierListOwnerStub	isProtected	is_protected	bool
+M	KtModifierListOwnerStub	isPublic	is_public	bool
+M	KtModifierListOwnerStub	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtModifierListOwnerStub	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtNameReferenceExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtNameReferenceExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtNameReferenceExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtNameReferenceExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtNameReferenceExpression	getReferencedName	get_referenced_name	&'f str
+M	KtNameReferenceExpression	isInImportDirective	is_in_import_directive	bool
+M	KtNameReferenceExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtNamedDeclaration	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtNamedDeclaration	containingClass	containing_class	Option<KtClass<'f>>
+M	KtNamedDeclaration	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtNamedDeclaration	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtNamedDeclaration	fqName	fq_name	Option<FqName<'f>>
+M	KtNamedDeclaration	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtNamedDeclaration	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtNamedDeclaration	isInImportDirective	is_in_import_directive	bool
+M	KtNamedDeclaration	isPrivate	is_private	bool
+M	KtNamedDeclaration	isProtected	is_protected	bool
+M	KtNamedDeclaration	isPublic	is_public	bool
+M	KtNamedDeclaration	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtNamedDeclaration	name	name	Option<&'f str>
+M	KtNamedDeclaration	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtNamedDeclaration	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtNamedDeclaration	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtNamedDeclarationNotStubbed	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtNamedDeclarationNotStubbed	containingClass	containing_class	Option<KtClass<'f>>
+M	KtNamedDeclarationNotStubbed	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtNamedDeclarationNotStubbed	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtNamedDeclarationNotStubbed	fqName	fq_name	Option<FqName<'f>>
+M	KtNamedDeclarationNotStubbed	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtNamedDeclarationNotStubbed	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtNamedDeclarationNotStubbed	isInImportDirective	is_in_import_directive	bool
+M	KtNamedDeclarationNotStubbed	isPrivate	is_private	bool
+M	KtNamedDeclarationNotStubbed	isProtected	is_protected	bool
+M	KtNamedDeclarationNotStubbed	isPublic	is_public	bool
+M	KtNamedDeclarationNotStubbed	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtNamedDeclarationNotStubbed	name	name	Option<&'f str>
+M	KtNamedDeclarationNotStubbed	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtNamedDeclarationNotStubbed	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtNamedDeclarationNotStubbed	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtNamedDeclarationStub	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtNamedDeclarationStub	containingClass	containing_class	Option<KtClass<'f>>
+M	KtNamedDeclarationStub	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtNamedDeclarationStub	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtNamedDeclarationStub	fqName	fq_name	Option<FqName<'f>>
+M	KtNamedDeclarationStub	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtNamedDeclarationStub	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtNamedDeclarationStub	isInImportDirective	is_in_import_directive	bool
+M	KtNamedDeclarationStub	isPrivate	is_private	bool
+M	KtNamedDeclarationStub	isProtected	is_protected	bool
+M	KtNamedDeclarationStub	isPublic	is_public	bool
+M	KtNamedDeclarationStub	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtNamedDeclarationStub	name	name	Option<&'f str>
+M	KtNamedDeclarationStub	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtNamedDeclarationStub	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtNamedDeclarationStub	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtNamedFunction	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtNamedFunction	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtNamedFunction	bodyExpression	body_expression	Option<KtExpression<'f>>
+M	KtNamedFunction	containingClass	containing_class	Option<KtClass<'f>>
+M	KtNamedFunction	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtNamedFunction	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtNamedFunction	fqName	fq_name	Option<FqName<'f>>
+M	KtNamedFunction	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtNamedFunction	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtNamedFunction	hasBlockBody	has_block_body	bool
+M	KtNamedFunction	hasBody	has_body	bool
+M	KtNamedFunction	isExtensionDeclaration	is_extension_declaration	bool
+M	KtNamedFunction	isInImportDirective	is_in_import_directive	bool
+M	KtNamedFunction	isLocal	is_local	bool
+M	KtNamedFunction	isPrivate	is_private	bool
+M	KtNamedFunction	isProtected	is_protected	bool
+M	KtNamedFunction	isPublic	is_public	bool
+M	KtNamedFunction	isTopLevel	is_top_level	bool
+M	KtNamedFunction	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtNamedFunction	name	name	Option<&'f str>
+M	KtNamedFunction	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtNamedFunction	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtNamedFunction	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtNamedFunction	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtNamedFunction	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtNamedFunction	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtNamedFunction	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtNullableType	containingClass	containing_class	Option<KtClass<'f>>
+M	KtNullableType	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtNullableType	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtNullableType	innerType	inner_type	Option<KtTypeElement<'f>>
+M	KtObjectDeclaration	allConstructors	all_constructors	Vec<KtConstructor<'f>>
+M	KtObjectDeclaration	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtObjectDeclaration	body	body	Option<KtClassBody<'f>>
+M	KtObjectDeclaration	companionObjects	companion_objects	Vec<KtObjectDeclaration<'f>>
+M	KtObjectDeclaration	containingClass	containing_class	Option<KtClass<'f>>
+M	KtObjectDeclaration	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtObjectDeclaration	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtObjectDeclaration	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtObjectDeclaration	fqName	fq_name	Option<FqName<'f>>
+M	KtObjectDeclaration	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtObjectDeclaration	getPrimaryConstructorParameterList	get_primary_constructor_parameter_list	Option<KtParameterList<'f>>
+M	KtObjectDeclaration	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtObjectDeclaration	getSuperNames	get_super_names	Vec<&'f str>
+M	KtObjectDeclaration	isCompanion	is_companion	bool
+M	KtObjectDeclaration	isData	is_data	bool
+M	KtObjectDeclaration	isInImportDirective	is_in_import_directive	bool
+M	KtObjectDeclaration	isLocal	is_local	bool
+M	KtObjectDeclaration	isObjectLiteral	is_object_literal	bool
+M	KtObjectDeclaration	isPrivate	is_private	bool
+M	KtObjectDeclaration	isProtected	is_protected	bool
+M	KtObjectDeclaration	isPublic	is_public	bool
+M	KtObjectDeclaration	isTopLevel	is_top_level	bool
+M	KtObjectDeclaration	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtObjectDeclaration	name	name	Option<&'f str>
+M	KtObjectDeclaration	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtObjectDeclaration	primaryConstructor	primary_constructor	Option<KtPrimaryConstructor<'f>>
+M	KtObjectDeclaration	primaryConstructorParameters	primary_constructor_parameters	Vec<KtParameter<'f>>
+M	KtObjectDeclaration	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtObjectDeclaration	secondaryConstructors	secondary_constructors	Vec<KtSecondaryConstructor<'f>>
+M	KtObjectDeclaration	superNames	super_names	Vec<&'f str>
+M	KtObjectDeclaration	superTypeListEntries	super_type_list_entries	Vec<KtSuperTypeListEntry<'f>>
+M	KtObjectDeclaration	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtObjectLiteralExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtObjectLiteralExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtObjectLiteralExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtObjectLiteralExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtObjectLiteralExpression	isInImportDirective	is_in_import_directive	bool
+M	KtObjectLiteralExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtOperationExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtOperationExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtOperationExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtOperationExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtOperationExpression	isInImportDirective	is_in_import_directive	bool
+M	KtOperationExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtOperationReferenceExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtOperationReferenceExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtOperationReferenceExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtOperationReferenceExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtOperationReferenceExpression	getReferencedName	get_referenced_name	&'f str
+M	KtOperationReferenceExpression	isInImportDirective	is_in_import_directive	bool
+M	KtOperationReferenceExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtPackageDirective	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtPackageDirective	containingClass	containing_class	Option<KtClass<'f>>
+M	KtPackageDirective	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtPackageDirective	fqName	fq_name	FqName<'f>
+M	KtPackageDirective	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtPackageDirective	isPrivate	is_private	bool
+M	KtPackageDirective	isProtected	is_protected	bool
+M	KtPackageDirective	isPublic	is_public	bool
+M	KtPackageDirective	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtPackageDirective	qualifiedName	qualified_name	&'f str
+M	KtPackageDirective	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtParameter	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtParameter	containingClass	containing_class	Option<KtClass<'f>>
+M	KtParameter	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtParameter	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtParameter	defaultValue	default_value	Option<KtExpression<'f>>
+M	KtParameter	destructuringDeclaration	destructuring_declaration	Option<KtDestructuringDeclaration<'f>>
+M	KtParameter	fqName	fq_name	Option<FqName<'f>>
+M	KtParameter	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtParameter	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtParameter	hasDefaultValue	has_default_value	bool
+M	KtParameter	hasValOrVar	has_val_or_var	bool
+M	KtParameter	isExtensionDeclaration	is_extension_declaration	bool
+M	KtParameter	isInImportDirective	is_in_import_directive	bool
+M	KtParameter	isLoopParameter	is_loop_parameter	bool
+M	KtParameter	isMutable	is_mutable	bool
+M	KtParameter	isPrivate	is_private	bool
+M	KtParameter	isProtected	is_protected	bool
+M	KtParameter	isPublic	is_public	bool
+M	KtParameter	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtParameter	name	name	Option<&'f str>
+M	KtParameter	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtParameter	ownerFunction	owner_function	Option<KtDeclarationWithBody<'f>>
+M	KtParameter	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtParameter	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtParameter	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtParameter	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtParameter	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtParameter	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtParameterList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtParameterList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtParameterList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtParameterList	parameters	parameters	Vec<KtParameter<'f>>
+M	KtParenthesizedExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtParenthesizedExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtParenthesizedExpression	expression	expression	Option<KtExpression<'f>>
+M	KtParenthesizedExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtParenthesizedExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtParenthesizedExpression	isInImportDirective	is_in_import_directive	bool
+M	KtParenthesizedExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtPostfixExpression	baseExpression	base_expression	Option<KtExpression<'f>>
+M	KtPostfixExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtPostfixExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtPostfixExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtPostfixExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtPostfixExpression	isInImportDirective	is_in_import_directive	bool
+M	KtPostfixExpression	operationReference	operation_reference	KtSimpleNameExpression<'f>
+M	KtPostfixExpression	operationToken	operation_token	Option<KtToken>
+M	KtPostfixExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtPrefixExpression	baseExpression	base_expression	Option<KtExpression<'f>>
+M	KtPrefixExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtPrefixExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtPrefixExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtPrefixExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtPrefixExpression	isInImportDirective	is_in_import_directive	bool
+M	KtPrefixExpression	operationReference	operation_reference	KtSimpleNameExpression<'f>
+M	KtPrefixExpression	operationToken	operation_token	Option<KtToken>
+M	KtPrefixExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtPrimaryConstructor	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtPrimaryConstructor	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtPrimaryConstructor	bodyExpression	body_expression	Option<KtBlockExpression<'f>>
+M	KtPrimaryConstructor	containingClass	containing_class	Option<KtClass<'f>>
+M	KtPrimaryConstructor	containingClassOrObject	containing_class_or_object	KtClassOrObject<'f>
+M	KtPrimaryConstructor	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtPrimaryConstructor	fqName	fq_name	Option<FqName<'f>>
+M	KtPrimaryConstructor	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtPrimaryConstructor	getContainingClassOrObject	get_containing_class_or_object	KtClassOrObject<'f>
+M	KtPrimaryConstructor	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtPrimaryConstructor	hasBlockBody	has_block_body	bool
+M	KtPrimaryConstructor	hasBody	has_body	bool
+M	KtPrimaryConstructor	isExtensionDeclaration	is_extension_declaration	bool
+M	KtPrimaryConstructor	isInImportDirective	is_in_import_directive	bool
+M	KtPrimaryConstructor	isPrivate	is_private	bool
+M	KtPrimaryConstructor	isProtected	is_protected	bool
+M	KtPrimaryConstructor	isPublic	is_public	bool
+M	KtPrimaryConstructor	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtPrimaryConstructor	name	name	Option<&'f str>
+M	KtPrimaryConstructor	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtPrimaryConstructor	receiverTypeReference	receiver_type_reference	Option<PsiElement<'f>>
+M	KtPrimaryConstructor	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtPrimaryConstructor	typeReference	type_reference	Option<PsiElement<'f>>
+M	KtPrimaryConstructor	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtPrimaryConstructor	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtPrimaryConstructor	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtProperty	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtProperty	containingClass	containing_class	Option<KtClass<'f>>
+M	KtProperty	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtProperty	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtProperty	delegate	delegate	Option<KtPropertyDelegate<'f>>
+M	KtProperty	delegateExpression	delegate_expression	Option<KtExpression<'f>>
+M	KtProperty	fqName	fq_name	Option<FqName<'f>>
+M	KtProperty	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtProperty	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtProperty	getter	getter	Option<KtPropertyAccessor<'f>>
+M	KtProperty	hasDelegate	has_delegate	bool
+M	KtProperty	hasInitializer	has_initializer	bool
+M	KtProperty	initializer	initializer	Option<KtExpression<'f>>
+M	KtProperty	isExtensionDeclaration	is_extension_declaration	bool
+M	KtProperty	isInImportDirective	is_in_import_directive	bool
+M	KtProperty	isLocal	is_local	bool
+M	KtProperty	isMember	is_member	bool
+M	KtProperty	isPrivate	is_private	bool
+M	KtProperty	isProtected	is_protected	bool
+M	KtProperty	isPublic	is_public	bool
+M	KtProperty	isTopLevel	is_top_level	bool
+M	KtProperty	isVar	is_var	bool
+M	KtProperty	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtProperty	name	name	Option<&'f str>
+M	KtProperty	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtProperty	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtProperty	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtProperty	setter	setter	Option<KtPropertyAccessor<'f>>
+M	KtProperty	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtProperty	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtProperty	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtProperty	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtPropertyAccessor	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtPropertyAccessor	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtPropertyAccessor	bodyExpression	body_expression	Option<KtExpression<'f>>
+M	KtPropertyAccessor	containingClass	containing_class	Option<KtClass<'f>>
+M	KtPropertyAccessor	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtPropertyAccessor	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtPropertyAccessor	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtPropertyAccessor	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtPropertyAccessor	hasBlockBody	has_block_body	bool
+M	KtPropertyAccessor	hasBody	has_body	bool
+M	KtPropertyAccessor	isGetter	is_getter	bool
+M	KtPropertyAccessor	isInImportDirective	is_in_import_directive	bool
+M	KtPropertyAccessor	isPrivate	is_private	bool
+M	KtPropertyAccessor	isProtected	is_protected	bool
+M	KtPropertyAccessor	isPublic	is_public	bool
+M	KtPropertyAccessor	isSetter	is_setter	bool
+M	KtPropertyAccessor	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtPropertyAccessor	parameter	parameter	Option<KtParameter<'f>>
+M	KtPropertyAccessor	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtPropertyAccessor	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtPropertyDelegate	containingClass	containing_class	Option<KtClass<'f>>
+M	KtPropertyDelegate	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtPropertyDelegate	expression	expression	Option<KtExpression<'f>>
+M	KtPropertyDelegate	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtQualifiedExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtQualifiedExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtQualifiedExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtQualifiedExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtQualifiedExpression	isInImportDirective	is_in_import_directive	bool
+M	KtQualifiedExpression	receiverExpression	receiver_expression	KtExpression<'f>
+M	KtQualifiedExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtQualifiedExpression	selectorExpression	selector_expression	Option<KtExpression<'f>>
+M	KtReferenceExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtReferenceExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtReferenceExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtReferenceExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtReferenceExpression	isInImportDirective	is_in_import_directive	bool
+M	KtReferenceExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtReturnExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtReturnExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtReturnExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtReturnExpression	getLabelName	get_label_name	Option<&'f str>
+M	KtReturnExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtReturnExpression	isInImportDirective	is_in_import_directive	bool
+M	KtReturnExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtReturnExpression	returnedExpression	returned_expression	Option<KtExpression<'f>>
+M	KtSafeQualifiedExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSafeQualifiedExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSafeQualifiedExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSafeQualifiedExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtSafeQualifiedExpression	isInImportDirective	is_in_import_directive	bool
+M	KtSafeQualifiedExpression	receiverExpression	receiver_expression	KtExpression<'f>
+M	KtSafeQualifiedExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtSafeQualifiedExpression	selectorExpression	selector_expression	Option<KtExpression<'f>>
+M	KtScript	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtScript	containingClass	containing_class	Option<KtClass<'f>>
+M	KtScript	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtScript	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtScript	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtScript	fqName	fq_name	FqName<'f>
+M	KtScript	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtScript	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtScript	isInImportDirective	is_in_import_directive	bool
+M	KtScript	isPrivate	is_private	bool
+M	KtScript	isProtected	is_protected	bool
+M	KtScript	isPublic	is_public	bool
+M	KtScript	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtScript	name	name	&'f str
+M	KtScript	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtScript	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtScript	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtScriptInitializer	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtScriptInitializer	containingClass	containing_class	Option<KtClass<'f>>
+M	KtScriptInitializer	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtScriptInitializer	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtScriptInitializer	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtScriptInitializer	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtScriptInitializer	isInImportDirective	is_in_import_directive	bool
+M	KtScriptInitializer	isPrivate	is_private	bool
+M	KtScriptInitializer	isProtected	is_protected	bool
+M	KtScriptInitializer	isPublic	is_public	bool
+M	KtScriptInitializer	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtScriptInitializer	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtScriptInitializer	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtSecondaryConstructor	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtSecondaryConstructor	bodyBlockExpression	body_block_expression	Option<KtBlockExpression<'f>>
+M	KtSecondaryConstructor	bodyExpression	body_expression	Option<KtBlockExpression<'f>>
+M	KtSecondaryConstructor	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSecondaryConstructor	containingClassOrObject	containing_class_or_object	KtClassOrObject<'f>
+M	KtSecondaryConstructor	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSecondaryConstructor	fqName	fq_name	Option<FqName<'f>>
+M	KtSecondaryConstructor	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSecondaryConstructor	getContainingClassOrObject	get_containing_class_or_object	KtClassOrObject<'f>
+M	KtSecondaryConstructor	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtSecondaryConstructor	hasBlockBody	has_block_body	bool
+M	KtSecondaryConstructor	hasBody	has_body	bool
+M	KtSecondaryConstructor	isExtensionDeclaration	is_extension_declaration	bool
+M	KtSecondaryConstructor	isInImportDirective	is_in_import_directive	bool
+M	KtSecondaryConstructor	isPrivate	is_private	bool
+M	KtSecondaryConstructor	isProtected	is_protected	bool
+M	KtSecondaryConstructor	isPublic	is_public	bool
+M	KtSecondaryConstructor	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtSecondaryConstructor	name	name	Option<&'f str>
+M	KtSecondaryConstructor	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtSecondaryConstructor	receiverTypeReference	receiver_type_reference	Option<PsiElement<'f>>
+M	KtSecondaryConstructor	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtSecondaryConstructor	typeReference	type_reference	Option<PsiElement<'f>>
+M	KtSecondaryConstructor	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtSecondaryConstructor	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtSecondaryConstructor	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtSelfType	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSelfType	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSelfType	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSimpleNameExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSimpleNameExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSimpleNameExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSimpleNameExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtSimpleNameExpression	getReferencedName	get_referenced_name	&'f str
+M	KtSimpleNameExpression	isInImportDirective	is_in_import_directive	bool
+M	KtSimpleNameExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtSimpleNameExpressionImpl	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSimpleNameExpressionImpl	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSimpleNameExpressionImpl	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSimpleNameExpressionImpl	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtSimpleNameExpressionImpl	getReferencedName	get_referenced_name	&'f str
+M	KtSimpleNameExpressionImpl	isInImportDirective	is_in_import_directive	bool
+M	KtSimpleNameExpressionImpl	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtSimpleNameStringTemplateEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSimpleNameStringTemplateEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSimpleNameStringTemplateEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtStringInterpolationPrefix	containingClass	containing_class	Option<KtClass<'f>>
+M	KtStringInterpolationPrefix	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtStringInterpolationPrefix	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtStringTemplateEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtStringTemplateEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtStringTemplateEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtStringTemplateEntryWithExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtStringTemplateEntryWithExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtStringTemplateEntryWithExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtStringTemplateExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtStringTemplateExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtStringTemplateExpression	entries	entries	Vec<KtStringTemplateEntry<'f>>
+M	KtStringTemplateExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtStringTemplateExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtStringTemplateExpression	isInImportDirective	is_in_import_directive	bool
+M	KtStringTemplateExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtSuperExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSuperExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSuperExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSuperExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtSuperExpression	isInImportDirective	is_in_import_directive	bool
+M	KtSuperExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtSuperTypeCallEntry	calleeExpression	callee_expression	KtConstructorCalleeExpression<'f>
+M	KtSuperTypeCallEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSuperTypeCallEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSuperTypeCallEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSuperTypeCallEntry	typeArguments	type_arguments	Vec<KtTypeProjection<'f>>
+M	KtSuperTypeCallEntry	typeAsUserType	type_as_user_type	Option<KtUserType<'f>>
+M	KtSuperTypeCallEntry	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtSuperTypeCallEntry	valueArgumentList	value_argument_list	Option<KtValueArgumentList<'f>>
+M	KtSuperTypeCallEntry	valueArguments	value_arguments	Vec<KtValueArgument<'f>>
+M	KtSuperTypeEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSuperTypeEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSuperTypeEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSuperTypeEntry	typeAsUserType	type_as_user_type	Option<KtUserType<'f>>
+M	KtSuperTypeEntry	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtSuperTypeList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSuperTypeList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSuperTypeList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSuperTypeListEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtSuperTypeListEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtSuperTypeListEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtSuperTypeListEntry	typeAsUserType	type_as_user_type	Option<KtUserType<'f>>
+M	KtSuperTypeListEntry	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtThisExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtThisExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtThisExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtThisExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtThisExpression	isInImportDirective	is_in_import_directive	bool
+M	KtThisExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtThrowExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtThrowExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtThrowExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtThrowExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtThrowExpression	isInImportDirective	is_in_import_directive	bool
+M	KtThrowExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtTryExpression	catchClauses	catch_clauses	Vec<KtCatchClause<'f>>
+M	KtTryExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTryExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTryExpression	finallyBlock	finally_block	Option<KtFinallySection<'f>>
+M	KtTryExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTryExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtTryExpression	isInImportDirective	is_in_import_directive	bool
+M	KtTryExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtTryExpression	tryBlock	try_block	KtBlockExpression<'f>
+M	KtTypeAlias	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeAlias	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeAlias	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtTypeAlias	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeAlias	fqName	fq_name	Option<FqName<'f>>
+M	KtTypeAlias	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeAlias	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtTypeAlias	isInImportDirective	is_in_import_directive	bool
+M	KtTypeAlias	isPrivate	is_private	bool
+M	KtTypeAlias	isProtected	is_protected	bool
+M	KtTypeAlias	isPublic	is_public	bool
+M	KtTypeAlias	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtTypeAlias	name	name	Option<&'f str>
+M	KtTypeAlias	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtTypeAlias	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtTypeAlias	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtTypeArgumentList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeArgumentList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeArgumentList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeCodeFragment	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeCodeFragment	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeCodeFragment	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeCodeFragment	declarations	declarations	Vec<KtDeclaration<'f>>
+M	KtTypeCodeFragment	fileAnnotationList	file_annotation_list	Option<KtFileAnnotationList<'f>>
+M	KtTypeCodeFragment	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeCodeFragment	importDirectives	import_directives	Vec<KtImportDirective<'f>>
+M	KtTypeCodeFragment	importList	import_list	Option<KtImportList<'f>>
+M	KtTypeCodeFragment	isScript	is_script	bool
+M	KtTypeCodeFragment	name	name	&'f str
+M	KtTypeCodeFragment	packageDirective	package_directive	Option<KtPackageDirective<'f>>
+M	KtTypeCodeFragment	packageFqName	package_fq_name	FqName<'f>
+M	KtTypeCodeFragment	virtualFilePath	virtual_file_path	&'f str
+M	KtTypeConstraint	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeConstraint	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeConstraint	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeConstraint	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeConstraintList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeConstraintList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeConstraintList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeElement	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeElement	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeElement	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeParameter	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeParameter	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeParameter	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtTypeParameter	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeParameter	fqName	fq_name	Option<FqName<'f>>
+M	KtTypeParameter	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeParameter	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtTypeParameter	isInImportDirective	is_in_import_directive	bool
+M	KtTypeParameter	isPrivate	is_private	bool
+M	KtTypeParameter	isProtected	is_protected	bool
+M	KtTypeParameter	isPublic	is_public	bool
+M	KtTypeParameter	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtTypeParameter	name	name	Option<&'f str>
+M	KtTypeParameter	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtTypeParameter	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtTypeParameter	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtTypeParameterList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeParameterList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeParameterList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeParameterListOwner	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeParameterListOwner	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeParameterListOwner	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtTypeParameterListOwner	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeParameterListOwner	fqName	fq_name	Option<FqName<'f>>
+M	KtTypeParameterListOwner	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeParameterListOwner	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtTypeParameterListOwner	isInImportDirective	is_in_import_directive	bool
+M	KtTypeParameterListOwner	isPrivate	is_private	bool
+M	KtTypeParameterListOwner	isProtected	is_protected	bool
+M	KtTypeParameterListOwner	isPublic	is_public	bool
+M	KtTypeParameterListOwner	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtTypeParameterListOwner	name	name	Option<&'f str>
+M	KtTypeParameterListOwner	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtTypeParameterListOwner	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtTypeParameterListOwner	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtTypeParameterListOwnerNotStubbed	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeParameterListOwnerNotStubbed	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeParameterListOwnerNotStubbed	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtTypeParameterListOwnerNotStubbed	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeParameterListOwnerNotStubbed	fqName	fq_name	Option<FqName<'f>>
+M	KtTypeParameterListOwnerNotStubbed	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeParameterListOwnerNotStubbed	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtTypeParameterListOwnerNotStubbed	isInImportDirective	is_in_import_directive	bool
+M	KtTypeParameterListOwnerNotStubbed	isPrivate	is_private	bool
+M	KtTypeParameterListOwnerNotStubbed	isProtected	is_protected	bool
+M	KtTypeParameterListOwnerNotStubbed	isPublic	is_public	bool
+M	KtTypeParameterListOwnerNotStubbed	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtTypeParameterListOwnerNotStubbed	name	name	Option<&'f str>
+M	KtTypeParameterListOwnerNotStubbed	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtTypeParameterListOwnerNotStubbed	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtTypeParameterListOwnerNotStubbed	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtTypeParameterListOwnerStub	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeParameterListOwnerStub	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeParameterListOwnerStub	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtTypeParameterListOwnerStub	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeParameterListOwnerStub	fqName	fq_name	Option<FqName<'f>>
+M	KtTypeParameterListOwnerStub	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeParameterListOwnerStub	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtTypeParameterListOwnerStub	isInImportDirective	is_in_import_directive	bool
+M	KtTypeParameterListOwnerStub	isPrivate	is_private	bool
+M	KtTypeParameterListOwnerStub	isProtected	is_protected	bool
+M	KtTypeParameterListOwnerStub	isPublic	is_public	bool
+M	KtTypeParameterListOwnerStub	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtTypeParameterListOwnerStub	name	name	Option<&'f str>
+M	KtTypeParameterListOwnerStub	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtTypeParameterListOwnerStub	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtTypeParameterListOwnerStub	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtTypeProjection	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeProjection	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeProjection	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeProjection	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeProjection	isPrivate	is_private	bool
+M	KtTypeProjection	isProtected	is_protected	bool
+M	KtTypeProjection	isPublic	is_public	bool
+M	KtTypeProjection	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtTypeProjection	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtTypeProjection	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtTypeReference	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtTypeReference	containingClass	containing_class	Option<KtClass<'f>>
+M	KtTypeReference	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtTypeReference	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtTypeReference	isPrivate	is_private	bool
+M	KtTypeReference	isProtected	is_protected	bool
+M	KtTypeReference	isPublic	is_public	bool
+M	KtTypeReference	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtTypeReference	typeElement	type_element	Option<KtTypeElement<'f>>
+M	KtTypeReference	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtUnaryExpression	baseExpression	base_expression	Option<KtExpression<'f>>
+M	KtUnaryExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtUnaryExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtUnaryExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtUnaryExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtUnaryExpression	isInImportDirective	is_in_import_directive	bool
+M	KtUnaryExpression	operationReference	operation_reference	KtSimpleNameExpression<'f>
+M	KtUnaryExpression	operationToken	operation_token	Option<KtToken>
+M	KtUnaryExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtUserType	containingClass	containing_class	Option<KtClass<'f>>
+M	KtUserType	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtUserType	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtUserType	qualifier	qualifier	Option<KtUserType<'f>>
+M	KtUserType	referencedName	referenced_name	Option<&'f str>
+M	KtUserType	typeArguments	type_arguments	Vec<KtTypeProjection<'f>>
+M	KtUserType	typeArgumentsAsTypes	type_arguments_as_types	Vec<KtTypeReference<'f>>
+M	KtValueArgument	asElement	as_element	KtElement<'f>
+M	KtValueArgument	containingClass	containing_class	Option<KtClass<'f>>
+M	KtValueArgument	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtValueArgument	getArgumentExpression	get_argument_expression	Option<KtExpression<'f>>
+M	KtValueArgument	getArgumentName	get_argument_name	Option<KtValueArgumentName<'f>>
+M	KtValueArgument	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtValueArgument	isNamed	is_named	bool
+M	KtValueArgument	isSpread	is_spread	bool
+M	KtValueArgumentList	containingClass	containing_class	Option<KtClass<'f>>
+M	KtValueArgumentList	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtValueArgumentList	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtValueArgumentName	asName	as_name	Name<'f>
+M	KtValueArgumentName	containingClass	containing_class	Option<KtClass<'f>>
+M	KtValueArgumentName	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtValueArgumentName	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtValueArgumentName	referenceExpression	reference_expression	KtSimpleNameExpression<'f>
+M	KtVariableDeclaration	annotationEntries	annotation_entries	Vec<KtAnnotationEntry<'f>>
+M	KtVariableDeclaration	containingClass	containing_class	Option<KtClass<'f>>
+M	KtVariableDeclaration	containingClassOrObject	containing_class_or_object	Option<KtClassOrObject<'f>>
+M	KtVariableDeclaration	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtVariableDeclaration	fqName	fq_name	Option<FqName<'f>>
+M	KtVariableDeclaration	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtVariableDeclaration	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtVariableDeclaration	isExtensionDeclaration	is_extension_declaration	bool
+M	KtVariableDeclaration	isInImportDirective	is_in_import_directive	bool
+M	KtVariableDeclaration	isPrivate	is_private	bool
+M	KtVariableDeclaration	isProtected	is_protected	bool
+M	KtVariableDeclaration	isPublic	is_public	bool
+M	KtVariableDeclaration	modifierList	modifier_list	Option<KtModifierList<'f>>
+M	KtVariableDeclaration	name	name	Option<&'f str>
+M	KtVariableDeclaration	nameIdentifier	name_identifier	Option<PsiElement<'f>>
+M	KtVariableDeclaration	receiverTypeReference	receiver_type_reference	Option<KtTypeReference<'f>>
+M	KtVariableDeclaration	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtVariableDeclaration	typeReference	type_reference	Option<KtTypeReference<'f>>
+M	KtVariableDeclaration	valueParameterList	value_parameter_list	Option<KtParameterList<'f>>
+M	KtVariableDeclaration	valueParameters	value_parameters	Vec<KtParameter<'f>>
+M	KtVariableDeclaration	visibilityModifierType	visibility_modifier_type	Option<KtToken>
+M	KtWhenCondition	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhenCondition	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhenCondition	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhenConditionInRange	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhenConditionInRange	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhenConditionInRange	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhenConditionIsPattern	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhenConditionIsPattern	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhenConditionIsPattern	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhenConditionWithExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhenConditionWithExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhenConditionWithExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhenEntry	arrow	arrow	Option<PsiElement<'f>>
+M	KtWhenEntry	conditions	conditions	Vec<KtWhenCondition<'f>>
+M	KtWhenEntry	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhenEntry	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhenEntry	elseKeyword	else_keyword	Option<PsiElement<'f>>
+M	KtWhenEntry	expression	expression	Option<KtExpression<'f>>
+M	KtWhenEntry	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhenEntry	isElse	is_else	bool
+M	KtWhenEntryGuard	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhenEntryGuard	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhenEntryGuard	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhenExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhenExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhenExpression	entries	entries	Vec<KtWhenEntry<'f>>
+M	KtWhenExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhenExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtWhenExpression	isInImportDirective	is_in_import_directive	bool
+M	KtWhenExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtWhenExpression	subjectExpression	subject_expression	Option<KtExpression<'f>>
+M	KtWhileExpression	condition	condition	Option<KtExpression<'f>>
+M	KtWhileExpression	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhileExpression	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhileExpression	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhileExpression	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtWhileExpression	isInImportDirective	is_in_import_directive	bool
+M	KtWhileExpression	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+M	KtWhileExpressionBase	condition	condition	Option<KtExpression<'f>>
+M	KtWhileExpressionBase	containingClass	containing_class	Option<KtClass<'f>>
+M	KtWhileExpressionBase	containingKtFile	containing_kt_file	KtFile<'f>
+M	KtWhileExpressionBase	getCalleeExpressionIfAny	get_callee_expression_if_any	Option<KtExpression<'f>>
+M	KtWhileExpressionBase	getQualifiedExpressionForSelector	get_qualified_expression_for_selector	Option<KtQualifiedExpression<'f>>
+M	KtWhileExpressionBase	isInImportDirective	is_in_import_directive	bool
+M	KtWhileExpressionBase	referenceExpression	reference_expression	Option<KtReferenceExpression<'f>>
+H	visitElement	visit_element	PsiElement
+H	visitAnnotatedExpression	visit_annotated_expression	KtAnnotatedExpression
+H	visitAnnotation	visit_annotation	KtAnnotation
+H	visitAnnotationEntry	visit_annotation_entry	KtAnnotationEntry
+H	visitAnonymousInitializer	visit_anonymous_initializer	KtAnonymousInitializer
+H	visitArgument	visit_argument	KtValueArgument
+H	visitArrayAccessExpression	visit_array_access_expression	KtArrayAccessExpression
+H	visitBinaryExpression	visit_binary_expression	KtBinaryExpression
+H	visitBinaryWithTypeRHSExpression	visit_binary_with_type_rhs_expression	KtBinaryExpressionWithTypeRHS
+H	visitBlockExpression	visit_block_expression	KtBlockExpression
+H	visitBlockStringTemplateEntry	visit_block_string_template_entry	KtBlockStringTemplateEntry
+H	visitBreakExpression	visit_break_expression	KtBreakExpression
+H	visitCallExpression	visit_call_expression	KtCallExpression
+H	visitCallableReferenceExpression	visit_callable_reference_expression	KtCallableReferenceExpression
+H	visitCatchSection	visit_catch_section	KtCatchClause
+H	visitClass	visit_class	KtClass
+H	visitClassBody	visit_class_body	KtClassBody
+H	visitClassInitializer	visit_class_initializer	KtClassInitializer
+H	visitClassLiteralExpression	visit_class_literal_expression	KtClassLiteralExpression
+H	visitClassOrObject	visit_class_or_object	KtClassOrObject
+H	visitCollectionLiteralExpression	visit_collection_literal_expression	KtCollectionLiteralExpression
+H	visitComment	visit_comment	PsiComment
+H	visitCompanionBlock	visit_companion_block	KtCompanionBlock
+H	visitConstantExpression	visit_constant_expression	KtConstantExpression
+H	visitConstructor	visit_constructor	KtConstructor
+H	visitConstructorCalleeExpression	visit_constructor_callee_expression	KtConstructorCalleeExpression
+H	visitConstructorDelegationCall	visit_constructor_delegation_call	KtConstructorDelegationCall
+H	visitContextParameterList	visit_context_parameter_list	KtContextParameterList
+H	visitContextReceiver	visit_context_receiver	KtContextReceiver
+H	visitContextReceiverList	visit_context_receiver_list	KtContextReceiverList
+H	visitContinueExpression	visit_continue_expression	KtContinueExpression
+H	visitDeclaration	visit_declaration	KtDeclaration
+H	visitDelegatedSuperTypeEntry	visit_delegated_super_type_entry	KtDelegatedSuperTypeEntry
+H	visitDestructuringDeclaration	visit_destructuring_declaration	KtDestructuringDeclaration
+H	visitDestructuringDeclarationEntry	visit_destructuring_declaration_entry	KtDestructuringDeclarationEntry
+H	visitDoWhileExpression	visit_do_while_expression	KtDoWhileExpression
+H	visitDotQualifiedExpression	visit_dot_qualified_expression	KtDotQualifiedExpression
+H	visitDoubleColonExpression	visit_double_colon_expression	KtDoubleColonExpression
+H	visitDynamicType	visit_dynamic_type	KtDynamicType
+H	visitEnumEntry	visit_enum_entry	KtEnumEntry
+H	visitErrorElement	visit_error_element	PsiErrorElement
+H	visitEscapeStringTemplateEntry	visit_escape_string_template_entry	KtEscapeStringTemplateEntry
+H	visitExpression	visit_expression	KtExpression
+H	visitExpressionWithLabel	visit_expression_with_label	KtExpressionWithLabel
+H	visitFile	visit_file	PsiFile
+H	visitFinallySection	visit_finally_section	KtFinallySection
+H	visitForExpression	visit_for_expression	KtForExpression
+H	visitFunctionType	visit_function_type	KtFunctionType
+H	visitIfExpression	visit_if_expression	KtIfExpression
+H	visitImportAlias	visit_import_alias	KtImportAlias
+H	visitImportDirective	visit_import_directive	KtImportDirective
+H	visitImportList	visit_import_list	KtImportList
+H	visitInitializerList	visit_initializer_list	KtInitializerList
+H	visitIntersectionType	visit_intersection_type	KtIntersectionType
+H	visitIsExpression	visit_is_expression	KtIsExpression
+H	visitKtElement	visit_kt_element	KtElement
+H	visitKtFile	visit_kt_file	KtFile
+H	visitLabeledExpression	visit_labeled_expression	KtLabeledExpression
+H	visitLambdaExpression	visit_lambda_expression	KtLambdaExpression
+H	visitLiteralStringTemplateEntry	visit_literal_string_template_entry	KtLiteralStringTemplateEntry
+H	visitLoopExpression	visit_loop_expression	KtLoopExpression
+H	visitModifierList	visit_modifier_list	KtModifierList
+H	visitNamedDeclaration	visit_named_declaration	KtNamedDeclaration
+H	visitNamedFunction	visit_named_function	KtNamedFunction
+H	visitNullableType	visit_nullable_type	KtNullableType
+H	visitObjectDeclaration	visit_object_declaration	KtObjectDeclaration
+H	visitObjectLiteralExpression	visit_object_literal_expression	KtObjectLiteralExpression
+H	visitPackageDirective	visit_package_directive	KtPackageDirective
+H	visitParameter	visit_parameter	KtParameter
+H	visitParameterList	visit_parameter_list	KtParameterList
+H	visitParenthesizedExpression	visit_parenthesized_expression	KtParenthesizedExpression
+H	visitPostfixExpression	visit_postfix_expression	KtPostfixExpression
+H	visitPrefixExpression	visit_prefix_expression	KtPrefixExpression
+H	visitPrimaryConstructor	visit_primary_constructor	KtPrimaryConstructor
+H	visitProperty	visit_property	KtProperty
+H	visitPropertyAccessor	visit_property_accessor	KtPropertyAccessor
+H	visitPropertyDelegate	visit_property_delegate	KtPropertyDelegate
+H	visitQualifiedExpression	visit_qualified_expression	KtQualifiedExpression
+H	visitReferenceExpression	visit_reference_expression	KtReferenceExpression
+H	visitReturnExpression	visit_return_expression	KtReturnExpression
+H	visitSafeQualifiedExpression	visit_safe_qualified_expression	KtSafeQualifiedExpression
+H	visitScript	visit_script	KtScript
+H	visitScriptInitializer	visit_script_initializer	KtScriptInitializer
+H	visitSecondaryConstructor	visit_secondary_constructor	KtSecondaryConstructor
+H	visitSelfType	visit_self_type	KtSelfType
+H	visitSimpleNameExpression	visit_simple_name_expression	KtSimpleNameExpression
+H	visitSimpleNameStringTemplateEntry	visit_simple_name_string_template_entry	KtSimpleNameStringTemplateEntry
+H	visitStringTemplateEntry	visit_string_template_entry	KtStringTemplateEntry
+H	visitStringTemplateEntryWithExpression	visit_string_template_entry_with_expression	KtStringTemplateEntryWithExpression
+H	visitStringTemplateExpression	visit_string_template_expression	KtStringTemplateExpression
+H	visitSuperExpression	visit_super_expression	KtSuperExpression
+H	visitSuperTypeCallEntry	visit_super_type_call_entry	KtSuperTypeCallEntry
+H	visitSuperTypeEntry	visit_super_type_entry	KtSuperTypeEntry
+H	visitSuperTypeList	visit_super_type_list	KtSuperTypeList
+H	visitSuperTypeListEntry	visit_super_type_list_entry	KtSuperTypeListEntry
+H	visitThisExpression	visit_this_expression	KtThisExpression
+H	visitThrowExpression	visit_throw_expression	KtThrowExpression
+H	visitTryExpression	visit_try_expression	KtTryExpression
+H	visitTypeAlias	visit_type_alias	KtTypeAlias
+H	visitTypeArgumentList	visit_type_argument_list	KtTypeArgumentList
+H	visitTypeConstraint	visit_type_constraint	KtTypeConstraint
+H	visitTypeConstraintList	visit_type_constraint_list	KtTypeConstraintList
+H	visitTypeParameter	visit_type_parameter	KtTypeParameter
+H	visitTypeParameterList	visit_type_parameter_list	KtTypeParameterList
+H	visitTypeProjection	visit_type_projection	KtTypeProjection
+H	visitTypeReference	visit_type_reference	KtTypeReference
+H	visitUnaryExpression	visit_unary_expression	KtUnaryExpression
+H	visitUserType	visit_user_type	KtUserType
+H	visitValueArgumentList	visit_value_argument_list	KtValueArgumentList
+H	visitWhenConditionInRange	visit_when_condition_in_range	KtWhenConditionInRange
+H	visitWhenConditionIsPattern	visit_when_condition_is_pattern	KtWhenConditionIsPattern
+H	visitWhenConditionWithExpression	visit_when_condition_with_expression	KtWhenConditionWithExpression
+H	visitWhenEntry	visit_when_entry	KtWhenEntry
+H	visitWhenExpression	visit_when_expression	KtWhenExpression
+H	visitWhileExpression	visit_while_expression	KtWhileExpression
+H	visitWhiteSpace	visit_white_space	PsiWhiteSpace

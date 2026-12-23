@@ -3633,7 +3633,7 @@ impl<'a> Sem<'a> {
         match f.tree.k(e) {
             K::NameRef => {
                 let v = self.resolve_value(e, f.text(e));
-                self.val_type(&v)
+                match self.val_type(&v) { Ty::Unknown => self.implicit_java_type(e).unwrap_or(Ty::Unknown), t => t }
             }
             K::This => self.this_type(e),
             _ => self.type_of(e),

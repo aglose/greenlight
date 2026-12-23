@@ -257,6 +257,8 @@ pub struct Config {
     pub require_rule_sources: bool,
     /// `[detekt] rule-sources-off`: ids of source rules greenlight keeps out of its own run.
     pub rule_sources_off: Vec<String>,
+    /// `[detekt] own-rules`: `SET:ID` of the rules only the project's own greenlight has.
+    pub own_rules: Vec<String>,
     /// Not a setting: the rule sets the rule sources provide, once read (`rulesrc::attach`). The
     /// notes on them are per rule, so `check_unknown_detekt_config` passes them over.
     pub rule_source_sets: Vec<String>,
@@ -340,6 +342,7 @@ impl Config {
             require_rule_sources: false,
             require_imports: false,
             rule_sources_off: Vec::new(),
+            own_rules: Vec::new(),
             rule_source_sets: Vec::new(),
             rule_source_configs: Default::default(),
             rulesrc_session: Default::default(),
@@ -505,6 +508,7 @@ impl Config {
                 }
                 ("detekt", "rule-sources") => cfg.rule_sources = toml_list(value),
                 ("detekt", "require-rule-sources") => cfg.require_rule_sources = toml_bool(value).ok_or_else(|| format!("{}:{}: [detekt] require-rule-sources must be true or false", path.display(), n + 1))?,
+                ("detekt", "own-rules") => cfg.own_rules = toml_list(value),
                 ("detekt", "rule-sources-off") => cfg.rule_sources_off = toml_list(value),
                 ("lint", "enabled") => cfg.lint_enabled = value == "true",
                 ("ktlint", "enabled") => cfg.ktlint_enabled = value == "true",
@@ -1143,6 +1147,8 @@ impl Config {
         RuleConfig {
             node,
             set_node,
+            converted: crate::rulesrc::run::is_source_meta(meta).then(|| (self.rulesrc_session.clone(), self.rule_source_configs.get(&(meta.set, meta.id)).cloned().unwrap_or_else(|| std::sync::Arc::new(self.detekt.clone())))),
+            rulesrc_session: Some(self.rulesrc_session.clone()),
             defaults,
             detekt_version: self.detekt_version,
             compose_rules_version: self.compose_rules_version.or_else(|| self.model.as_deref()?.compose_rules_version()).unwrap_or_default(),
@@ -1393,6 +1399,10 @@ pub struct RuleState {
 pub struct RuleConfig<'a> {
     node: Option<&'a Yaml>,
     set_node: Option<&'a Yaml>,
+    /// For a rule converted from a detekt rule's source: the run's log and the configuration it reads.
+    pub(crate) converted: Option<(crate::rulesrc::run::Session, std::sync::Arc<Yaml>)>,
+    /// (prototype) The run's log of stopped source rules, which `drop_stopped` reads.
+    pub rulesrc_session: Option<crate::rulesrc::run::Session>,
     /// The default options of the configuration's detekt release where they differ from the
     /// ones the rule falls back to (alpha.7's).
     defaults: Option<&'a Yaml>,
@@ -1433,6 +1443,8 @@ impl<'a> RuleConfig<'a> {
         RuleConfig {
             node: None,
             set_node: None,
+            converted: None,
+            rulesrc_session: None,
             defaults: None,
             detekt_version: DetektVersion::Alpha7,
             compose_rules_version: ComposeRulesVersion::LATEST,
@@ -1525,6 +1537,11 @@ impl<'a> RuleConfig<'a> {
 
     pub fn str(&self, key: &str, default: &str) -> String {
         self.get(key).and_then(|v| v.as_str()).unwrap_or(default).to_string()
+    }
+
+    /// (prototype) The rule set's node.
+    pub fn set_yaml(&self) -> Option<&'a Yaml> {
+        self.set_node
     }
 
     pub fn set_str(&self, key: &str, default: &str) -> String {

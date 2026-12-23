@@ -603,7 +603,7 @@ impl<'a> Sem<'a> {
                         None => Ty::Unknown,
                     };
                 }
-                self.val_type(&v)
+                match self.val_type(&v) { Ty::Unknown => self.implicit_java_type(e).unwrap_or(Ty::Unknown), t => t }
             }
             K::This => {
                 if f.tree.child(e, K::LabelQualifier).is_none() && self.may_be_smart_cast(e, b"this") {
@@ -1130,7 +1130,7 @@ impl<'a> Sem<'a> {
             K::NameRef => match self.resolve_value(e, f.text(e)) {
                 Val::Classifier(c) => Qual::Class(c),
                 Val::Package(p) => Qual::Package(p),
-                Val::Unknown(w) => Qual::Unknown(w),
+                Val::Unknown(w) => if self.implicit_java_type(e).is_some() { Qual::Value } else { Qual::Unknown(w) },
                 _ => Qual::Value,
             },
             K::DotQualified => {
@@ -1214,7 +1214,17 @@ impl<'a> Sem<'a> {
         }
         let Some(g) = gm.into_iter().find(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty() && m.sig.decl.is_none() && m.sig.flags & flag::STATIC == 0) else { return Ok(None) };
         if !self.is_java(&g.sig.owner) {
-            return Ok(None);
+            // Prototype: A Kotlin class's override of a Java getter is still a synthetic property.
+            let owner = g.sig.owner.to_string();
+            let lin = self.lin(&owner);
+            let sup: Vec<Ty> = lin.items.clone();
+            let java = sup.iter().any(|s| {
+                let Some(fq) = super::ty::fq_of(s).map(str::to_string) else { return false };
+                fq != owner && self.is_java(&fq) && self.members(s, &getter).0.iter().any(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty() && self.is_java(&m.sig.owner))
+            });
+            if !java {
+                return Ok(None);
+            }
         }
         Ok(Some(Cand { sig: g.sig, env: g.env, recv: Some(t) }))
     }
@@ -1316,6 +1326,58 @@ impl<'a> Sem<'a> {
         Ok(Some(Cand { sig: s.sig, env: s.env, recv: Some(t.clone()) }))
     }
 
+    /// Prototype: The type of the synthetic property `n` on `t`: a Java getter, or a Kotlin class's override of one.
+    pub fn java_prop_type(&mut self, t: &Ty, n: &str) -> Option<Ty> {
+        let getter = java_getter_name(n)?;
+        let (gm, _) = self.members(t, &getter);
+        let g = gm.iter().find(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty() && m.sig.decl.is_none() && m.sig.flags & flag::STATIC == 0)?.clone();
+        if !self.is_java(&g.sig.owner) {
+            let owner = g.sig.owner.to_string();
+            let sup: Vec<Ty> = self.lin(&owner).items.clone();
+            let java = sup.iter().any(|s| {
+                let Some(fq) = ty::fq_of(s).map(str::to_string) else { return false };
+                fq != owner && self.is_java(&fq) && self.members(s, &getter).0.iter().any(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty())
+            });
+            if !java {
+                return None;
+            }
+        }
+        let mut r = ty::erase_params(&subst(&g.sig.ret, &g.env));
+        // An unannotated override takes the nullability an overridden declaration states.
+        if matches!(&r, Ty::Class { null: Null::Platform, .. }) {
+            let owner = g.sig.owner.to_string();
+            let mut nullable = false;
+            for s in self.lin(&owner).items.clone() {
+                if ty::fq_of(&s) == Some(&owner) { continue; }
+                let ms = self.members(&s, &getter).0;
+                for m in ms.iter().filter(|m| m.sig.params.is_empty()) { if let Ty::Class { null, .. } = &m.sig.ret { if *null == Null::NotNull { r = ty::with_null(r, Null::NotNull); return Some(r); } nullable |= *null == Null::Nullable; } }
+            }
+            if nullable { r = ty::with_null(r, Null::Nullable); }
+        }
+        Some(r)
+    }
+
+    /// Prototype: An unqualified name that is a synthetic property of an implicit receiver.
+    pub fn implicit_java_type(&mut self, at: u32) -> Option<Ty> {
+        if self.f.tree.k(at) != K::NameRef { return None; }
+        let name: Box<[u8]> = self.f.text(at).into();
+        let n = name_str(&name).to_string();
+        let mut cur = self.cursor(at);
+        while let Some(l) = self.next_level(&mut cur, &name) {
+            match l {
+                Level::Locals(ls) => if !ls.is_empty() { return None; },
+                Level::Unknown(_) | Level::File => return None,
+                Level::Recv(r) if r.outer => {}
+                Level::Recv(r) => {
+                    let (mems, nodes, _) = self.recv_members(&r, &name);
+                    if !mems.is_empty() || !nodes.is_empty() { return None; }
+                    if let Some(t) = self.java_prop_type(&r.ty.clone(), &n) { return Some(t); }
+                }
+            }
+        }
+        None
+    }
+
     /// The type of `recv.name`.
     fn selector_type(&mut self, recv: u32, sel: u32) -> Ty {
         let f = self.f;
@@ -1373,16 +1435,9 @@ impl<'a> Sem<'a> {
             self.why(Why::Supertype);
             return Ty::Unknown;
         }
-        // A Java getter read as a property: `x.name` for `getName()`.
-        if let Some(c) = name.first().filter(|c| c.is_ascii_lowercase()) {
-            let getter = format!("get{}{}", (*c as char).to_ascii_uppercase(), &n[1..]);
-            let (gm, _) = self.members(&t, &getter);
-            let getters: Vec<&Mem> = gm.iter().filter(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty() && m.sig.decl.is_none() && m.sig.flags & flag::STATIC == 0).collect();
-            if let Some(g) = getters.first() {
-                if self.is_java(&g.sig.owner) {
-                    return ty::erase_params(&subst(&g.sig.ret, &g.env));
-                }
-            }
+        // A Java getter read as a property: `x.name` for `getName()` (scratch: Kotlin overrides, `isX`).
+        if let Some(t) = self.java_prop_type(&t, n) {
+            return t;
         }
         let (exts, known) = self.exts(name);
         if !known {

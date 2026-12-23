@@ -1,0 +1,81 @@
+# greenlight.toml, written by `greenlight init` from what this repository already has. Every key
+# is described in greenlight's README; the command-line options of `greenlight check --help` override
+# them for one run.
+
+# Which files are checked, relative to this directory. By default every Kotlin, XML and Gradle file
+# (build/ and hidden directories are skipped). To narrow it, name directories rather than file
+# types, so that lint still sees resources, manifests and build scripts:
+# include = ["*/src/**"]
+# exclude = ["**/generated/**"]
+
+# greenlight's own baseline: the findings it holds are not reported again. `greenlight baseline`
+# writes it (see below for taking over detekt's, lint's and ktlint's).
+# build-logic holds the build's own logic (convention plugins), whose build runs none of detekt, lint
+# and ktlint: not checked.
+exclude = ["build-logic/**"]
+
+baseline = "greenlight-baseline.txt"
+
+[detekt]
+# build-logic/convention/src/main/kotlin/acme.detekt.gradle.kts passes config/detekt/detekt.yml to detekt: detekt's rules read their settings from it, unchanged.
+config = "config/detekt/detekt.yml"
+# build-logic/convention/src/main/kotlin/acme.detekt.gradle.kts sets buildUponDefaultConfig = true:
+# rules on by default stay on unless the configuration turns them off.
+build-upon-default-config = true
+# The build uses detekt 2.0.0-alpha.7 (gradle/libs.versions.toml):
+# that release's rule sets and default-active rules.
+config-version = "2.0.0-alpha.7"
+# The build adds compose-rules 0.6.10 to detekt (gradle/libs.versions.toml): the Compose rules behave as that
+# release's.
+compose-rules-version = "0.6.10"
+# build-logic/convention/src/main/kotlin/acme.detekt.gradle.kts applies detekt's Gradle plugin, which checks the modules' source sets (src/), not their
+# build scripts:
+include = ["**/src/**"]
+# build-logic/convention/src/main/kotlin/acme.detekt.gradle.kts excludes these from detekt (Gradle matches them in each source directory):
+exclude = ["**/src/*/{kotlin,java}/**/generated/**"]
+# Nothing here runs detekt with type resolution (a compilation's or a variant's task, such as
+# detektMain, detektDebug or detektMainJvm, or a Detekt task given a classpath): `./gradlew detekt`
+# runs without it, which skips every rule detekt marks as needing it, and so does this. If your CI
+# runs one of those tasks, delete this line.
+type-resolution = "off"
+# The build's own detekt rules, added to detektPlugins as projects:
+#   tools/detekt-rules (by build-logic/convention/src/main/kotlin/acme.detekt.gradle.kts)
+# greenlight reads them from source and runs the rules it admits (`greenlight rules --sources`
+# lists each with its status). Keep the others in the detekt run and import its report
+# (`greenlight rules --sources --not-running --format detekt-yml` writes its configuration).
+rule-sources = ["tools/detekt-rules"]
+# RouteFormat exists only in greenlight-rules/: a greenlight without it refuses this project.
+own-rules = ["AcmeRules:RouteFormat"]
+
+[lint]
+# No lint.xml found. A lint.xml in the directory of a module with a build.gradle.kts is read
+# without a key; one elsewhere:
+# config = "tools/lint/lint.xml"
+# minSdk 26, from app/build.gradle.kts and build-logic/convention/src/main/kotlin/acme.android.library.gradle.kts: the API level lint's checks compare with.
+min-sdk = 26
+# build-logic/convention/src/main/kotlin/acme.android.library.gradle.kts set lint options for the modules that apply them: see [[lint.modules]] below.
+# warnings-as-errors = true
+# check-dependencies = true
+
+# What the convention plugins each module applies set (without .greenlight/model, convention
+# plugins are not executed); a module's own build script, and the model, win over these.
+
+[[lint.modules]]
+# feature/home/build.gradle.kts applies build-logic/convention/src/main/kotlin/acme.android.library.gradle.kts
+path = "feature/home"
+min-sdk = 26
+warnings-as-errors = true
+check-dependencies = true
+
+[ktlint]
+# Nothing in the build runs ktlint: its rules are off. To run them, with ktlint's defaults:
+# enabled = true
+
+[types]
+# The rules that need library types read .greenlight/model, which `greenlight model` asks Gradle for.
+# Without it they run with library types unknown, which only means fewer findings. For a fast,
+# syntax-only gate:
+# enabled = false
+# For a CI gate that wants them whole (exit 2 when the model is missing, out of date or incomplete):
+# require-model = true
+

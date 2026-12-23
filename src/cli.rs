@@ -475,7 +475,8 @@ Print the usage of greenlight, or of one command.
 /// assert!(line.starts_with("greenlight ") && line.ends_with(')'), "{line}");
 /// ```
 pub fn version_line() -> String {
-    format!("greenlight {} ({} {})", env!("CARGO_PKG_VERSION"), env!("GREENLIGHT_GIT_SHA"), env!("GREENLIGHT_BUILD_TARGET"))
+    let own = if crate::rules::registry_extended() { " with rules of its own" } else { "" };
+    format!("greenlight {} ({} {}){own}", env!("CARGO_PKG_VERSION"), env!("GREENLIGHT_GIT_SHA"), env!("GREENLIGHT_BUILD_TARGET"))
 }
 
 struct Args {
@@ -1732,6 +1733,10 @@ fn cmd_rule_sources(a: &Args) -> Result<i32, String> {
         registry.kt.extend(pack.kt);
         registry.checks.extend(pack.checks);
     }
+    let mut cfg = cfg;
+    for e in crate::rulesrc::converted::settle(&mut cfg, &mut registry) {
+        eprintln!("greenlight: error: {e}");
+    }
     let sources = crate::rulesrc::RuleSources::load(&cfg, &registry.metas());
     let out = if a.detekt_yml {
         if !a.not_running {
@@ -2951,5 +2956,14 @@ pub fn run(argv: Vec<String>) -> i32 {
 /// ```
 pub fn run_with(argv: Vec<String>, extend: impl Fn(&mut crate::rules::Registry) + Send + Sync + 'static) -> i32 {
     crate::rules::extend_registry(extend);
+    // A crate built with `panic = "unwind"` stops a converted rule that throws, and that rule alone (`api::psi`).
+    // Any other panic ends the process, as in greenlight's own release.
+    let print = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        if !crate::api::psi::catching() {
+            print(p);
+            std::process::exit(2);
+        }
+    }));
     run(argv)
 }

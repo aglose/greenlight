@@ -98,7 +98,7 @@ enum Init {
 }
 
 /// Call arguments as written: an optional name and the value, in source order.
-type CallArgs = Vec<(Option<Sym>, Value)>;
+pub(super) type CallArgs = Vec<(Option<Sym>, Value)>;
 
 fn positional(args: &[Value]) -> CallArgs {
     args.iter().map(|v| (None, v.clone())).collect()
@@ -137,23 +137,23 @@ pub struct Interp<'a> {
     globals: Vec<Option<Value>>,
     objects: Vec<Option<Value>>,
     /// The position being evaluated, for stops.
-    pos: Pos,
+    pub(super) pos: Pos,
     global_init: Vec<Init>,
     object_init: Vec<Init>,
     /// Globals whose initialiser is running, innermost last.
     initialising: Vec<GlobalId>,
     enums: Vec<Option<Rc<[Value]>>>,
     enum_init: Vec<Init>,
-    next_frame: u32,
+    pub(super) next_frame: u32,
     strs: Vec<Option<KStr>>,
     /// Classes in lookup order (the class, its superclass chain, then interfaces), by class.
     lineages: RefCell<Vec<Option<Rc<[ClassId]>>>>,
     /// Precomputed visitor override tables per project class: `(overrides[m], chain_may_override[m])`.
     overrides: crate::sem::fx::FxMap<ClassId, (Rc<[Option<FunId>]>, Rc<[bool]>)>,
     /// Slots of each live frame that closures created over it read.
-    captured: HashMap<u32, Vec<u16>>,
+    captured: crate::sem::fx::FxMap<u32, Vec<u16>>,
     /// Slots of an enclosing frame (depth 1) a lambda or local function reads, by function.
-    free_slots: HashMap<FunId, Rc<[u16]>>,
+    free_slots: crate::sem::fx::FxMap<FunId, Rc<[u16]>>,
     /// Nesting of `equals` / `hashCode` / `toString` / `compareTo` over nested values.
     nest: u32,
     /// The globals, objects and enums initialised so far, each with what it was when its
@@ -207,8 +207,8 @@ impl<'a> Interp<'a> {
             strs: Vec::new(),
             lineages: RefCell::new(vec![None; c]),
             overrides: crate::sem::fx::FxMap::default(),
-            captured: HashMap::new(),
-            free_slots: HashMap::new(),
+            captured: Default::default(),
+            free_slots: Default::default(),
             nest: 0,
             roots: Vec::new(),
             lazy_done: HashMap::new(),
@@ -328,6 +328,7 @@ impl<'a> Interp<'a> {
                     }
                 }
                 let body = match gl.init {
+                    Body::Native(_) => 0,
                     Body::Expr(x) => x,
                     Body::Abstract => return Err(self.stop(Stop::unsupported("a global without an initialiser"))),
                     Body::Refused(_) => return Err(self.stop(Stop::unsupported("a refused global initialiser was reached"))),
@@ -335,7 +336,10 @@ impl<'a> Interp<'a> {
                 self.global_init[gi] = Init::Running;
                 self.initialising.push(g);
                 let env = self.frame(gl.frame_size, [None, None], None, None);
-                let r = self.eval(&env, body);
+                let r = match gl.init {
+                    Body::Native(n) => (n.0)(self, [None, None], &[]),
+                    _ => self.eval(&env, body),
+                };
                 self.initialising.pop();
                 self.release(&env);
                 let v = r?;
@@ -409,7 +413,31 @@ impl<'a> Interp<'a> {
 
     /// The override of visitor method `m` a project class has (its own or a project base's).
     /// Precomputes and caches the visitor override table and delegate-chain bitset for `class`.
+    /// Prototype: `Table::member`, remembered per thread for a class that is not the project's.
+    #[inline]
+    fn row_for(&self, cls: ClassRef, name: &str, n: usize) -> Option<RowId> {
+        thread_local! { static M: RefCell<crate::sem::fx::FxMap<(ClassRef, usize, usize, bool), Option<RowId>>> = RefCell::new(Default::default()); }
+        if matches!(cls, ClassRef::Project(_)) {
+            return self.table.member(cls, name, n, self.gen, &|a, b| self.is_subclass(a, b));
+        }
+        let key = (cls, name.as_ptr() as usize, name.len() << 8 | n, self.gen == ApiGen::V2);
+        if let Some(r) = M.with(|m| m.borrow().get(&key).copied()) { return r; }
+        let r = self.table.member(cls, name, n, self.gen, &|a, b| self.is_subclass(a, b));
+        M.with(|m| m.borrow_mut().insert(key, r));
+        r
+    }
+
     fn visit_table(&mut self, class: ClassId) -> (Rc<[Option<FunId>]>, Rc<[bool]>) {
+        type Pair = (Rc<[Option<FunId>]>, Rc<[bool]>);
+        thread_local! { static M: RefCell<crate::sem::fx::FxMap<(usize, ClassId, bool), Pair>> = RefCell::new(Default::default()); }
+        let key = (self.program as *const Program as usize, class, self.gen == ApiGen::V2);
+        if let Some(p) = M.with(|m| m.borrow().get(&key).cloned()) { return p; }
+        let p = self.visit_table_slow(class);
+        M.with(|m| m.borrow_mut().insert(key, p.clone()));
+        p
+    }
+
+    fn visit_table_slow(&mut self, class: ClassId) -> (Rc<[Option<FunId>]>, Rc<[bool]>) {
         if let Some(pair) = self.overrides.get(&class) {
             return (pair.0.clone(), pair.1.clone());
         }
@@ -583,7 +611,7 @@ impl<'a> Interp<'a> {
         }
     }
 
-    fn read_field(&self, o: &Obj, field: u16) -> Res<Value> {
+    pub(super) fn read_field(&self, o: &Obj, field: u16) -> Res<Value> {
         let v = o.fields.borrow().get(field as usize).cloned();
         match v {
             Some(v) if !is_uninit(&v) => Ok(v),
@@ -883,7 +911,7 @@ impl<'a> Interp<'a> {
     // Construction
     // -----------------------------------------------------------------------------------------
 
-    fn construct_args(&mut self, class: ClassId, args: CallArgs) -> Res<Value> {
+    pub(super) fn construct_args(&mut self, class: ClassId, args: CallArgs) -> Res<Value> {
         let p = self.program;
         let Some(cls) = p.classes.get(class as usize) else { return Err(self.stop(Stop::unsupported("no such class"))) };
         match cls.kind {
@@ -900,7 +928,7 @@ impl<'a> Interp<'a> {
     /// Run class `c`'s constructor on `obj`: parameters, the superclass's constructor (with
     /// `super_override` instead of `super_args` for an enum entry with a body), then the
     /// initialisers in declaration order.
-    fn init_obj(&mut self, c: ClassId, obj: &Rc<Obj>, args: Vec<Option<Value>>, super_override: Option<CallArgs>) -> Res<()> {
+    pub(super) fn init_obj(&mut self, c: ClassId, obj: &Rc<Obj>, args: Vec<Option<Value>>, super_override: Option<CallArgs>) -> Res<()> {
         let p = self.program;
         let cls = &p.classes[c as usize];
         if cls.init_refused.is_some() {
@@ -918,6 +946,10 @@ impl<'a> Interp<'a> {
     fn init_body(&mut self, c: ClassId, obj: &Rc<Obj>, this: &Value, env: &Env, args: Vec<Option<Value>>, super_override: Option<CallArgs>) -> Res<()> {
         let p = self.program;
         let cls = &p.classes[c as usize];
+        if let Some(InitStep::Native(n)) = cls.init.first() {
+            (n.0)(self, [Some(this.clone()), None], &args)?;
+            return Ok(());
+        }
         self.bind_params(&cls.ctor_params, env, args, false)?;
         match cls.superclass {
             Some(SuperRef::Project(s)) => {
@@ -946,13 +978,14 @@ impl<'a> Interp<'a> {
                 InitStep::Block(b) => {
                     self.eval(env, *b)?;
                 }
+                InitStep::Native(_) => {}
             }
         }
         Ok(())
     }
 
     /// The host superclass's constructor row; its `Value::Host` becomes `Obj::base`.
-    fn host_ctor(&mut self, h: HostClass, this: &Value, args: CallArgs) -> Res<()> {
+    pub(super) fn host_ctor(&mut self, h: HostClass, this: &Value, args: CallArgs) -> Res<()> {
         let t = self.table;
         let owner = Owner::Class(ClassRef::Host(h));
         let row = t.rows().iter().position(|r| r.owner == owner && r.kind == MemberKind::Constructor && r.gens.has(self.gen) && r.arity.takes(args.len()));
@@ -969,7 +1002,7 @@ impl<'a> Interp<'a> {
         Ok(())
     }
 
-    fn enum_entries(&mut self, c: ClassId) -> Res<Rc<[Value]>> {
+    pub(super) fn enum_entries(&mut self, c: ClassId) -> Res<Rc<[Value]>> {
         let ci = c as usize;
         if let Some(Some(es)) = self.enums.get(ci) {
             return Ok(es.clone());
@@ -1005,7 +1038,7 @@ impl<'a> Interp<'a> {
     }
 
     /// `entries`, `values()`, `valueOf(name)` of a project enum.
-    fn enum_static(&mut self, c: ClassId, name: &str, args: &CallArgs) -> Res<Option<Value>> {
+    pub(super) fn enum_static(&mut self, c: ClassId, name: &str, args: &CallArgs) -> Res<Option<Value>> {
         match (name, args.len()) {
             ("entries", 0) | ("values", 0) => {
                 let es = self.enum_entries(c)?;
@@ -1042,7 +1075,7 @@ impl<'a> Interp<'a> {
 
     /// Place call arguments on `params`: positional first, then by name; a lambda ignores
     /// arguments it declares no parameter for.
-    fn place_params(&self, params: &[Param], args: CallArgs, lambda: bool) -> Res<Vec<Option<Value>>> {
+    pub(super) fn place_params(&self, params: &[Param], args: CallArgs, lambda: bool) -> Res<Vec<Option<Value>>> {
         let mut out: Vec<Option<Value>> = vec![None; params.len()];
         let (count, mut named) = (args.len(), false);
         for (k, (name, v)) in args.into_iter().enumerate() {
@@ -1103,6 +1136,12 @@ impl<'a> Interp<'a> {
             Body::Expr(b) => b,
             Body::Abstract => return Err(self.stop(Stop::unsupported(format!("abstract {} called", p.sym(f.name))))),
             Body::Refused(_) => return Err(self.stop(Stop::unsupported(format!("refused {} reached", p.sym(f.name))))),
+            Body::Native(n) => {
+                self.enter()?;
+                let r = (n.0)(self, this, &args);
+                self.depth -= 1;
+                return r;
+            }
         };
         self.enter()?;
         let env = self.frame(f.frame_size, this, parent, Some(fun));
@@ -1187,11 +1226,12 @@ impl<'a> Interp<'a> {
                 self.member_call(r, name, positional(&rest), &[])
             }
             FunVal::Ctor(c) => self.construct(*c, args),
+            FunVal::Native { f, .. } => f(self, recv, args),
         }
     }
 
     /// Whether a value has a callable member `name` of that arity (project or row).
-    fn has_method(&self, v: &Value, name: &str, n: usize) -> bool {
+    pub(super) fn has_method(&self, v: &Value, name: &str, n: usize) -> bool {
         let args: CallArgs = vec![(None, Value::Unit); n];
         if let Value::Obj(o) = v {
             if self.find_method(o.class, name, &args).is_some() {
@@ -1202,7 +1242,7 @@ impl<'a> Interp<'a> {
     }
 
     /// Whether a value has a property `name` (project or row).
-    fn has_prop(&self, v: &Value, name: &str) -> bool {
+    pub(super) fn has_prop(&self, v: &Value, name: &str) -> bool {
         if let Value::Obj(o) = v {
             if self.find_prop(o.class, name).is_some() {
                 return true;
@@ -1211,7 +1251,7 @@ impl<'a> Interp<'a> {
         self.table.member(self.class_of(v), name, 0, self.gen, &|a, b| self.is_subclass(a, b)).is_some()
     }
 
-    fn call_row(&mut self, id: RowId, recv: Option<Value>, args: CallArgs, type_args: &[Ty]) -> Res<Value> {
+    pub(super) fn call_row(&mut self, id: RowId, recv: Option<Value>, args: CallArgs, type_args: &[Ty]) -> Res<Value> {
         let t = self.table;
         let row = t.row(id);
         // Only a proven row runs, whatever admission decided: a receiver class lowering inferred
@@ -1247,7 +1287,7 @@ impl<'a> Interp<'a> {
     }
 
     /// `recv.name(args)`, dispatched on the run-time class.
-    fn member_call(&mut self, recv: Value, name: &str, args: CallArgs, type_args: &[Ty]) -> Res<Value> {
+    pub(super) fn member_call(&mut self, recv: Value, name: &str, args: CallArgs, type_args: &[Ty]) -> Res<Value> {
         if let Value::Obj(o) = &recv {
             if let Some(f) = self.find_overload(&recv, o.class, name, &args)? {
                 let placed = self.place_params(&self.program.funs[f as usize].params, args, false)?;
@@ -1276,7 +1316,7 @@ impl<'a> Interp<'a> {
         let cls = self.class_of(&recv);
         let n = args.len();
         let t = self.table;
-        if let Some(row) = t.member(cls, name, n, self.gen, &|a, b| self.is_subclass(a, b)) {
+        if let Some(row) = self.row_for(cls, name, n) {
             return self.call_row(row, Some(recv), args, type_args);
         }
         if let Some(v) = self.any_native(&recv, name, &args)? {
@@ -1408,7 +1448,7 @@ impl<'a> Interp<'a> {
     }
 
     /// `componentN()` for destructuring.
-    fn component(&mut self, v: &Value, n: usize) -> Res<Value> {
+    pub(super) fn component(&mut self, v: &Value, n: usize) -> Res<Value> {
         let name = format!("component{n}");
         if let Value::Obj(_) = v {
             return self.member_call(v.clone(), &name, Vec::new(), &[]);
@@ -1420,7 +1460,7 @@ impl<'a> Interp<'a> {
     }
 
     /// `recv.name` (a property), dispatched on the run-time class.
-    fn get_member_val(&mut self, recv: Value, name: &str) -> Res<Value> {
+    pub(super) fn get_member_val(&mut self, recv: Value, name: &str) -> Res<Value> {
         if let Value::Obj(o) = &recv {
             if let Some((k, i)) = self.find_prop(o.class, name) {
                 return self.read_prop(&recv, o, k, i);
@@ -1439,7 +1479,7 @@ impl<'a> Interp<'a> {
         }
         let cls = self.class_of(&recv);
         let t = self.table;
-        if let Some(row) = t.member(cls, name, 0, self.gen, &|a, b| self.is_subclass(a, b)) {
+        if let Some(row) = self.row_for(cls, name, 0) {
             return self.call_row(row, Some(recv), Vec::new(), &[]);
         }
         let native = match (&recv, name) {
@@ -1478,7 +1518,7 @@ impl<'a> Interp<'a> {
         }
     }
 
-    fn set_member_val(&mut self, recv: Value, name: Sym, v: Value) -> Res<()> {
+    pub(super) fn set_member_val(&mut self, recv: Value, name: Sym, v: Value) -> Res<()> {
         let p = self.program;
         let n = p.sym(name);
         if recv.is_null() {
@@ -1508,7 +1548,7 @@ impl<'a> Interp<'a> {
         Err(self.stop(Stop::unsupported(format!("no settable property {n}"))))
     }
 
-    fn delegate_get(&mut self, d: &Value, this_ref: Value, name: &str) -> Res<Value> {
+    pub(super) fn delegate_get(&mut self, d: &Value, this_ref: Value, name: &str) -> Res<Value> {
         if let Value::Host(h) = d {
             if let Some(l) = h.as_any().downcast_ref::<LazyVal>() {
                 return l.get(self);
@@ -1519,7 +1559,7 @@ impl<'a> Interp<'a> {
 
     /// `super.name(args)` from the frame `this` names: non-virtual, from the superclass of the
     /// class whose member that frame runs; the host base's member when no project class has it.
-    fn super_call(&mut self, env: &Env, this: ThisRef, qualifier: Option<ClassRef>, name: &str, args: CallArgs, type_args: &[Ty], prop: bool) -> Res<Value> {
+    pub(super) fn super_call(&mut self, env: &Env, this: ThisRef, qualifier: Option<ClassRef>, name: &str, args: CallArgs, type_args: &[Ty], prop: bool) -> Res<Value> {
         let p = self.program;
         let recv = self.this_val(env, this)?;
         let frame = self.frame_at(env, this.depth)?;
@@ -1746,7 +1786,7 @@ impl<'a> Interp<'a> {
     /// A safe let whose only expression is a string literal or template has a String?
     /// result. Inspect the body without executing it, even when its receiver was null.
     /// Do not guess for other bodies: orEmpty also exists on nullable collections.
-    fn string_let(&self, e: ExprId) -> bool {
+    pub(super) fn string_let(&self, e: ExprId) -> bool {
         let p = self.program;
         let Expr::Call { callee: Callee::Method(name), safe: true, args, type_args, .. } = p.expr(e) else { return false };
         if p.sym(*name) != "let" || args.len() != 1 || !type_args.is_empty() || !self.let_is_stdlib(*name) {
@@ -1952,6 +1992,15 @@ impl<'a> Interp<'a> {
                     // valid Kotlin and calls the block with null.
                     // `element.name.orEmpty()` with no name: `name` is a `String?`, so the empty String.
                     if n == "orEmpty" && args.is_empty() {
+                        // Prototype: The static type, from the resolver, where the run-time value does not tell.
+                        if let Some(o) = oracle() {
+                            let l = self.program.loc(at);
+                            match o.get(&format!("{}:{}:{}", l.file.rsplit('/').next().unwrap_or(""), l.line, l.col)).map(|s| s.as_str()) {
+                                Some("S") => return Ok(Value::Str(KStr::new(""))),
+                                Some("L") => return Ok(Value::list(Vec::new())),
+                                _ => {}
+                            }
+                        }
                         if let Recv::Expr(e) = recv {
                             if self.string_let(*e) || self.psi_name_member(env, *e)? {
                                 return Ok(Value::Str(KStr::new("")));
@@ -2391,7 +2440,7 @@ impl<'a> Interp<'a> {
     }
 
     #[inline(never)]
-    fn index_get(&mut self, r: Value, idx: Vec<Value>) -> Res<Value> {
+    pub(super) fn index_get(&mut self, r: Value, idx: Vec<Value>) -> Res<Value> {
         match (&r, idx.as_slice()) {
             (Value::List(l), [Value::Int(i)]) => {
                 let l = l.borrow();
@@ -2417,7 +2466,7 @@ impl<'a> Interp<'a> {
         }
     }
 
-    fn index_set(&mut self, r: Value, idx: Vec<Value>, v: Value) -> Res<()> {
+    pub(super) fn index_set(&mut self, r: Value, idx: Vec<Value>, v: Value) -> Res<()> {
         match (&r, idx.as_slice()) {
             (Value::List(l), [Value::Int(i)]) => {
                 let mut l = l.borrow_mut();
@@ -2458,7 +2507,7 @@ impl<'a> Interp<'a> {
     // Operators
     // -----------------------------------------------------------------------------------------
 
-    fn throw_stop(&self, v: &Value) -> Unwind {
+    pub(super) fn throw_stop(&self, v: &Value) -> Unwind {
         match host_as::<ThrowableVal>(v) {
             Some(t) => self.stop(Stop::exception(t.name, t.message.as_ref().map(|m| m.to_string_lossy()).unwrap_or_default())),
             None => self.stop(Stop::exception("Throwable", "throw")),
@@ -2466,7 +2515,7 @@ impl<'a> Interp<'a> {
     }
 
     /// `is` against a type the run-time class answers exactly.
-    fn is_check(&self, v: &Value, ty: &Ty) -> Res<bool> {
+    pub(super) fn is_check(&self, v: &Value, ty: &Ty) -> Res<bool> {
         if matches!(ty.class, ClassRef::Builtin(BuiltinClass::MutableList | BuiltinClass::MutableSet | BuiltinClass::MutableMap)) && !v.is_null() {
             return Err(self.stop(Stop::unsupported("is / as against a mutable collection type (read-only lists are mutable on the JVM)")));
         }
@@ -2480,7 +2529,7 @@ impl<'a> Interp<'a> {
         Ok(self.is_instance(v, ty))
     }
 
-    fn eval_as(&self, v: Value, ty: &Ty, safe: bool) -> Res<Value> {
+    pub(super) fn eval_as(&self, v: Value, ty: &Ty, safe: bool) -> Res<Value> {
         if self.is_check(&v, ty)? {
             return Ok(v);
         }
@@ -2493,7 +2542,7 @@ impl<'a> Interp<'a> {
         Err(self.stop(Stop::exception("ClassCastException", format!("{} cannot be cast to {}", self.class_name(self.class_of(&v)), self.class_name(ty.class)))))
     }
 
-    fn unop(&mut self, op: UnOp, v: Value) -> Res<Value> {
+    pub(super) fn unop(&mut self, op: UnOp, v: Value) -> Res<Value> {
         Ok(match (op, &v) {
             (UnOp::Not, Value::Bool(b)) => Value::Bool(!b),
             (UnOp::Neg, Value::Int(i)) => Value::Int(i.wrapping_neg()),
@@ -2512,7 +2561,7 @@ impl<'a> Interp<'a> {
     }
 
     /// `==`: IEEE for two `Double`s, `equals` otherwise.
-    fn eq_op(&mut self, a: &Value, b: &Value) -> Res<bool> {
+    pub(super) fn eq_op(&mut self, a: &Value, b: &Value) -> Res<bool> {
         match (a, b) {
             (Value::Double(x), Value::Double(y)) => Ok(x == y),
             _ => self.equals(a, b),
@@ -2536,7 +2585,7 @@ impl<'a> Interp<'a> {
     }
 
     #[inline(never)]
-    fn binop(&mut self, op: BinOp, a: Value, b: Value) -> Res<Value> {
+    pub(super) fn binop(&mut self, op: BinOp, a: Value, b: Value) -> Res<Value> {
         use Value::*;
         match op {
             BinOp::Eq => return Ok(Bool(self.eq_op(&a, &b)?)),
@@ -2618,6 +2667,7 @@ impl<'a> Interp<'a> {
                 let n = if op == BinOp::Add { *n } else { n.wrapping_neg() };
                 Ok(Char((*c as i32).wrapping_add(n) as u16))
             }
+            (Char(c), Str(t)) if op == BinOp::Add && oracle().is_some() => Ok(Str(KStr::from_units(&[*c]).concat(t))),
             (Char(x), Char(y)) if op == BinOp::Sub => Ok(Int(*x as i32 - *y as i32)),
             (Str(s), _) if op == BinOp::Add => {
                 let t = match &b {
@@ -2645,7 +2695,7 @@ impl<'a> Interp<'a> {
     }
 
     /// `v in container`.
-    fn contains(&mut self, container: &Value, v: &Value) -> Res<bool> {
+    pub(super) fn contains(&mut self, container: &Value, v: &Value) -> Res<bool> {
         match (container, v) {
             (Value::Range(r), Value::Int(i)) => Ok(r.contains(*i)),
             (Value::List(l), _) => {
@@ -3476,6 +3526,7 @@ impl Host for Interp<'_> {
         match f {
             Value::Fun(fv) => match &**fv {
                 FunVal::Closure(c) => self.program.funs.get(c.fun as usize).map(|f| f.params.len()),
+                FunVal::Native { params, .. } => Some(*params),
                 _ => None,
             },
             _ => None,
@@ -3684,3 +3735,13 @@ impl VisitorHost for RuleVisitor<'_, '_> {
 #[cfg(test)]
 #[path = "eval_tests.rs"]
 mod tests;
+
+/// Prototype: `ORACLE`: lines `File.kt:line:col<TAB>S|L`, the static type of each `x.orEmpty()`.
+fn oracle() -> Option<&'static HashMap<String, String>> {
+    static O: std::sync::OnceLock<Option<HashMap<String, String>>> = std::sync::OnceLock::new();
+    O.get_or_init(|| {
+        let t = std::fs::read_to_string(std::env::var_os("ORACLE")?).ok()?;
+        Some(t.lines().filter_map(|l| l.split_once('\t')).map(|(a, b)| (a.to_string(), b.to_string())).collect())
+    })
+    .as_ref()
+}

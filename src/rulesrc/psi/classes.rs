@@ -104,7 +104,14 @@ pub fn is_subclass(gen: ApiGen, a: PsiClass, b: PsiClass) -> bool {
 /// The visitor method `accept` calls on an element of class `c`: its own override, else the
 /// nearest supertype's, else `visitElement`. Ancestors are listed by index, not by depth, so the
 /// nearest overriding supertype is the one no other overriding ancestor descends from.
+#[inline]
 pub fn accept_of(gen: ApiGen, c: PsiClass) -> VisitMethod {
+    static T: std::sync::OnceLock<[Vec<VisitMethod>; 2]> = std::sync::OnceLock::new();
+    let t = T.get_or_init(|| [ApiGen::V1, ApiGen::V2].map(|g| (0..CLASSES.len()).map(|i| accept_of_slow(g, PsiClass(i as u16))).collect()));
+    t[(gen == ApiGen::V2) as usize][c.0 as usize]
+}
+
+fn accept_of_slow(gen: ApiGen, c: PsiClass) -> VisitMethod {
     let Some(g) = c.info().gen(gen) else { return VisitMethod::ELEMENT };
     if let Some(m) = g.accept {
         return VisitMethod(m);

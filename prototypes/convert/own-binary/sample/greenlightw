@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs this project's own greenlight: the release built from greenlight-rules/, or a local build of it.
+set -eu
+root=$(cd "$(dirname "$0")" && pwd)
+repo=${GREENLIGHT_REPO:-acme/android}
+key=$(git -C "$root" rev-parse HEAD:greenlight-rules | cut -c1-12)
+if [ -n "$(git -C "$root" status --porcelain -- greenlight-rules)" ]; then key=local; fi
+bin=$root/.greenlight/bin/$key
+if [ "$key" = local ]; then
+  (cd "$root/greenlight-rules" && cargo build --quiet) && exec "$root/greenlight-rules/target/debug/greenlight" "$@"
+fi
+if [ ! -x "$bin/greenlight" ]; then
+  tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
+  if ${GH:-gh} release download "greenlight-rules-$key" --repo "$repo" --dir "$tmp" >&2; then
+    GREENLIGHT_DOWNLOAD_URL="file://$tmp" GREENLIGHT_INSTALL_DIR="$bin" sh "$root/greenlight-rules/install.sh" 2>/dev/null # a copy of greenlight's scripts/install.sh
+  else
+    echo "greenlightw: no release greenlight-rules-$key: building it" >&2
+    (cd "$root/greenlight-rules" && cargo build --release --quiet)
+    mkdir -p "$bin" && cp "$root/greenlight-rules/target/release/greenlight" "$bin/"
+  fi
+fi
+"$bin/greenlight" "$@"

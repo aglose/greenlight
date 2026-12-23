@@ -21,7 +21,7 @@ use crate::rulesrc::ir::ClassRef;
 use crate::rulesrc::spec::{ApiGen, Stop};
 use crate::rulesrc::value::{HostValue, KStr, Unwind, Value};
 use std::any::Any;
-use std::collections::HashMap;
+use crate::sem::fx::FxMap as HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -99,7 +99,7 @@ pub fn by_field(holder: Holder, field: &str) -> Option<ElementType> {
 pub fn composite(debug: &str) -> Option<ElementType> {
     static MAP: OnceLock<HashMap<&'static str, u16>> = OnceLock::new();
     let m = MAP.get_or_init(|| {
-        let mut m = HashMap::new();
+        let mut m = HashMap::default();
         for (i, t) in ELEMENT_TYPES.iter().enumerate() {
             if t.composite {
                 m.entry(t.debug).or_insert(i as u16);
@@ -113,14 +113,16 @@ pub fn composite(debug: &str) -> Option<ElementType> {
 /// A `KtTokens` constant by field name. Panics on a name the table lacks: the view's leaf
 /// typing names constants by hand, and the tests type every leaf of the corpus.
 pub fn kt(field: &str) -> ElementType {
-    by_field(Holder::KtTokens, field).unwrap_or_else(|| panic!("no KtTokens.{field}"))
+    static MAP: OnceLock<HashMap<&'static str, u16>> = OnceLock::new();
+    let m = MAP.get_or_init(|| { let mut m = HashMap::default(); for t in ELEMENT_TYPES.iter() { if t.holder == Holder::KtTokens { if let Some(e) = by_field(Holder::KtTokens, t.field) { m.entry(t.field).or_insert(e.0); } } } m });
+    m.get(field).map(|&i| ElementType(i)).or_else(|| by_field(Holder::KtTokens, field)).unwrap_or_else(|| panic!("no KtTokens.{field}"))
 }
 
 /// The keyword token whose text is `text` (`private`, `get`, `data`), soft or hard.
 pub fn keyword(text: &str) -> Option<ElementType> {
     static MAP: OnceLock<HashMap<&'static str, u16>> = OnceLock::new();
     let m = MAP.get_or_init(|| {
-        let mut m = HashMap::new();
+        let mut m = HashMap::default();
         for (i, t) in ELEMENT_TYPES.iter().enumerate() {
             if t.holder == Holder::KtTokens && t.field.ends_with("_KEYWORD") && !t.composite {
                 m.entry(t.debug).or_insert(i as u16);
@@ -222,7 +224,7 @@ impl HostValue for TokenSetValue {
 
 thread_local! {
     /// One value per token set, generation and thread, so that `===` holds as on the JVM.
-    static SETS: std::cell::RefCell<HashMap<(u8, u32), Rc<TokenSetValue>>> = std::cell::RefCell::new(HashMap::new());
+    static SETS: std::cell::RefCell<HashMap<(u8, u32), Rc<TokenSetValue>>> = std::cell::RefCell::new(HashMap::default());
 }
 
 fn constant(_: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {

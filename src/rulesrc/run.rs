@@ -301,7 +301,7 @@ fn intern(s: &str) -> &'static str {
 /// The detekt configuration a module's rules read: the project's, over the module's own
 /// `config/config.yml` where detekt merges it (with `build-upon-default-config`, or with no
 /// configuration at all: `PROBE-FINDINGS.md`, section 6).
-fn effective_config(cfg: &Config, bundled: Option<&Yaml>) -> Arc<Yaml> {
+pub(crate) fn effective_config(cfg: &Config, bundled: Option<&Yaml>) -> Arc<Yaml> {
     let project = cfg.detekt.clone();
     Arc::new(match bundled {
         Some(b) if cfg.detekt_defaults_in_effect() => crate::yaml::merge(b.clone(), project),

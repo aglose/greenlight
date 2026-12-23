@@ -1,0 +1,67 @@
+name: greenlight
+on:
+  pull_request:
+  push: { branches: [main] }
+permissions: { contents: read }
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    outputs: { tag: "${{ steps.k.outputs.tag }}", built: "${{ steps.k.outputs.built }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - id: k
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag=greenlight-rules-$(git rev-parse HEAD:greenlight-rules | cut -c1-12)
+          built=$(gh release view "$tag" --json tagName --jq .tagName || true)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "built=$built" >> "$GITHUB_OUTPUT"
+  # The rules changed and no release has them yet: build one binary for this check.
+  check:
+    needs: key
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - if: needs.key.outputs.built == ''
+        uses: actions/cache@v6
+        with:
+          path: greenlight-rules/target
+          key: greenlight-rules-${{ hashFiles('greenlight-rules/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: greenlight-rules-${{ hashFiles('greenlight-rules/Cargo.lock') }}-
+      - if: needs.key.outputs.built == ''
+        run: |
+          cd greenlight-rules && cargo build --locked
+          d="$RUNNER_TEMP/greenlight/${{ needs.key.outputs.tag }}/x86_64-unknown-linux-gnu"
+          mkdir -p "$d" && cp target/debug/greenlight "$d/"
+      - uses: aglose/greenlight@v0
+        with: { repository: "${{ github.repository }}", version: "${{ needs.key.outputs.tag }}" }
+  release:
+    needs: key
+    if: github.event_name == 'push' && needs.key.outputs.built == ''
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup target add ${{ matrix.target }}
+          cd greenlight-rules && cargo build --locked --release --target ${{ matrix.target }}
+          mkdir ../dist && tar -czf ../dist/greenlight-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release greenlight
+          # The static build runs on every Linux: also under the name glibc machines ask for.
+          case ${{ matrix.target }} in *-musl) cp ../dist/greenlight-${{ matrix.target }}.tar.gz "../dist/greenlight-$(echo ${{ matrix.target }} | sed s/musl/gnu/).tar.gz" ;; esac
+      - uses: actions/upload-artifact@v7
+        with: { name: "greenlight-${{ matrix.target }}", path: dist }
+  publish:
+    needs: [key, release]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          (cd dist && sha256sum greenlight-*.tar.gz > checksums.txt)
+          gh release create "${{ needs.key.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "greenlight with this project's rules" dist/*

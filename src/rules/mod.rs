@@ -146,6 +146,14 @@ pub trait KtRule: Send + Sync {
         &[]
     }
     fn node(&self, _f: &KtFile, _n: u32, _out: &mut Sink) {}
+    /// A rule converted from a detekt rule's source: its module's own `config/config.yml`.
+    fn bundled_config(&self) -> Option<&'static str> {
+        None
+    }
+    /// A converted rule: the files it was made from (`rulesrc::converted`).
+    fn made_from(&self) -> Option<crate::rulesrc::converted::MadeFrom> {
+        None
+    }
     /// Called once per file, before its nodes; for rules about lines, comments or the file itself.
     fn file(&self, _f: &KtFile, _out: &mut Sink) {}
     /// The token kinds `token` should be called for (ktlint's rules visit leaves as well as

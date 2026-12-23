@@ -19,6 +19,7 @@
 pub mod detekt;
 pub mod ktlint;
 pub mod lint;
+pub mod psi;
 
 use crate::classpath::{self as cp, callable_flags, param_flags, CallableKind};
 use crate::kotlin::{KtFile, KtWorkspace, K};

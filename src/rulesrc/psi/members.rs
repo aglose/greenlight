@@ -92,14 +92,14 @@ fn opt_fq(o: Option<String>) -> V {
 }
 
 // PsiElement
-fn g_text(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_text(cx: &FileCx<'_>, n: PsiId) -> V {
     let (s, e) = cx.view.byte_range(n);
     V::Slice(s, e)
 }
-fn g_parent(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_parent(cx: &FileCx<'_>, n: PsiId) -> V {
     node(cx.view.parent(n))
 }
-fn g_children(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_children(cx: &FileCx<'_>, n: PsiId) -> V {
     // `PsiFileImpl.getChildren` is every child; `ASTDelegatePsiElement`'s the composites.
     if n == cx.view.root() {
         nodes(cx.view.all_children(n))
@@ -107,33 +107,33 @@ fn g_children(cx: &FileCx<'_>, n: PsiId) -> V {
         nodes(cx.view.children(n))
     }
 }
-fn g_containing_file(cx: &FileCx<'_>, _n: PsiId) -> V {
+pub(crate) fn g_containing_file(cx: &FileCx<'_>, _n: PsiId) -> V {
     V::Node(cx.view.root())
 }
-fn g_start_offset(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_start_offset(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Int(cx.view.text_range(n).0 as i32)
 }
-fn g_end_offset(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_end_offset(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Int(cx.view.text_range(n).1 as i32)
 }
-fn g_text_range(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_text_range(cx: &FileCx<'_>, n: PsiId) -> V {
     let (s, e) = cx.view.text_range(n);
     V::Range(s, e)
 }
-fn g_text_length(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_text_length(cx: &FileCx<'_>, n: PsiId) -> V {
     let (s, e) = cx.view.text_range(n);
     V::Int((e - s) as i32)
 }
-fn g_first_child(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_first_child(cx: &FileCx<'_>, n: PsiId) -> V {
     node(cx.view.first_child(n))
 }
-fn g_last_child(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_last_child(cx: &FileCx<'_>, n: PsiId) -> V {
     node(cx.view.last_child(n))
 }
-fn g_parents(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_parents(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).parents(n))
 }
-fn g_parents_with_self(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_parents_with_self(cx: &FileCx<'_>, n: PsiId) -> V {
     let mut v = vec![n];
     v.extend(q(cx).parents(n));
     nodes(v)
@@ -143,7 +143,7 @@ fn g_parents_with_self(cx: &FileCx<'_>, n: PsiId) -> V {
 /// `KtFile.name`: the base name in 2.x; in 1.23 the absolute path detekt compiled the file from
 /// (`KtPsiFactory.createPhysicalFile(path.toAbsolutePath().normalize())`; probe `ProbeStateful`,
 /// `tools/rulesrc/PROBE-FINDINGS.md` 5).
-fn g_file_name(cx: &FileCx<'_>, _n: PsiId) -> V {
+pub(crate) fn g_file_name(cx: &FileCx<'_>, _n: PsiId) -> V {
     match cx.view.gen {
         Some(ApiGen::V1) => V::Str(absolute(cx)),
         _ => V::Str(q(cx).file_name()),
@@ -151,14 +151,14 @@ fn g_file_name(cx: &FileCx<'_>, _n: PsiId) -> V {
 }
 
 /// `file.name` of the member dump: the base name (`MembersDump.kt` names its files so).
-fn g_dump_file_name(cx: &FileCx<'_>, _n: PsiId) -> V {
+pub(crate) fn g_dump_file_name(cx: &FileCx<'_>, _n: PsiId) -> V {
     V::Str(q(cx).file_name())
 }
 
 /// `KtCommonFile.virtualFilePath`: the absolute path in 2.x; in 1.23 the light virtual file's
 /// path, `/` and the absolute path (`//Users/…/A.kt`), as real detekt printed them
 /// (`tools/rulesrc/PROBE-FINDINGS.md` 5).
-fn g_virtual_file_path(cx: &FileCx<'_>, _n: PsiId) -> V {
+pub(crate) fn g_virtual_file_path(cx: &FileCx<'_>, _n: PsiId) -> V {
     match cx.view.gen {
         Some(ApiGen::V1) => V::Str(format!("/{}", absolute(cx))),
         _ => V::Str(absolute(cx)),
@@ -178,83 +178,83 @@ fn absolute(cx: &FileCx<'_>) -> String {
         path
     }
 }
-fn g_package_fq_name(cx: &FileCx<'_>, _n: PsiId) -> V {
+pub(crate) fn g_package_fq_name(cx: &FileCx<'_>, _n: PsiId) -> V {
     let q = q(cx);
     V::FqName(q.package_directive().map(|d| q.package_fq(d)).unwrap_or_default())
 }
-fn g_package_directive(cx: &FileCx<'_>, _n: PsiId) -> V {
+pub(crate) fn g_package_directive(cx: &FileCx<'_>, _n: PsiId) -> V {
     node(q(cx).package_directive())
 }
-fn g_import_list(cx: &FileCx<'_>, _n: PsiId) -> V {
+pub(crate) fn g_import_list(cx: &FileCx<'_>, _n: PsiId) -> V {
     node(q(cx).import_list())
 }
-fn g_import_directives(cx: &FileCx<'_>, _n: PsiId) -> V {
+pub(crate) fn g_import_directives(cx: &FileCx<'_>, _n: PsiId) -> V {
     nodes(q(cx).import_directives())
 }
 
 // KtPackageDirective
-fn g_package_fq(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_package_fq(cx: &FileCx<'_>, n: PsiId) -> V {
     V::FqName(q(cx).package_fq(n))
 }
-fn g_qualified_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_qualified_name(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Str(q(cx).package_fq(n))
 }
 
 // KtImportDirective
-fn g_import_path(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_import_path(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     match q.imported_fq(n) {
         Some(fq) => V::ImportPath { fq, all_under: q.is_all_under(n), alias: q.alias_name(n) },
         None => V::Null,
     }
 }
-fn g_imported_fq_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_imported_fq_name(cx: &FileCx<'_>, n: PsiId) -> V {
     opt_fq(q(cx).imported_fq(n))
 }
-fn g_imported_reference(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_imported_reference(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).imported_reference(n))
 }
-fn g_alias_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_alias_name(cx: &FileCx<'_>, n: PsiId) -> V {
     opt_str(q(cx).alias_name(n))
 }
-fn g_is_all_under(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_all_under(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).is_all_under(n))
 }
 
 // Declarations
-fn g_declarations(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_declarations(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).declarations(n))
 }
-fn g_annotation_entries(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_annotation_entries(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).annotation_entries(n))
 }
-fn g_modifier_list(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_modifier_list(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).modifier_list(n))
 }
-fn g_is_private(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_private(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_modifier(n, "private"))
 }
-fn g_is_protected(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_protected(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_modifier(n, "protected"))
 }
-fn g_is_internal(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_internal(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_modifier(n, "internal"))
 }
-fn g_is_abstract_modifier(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_abstract_modifier(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_modifier(n, "abstract"))
 }
 /// psiUtil's `isPublic`: `false` for a local declaration (`KtPsiUtil.isLocal`: in a function,
 /// an initialiser or a lambda, members of local classes and object literals included), else no
 /// visibility modifier or `public`. `isPrivate()`, `isProtected()`, `visibilityModifierType()`
 /// read the modifier alone, local or not.
-fn g_is_public(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_public(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     if q.is(n, "KtDeclaration") && is_local(q, n) {
         return V::Bool(false);
     }
     V::Bool(matches!(q.visibility_modifier_type(n), None | Some("public")))
 }
-fn g_visibility_modifier_type(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_visibility_modifier_type(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let Some(l) = q.modifier_list(n) else { return V::Null };
     match q.kids(l).into_iter().find(|&k| matches!(q.ty(k), "public" | "private" | "protected" | "internal")) {
@@ -262,7 +262,7 @@ fn g_visibility_modifier_type(cx: &FileCx<'_>, n: PsiId) -> V {
         None => V::Null,
     }
 }
-fn g_containing_class_or_object(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_containing_class_or_object(cx: &FileCx<'_>, n: PsiId) -> V {
     node(containing_class_or_object(q(cx), n))
 }
 pub(super) fn containing_class_or_object(q: Q<'_>, n: PsiId) -> Option<PsiId> {
@@ -277,7 +277,7 @@ pub(super) fn containing_class_or_object(q: Q<'_>, n: PsiId) -> Option<PsiId> {
     }
     None
 }
-fn g_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_name(cx: &FileCx<'_>, n: PsiId) -> V {
     opt_str(decl_name(q(cx), n))
 }
 /// `getName()`: the identifier unquoted; a function literal's is `<anonymous>`, a script's its
@@ -318,10 +318,10 @@ fn script_name(file: &str) -> String {
     }
     out
 }
-fn g_name_identifier(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_name_identifier(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).name_identifier(n))
 }
-fn g_fq_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_fq_name(cx: &FileCx<'_>, n: PsiId) -> V {
     opt_fq(fq_name(q(cx), n))
 }
 /// `KtNamedDeclarationUtil.getFQName`: the parent's name (a class's, or the file's package) and
@@ -357,36 +357,36 @@ fn fq_name(q: Q<'_>, n: PsiId) -> Option<String> {
 }
 
 // KtClassOrObject / KtClass / KtObjectDeclaration
-fn g_body(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_body(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).body(n))
 }
-fn g_primary_constructor(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_primary_constructor(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "PRIMARY_CONSTRUCTOR"))
 }
-fn g_primary_constructor_parameter_list(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_primary_constructor_parameter_list(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.child_ty(n, "PRIMARY_CONSTRUCTOR").and_then(|c| q.child_ty(c, "VALUE_PARAMETER_LIST")))
 }
-fn g_is_loop_parameter(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_loop_parameter(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     V::Bool(q.parent(n).is_some_and(|p| q.ty(p) == "FOR"))
 }
-fn g_secondary_constructors(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_secondary_constructors(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     nodes(q.body(n).map(|b| q.kids_is(b, "KtSecondaryConstructor")).unwrap_or_default())
 }
-fn g_super_type_list_entries(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_super_type_list_entries(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let list = if q.ty(n) == "ENUM_ENTRY" { q.child_ty(n, "INITIALIZER_LIST") } else { q.child_ty(n, "SUPER_TYPE_LIST") };
     nodes(list.map(|l| q.kids_is(l, "KtSuperTypeListEntry")).unwrap_or_default())
 }
-fn g_class_is_local(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_class_is_local(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(is_local(q(cx), n))
 }
 /// `KtPsiUtil.isLocal(declaration)`: `getEnclosingElementForLocalDeclaration(declaration, true)`
 /// is not null. Transcribed from the compiler (alpha.7's and 1.23.8's bytecode agree); every
 /// declaration of the member corpus is checked against the real one (`KtPsiUtil.isLocal` lines).
-pub(super) fn is_local(q: Q<'_>, n: PsiId) -> bool {
+pub fn is_local(q: Q<'_>, n: PsiId) -> bool {
     enclosing_for_local(q, n)
 }
 
@@ -483,69 +483,69 @@ fn member_of_object_literal(q: Q<'_>, n: PsiId) -> bool {
     let Some(obj) = q.parent(body).filter(|&o| q.is(o, "KtObjectDeclaration")) else { return false };
     q.parent(obj).is_some_and(|l| q.is(l, "KtObjectLiteralExpression"))
 }
-fn g_class_is_top_level(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_class_is_top_level(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(cx.view.parent(n) == Some(cx.view.root()))
 }
-fn g_is_interface(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_interface(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "interface"))
 }
 fn modifier(n: PsiId, cx: &FileCx<'_>, m: &str) -> V {
     V::Bool(q(cx).has_modifier(n, m))
 }
-fn g_is_enum(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_enum(cx: &FileCx<'_>, n: PsiId) -> V {
     modifier(n, cx, "enum")
 }
-fn g_is_data(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_data(cx: &FileCx<'_>, n: PsiId) -> V {
     modifier(n, cx, "data")
 }
-fn g_is_sealed(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_sealed(cx: &FileCx<'_>, n: PsiId) -> V {
     modifier(n, cx, "sealed")
 }
-fn g_is_annotation(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_annotation(cx: &FileCx<'_>, n: PsiId) -> V {
     modifier(n, cx, "annotation")
 }
-fn g_is_inner(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_inner(cx: &FileCx<'_>, n: PsiId) -> V {
     modifier(n, cx, "inner")
 }
-fn g_is_value(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_value(cx: &FileCx<'_>, n: PsiId) -> V {
     modifier(n, cx, "value")
 }
-fn g_is_companion(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_companion(cx: &FileCx<'_>, n: PsiId) -> V {
     modifier(n, cx, "companion")
 }
-fn g_class_is_abstract(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_class_is_abstract(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     V::Bool(q.has_modifier(n, "abstract") || q.has_child_ty(n, "interface"))
 }
-fn g_is_object_literal(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_object_literal(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(cx.view.parent(n).is_some_and(|p| q(cx).ty(p) == "OBJECT_LITERAL"))
 }
 
 // KtCallableDeclaration
-fn g_value_parameters(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_value_parameters(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).value_parameters(n))
 }
-fn g_value_parameter_list(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_value_parameter_list(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).value_parameter_list(n))
 }
-fn g_type_reference(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_type_reference(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).type_reference(n))
 }
-fn g_receiver_type_reference(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_receiver_type_reference(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).receiver_type_reference(n))
 }
-fn g_is_extension(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_extension(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).receiver_type_reference(n).is_some())
 }
 
 // KtDeclarationWithBody
-fn g_body_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_body_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).body_expression(n))
 }
-fn g_has_body(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_has_body(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).body_expression(n).is_some())
 }
-fn g_has_block_body(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_has_block_body(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     V::Bool(match q.ty(n) {
         "FUNCTION_LITERAL" => false,
@@ -554,7 +554,7 @@ fn g_has_block_body(cx: &FileCx<'_>, n: PsiId) -> V {
         _ => !q.has_child_ty(n, "EQ"),
     })
 }
-fn g_body_block_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_body_block_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.body_expression(n).filter(|&b| q.ty(b) == "BLOCK"))
 }
@@ -562,281 +562,281 @@ fn g_body_block_expression(cx: &FileCx<'_>, n: PsiId) -> V {
 // KtNamedFunction / KtProperty
 /// `KtNamedFunction.isLocal` / `KtProperty.isLocal`: neither top level (in the file or a
 /// script) nor a member (in a class body).
-fn g_member_is_local(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_member_is_local(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let Some(p) = q.parent(n) else { return V::Bool(false) };
     let top = p == q.v.root() || q.ty(p) == "CLASS_BODY" || (q.ty(p) == "BLOCK" && q.parent(p).is_some_and(|s| q.ty(s) == "SCRIPT"));
     V::Bool(!top)
 }
-fn g_member_is_top_level(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_member_is_top_level(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(cx.view.parent(n) == Some(cx.view.root()))
 }
 /// `KtProperty.isMember`: declared in a class body or at a script's top level.
-fn g_is_member(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_member(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     V::Bool(q.parent(n).is_some_and(|p| q.ty(p) == "CLASS_BODY" || (q.ty(p) == "BLOCK" && q.parent(p).is_some_and(|s| q.ty(s) == "SCRIPT"))))
 }
 /// `KtFile.isScript()`: the file holds a script.
-fn g_is_script(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_script(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "SCRIPT"))
 }
 /// `KtValueArgument.asElement()`: the argument itself.
-fn g_as_element(_cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_as_element(_cx: &FileCx<'_>, n: PsiId) -> V {
     V::Node(n)
 }
-fn g_is_var(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_var(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "var"))
 }
-fn g_initializer(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_initializer(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).after(n, "EQ", "KtExpression"))
 }
-fn g_has_initializer(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_has_initializer(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).after(n, "EQ", "KtExpression").is_some())
 }
-fn g_delegate(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_delegate(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "PROPERTY_DELEGATE"))
 }
-fn g_has_delegate(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_has_delegate(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "PROPERTY_DELEGATE"))
 }
-fn g_delegate_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_delegate_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.child_ty(n, "PROPERTY_DELEGATE").and_then(|d| q.child_is(d, "KtExpression")))
 }
 fn accessor(q: Q<'_>, n: PsiId, kw: &str) -> Option<PsiId> {
     q.kids_is(n, "KtPropertyAccessor").into_iter().find(|&a| q.has_child_ty(a, kw))
 }
-fn g_getter(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_getter(cx: &FileCx<'_>, n: PsiId) -> V {
     node(accessor(q(cx), n, "get"))
 }
-fn g_setter(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_setter(cx: &FileCx<'_>, n: PsiId) -> V {
     node(accessor(q(cx), n, "set"))
 }
-fn g_is_getter(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_getter(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "get"))
 }
-fn g_is_setter(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_setter(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "set"))
 }
-fn g_accessor_parameter(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_accessor_parameter(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).value_parameters(n).first().copied())
 }
-fn g_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtExpression"))
 }
 
 // KtParameter
-fn g_default_value(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_default_value(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).after(n, "EQ", "KtExpression"))
 }
-fn g_has_default_value(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_has_default_value(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).after(n, "EQ", "KtExpression").is_some())
 }
-fn g_has_val_or_var(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_has_val_or_var(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     V::Bool(q.has_child_ty(n, "val") || q.has_child_ty(n, "var"))
 }
-fn g_is_mutable(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_mutable(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "var"))
 }
 
 // Annotations and types
-fn g_short_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_short_name(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let name = q.type_reference(n).and_then(|t| q.child_ty(t, "USER_TYPE")).and_then(|u| q.child_ty(u, "REFERENCE_EXPRESSION")).map(|r| q.referenced_name(r));
     name.map_or(V::Null, V::Name)
 }
-fn g_type_element(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_type_element(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtTypeElement"))
 }
-fn g_inner_type(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_inner_type(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtTypeElement"))
 }
-fn g_user_type_referenced_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_user_type_referenced_name(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     match q.child_ty(n, "REFERENCE_EXPRESSION").or_else(|| q.child_ty(n, "ENUM_ENTRY_SUPERCLASS_REFERENCE_EXPRESSION")) {
         Some(r) => V::Str(q.referenced_name(r)),
         None => V::Null,
     }
 }
-fn g_qualifier(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_qualifier(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "USER_TYPE"))
 }
-fn g_type_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_type_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).type_arguments(n))
 }
-fn g_type_as_user_type(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_type_as_user_type(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.type_reference(n).and_then(|t| q.child_is(t, "KtTypeElement")).filter(|&u| q.ty(u) == "USER_TYPE"))
 }
-fn g_delegated_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_delegated_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).after(n, "by", "KtExpression"))
 }
 
 // Calls and arguments
-fn g_callee_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_callee_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).callee(n))
 }
-fn g_value_argument_list(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_value_argument_list(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "VALUE_ARGUMENT_LIST"))
 }
-fn g_value_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_value_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).call_value_arguments(n))
 }
-fn g_lambda_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_lambda_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtLambdaArgument"))
 }
-fn g_call_name_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_call_name_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.callee(n).filter(|&c| q.is(c, "KtSimpleNameExpression")))
 }
-fn g_argument_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_argument_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtExpression"))
 }
 /// `getArgumentName()`: the `KtValueArgumentName` child (`name = value`).
-fn g_argument_name_element(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_argument_name_element(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "VALUE_ARGUMENT_NAME"))
 }
 /// `getArgumentName()?.asName?.asString()`, as the dump prints it.
-fn g_argument_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_argument_name(cx: &FileCx<'_>, n: PsiId) -> V {
     match g_argument_name_element(cx, n) {
         V::Node(a) => g_as_name(cx, a),
         _ => V::Null,
     }
 }
 /// `KtValueArgumentName.asName`.
-fn g_as_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_as_name(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     q.child_is(n, "KtSimpleNameExpression").map(|r| q.referenced_name(r)).map_or(V::Null, V::Name)
 }
 /// `KtValueArgumentName.referenceExpression`.
-fn g_name_reference_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_name_reference_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtSimpleNameExpression"))
 }
 /// `getArgumentName()?.asName?.identifier` (the dump's `argumentName.identifier`).
-fn g_argument_name_identifier(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_argument_name_identifier(cx: &FileCx<'_>, n: PsiId) -> V {
     match g_argument_name(cx, n) {
         V::Name(s) => V::Str(s),
         _ => V::Null,
     }
 }
-fn g_is_named(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_named(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "VALUE_ARGUMENT_NAME"))
 }
-fn g_is_spread(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_spread(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "MUL"))
 }
-fn g_lambda_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_lambda_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.child_is(n, "KtExpression").and_then(|e| q.deparenthesize(e)).filter(|&e| q.ty(e) == "LAMBDA_EXPRESSION"))
 }
-fn g_function_literal(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_function_literal(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "FUNCTION_LITERAL"))
 }
 
 // Expressions
-fn g_receiver_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_receiver_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).exprs(n).first().copied())
 }
-fn g_selector_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_selector_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let kids = q.kids(n);
     let Some(i) = kids.iter().position(|&k| matches!(q.ty(k), "DOT" | "SAFE_ACCESS")) else { return V::Null };
     node(kids[i + 1..].iter().copied().find(|&k| q.is(k, "KtExpression")))
 }
-fn g_referenced_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_referenced_name(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Str(q(cx).referenced_name(n))
 }
-fn g_left(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_left(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.before(n, "OPERATION_REFERENCE", "KtExpression"))
 }
-fn g_right(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_right(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).after(n, "OPERATION_REFERENCE", "KtExpression"))
 }
-fn g_type_rhs(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_type_rhs(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "TYPE_REFERENCE"))
 }
-fn g_operation_token(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_operation_token(cx: &FileCx<'_>, n: PsiId) -> V {
     match q(cx).operation_reference(n).and_then(|o| cx.view.first_child(o)) {
         Some(l) => V::ElementType(cx.view.element_type(l)),
         None => V::Null,
     }
 }
-fn g_operation_reference(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_operation_reference(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).operation_reference(n))
 }
-fn g_left_hand_side(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_left_hand_side(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtExpression"))
 }
-fn g_is_negated(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_negated(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).operation_token(n) == Some("!is"))
 }
-fn g_base_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_base_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.exprs(n).into_iter().find(|&e| q.ty(e) != "OPERATION_REFERENCE"))
 }
-fn g_statements(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_statements(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).exprs(n))
 }
-fn g_condition(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_condition(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).container_expr(n, "CONDITION"))
 }
-fn g_then(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_then(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).container_expr(n, "THEN"))
 }
-fn g_else(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_else(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).container_expr(n, "ELSE"))
 }
-fn g_subject_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_subject_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     if let Some(p) = q.child_ty(n, "PROPERTY") {
         return node(q.after(p, "EQ", "KtExpression"));
     }
     node(q.child_is(n, "KtExpression"))
 }
-fn g_when_entries(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_when_entries(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtWhenEntry"))
 }
-fn g_is_else(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_else(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Bool(q(cx).has_child_ty(n, "else"))
 }
-fn g_conditions(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_conditions(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtWhenCondition"))
 }
-fn g_returned_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_returned_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtExpression"))
 }
-fn g_label_name(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_label_name(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     opt_str(q.child_ty(n, "LABEL_QUALIFIER").and_then(|l| q.child_ty(l, "LABEL")).map(|l| q.referenced_name(l)))
 }
-fn g_try_block(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_try_block(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "BLOCK"))
 }
-fn g_catch_clauses(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_catch_clauses(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtCatchClause"))
 }
-fn g_finally_block(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_finally_block(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "FINALLY"))
 }
-fn g_catch_parameter(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_catch_parameter(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).value_parameters(n).first().copied())
 }
-fn g_catch_body(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_catch_body(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtExpression"))
 }
-fn g_final_expression(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_final_expression(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "BLOCK"))
 }
-fn g_template_entries(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_template_entries(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtStringTemplateEntry"))
 }
-fn g_has_interpolation(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_has_interpolation(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     V::Bool(q.kids(n).into_iter().any(|k| matches!(q.ty(k), "SHORT_STRING_TEMPLATE_ENTRY" | "LONG_STRING_TEMPLATE_ENTRY")))
 }
-fn g_qualified_expression_for_selector(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_qualified_expression_for_selector(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let Some(p) = q.parent(n) else { return V::Null };
     if q.is(p, "KtQualifiedExpression") && g_selector_expression(cx, p) == V::Node(n) {
@@ -845,7 +845,7 @@ fn g_qualified_expression_for_selector(cx: &FileCx<'_>, n: PsiId) -> V {
         V::Null
     }
 }
-fn g_safe_deparenthesize(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_safe_deparenthesize(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Node(q(cx).deparenthesize(n).unwrap_or(n))
 }
 
@@ -853,7 +853,7 @@ fn g_safe_deparenthesize(cx: &FileCx<'_>, n: PsiId) -> V {
 // --- E3 rows: members the corpus rules reach (`tools/rulesrc/MembersDump.kt`'s `e3Members`) ---
 
 /// `containingClass()` (psiUtil): `getStrictParentOfType<KtClass>()`.
-fn g_containing_class(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_containing_class(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).parent_of(n, cls("KtClass"), true))
 }
 
@@ -878,21 +878,21 @@ pub fn text_offset(q: Q<'_>, n: PsiId) -> u32 {
     }
     own
 }
-fn g_text_offset(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_text_offset(cx: &FileCx<'_>, n: PsiId) -> V {
     V::Int(text_offset(q(cx), n) as i32)
 }
 
 // KtClassOrObject
-fn g_primary_constructor_parameters(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_primary_constructor_parameters(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).value_parameters(n))
 }
-fn g_companion_objects(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_companion_objects(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     nodes(q.body(n).map(|b| q.kids_is(b, "KtObjectDeclaration").into_iter().filter(|&o| q.has_modifier(o, "companion")).collect()).unwrap_or_default())
 }
 /// `KtClassOrObject.getSuperNames`: the referenced name of each supertype entry's type, where it
 /// is a user type.
-fn g_super_names(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_super_names(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let entries = match g_super_type_list_entries(cx, n) {
         V::Nodes(ns) => ns,
@@ -909,14 +909,14 @@ fn g_super_names(cx: &FileCx<'_>, n: PsiId) -> V {
     }
     V::Strs(out)
 }
-fn g_all_constructors(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_all_constructors(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let mut v: Vec<PsiId> = q.child_ty(n, "PRIMARY_CONSTRUCTOR").into_iter().collect();
     v.extend(q.body(n).map(|b| q.kids_is(b, "KtSecondaryConstructor")).unwrap_or_default());
     nodes(v)
 }
 // KtClassBody
-fn g_properties(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_properties(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtProperty"))
 }
 // KtParameter: the parameter list's owner when it is a declaration with a body.
@@ -924,43 +924,43 @@ pub(super) fn owner_function(q: Q<'_>, n: PsiId) -> Option<PsiId> {
     let list = q.parent(n).filter(|&l| q.is(l, "KtParameterList"))?;
     q.parent(list).filter(|&o| q.is(o, "KtDeclarationWithBody"))
 }
-fn g_owner_function(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_owner_function(cx: &FileCx<'_>, n: PsiId) -> V {
     node(owner_function(q(cx), n))
 }
-fn g_destructuring_declaration(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_destructuring_declaration(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_is(n, "KtDestructuringDeclaration"))
 }
 // KtParameterList / KtImportList / KtFile
-fn g_parameters(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_parameters(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtParameter"))
 }
-fn g_imports(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_imports(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtImportDirective"))
 }
-fn g_file_annotation_list(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_file_annotation_list(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "FILE_ANNOTATION_LIST"))
 }
 // KtCallableReferenceExpression: the name after `::` (the last simple name child).
-fn g_callable_reference(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_callable_reference(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     node(q.kids_is(n, "KtSimpleNameExpression").last().copied())
 }
 // KtUserType: the type references of its type arguments.
-fn g_type_arguments_as_types(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_type_arguments_as_types(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     nodes(q.type_arguments(n).into_iter().filter_map(|p| q.type_reference(p)).collect())
 }
 // KtWhenEntry
-fn g_arrow(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_arrow(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "ARROW"))
 }
-fn g_else_keyword(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_else_keyword(cx: &FileCx<'_>, n: PsiId) -> V {
     node(q(cx).child_ty(n, "else"))
 }
 // psiUtil extensions
 /// `KtExpression.referenceExpression()`: the callee of a call, or the expression itself, when it
 /// is a reference expression.
-fn g_reference_expression_call(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_reference_expression_call(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     let target = if q.is(n, "KtCallExpression") { q.callee(n) } else { Some(n) };
     node(target.filter(|&t| q.is(t, "KtReferenceExpression")))
@@ -985,11 +985,11 @@ pub fn callee_if_any(q: Q<'_>, n: PsiId) -> Option<PsiId> {
     }
     None
 }
-fn g_callee_if_any(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_callee_if_any(cx: &FileCx<'_>, n: PsiId) -> V {
     node(callee_if_any(q(cx), n))
 }
 /// `KtExpression.isInImportDirective()`: some ancestor is an import directive.
-fn g_is_in_import_directive(cx: &FileCx<'_>, n: PsiId) -> V {
+pub(crate) fn g_is_in_import_directive(cx: &FileCx<'_>, n: PsiId) -> V {
     let q = q(cx);
     V::Bool(q.parents(n).into_iter().any(|p| q.is(p, "KtImportDirective")))
 }

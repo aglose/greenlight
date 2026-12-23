@@ -114,7 +114,7 @@ pub struct PsiView {
     /// The zero-argument members already computed on this file, by element and member: a
     /// member is a function of the (immutable) file and element, and rules ask the same ones
     /// again and again (`importedFqName` of every import for every call expression).
-    memo: std::cell::RefCell<std::collections::HashMap<(PsiId, usize), super::members::MemberValue>>,
+    memo: std::cell::RefCell<crate::sem::fx::FxMap<(PsiId, usize), super::members::MemberValue>>,
 }
 
 impl PsiView {

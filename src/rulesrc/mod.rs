@@ -35,6 +35,7 @@
 
 pub mod admit;
 pub mod allow;
+pub mod converted;
 pub mod detekt;
 pub mod discover;
 pub mod eval;

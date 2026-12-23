@@ -16,8 +16,8 @@
 //! The AARs are where the model says their manifests are: Gradle unpacks an AAR into one directory,
 //! lint's `LintModelAndroidLibrary.folder`. Without a model there is nothing to open. A library
 //! with a problem counts only when every variant of the module has it, since the model does not say
-//! which variant lint analyses. Where greenlight cannot read a library, what depends on it is left to lint: the
-//! catalog's finding may be about it, and no entry after it is reported.
+//! which variant lint analyses. Where greenlight cannot read a library, what depends on it is left
+//! to lint: the catalog's finding may be about it, and no entry after it is reported.
 
 use crate::engine::FileKind;
 use crate::model::Model;
@@ -51,8 +51,8 @@ pub enum Contents {
 
 /// A library of a module.
 struct Library<'a> {
-    /// `group:name:version`, as Gradle resolved it.
-    coordinates: &'a str,
+    /// `group:name:version`, as Gradle resolved it: one, or those of variants that differ.
+    coordinates: Vec<&'a str>,
     /// Its unpacked AAR; `None` when greenlight does not know where that is, or variants have
     /// different versions of it.
     folder: Option<&'a Path>,
@@ -89,9 +89,12 @@ fn libraries<'a>(model: &'a Model, dir: &str) -> Option<HashMap<&'a str, Library
             if folder.is_none() && !art.path.components().any(|c| c.as_os_str() == "transforms") {
                 continue;
             }
-            let (known, count) = all.entry(library).or_insert((Library { coordinates: &art.coordinates, folder, everywhere: false }, 0));
+            let (known, count) = all.entry(library).or_insert((Library { coordinates: vec![&art.coordinates], folder, everywhere: false }, 0));
+            if !known.coordinates.contains(&art.coordinates.as_str()) {
+                known.coordinates.push(&art.coordinates);
+            }
             // One of two artifacts, or of two versions.
-            if known.coordinates != art.coordinates || here.contains(&library) {
+            if known.coordinates.len() > 1 || here.contains(&library) {
                 known.folder = None;
             } else {
                 *count += 1;
@@ -140,15 +143,22 @@ pub fn report(
         let Some(libraries) = libraries(&model, dir) else { continue };
         let mut contents = |library: &str| -> Contents {
             let Some(lib) = libraries.get(library) else { return Contents::Clean };
-            let mut parts = lib.coordinates.splitn(3, ':');
-            let (Some(group), Some(name), Some(version)) = (parts.next(), parts.next(), parts.next()) else { return Contents::Unknown };
+            // Fine in every version a variant has, or to be read.
+            let mut safe = Some(true);
+            for coordinates in &lib.coordinates {
+                let mut parts = coordinates.splitn(3, ':');
+                let (Some(group), Some(name), Some(version)) = (parts.next(), parts.next(), parts.next()) else { return Contents::Unknown };
+                if safe == Some(true) {
+                    safe = known_safe(group, name, version);
+                }
+            }
             // `jars` holds the AAR's classes, always there: without it the directory is not the
             // whole AAR (a bundle of `greenlight model` has the manifests alone).
-            match (known_safe(group, name, version), lib.folder) {
+            match (safe, lib.folder) {
                 (Some(true), _) => Contents::Clean,
                 (None, _) | (_, None) => Contents::Unknown,
                 (Some(false), Some(folder)) => {
-                    let found = inspected.entry(folder.to_path_buf()).or_insert_with(|| if folder.join("jars").is_dir() { inspect(folder, lib.coordinates) } else { Contents::Unknown });
+                    let found = inspected.entry(folder.to_path_buf()).or_insert_with(|| if folder.join("jars").is_dir() { inspect(folder, lib.coordinates[0]) } else { Contents::Unknown });
                     // Without a problem it does not matter whether lint's variant has it.
                     if lib.everywhere || *found == Contents::Clean { found.clone() } else { Contents::Unknown }
                 }

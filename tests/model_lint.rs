@@ -4598,6 +4598,7 @@ fn the_contents_of_libraries_are_judged_as_agp_lint_does() {
         ("unread-entry", vec![("gradle/libs.versions.toml", 4), ("lib/build.gradle.kts", 21)]),
         ("catalog-order", vec![]),
         ("variants", vec![("flavors/build.gradle.kts", 25), ("gradle/libs.versions.toml", 4)]),
+        ("versions", vec![("gradle/libs.versions.toml", 2), ("lib/build.gradle.kts", 26)]),
     ] {
         let fixture = fixtures.join(case);
         let dir = base.join(case);

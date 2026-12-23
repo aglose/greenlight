@@ -682,8 +682,8 @@ cannot tell lint's coordinate (`gap-similar_deps_dotted` shows lint reporting th
 
 Off by default, as in lint. The check says what fields, getters and setters a Kotlin declaration
 compiles to, resolves the text of each guard as lint does, and walks the methods that use something
-guarded with the locks held on the way. On its fixtures it finds 3,830 of lint's 4,835
-(`tests/fixtures/lint-types/guarded_by/`, 1,005 in the cases' `missed.txt`), with no extra. A lock it
+guarded with the locks held on the way. On its fixtures it finds 3,826 of lint's 4,835
+(`tests/fixtures/lint-types/guarded_by/`, 1,009 in the cases' `missed.txt`), with no extra. A lock it
 cannot resolve counts as any lock, so one such `lock()` leaves the rest of its method to lint. After
 a use of a guarded name it does not settle, it no longer reports a lock that is still open.
 Left to lint:

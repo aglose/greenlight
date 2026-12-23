@@ -180,7 +180,7 @@ Remaining work to reach real parity on `callisto`/`home`:
 
    | Check (module) | lint findings | greenlight | Notes |
    |---|---|---|---|
-   | `GuardedBy` (`guarded_by`) | 4,835 | 3,830 | Off by default. |
+   | `GuardedBy` (`guarded_by`) | 4,835 | 3,826 | Off by default. |
    | `ReflectionAnnotation` (`keep_rule`) | 3,449 | 2,706 | Off by default, the certain subset. |
    | `ReflectionWithoutKeepAnnotations` (`androidx_annotation_keep`) | 1,642 | 1,329 | From `androidx.annotation:annotation-keep`'s lint.jar, the certain subset. |
    | `ComposableDestinationInComposeScope`, `ComposableNavGraphInComposeScope`, `UnrememberedGetBackStackEntry` (`androidx_navigation_compose`) | 960 | 693 | Silent where a smart cast before the call may change what it resolves to. |

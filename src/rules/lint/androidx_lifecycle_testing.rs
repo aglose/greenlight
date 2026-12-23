@@ -14,7 +14,8 @@
 //! right one after a `Lifecycle.State` (`STARTED`), of whichever classes they are. The compiler's
 //! `PsiField`s are few: an enum entry without a body, a constant, a `@JvmField` property, a private
 //! property where no accessor of its own is called. One hidden from Java (`HIDING`) is none, and one
-//! the compiler renames (`is_field_renamed`) has another name. `TestLifecycleOwner.currentState` has
+//! the compiler renames (`is_field_renamed`) has another name; and one whose getter lint does not find
+//! (`is_getter_mangled`) counts though it has accessors. `TestLifecycleOwner.currentState` has
 //! accessors, so the assignment the issue is about is not reported (`upstream`); a private property
 //! of a test class of that name is.
 //!
@@ -28,12 +29,12 @@ use super::compose_coroutine_creation::may_name;
 use super::intent_null_action::{self, is_in_multifile_facade};
 use super::smart_casts;
 use super::types::Typed;
-use crate::classpath::CallableKind;
+use crate::classpath::{class_flags, CallableKind, Ty};
 use crate::rules::prelude::*;
 use crate::rules::psi;
 use crate::sem::infer::{Qual, Val};
 use crate::sem::solve::is_assignment;
-use crate::sem::stub::{flag, Decl, DeclId, DeclKind};
+use crate::sem::stub::{flag, Decl, DeclId, DeclKind, Hint};
 use crate::sem::ty;
 use crate::sem::{name_str, Cls, Sig, SigKind};
 
@@ -97,6 +98,20 @@ fn is_field_of_file_renamed(cx: &Typed, id: DeclId) -> bool {
     class.children.iter().map(|&c| &decls[c as usize]).any(|d| d.kind == DeclKind::Companion && has(d, DeclKind::Prop))
 }
 
+/// Whether the getter of a property of type `t` may have a name lint does not know it by, as one that
+/// returns a value class has (`getZERO-UwyO8pc`): lint then has the field for the property.
+fn is_getter_mangled(cx: &mut Typed, t: &Ty) -> bool {
+    match t {
+        Ty::Param { .. } => false,
+        _ if ty::fn_parts(t).is_some() => false,
+        _ => match ty::fq_of(t).map(|fq| cx.sem.class(fq)) {
+            Some(Some(Cls::Lib(l))) => l.flags & class_flags::VALUE != 0,
+            Some(Some(Cls::Proj(id))) => cx.sem.w.decl(id).flags & flag::VALUE != 0,
+            _ => true,
+        },
+    }
+}
+
 /// Whether a use of a property declared at `node` of this file resolves to a `PsiField` rather
 /// than to an accessor or a parameter. `None`: not known.
 fn is_field_node(cx: &mut Typed, node: u32, access: Access) -> Option<bool> {
@@ -114,7 +129,7 @@ fn is_field_node(cx: &mut Typed, node: u32, access: Access) -> Option<bool> {
         let body = tree.child(node, K::ClassBody).is_some_and(|b| tree.first_child(b).is_some());
         return Some(!body);
     }
-    if tree.k(node) != K::Property || receiver_type(f, node).is_some() || tree.child(node, K::PropertyDelegate).is_some() {
+    if tree.k(node) != K::Property || receiver_type(f, node).is_some() {
         return Some(false);
     }
     if [Soft::Expect, Soft::Actual, Soft::External].iter().any(|&m| f.has_modifier(node, m)) || is_field_renamed(f, node) {
@@ -132,6 +147,34 @@ fn is_field_node(cx: &mut Typed, node: u32, access: Access) -> Option<bool> {
     let is_private = f.has_modifier(node, Soft::Private);
     if is_private && is_in_multifile_facade(f, node) {
         return None;
+    }
+    let is_delegated = tree.child(node, K::PropertyDelegate).is_some();
+    let bodies = accessors.iter().filter(|&&a| has_body(a)).count();
+    if !is_private || is_delegated || bodies > 0 {
+        let uses_field = accessors.iter().any(|&a| tree.descendants(a).any(|n| tree.k(n) == K::NameRef && f.text(n) == b"field"));
+        let needed = if f.own_token(node, T::Var).is_some() { 2 } else { 1 };
+        if !is_delegated && initializer(f, node).is_none() && bodies == needed && !uses_field {
+            // It has no field.
+            return Some(false);
+        }
+        // A synthetic getter is none to lint, which has the field then.
+        for &a in &accessors {
+            for annotation in f.annotations(a) {
+                if cx.annotation_fq(annotation)? == HIDING[0] {
+                    return None;
+                }
+            }
+        }
+        // Lint finds the getter where the type is inferred.
+        if let Some(r) = tree.child(node, K::TypeReference) {
+            let t = cx.sem.type_of_ref(r);
+            if is_getter_mangled(cx, &t) {
+                return None;
+            }
+        }
+    }
+    if is_delegated {
+        return Some(false);
     }
     Some(match access {
         // A setter with a body takes the reads along (`accessors`).
@@ -153,13 +196,26 @@ pub(super) fn is_field(cx: &mut Typed, sig: &Sig, access: Access) -> Option<bool
     }
     let Some(id) = sig.decl else {
         let java = sig.member && cx.sem.w.cp.class(&sig.owner).is_some_and(|c| c.members.iter().any(|m| m.kind == CallableKind::JavaField && *m.name == *sig.name));
-        return if java { Some(true) } else { cx.lib_getter_anns(sig).map(|_| false) };
+        if java {
+            return Some(true);
+        }
+        return cx.lib_getter_anns(sig).filter(|_| !is_getter_mangled(cx, &sig.ret)).map(|_| false);
     };
     // A use in another file than the property's sees neither a private one nor a private setter.
     if sig.flags & (flag::PRIVATE | flag::EXPECT | flag::ACTUAL) != 0 || is_field_of_file_renamed(cx, id) {
         return None;
     }
-    if sig.flags & (flag::CTOR_PROP | flag::DELEGATED) != 0 {
+    if sig.flags & flag::CTOR_PROP != 0 {
+        return Some(false);
+    }
+    // A synthetic getter, or one with a mangled name, is none to lint, which has the field then.
+    let decl = cx.sem.w.decl(id);
+    let typed = matches!(decl.ret, Hint::Text(_));
+    let file = &cx.sem.w.files[id.0 as usize];
+    if file.src.windows(12).any(|w| w == b"JvmSynthetic") || (typed && is_getter_mangled(cx, &sig.ret)) {
+        return None;
+    }
+    if sig.flags & flag::DELEGATED != 0 {
         return Some(false);
     }
     let annotations = cx.own_decl_anns(id)?;

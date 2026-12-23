@@ -407,7 +407,7 @@ does not compile). Left to lint:
 
 ## credentials' check (`androidx_credentials.rs`)
 
-`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 299 of 386
+`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 302 of 391
 findings of `tests/fixtures/lint-types/androidx_credentials/*`, none extra. The `Async` functions of
 `CredentialManager` are not reported, because lint does not either: the library's class file has no
 parameter names for its abstract methods. androidx's main branch leaves out backup agents and
@@ -429,6 +429,8 @@ requests with restore credentials only, which no released lint.jar does. Left to
   that only the expected type decides (`val c: Context = bothOf()`), the elements of `listOf(a, b)`
   of two classes, `view.context` in a class with a `context` of its own, a name with a private
   property of the class and one of its companion object behind it.
+- **A property whose getter lint may not find**: one that is `@JvmSynthetic`, for which it has the field
+  and its initializer. A property of another file is left out where that file has any `@JvmSynthetic`.
 - **Code in what may have no light declaration** (`@JvmSynthetic` constructors, the constructors of a
   value class): lint visits some of it.
 - **Code that does not compile**: lint reports a `createCredential(activity)` without a request.
@@ -436,7 +438,7 @@ requests with restore credentials only, which no released lint.jar does. Left to
 ## lifecycle-runtime-testing's check (`androidx_lifecycle_testing.rs`)
 
 `TestLifecycleOwnerInCoroutine`, against lint 9.6 with lifecycle-runtime-testing 2.11.1's lint.jar:
-336 of 377 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
+352 of 397 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
 is about `TestLifecycleOwner.currentState = …` in `runTest`, and lint never reports that: the detector
 looks for a field, and the property has accessors (`upstream`). What it reports is a `currentState`
 that is a field to the compiler (private or `@JvmField`) and is set to, or compared with, a
@@ -451,6 +453,9 @@ that is a field to the compiler (private or `@JvmField`) and is set to, or compa
 - **A field the compiler may rename or hide**: a `currentState` whose class has a companion object with
   one too (`currentState$1`), one that is `@JvmSynthetic` or `@Deprecated`, a private one of a
   `@file:JvmMultifileClass`.
+- **A property whose getter lint may not find**, which is its field to lint: one with a declared type that
+  is a value class (`val timeout: Duration`, `Duration.ZERO`) or not known, or a `@JvmSynthetic` getter,
+  as for credentials.
 - **Code in what may have no light declaration**, as for credentials.
 - **A `runTest` whose body is an `if`**, or whose arguments do not fit, and a project's own `runTest` in
   package `kotlinx.coroutines.test` that is local or called infix.

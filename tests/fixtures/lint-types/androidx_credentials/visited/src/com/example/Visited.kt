@@ -4,7 +4,6 @@ import android.app.Activity
 import androidx.credentials.*
 import kotlinx.coroutines.runBlocking
 
-object P { lateinit var m: CredentialManager; lateinit var r: GetCredentialRequest; lateinit var a: Activity }
 fun g(m: CredentialManager, r: GetCredentialRequest, a: Activity) = runBlocking { m.getCredential(a, r) }
 class A1 { @JvmSynthetic val x = runBlocking { P.m.getCredential(P.a, P.r) }
     @JvmSynthetic val y = runBlocking { P.m.getCredential(P.a, P.r) } }

@@ -3,8 +3,6 @@ package com.example
 import androidx.lifecycle.Lifecycle.State
 import kotlinx.coroutines.test.*
 
-class Holder { @JvmField var currentState: Any? = null }
-val h = Holder()
 class A1 { @JvmSynthetic val x = runTest { h.currentState = State.STARTED }
     @JvmSynthetic val y = runTest { h.currentState = State.STARTED } }
 class A2 { @JvmSynthetic fun x() = runTest { h.currentState = State.STARTED }

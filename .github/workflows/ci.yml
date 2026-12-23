@@ -146,6 +146,7 @@ jobs:
         id: run
         env:
           PARTS: ${{ matrix.parts }}
+          GREENLIGHT_TEST_LIMIT: 1200  # seconds, so within the job's timeout-minutes
         run: |
           status=0
           tools/ci/test.sh --together $PARTS || status=$?

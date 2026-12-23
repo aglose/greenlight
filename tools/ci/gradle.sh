@@ -20,7 +20,8 @@ if [ ! -x "$launcher" ]; then
   zip=$tmp/gradle-$version-bin.zip
   curl --fail --silent --show-error --location --retry 3 --retry-delay 2 --output "$zip" \
     "https://services.gradle.org/distributions/gradle-$version-bin.zip"
-  echo "$sum  $zip" | sha256sum --check --quiet >&2 || { echo "gradle.sh: CHECKSUM MISMATCH for $zip" >&2; exit 1; }
+  if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$zip"); else got=$(shasum -a 256 "$zip"); fi
+  [ "${got%% *}" = "$sum" ] || { echo "gradle.sh: CHECKSUM MISMATCH for $zip: ${got%% *}, not $sum" >&2; exit 1; }
   unzip -q "$zip" -d "$tmp"
   rm -rf "$dir/gradle-$version"
   mv "$tmp/gradle-$version" "$dir/"

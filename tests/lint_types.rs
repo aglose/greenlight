@@ -14,9 +14,11 @@
 //!
 //! Each case runs three times: reading the libraries and keeping nothing, keeping what it reads
 //! beside what the cases before it kept, and from what was kept. The three must find the same, and
-//! the third must open no archive. Then the binary runs over it, from what was kept: with the
-//! libraries from a model, as `--classpath`, and with `--no-types`. It is one pass over the cases
-//! for the tests that read them (`passes`), as reading the libraries is most of the time.
+//! the third must open no archive. Then the binary runs over it: with the libraries from a model,
+//! as `--classpath`, and with `--no-types`. It answers from what was kept, but for the first of
+//! these over a case that several threads share: that one reads the libraries, on all of them. It is
+//! one pass over the cases for the tests that read them (`passes`), as reading the libraries is most
+//! of the time.
 
 use greenlight::classpath::Classpath;
 use greenlight::config::Config;
@@ -207,6 +209,11 @@ fn lint_type_fixtures_never_over_report() {
     assert!(p.differ.is_empty(), "lint type fixtures differ:\n{}", p.differ.join("\n"));
 }
 
+/// How many files are below `dir`.
+fn files_in(dir: &Path) -> usize {
+    std::fs::read_dir(dir).unwrap().flatten().map(|e| if e.path().is_dir() { files_in(&e.path()) } else { 1 }).sum()
+}
+
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(from).unwrap().flatten() {
@@ -258,11 +265,13 @@ struct Binary {
 /// The runs of the binary over a copy of `case` in `dir`: with the libraries in the model, with
 /// them as `--classpath`, and so with `--no-types`. The libraries are answered from `kept`, where
 /// the library's runs of the case kept what they read; they are found by what they are, so a model
-/// that gave others would have them read.
+/// that gave others would have them read. The library's runs have one thread. So where the case has
+/// files enough for several (the engine hands out `CHUNK`, 8, at a time), the first run keeps
+/// nothing: its threads read the libraries at once, as a user's first run does.
 fn run_binary(name: &str, case: &Path, only: &str, case_cp: &[PathBuf], kept: &Path, dir: &Path) -> Binary {
     let bin = env!("CARGO_BIN_EXE_greenlight");
-    let out = |args: &[&str]| {
-        let o = std::process::Command::new(bin).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", kept).output().unwrap();
+    let out_with = |args: &[&str], libraries: &Path| {
+        let o = std::process::Command::new(bin).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", libraries).output().unwrap();
         // A run that fails finds nothing either way: that is no agreement.
         if !o.status.success() {
             return Err(format!("{name}: greenlight {args:?}: {}\n{}", o.status, String::from_utf8_lossy(&o.stderr)));
@@ -270,8 +279,8 @@ fn run_binary(name: &str, case: &Path, only: &str, case_cp: &[PathBuf], kept: &P
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     };
     // One finding per line in `--format json`.
-    let run = |args: &[&str]| {
-        let mut lines: Vec<String> = out(args)?.lines().filter(|l| l.contains("\"rule\"")).map(|l| l.trim_end_matches(',').to_string()).collect();
+    let run = |args: &[&str], libraries: &Path| {
+        let mut lines: Vec<String> = out_with(args, libraries)?.lines().filter(|l| l.contains("\"rule\"")).map(|l| l.trim_end_matches(',').to_string()).collect();
         lines.sort();
         Ok(lines)
     };
@@ -289,17 +298,18 @@ fn run_binary(name: &str, case: &Path, only: &str, case_cp: &[PathBuf], kept: &P
     let check = ["check", d, "--only", only, "--format", "json", "--exit-zero", "--no-baseline"];
     let mut with = check.to_vec();
     with.extend(["--classpath", list.to_str().unwrap()]);
-    let (from_model, from_classpath) = match (run(&check), run(&with)) {
+    let first = if files_in(case) > 8 { Path::new("") } else { kept };
+    let (from_model, from_classpath) = match (run(&check, first), run(&with, kept)) {
         (Ok(model), Ok(classpath)) => (model, classpath),
         (Err(failed), _) | (_, Err(failed)) => return Binary { from_model: Some(failed), ..Default::default() },
     };
     with.push("--no-types");
-    let no_types = match run(&with) {
+    let no_types = match run(&with, kept) {
         Ok(fast) => no_types::broken_promises(name, &from_classpath, &fast, |l| l.split_once("\"rule\":\"")?.1.split('"').next()),
         Err(failed) => vec![failed],
     };
     let differ = (from_model != from_classpath).then(|| {
-        let ids = out(&["rules", "--lint-handoff", d, "--format", "ids"]).unwrap_or_else(|failed| failed);
+        let ids = out_with(&["rules", "--lint-handoff", d, "--format", "ids"], kept).unwrap_or_else(|failed| failed);
         let handed: Vec<&str> = only.split(',').filter(|id| ids.lines().any(|l| l == *id)).collect();
         let missing: Vec<&String> = from_classpath.iter().filter(|f| !from_model.contains(f)).collect();
         let extra: Vec<&String> = from_model.iter().filter(|f| !from_classpath.contains(f)).collect();

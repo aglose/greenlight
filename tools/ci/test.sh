@@ -14,8 +14,8 @@
 #           builds with, Cargo.toml's `rust-version` (rustup installs it)
 # With --together, as CI has it, they run side by side: what one part has to wait for (one rustc
 # that uses a single core, a Gradle) leaves the machine to the others. Each part's output is printed
-# whole, those that failed last. `unit`, `docs` and `msrv` then build in directories of their own
-# under target/, so that they need not wait for the others' builds.
+# whole when it ends, and that of those that failed at the very end. `unit`, `docs` and `msrv` then
+# build in directories of their own under target/, so that they need not wait for the others' builds.
 # With --no-run it only builds what those run (all but the doc tests, which are built as they run).
 #
 # It makes the library list the type fixtures need (tools/ci/classpath.sh: fetches two jars on
@@ -30,6 +30,9 @@
 #                                     fixtures are skipped where there is none.
 #   GREENLIGHT_TEST_GRADLE             a Gradle launcher, for tests/model_gradle.rs. Without it those
 #                                     tests skip, but `--part gradle` by name is an error.
+#   GREENLIGHT_TEST_LIMIT              with --together: after so many seconds the parts not done are
+#                                     stopped, and fail. (A CI job that reaches its own limit shows
+#                                     no output of a part that hangs.)
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -41,7 +44,9 @@ while [ $# -gt 0 ]; do
   case $1 in
     --part)
       case ${2:-} in
-        unit|lint|gradle|suite|docs|msrv) parts="$parts $2"; asked=1; shift 2 ;;
+        unit|lint|gradle|suite|docs|msrv)
+          case "$parts " in *" $2 "*) ;; *) parts="$parts $2" ;; esac
+          asked=1; shift 2 ;;
         *) echo "test.sh: --part is unit, lint, gradle, suite, docs or msrv, not '${2:-}'" >&2; exit 2 ;;
       esac ;;
     --together) together=1; shift ;;
@@ -200,6 +205,26 @@ run_part() (
   [ -z "${GITHUB_OUTPUT:-}" ] || [ -n "$no_run" ] || echo "$part=passed" >> "$GITHUB_OUTPUT"
 )
 
+# Stops process $1 and all it started.
+stop_tree() {
+  for child in $(ps -A -o pid= -o ppid= 2>/dev/null | awk -v of="$1" '$2 == of { print $1 }'); do
+    stop_tree "$child"
+  done
+  kill -TERM "$1" 2>/dev/null || :
+}
+
+# Ends the script with status $1, and the parts that run beside it.
+interrupted() {
+  trap '' INT TERM
+  for job in $running; do
+    stop_tree "${job#*:}"
+    echo "${job%:*}: stopped; its last lines:"
+    tail -n 5 "$work/${job%:*}.log" || :
+  done
+  wait
+  exit "$1"
+}
+
 failed=
 if [ -z "$together" ]; then
   for part in $parts; do
@@ -207,31 +232,54 @@ if [ -z "$together" ]; then
   done
 else
   # The parts are in the background, where Ctrl-C does not reach them.
-  trap 'trap "" TERM; kill -TERM 0; exit 130' INT TERM
+  trap 'interrupted 130' INT
+  trap 'interrupted 143' TERM
+  began=$(date +%s)
+  running=
   for part in $parts; do
     (
-      start=$(date +%s)
+      trap - INT TERM
       status=0
       run_part "$part" "$@" > "$work/$part.log" 2>&1 || status=$?
-      echo "$status $(($(date +%s) - start))" > "$work/$part.end"
+      echo "$status $(($(date +%s) - began))" > "$work/$part.end"
     ) &
+    running="$running $part:$!"
   done
-  wait
-  for part in $parts; do
-    read -r status seconds < "$work/$part.end"
-    if [ "$status" != 0 ]; then
-      failed="$failed $part"
-      continue
+  echo "side by side:$parts"
+  while [ -n "$running" ]; do
+    sleep 0.2
+    if [ -n "${GREENLIGHT_TEST_LIMIT:-}" ] && [ $(($(date +%s) - began)) -ge "$GREENLIGHT_TEST_LIMIT" ]; then
+      for job in $running; do
+        stop_tree "${job#*:}"
+        echo "== ${job%:*}: stopped, not done after $GREENLIGHT_TEST_LIMIT s" >> "$work/${job%:*}.log"
+      done
+      wait
     fi
-    [ -z "${GITHUB_ACTIONS:-}" ] || printf '::group::'
-    echo "$part: passed in $seconds s"
-    cat "$work/$part.log"
-    [ -z "${GITHUB_ACTIONS:-}" ] || echo '::endgroup::'
+    left=
+    for job in $running; do
+      part=${job%:*}
+      if kill -0 "${job#*:}" 2>/dev/null; then
+        left="$left $job"
+        continue
+      fi
+      # One that was killed has said nothing.
+      status= seconds=
+      read -r status seconds 2>/dev/null < "$work/$part.end" || :
+      if [ "$status" = 0 ]; then
+        [ -z "${GITHUB_ACTIONS:-}" ] || printf '::group::'
+        echo "$part: passed in $seconds s"
+        cat "$work/$part.log"
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo '::endgroup::'
+      else
+        failed="$failed $part"
+        echo "$part: FAILED after $(($(date +%s) - began)) s (its output follows when the others are done)"
+      fi
+    done
+    running=$left
   done
   for part in $failed; do
-    read -r status seconds < "$work/$part.end"
-    echo "$part: FAILED in $seconds s"
-    cat "$work/$part.log"
+    echo "$part: FAILED"
+    cat "$work/$part.log" || :
   done
 fi
 

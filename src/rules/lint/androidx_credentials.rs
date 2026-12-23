@@ -232,13 +232,15 @@ fn class_of(cx: &mut Typed, e: u32) -> Option<(String, bool)> {
     let Ty::Class { fq, .. } = &t else { return None };
     let before = smart_casts::checked(cx, e);
     for c in &before {
-        // Said of another value, or no news.
-        let news = smart_casts::overlap(cx, &declared, &c.value) && smart_casts::overlap(cx, &declared, &c.ty);
+        // Said of another value, or no news. The compiler goes by a cast that cannot succeed too.
+        let same = ty::fq_of(&declared).is_some() && ty::fq_of(&declared) == ty::fq_of(&c.value);
+        let news = smart_casts::overlap(cx, &declared, &c.value) && (same || smart_casts::overlap(cx, &declared, &c.ty));
         if news && ty::fq_of(&c.ty).is_none_or(|checked| inherits(cx, fq, checked) != Some(true)) {
             return None;
         }
     }
-    if smart_casts::may_be_retyped(cx, e, Some(e), &before) || inherits(cx, fq, CONTEXT) != Some(true) {
+    let news = smart_casts::may_be_retyped(cx, e, Some(e), &before) || smart_casts::may_be_assigned(cx, e, e) || smart_casts::may_be_null(cx, e, e);
+    if news || inherits(cx, fq, CONTEXT) != Some(true) {
         return None;
     }
     let mutable = inherits(cx, fq, MUTABLE)?;

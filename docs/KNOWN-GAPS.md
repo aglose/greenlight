@@ -407,7 +407,7 @@ does not compile). Left to lint:
 
 ## credentials' check (`androidx_credentials.rs`)
 
-`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 302 of 391
+`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 391 of 541
 findings of `tests/fixtures/lint-types/androidx_credentials/*`, none extra. The `Async` functions of
 `CredentialManager` are not reported, because lint does not either: the library's class file has no
 parameter names for its abstract methods. androidx's main branch leaves out backup agents and
@@ -421,8 +421,15 @@ requests with restore credentials only, which no released lint.jar does. Left to
 - **A context typed by a type parameter** (`<T : Context>`), destructured, or returned by a function
   the resolver does not infer a type for (`run { activity }`), and a local class.
 - **Smart casts** where the code before checks the context for a type that the resolver does not say
-  it has: `c is Runnable`, `when { c is A -> … else -> … }`, an early return
-  (`smart_casts.rs`; see navigation-compose above).
+  it has: `c is Runnable`, `when { c is A -> … else -> … }`, an early return, or gives the variable
+  the value of an `if`, a `?:`, an operator (`c += x`, `c++`) or an object expression
+  (`smart_casts.rs`; see navigation-compose above). The same for `(c ?: x).also { … }` and
+  `requireNotNull(c)` after a comparison of `c` with `null`.
+- **What a lambda gets from a getter read by its bare name** (`activity?.let { … }` in a fragment, of
+  `getActivity()`): the resolver does not type it. `requireActivity()` and `val a = activity ?: return`
+  are reported.
+- **`super.getCredential(…)`**, a manager of a type parameter's type, a context parameter
+  (`context(c: Context)`), and `field` or the value in an accessor.
 - **A `@JvmField` property of another file**, or a constructor's property with a default: lint goes by
   its initializer, which is not at hand (and which lint does not have of another module's).
 - **A context the resolver has no certain type for**: a type parameter with several or open bounds

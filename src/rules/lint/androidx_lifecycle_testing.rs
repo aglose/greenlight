@@ -419,7 +419,7 @@ fn sets_current_state(cx: &mut Typed, body: u32) -> bool {
         return false;
     }
     let checked = smart_casts::checked(cx, last);
-    !smart_casts::may_be_retyped(cx, last, Some(last), &checked)
+    !smart_casts::may_be_retyped(cx, last, Some(last), &checked) && !smart_casts::may_be_assigned(cx, last, last)
 }
 
 impl LintCheck for Check {

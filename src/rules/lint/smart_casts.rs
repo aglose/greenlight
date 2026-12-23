@@ -13,7 +13,7 @@ use crate::kotlin::{KtFile, K, T};
 use crate::rules::psi;
 use crate::sem::infer::{Cand, Qual, Val};
 use crate::sem::stub::{flag, DeclKind};
-use crate::sem::ty::{self, Ty, Variance};
+use crate::sem::ty::{self, Null, Ty, Variance};
 use crate::sem::{name_str, Cls, Level, Sig, SigKind};
 
 /// A place that says a value has another type than its declared one.
@@ -41,6 +41,17 @@ fn root(f: &KtFile, at: u32) -> u32 {
     root
 }
 
+/// The value a condition of `when (value) { … }` is about.
+fn subject(f: &KtFile, condition: u32) -> Option<u32> {
+    let tree = f.tree;
+    let first = tree.parent_of(condition).and_then(|entry| tree.parent_of(entry)).and_then(|when| tree.first_child(when))?;
+    match tree.k(first) {
+        K::WhenEntry => None,
+        K::Property => psi::initializer(f, first),
+        _ => Some(first),
+    }
+}
+
 /// What the code before `at` says of values, in `root` around it: it asks for a type with `is`,
 /// casts to one with `as` or `as?`, compares with `==` or `===`, assigns, or calls a function with
 /// a contract. A type's arguments are types of values it leads to.
@@ -55,20 +66,11 @@ pub fn checked(cx: &mut Typed, at: u32) -> Vec<Checked> {
         let n = if tree.k(n) == K::Annotated { tree.last_child(n).unwrap_or(n) } else { n };
         matches!(tree.k(n), K::Lambda | K::ObjectLiteral)
     };
-    // The value a condition of `when (value) { … }` is about.
-    let subject = |condition: u32| {
-        let first = tree.parent_of(condition).and_then(|entry| tree.parent_of(entry)).and_then(|when| tree.first_child(when))?;
-        match tree.k(first) {
-            K::WhenEntry => None,
-            K::Property => psi::initializer(f, first),
-            _ => Some(first),
-        }
-    };
     let mut out = Vec::new();
     for n in tree.descendants(root).take_while(|&n| n < at) {
         let sides = match tree.k(n) {
             K::IsExpr | K::BinaryWithType | K::WhenConditionIsPattern => {
-                let value = if tree.k(n) == K::WhenConditionIsPattern { subject(n) } else { tree.first_child(n) };
+                let value = if tree.k(n) == K::WhenConditionIsPattern { subject(f, n) } else { tree.first_child(n) };
                 if value.is_some_and(is_new) {
                     continue;
                 }
@@ -92,7 +94,7 @@ pub fn checked(cx: &mut Typed, at: u32) -> Vec<Checked> {
                 continue;
             }
             K::Binary if matches!(f.op_kind(n), T::EqEq | T::EqEqEq | T::ExclEq | T::ExclEqEq | T::Eq) => (tree.first_child(n), tree.last_child(n)),
-            K::WhenConditionExpr => (subject(n), tree.first_child(n)),
+            K::WhenConditionExpr => (subject(f, n), tree.first_child(n)),
             _ => continue,
         };
         let (Some(a), Some(b)) = sides else { continue };
@@ -288,6 +290,98 @@ pub fn may_be_retyped(cx: &mut Typed, at: u32, e: Option<u32>, checked: &[Checke
             }
             let (members, complete) = cx.sem.members(&c.ty, name);
             if !complete || members.iter().any(|m| ty::subst(&m.sig.ret, &m.env) != ty) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The two sides of a comparison or an assignment, and of a condition of a `when` with a subject.
+fn sides(f: &KtFile, n: u32) -> Option<(u32, u32)> {
+    let tree = f.tree;
+    match tree.k(n) {
+        K::Binary if matches!(f.op_kind(n), T::EqEq | T::EqEqEq | T::ExclEq | T::ExclEqEq | T::Eq) => Some((tree.first_child(n)?, tree.last_child(n)?)),
+        K::WhenConditionExpr => Some((subject(f, n)?, tree.first_child(n)?)),
+        _ => None,
+    }
+}
+
+/// Whether the type of `e` at `at` may go by a value the code before gives a variable, or compares
+/// one with, that `checked` leaves out: the one of an `if`, an operator or an object expression
+/// (`c = a + b`, `c += b`, `c++`).
+pub fn may_be_assigned(cx: &mut Typed, at: u32, e: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let is_open = |n: u32| {
+        let kind = tree.k(psi::deparenthesize(f, n));
+        matches!(kind, K::ObjectLiteral | K::If | K::When | K::Try | K::Annotated | K::Labeled | K::Binary | K::Prefix | K::ArrayAccess)
+    };
+    let mut names = Vec::new();
+    for n in tree.descendants(root(f, at)).take_while(|&n| n < at) {
+        let variable = match tree.k(n) {
+            K::Binary if matches!(f.op_kind(n), T::PlusEq | T::MinusEq | T::MulEq | T::DivEq | T::PercEq) => tree.first_child(n),
+            K::Prefix if matches!(f.op_kind(n), T::PlusPlus | T::MinusMinus) => tree.last_child(n),
+            K::Postfix if matches!(f.op_kind(n), T::PlusPlus | T::MinusMinus) => tree.first_child(n),
+            _ => sides(f, n).and_then(|(a, b)| if is_open(b) { Some(a) } else { is_open(a).then_some(b) }),
+        };
+        let Some(variable) = variable else { continue };
+        let variable = psi::deparenthesize(f, variable);
+        let name = psi::qualified_parts(f, variable).map_or(variable, |(_, selector)| selector);
+        // Of what is assigned to, only a local variable has a smart cast.
+        let compared = tree.k(n) == K::WhenConditionExpr || (tree.k(n) == K::Binary && matches!(f.op_kind(n), T::EqEq | T::EqEqEq | T::ExclEq | T::ExclEqEq));
+        if tree.k(name) == K::NameRef && (compared || (name == variable && matches!(cx.sem.resolve_value(name, f.text(name)), Val::Local(_)))) {
+            names.push(name_str(f.text(name)));
+        }
+    }
+    !names.is_empty() && names_behind(cx, at, Some(e)).into_iter().any(|n| names.contains(&name_str(f.text(n))))
+}
+
+/// Whether the type of `e` at `at` may go by a value the code before says is `null`: there, `x ?: y`
+/// is of the type of `y` alone, and `x!!` and `requireNotNull(x)` are a `Nothing`; as is an `x` that
+/// never is.
+pub fn may_be_null(cx: &mut Typed, at: u32, e: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let is_null = |n: u32| tree.k(psi::deparenthesize(f, n)) == K::Null;
+    let compared = tree.descendants(root(f, at)).take_while(|&n| n < at).filter_map(|n| sides(f, n));
+    let nulls: Vec<u32> = compared.filter_map(|(a, b)| if is_null(b) { Some(a) } else { is_null(a).then_some(b) }).collect();
+    if nulls.is_empty() {
+        return false;
+    }
+    for n in names_behind(cx, at, Some(e)) {
+        let mut operand = n;
+        while let Some(p) = tree.parent_of(operand) {
+            let whole = matches!(tree.k(p), K::DotQualified | K::SafeQualified) && tree.last_child(p) == Some(operand);
+            if !whole && tree.k(p) != K::Parenthesized {
+                break;
+            }
+            operand = p;
+        }
+        let Some(p) = tree.parent_of(operand) else { continue };
+        let decides = match tree.k(p) {
+            K::Binary => f.op_kind(p) == T::Elvis && tree.first_child(p) == Some(operand),
+            K::Postfix => f.op_kind(p) == T::ExclExcl,
+            K::ValueArgument => {
+                let call = std::iter::successors(Some(p), |&p| tree.parent_of(p)).find(|&p| tree.k(p) == K::Call);
+                call.is_some_and(|c| cx.sem.call_cands_rc(c).map_or(true, |c| c.iter().any(|c| !c.sig.tparams.is_empty())))
+            }
+            _ => false,
+        };
+        let value = psi::deparenthesize(f, operand);
+        // A `var` of a class has no smart cast.
+        let is_var = match psi::qualified_parts(f, value) {
+            Some((receiver, selector)) => tree.k(selector) == K::NameRef && cx.sem.selector_props(receiver, selector).is_ok_and(|s| s.iter().any(|s| s.flags & flag::VAR != 0)),
+            None => matches!(cx.sem.resolve_value(n, f.text(n)), Val::Member(m) if m.sig.flags & flag::VAR != 0),
+        };
+        if is_var {
+            continue;
+        }
+        let t = cx.sem.type_of(value);
+        for &null in &nulls {
+            let null = cx.sem.type_of(null);
+            let never = matches!(null, Ty::Class { null: Null::NotNull, .. }) && ty::fq_of(&null) == ty::fq_of(&t);
+            if never || (decides && overlap(cx, &t, &null)) {
                 return true;
             }
         }

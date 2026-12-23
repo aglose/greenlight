@@ -16,7 +16,8 @@
 # - A pull request saves its own, which its next pushes start from, if main has none that fits, or
 #   if the run was long all the same (it changes what most modules use). The rest save nothing: a
 #   state is 600 to 900 MB, of the 10 GB GitHub keeps for the repository.
-# - "Re-run jobs" on a pull request builds from scratch.
+# - "Re-run jobs" on a pull request builds from scratch, and saves that: if a state was what went
+#   wrong, the next push starts from the new one.
 # - The key has what decides whether rustc can use a state at all: the toolchain and the crate's
 #   version. With other flags (tools/ci/test.sh, [profile.dev]) it goes unused, and the next state
 #   saved fits again.
@@ -165,7 +166,7 @@ jobs:
             target/debug/incremental
             target/unit/debug/incremental
             target/msrv/x86_64-unknown-linux-gnu/debug/incremental
-          key: ${{ steps.state.outputs.key }}-${{ github.sha }}
+          key: ${{ steps.state.outputs.key }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Stop the Gradle daemon before its caches are saved
         if: contains(matrix.parts, 'gradle') && steps.gradle-home.outputs.cache-hit != 'true'
         run: $GREENLIGHT_TEST_GRADLE --stop

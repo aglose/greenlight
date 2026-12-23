@@ -1,19 +1,24 @@
 # What a pull request waits for. `test`, `linux-arm64` and `msrv` are required checks (and
 # `release-checks` of release.yml): renaming one of them blocks every pull request.
 #
-# tools/ci/test.sh's parts run in jobs side by side; `test` passes when all of them did, and
-# `linux-arm64` when those on arm64 did.
+# A pull request has one job, `test`, which runs everything at once (tools/ci/test.sh --together). As
+# jobs of their own the parts would each wait for a runner, and the slowest of those waits, then one
+# more for a job that only reads their results, took most of a pull request's time: the jobs of all
+# the account's repositories count towards one limit. For the same reason `linux-arm64` runs on main
+# only, and `msrv` and `release-checks` start only if there is something to say: a job skipped by its
+# `if` is a check that passed.
 #
-# Build state: all parts but `unit` start from rustc's incremental state of main
-# (target/debug/incremental, nothing else of target/), so a pull request compiles what it changes.
-# rustc checks that state against the sources' contents; Cargo's own records are not restored, so
-# nothing is taken as up to date by date.
+# Build state: the tests start from rustc's incremental state of main (`incremental` in the build
+# directories of `--together`, nothing else of target/), so a pull request compiles what it
+# changes. rustc checks that state against the sources' contents; Cargo's own records are not
+# restored, so nothing is taken as up to date by date.
 # - A run on main restores nothing and saves its state: it also tests a clean build of what was
 #   merged.
-# - A pull request whose build was long all the same (it changes what most modules use, or main has
-#   no state that fits) saves its own, which its next pushes start from. The rest save nothing: a
-#   state is 350 MB, of the 10 GB GitHub keeps for the repository.
-# - "Re-run jobs" on a pull request builds from scratch.
+# - A pull request saves its own, which its next pushes start from, if main has none that fits, or
+#   if the run was long all the same (it changes what most modules use). The rest save nothing: a
+#   state is 600 to 900 MB, of the 10 GB GitHub keeps for the repository.
+# - "Re-run jobs" on a pull request builds from scratch, and saves that: if a state was what went
+#   wrong, the next push starts from the new one.
 # - The key has what decides whether rustc can use a state at all: the toolchain and the crate's
 #   version. With other flags (tools/ci/test.sh, [profile.dev]) it goes unused, and the next state
 #   saved fits again.
@@ -34,238 +39,159 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tests:
-    name: tests (${{ matrix.part }})
-    strategy:
-      fail-fast: false  # every part's result from one run
-      matrix:
-        part: [unit, lint, suite]
+  # Everything, on x86_64. It takes the lint-type fixtures' Android SDK from the image, and
+  # tests/model_gradle.rs (`greenlight model` against real composite builds) needs nothing from the
+  # network but Gradle itself.
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      msrv: ${{ steps.run.outputs.msrv }}  # `passed` if it did
     env:
-      # Said outright: Cargo turns it off where CI is set. `unit` has no state to start from.
-      CARGO_INCREMENTAL: ${{ matrix.part == 'unit' && '0' || '1' }}
-      # No Android SDK is a failure here, not a skip.
-      GREENLIGHT_REQUIRE_LINT_CLASSPATH: 1
+      CARGO_INCREMENTAL: 1  # the default, but the build state depends on it
+      GREENLIGHT_REQUIRE_LINT_CLASSPATH: 1  # no Android SDK is a failure here, not a skip
+      GREENLIGHT_CI_JMOD: ${{ github.workspace }}/target/ci-libs/java.base.jmod
     steps:
-      - uses: actions/checkout@v7
-      # The JDK the type fixtures were recorded with: its java.base.jmod is one of the three
-      # libraries they read. setup-java sets JAVA_HOME, which tools/ci/classpath.sh reads.
-      - uses: actions/setup-java@v6
+      # `&name`: `linux-arm64` has the same step.
+      - &checkout
+        uses: actions/checkout@v7
+      # The jars (kotlin-stdlib, kotlinx-coroutines, and what the lint-type fixtures need) are fetched
+      # and checksummed by tools/ci/classpath.sh and tools/ci/lint-classpath.sh. Beside them is the
+      # java.base.jmod of the JDK the type fixtures were recorded with, all they need of a JDK.
+      - &libs
+        name: Libraries for the type fixtures
+        id: libs
+        uses: actions/cache@v6
+        with:
+          path: target/ci-libs
+          key: ci-libs-${{ runner.arch }}-temurin-21.0.6-${{ hashFiles('tools/ci/classpath.sha256', 'tools/ci/lint-classpath.sha256') }}
+      - &jdk
+        uses: actions/setup-java@v6
+        if: steps.libs.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           # Temurin 21.0.6+7. setup-java lists that build as 21.0.6+7.0.LTS and does not match
           # '21.0.6+7' against it; 21.0.6 has only this one build.
           java-version: '21.0.6'
-      # The jars (kotlin-stdlib, kotlinx-coroutines, and lint-types annotation jars) are fetched
-      # and checksummed by tools/ci/classpath.sh and tools/ci/lint-classpath.sh.
-      - name: Library jars for the type fixtures
-        uses: actions/cache@v6
-        with:
-          path: target/ci-libs
-          key: ci-libs-${{ hashFiles('tools/ci/classpath.sha256', 'tools/ci/lint-classpath.sha256') }}
-      - name: Ensure Android SDK platform 35 for lint-types fixtures
+      - &java-base
+        name: Keep the JDK's java.base with the libraries
+        if: steps.libs.outputs.cache-hit != 'true'
         run: |
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if [ ! -f "$SDK/platforms/android-35/android.jar" ]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null || true
-            "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35"
-          fi
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-      - name: Key of the build state
-        if: matrix.part != 'unit'
-        id: state
-        run: tools/ci/build-state-key.sh >> "$GITHUB_OUTPUT"
-      - name: Build state of main
-        if: matrix.part != 'unit' && github.event_name == 'pull_request' && github.run_attempt == 1
-        uses: actions/cache/restore@v6
-        with:
-          path: target/debug/incremental
-          key: ${{ steps.state.outputs.key }}-${{ github.sha }}
-          restore-keys: ${{ steps.state.outputs.key }}-
-      # With warnings as errors.
-      - name: Build
-        id: build
-        run: |
-          tools/ci/test.sh --no-run --part ${{ matrix.part }}
-          if [ $SECONDS -ge 60 ]; then echo "long=true" >> "$GITHUB_OUTPUT"; fi
-      # Of `suite`, for all of them: the library and the binary are built the same way in each. Before
-      # the tests, so that a push that fixes a failed one starts from it too.
-      - name: Save the build state
-        if: matrix.part == 'suite' && (github.event_name == 'push' || steps.build.outputs.long == 'true')
-        uses: actions/cache/save@v6
-        with:
-          path: target/debug/incremental
-          key: ${{ steps.state.outputs.key }}-${{ github.sha }}
-      - name: Test
-        run: tools/ci/test.sh --part ${{ matrix.part }}
-      # The crate's documented surface (src/lib.rs lists it) builds without a broken link.
-      - name: API docs
-        if: matrix.part == 'unit'
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked --no-deps
-
-  # tests/model_gradle.rs: `greenlight model` against real composite builds. Its projects need
-  # nothing from the network.
-  gradle:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      GRADLE_VERSION: '9.7.1'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21.0.6'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: ${{ env.GRADLE_VERSION }}
-          cache-disabled: true
-          add-job-summary: never
-      # What Gradle makes on its first use, most of these tests' time: its API jar and the compiled
-      # build scripts. The projects, and their configuration caches, are the tests' own temporary
-      # directories and are made anew.
-      - name: Gradle's API jar and compiled scripts
-        id: gradle-home
-        uses: actions/cache@v6
-        with:
-          path: ~/.gradle/caches
-          key: gradle-home-${{ env.GRADLE_VERSION }}-${{ hashFiles('src/model/*.gradle', 'tests/model_gradle.rs') }}
-          restore-keys: gradle-home-${{ env.GRADLE_VERSION }}-
-      - name: Key of the build state
-        id: state
-        run: tools/ci/build-state-key.sh >> "$GITHUB_OUTPUT"
-      - name: Build state of main
-        if: github.event_name == 'pull_request' && github.run_attempt == 1
-        uses: actions/cache/restore@v6
-        with:
-          path: target/debug/incremental
-          key: ${{ steps.state.outputs.key }}-${{ github.sha }}
-          restore-keys: ${{ steps.state.outputs.key }}-
-      - name: Build and test
-        env:
-          CARGO_INCREMENTAL: 1
-        run: GREENLIGHT_TEST_GRADLE=$(command -v gradle) tools/ci/test.sh --part gradle
-      - name: Stop the Gradle daemons before their caches are saved
-        if: steps.gradle-home.outputs.cache-hit != 'true'
-        run: gradle --stop
-
-  # The required check for the jobs above. The `if`, here and in `linux-arm64`: without it a failed
-  # part would skip this job, and a skipped required check counts as passed. Not `always()`: a run
-  # that a new push cancels would still wait for a runner for this job, and the new run for that.
-  test:
-    needs: [tests, gradle]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    steps:
-      - name: Every part passed
-        env:
-          RESULTS: ${{ needs.tests.result }} ${{ needs.gradle.result }}
-        run: |
-          echo "tests, gradle: $RESULTS"
-          test "$RESULTS" = "success success"
-
-  # The same on arm64 Linux, natively, on the runner the aarch64 release legs build on (the type
-  # fixtures against the aarch64 Temurin build included). The arm64 runner image has no Android SDK:
-  # unless one is there, tools/ci/test.sh skips the lint-type fixtures (as it does on Windows) and a
-  # notice says so; the x86_64 `tests` jobs run them.
-  tests-arm64:
-    name: tests-arm64 (${{ matrix.part }})
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [unit, suite]
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
-    env:
-      CARGO_INCREMENTAL: ${{ matrix.part == 'unit' && '0' || '1' }}
-      PARTS: ${{ matrix.part == 'unit' && '--part unit' || '--part lint --part suite' }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21.0.6'
-      - name: Library jars for the type fixtures
-        uses: actions/cache@v6
-        with:
-          path: target/ci-libs
-          key: ci-libs-arm64-${{ hashFiles('tools/ci/classpath.sha256', 'tools/ci/lint-classpath.sha256') }}
-      # The image ships rustup; install it only if a future image does not.
-      - name: Rust
+          mkdir -p target/ci-libs
+          cp "$JAVA_HOME/jmods/java.base.jmod" "$GREENLIGHT_CI_JMOD"
+      # The images ship rustup; install it only if a future image does not.
+      - &rust
+        name: Rust
         run: |
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
-      - name: Android SDK platform 35 for the lint-types fixtures, if the image has an SDK
+      # Without an SDK tools/ci/test.sh skips the lint-type fixtures, or fails where they are required.
+      - &android-sdk
+        name: Android SDK platform 35 for the lint-type fixtures, if the image has an SDK
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if [ -f "$SDK/platforms/android-35/android.jar" ]; then
-            echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          elif [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+          if [ ! -f "$SDK/platforms/android-35/android.jar" ] && [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null || true
             "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35"
-            echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          else
-            echo "::notice title=lint-types skipped on arm64::no Android SDK on this runner image: tools/ci/test.sh skips the lint-type fixtures (they run in the x86_64 job)"
           fi
+          if [ -f "$SDK/platforms/android-35/android.jar" ]; then
+            echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          elif [ -z "$GREENLIGHT_REQUIRE_LINT_CLASSPATH" ]; then
+            echo "::notice title=lint-types skipped on arm64::no Android SDK on this runner image: tools/ci/test.sh skips the lint-type fixtures (the job test runs them)"
+          fi
+      # Gradle itself and what it makes on its first use, most of its tests' time: its API jar and the
+      # compiled build scripts. The projects, and their configuration caches, are the tests' own
+      # temporary directories and are made anew.
+      - name: Gradle, its API jar and compiled scripts
+        id: gradle-home
+        uses: actions/cache@v6
+        with:
+          path: |
+            target/ci-gradle
+            ~/.gradle/caches
+          key: gradle-${{ runner.arch }}-${{ hashFiles('tools/ci/gradle.sh') }}-${{ hashFiles('src/model/*.gradle', 'tests/model_gradle.rs') }}
+          restore-keys: gradle-${{ runner.arch }}-${{ hashFiles('tools/ci/gradle.sh') }}-
+      - name: Gradle, on the image's JDK 21
+        run: |
+          launcher=$(tools/ci/gradle.sh)
+          echo "GREENLIGHT_TEST_GRADLE=$launcher" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=${JAVA_HOME_21_X64:?}" >> "$GITHUB_ENV"
       - name: Key of the build state
-        if: matrix.part != 'unit'
         id: state
         run: tools/ci/build-state-key.sh >> "$GITHUB_OUTPUT"
       - name: Build state of main
-        if: matrix.part != 'unit' && github.event_name == 'pull_request' && github.run_attempt == 1
+        id: restored
+        if: github.event_name == 'pull_request' && github.run_attempt == 1
         uses: actions/cache/restore@v6
         with:
-          path: target/debug/incremental
+          path: |
+            target/debug/incremental
+            target/unit/debug/incremental
+            target/msrv/x86_64-unknown-linux-gnu/debug/incremental
           key: ${{ steps.state.outputs.key }}-${{ github.sha }}
           restore-keys: ${{ steps.state.outputs.key }}-
-      - name: Build
-        id: build
+      # With warnings as errors. A push that fixes a failed test starts from this run's state too, so
+      # whether to save it is asked of the build alone: the binary is there once the library compiled.
+      - name: Build and test
+        id: run
+        env:
+          GREENLIGHT_TEST_LIMIT: 1200  # seconds, so within the job's timeout-minutes
+          RESTORED: ${{ steps.restored.outputs.cache-matched-key }}
         run: |
-          tools/ci/test.sh --no-run $PARTS
-          if [ $SECONDS -ge 60 ]; then echo "long=true" >> "$GITHUB_OUTPUT"; fi
+          status=0
+          tools/ci/test.sh --together --part suite --part lint --part unit --part gradle --part msrv --part docs || status=$?
+          if [ -x target/debug/greenlight ] && { [ -z "$RESTORED" ] || [ $SECONDS -ge 180 ]; }; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit $status
       - name: Save the build state
-        if: matrix.part != 'unit' && (github.event_name == 'push' || steps.build.outputs.long == 'true')
+        if: ${{ !cancelled() && steps.run.outputs.save == 'true' }}
         uses: actions/cache/save@v6
         with:
-          path: target/debug/incremental
-          key: ${{ steps.state.outputs.key }}-${{ github.sha }}
-      - name: Test
-        run: tools/ci/test.sh $PARTS
+          path: |
+            target/debug/incremental
+            target/unit/debug/incremental
+            target/msrv/x86_64-unknown-linux-gnu/debug/incremental
+          key: ${{ steps.state.outputs.key }}-${{ github.sha }}-${{ github.run_attempt }}
+      - name: Stop the Gradle daemon before its caches are saved
+        if: steps.gradle-home.outputs.cache-hit != 'true'
+        run: $GREENLIGHT_TEST_GRADLE --stop
 
-  # The required check for the arm64 jobs.
+  # The tests on arm64, natively, on the runner the aarch64 release legs build on (the type fixtures
+  # against the aarch64 Temurin build included). That image has no Android SDK, so test.sh skips the
+  # lint-type fixtures. On main only, so what fails on arm64 alone shows after the merge, and before a
+  # release: release.sh refuses to tag a commit that did not pass this. It saves no build state, as
+  # no pull request would read it.
   linux-arm64:
-    needs: tests-arm64
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: 0  # nothing reads the state
+      GREENLIGHT_CI_JMOD: ${{ github.workspace }}/target/ci-libs/java.base.jmod
     steps:
-      - name: Every part passed
+      - *checkout
+      - *libs
+      - *jdk
+      - *java-base
+      - *rust
+      - *android-sdk
+      - name: Build and test
         env:
-          RESULT: ${{ needs.tests-arm64.result }}
-        run: |
-          echo "tests-arm64: $RESULT"
-          test "$RESULT" = success
+          GREENLIGHT_TEST_LIMIT: 1200
+        run: tools/ci/test.sh --together --part suite --part lint --part unit
 
-  # The oldest toolchain the crate builds with, Cargo.toml's `rust-version`: everything, tests
-  # included, compiles there with warnings as errors.
+  # The check with the oldest toolchain (Cargo.toml's `rust-version`), if `test` does not say that it
+  # passed there: it failed, or that job did not get to it. The `if` has to say so itself: without
+  # one this job would be skipped, a required check that passed, when `test` fails.
   msrv:
+    needs: test
+    if: ${{ !cancelled() && needs.test.outputs.msrv != 'passed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Toolchain of Cargo.toml's rust-version
-        run: |
-          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
-          test -n "$msrv"
-          rustup toolchain install "$msrv" --profile minimal
-          echo "MSRV=$msrv" >> "$GITHUB_ENV"
       - name: Check every target
-        env:
-          RUSTFLAGS: -D warnings
-        run: cargo +"$MSRV" check --locked --all-targets
+        run: tools/ci/test.sh --part msrv

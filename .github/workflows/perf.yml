@@ -171,7 +171,7 @@ jobs:
           path: perf-bin/${{ steps.refs.outputs.head_sha }}
           key: perf-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.refs.outputs.toolchain }}-${{ steps.refs.outputs.head_sha }}
 
-      # The libraries the generated model points at, as ci.yml's `tests` job has them: the JDK's
+      # The libraries the generated model points at, as ci.yml's `test` job has them: the JDK's
       # java.base.jmod, android.jar of platform 35, and the checksummed Kotlin/AndroidX/Compose jars.
       - uses: actions/setup-java@v6
         with:

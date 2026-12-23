@@ -11,6 +11,8 @@ const BIN: &str = env!("CARGO_BIN_EXE_greenlight");
 
 #[path = "support/jar.rs"]
 mod jar_support;
+#[path = "support/no_types.rs"]
+mod no_types;
 
 fn run(args: &[&str]) -> Output {
     Command::new(BIN).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", "").output().expect("run greenlight")
@@ -363,47 +365,25 @@ fn no_types_never_adds_findings() {
     // rule it runs reports all it does with types: a rule with a part in the second pass is off
     // whole, never reporting from its first part alone.
     //
-    // The second pass has its libraries in a type fixture's run of its own rules, when CI's lists
-    // of them are at hand (`tools/ci/test.sh`). (Not with every rule on: reading that much of the
-    // libraries, unoptimized, takes minutes.)
-    let classpath = |var: &str| std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_file());
+    // The second pass has its libraries in a type fixture's run of its own rules, when CI's list
+    // of them is at hand (`tools/ci/test.sh`). (Not with every rule on: reading that much of the
+    // libraries, unoptimized, takes minutes.) `tests/lint_types.rs` does the same for its fixtures,
+    // whose libraries it has read.
+    let detekt_cp = std::env::var_os("GREENLIGHT_TEST_CLASSPATH").map(PathBuf::from).filter(|p| p.is_file());
     // What is read from the libraries is kept for the next fixture's run.
     let cache = temp_dir("no-types-sweep");
-    let detekt_cp = classpath("GREENLIGHT_TEST_CLASSPATH");
-    let lint_cp = classpath("GREENLIGHT_TEST_LINT_CLASSPATH").map(|p| std::fs::read_to_string(p).unwrap());
-    let lint_modules = greenlight::rules::lint::modules();
-    let every_rule = || vec!["--all-rules".to_string(), "--ktlint".to_string()];
     // Each fixture, with the flags of each pair of runs (with types and without) over it.
     let mut cases: Vec<(PathBuf, Vec<Vec<String>>)> = Vec::new();
     for kind in ["types", "lint-types", "lint", "detekt"] {
         let found = fixture_cases(kind);
         assert!(!found.is_empty(), "no fixture under tests/fixtures/{kind}");
         for f in found {
-            let mut runs = vec![every_rule()];
-            let name = |p: &Path| p.file_name().unwrap().to_string_lossy().into_owned();
-            match kind {
-                // tests/fixtures/types/<Rule>: that rule, with kotlin-stdlib, kotlinx-coroutines
-                // and java.base.
-                "types" => {
-                    if let Some(cp) = &detekt_cp {
-                        runs.push(vec!["--only".into(), name(&f), "--classpath".into(), s(cp).into()]);
-                    }
-                }
-                // tests/fixtures/lint-types/<module>/<case>: the module's issues, with android.jar,
-                // kotlin-stdlib and the libraries `requires.txt` names (as `tests/lint_types.rs`).
-                "lint-types" => {
-                    let module = name(f.parent().unwrap());
-                    let issues = lint_modules.iter().find(|(m, _, _)| *m == module).map(|(_, issues, _)| issues.iter().map(|i| i.id).collect::<Vec<_>>().join(","));
-                    if let (Some(all), Some(issues)) = (&lint_cp, issues) {
-                        let requires = std::fs::read_to_string(f.join("requires.txt")).unwrap_or_default();
-                        let wanted = |n: &str| n == "android.jar" || n.starts_with("kotlin-stdlib") || requires.lines().map(str::trim).any(|r| !r.is_empty() && n.starts_with(r));
-                        let libs: Vec<&str> = all.lines().map(str::trim).filter(|l| Path::new(l).file_name().is_some_and(|n| wanted(&n.to_string_lossy()))).collect();
-                        let list = cache.join(format!("classpath-{}.txt", cases.len()));
-                        std::fs::write(&list, libs.join("\n")).unwrap();
-                        runs.push(vec!["--only".into(), issues, "--classpath".into(), s(&list).into()]);
-                    }
-                }
-                _ => {}
+            let mut runs = vec![vec!["--all-rules".to_string(), "--ktlint".to_string()]];
+            // tests/fixtures/types/<Rule>: that rule, with kotlin-stdlib, kotlinx-coroutines and
+            // java.base.
+            if let ("types", Some(cp)) = (kind, &detekt_cp) {
+                let rule = f.file_name().unwrap().to_string_lossy().into_owned();
+                runs.push(vec!["--only".into(), rule, "--classpath".into(), s(cp).into()]);
             }
             cases.push((f, runs));
         }
@@ -440,14 +420,7 @@ fn no_types_never_adds_findings() {
                         let (all, fast) = (lines(&all), lines(&fast));
                         all_n += all.len();
                         fast_n += fast.len();
-                        for l in fast.iter().filter(|l| all.binary_search(l).is_err()) {
-                            failures.push(format!("{}: --no-types reported what the run with types does not: {l}", at));
-                        }
-                        let rule = |l: &String| l.rsplit_once(" [").map(|(_, r)| r.to_string());
-                        let on: std::collections::HashSet<String> = fast.iter().filter_map(rule).collect();
-                        for l in all.iter().filter(|l| rule(l).is_some_and(|r| on.contains(&r)) && fast.binary_search(l).is_err()) {
-                            failures.push(format!("{}: --no-types missed a finding of a rule it ran: {l}", at));
-                        }
+                        failures.extend(no_types::broken_promises(&at, &all, &fast, |l| l.rsplit_once(" [").map(|(_, rule)| rule)));
                     }
                     (all_n, fast_n, failures)
                 })

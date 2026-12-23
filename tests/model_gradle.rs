@@ -195,19 +195,22 @@ fn model_of_a_composite_build_with_missing_transitive_dependency_isolates_failur
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// For a JVM that lives for seconds: compile quickly, not well. It halves Gradle's CPU time here.
+const JVM: &str = "-Xmx512m -XX:TieredStopAtLevel=1 -XX:+UseSerialGC";
+
 /// ROOT's `gradle.properties`: the configuration cache on, configure-on-demand COD, and Isolated
 /// Projects on, as Element X has them (`model` turns Isolated Projects off for its own run).
 fn write_properties(root: &Path, cod: &str) {
     write(
         root,
         "gradle.properties",
-        &format!("org.gradle.configuration-cache=true\norg.gradle.configureondemand={cod}\norg.gradle.unsafe.isolated-projects=true\n"),
+        &format!("org.gradle.jvmargs={JVM}\norg.gradle.configuration-cache=true\norg.gradle.configureondemand={cod}\norg.gradle.unsafe.isolated-projects=true\n"),
     );
 }
 
 fn run_model(root: &Path, gradle: &Path, flag: Option<&str>) -> std::process::Output {
     let mut cmd = Command::new(BIN);
-    cmd.arg("model").arg(root).arg("--gradlew").arg(gradle).arg("--quiet");
+    cmd.arg("model").arg(root).arg("--gradlew").arg(gradle).arg("--quiet").env("GRADLE_OPTS", JVM);
     if let Some(flag) = flag {
         cmd.arg(flag);
     }

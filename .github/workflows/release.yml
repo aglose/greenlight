@@ -34,8 +34,8 @@
 # - Pull requests build and check every leg (no release) when they change what a release
 #   is built from or ships (`changes` decides): this file, tools/release/, Cargo.toml/Cargo.lock,
 #   build.rs, src/plugin.rs (the platform loaders), packaging/, scripts/install.sh, scripts/install.ps1.
-#   `release-checks` passes when every job that ran passed, so it can be a required check; a path
-#   filter on the workflow would leave it pending for ever on the pull requests it skips.
+#   `release-checks` passes (it is skipped) unless one of those jobs did not, so it can be a required
+#   check; a path filter on the workflow would leave it pending for ever on the pull requests it skips.
 #   Those builds are unoptimized (`quick` below), a fifth of the time of the fat-LTO ones: what the
 #   legs check of a pull request (that each target compiles and links, against which glibc or none,
 #   and that the archive runs as installed and in clean containers) does not depend on optimization.
@@ -109,10 +109,16 @@ jobs:
       quick: ${{ steps.diff.outputs.quick }}
       built: ${{ steps.diff.outputs.built }}
     steps:
-      # The whole history only for a pull request, whose changes are read from it.
+      # The whole history only for a pull request, whose changes are read from it. Of the files, those
+      # the next step uses: without the rest, neither the fetch nor the checkout takes long (git
+      # fetches another commit's Cargo.toml when it is asked for).
       - uses: actions/checkout@v7
         with:
           fetch-depth: ${{ github.event_name != 'pull_request' && 1 || 0 }}
+          sparse-checkout: |
+            /Cargo.toml
+            /tools/release/
+          sparse-checkout-cone-mode: false
       - id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -232,21 +238,23 @@ jobs:
           # A release's outlast the 30 days a tag's `draft` can wait for its approval.
           retention-days: ${{ needs.changes.outputs.quick == 'true' && 7 || 35 }}
 
-  # For a required check: passes when `changes` passed and every leg it chose passed (skipped
-  # counts as passed).
+  # A required check. It runs, and fails, unless `changes` passed and every leg it chose did (none
+  # counts as passed); when they did it is skipped, which GitHub counts as passed: to say so it
+  # would wait for a runner of its own.
   release-checks:
     needs: [changes, build]
-    if: ${{ !cancelled() && github.event_name != 'release' }}
+    if: >-
+      ${{ !cancelled() && github.event_name != 'release' &&
+      !(needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.build.result)) }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
-      - name: Every release check that ran passed
+      - name: What did not pass
         env:
           RESULTS: ${{ needs.changes.result }} ${{ needs.build.result }}
         run: |
           echo "changes, build: $RESULTS"
-          test "${{ needs.changes.result }}" = success
-          for r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done
+          exit 1
 
   # Once every leg passed, in this run or in the one that built the same files (`built`): the draft
   # release, its checksums and the provenance attestation.

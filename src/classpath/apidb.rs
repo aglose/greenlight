@@ -25,8 +25,9 @@
 //! 256 buckets); a class is then two small reads, its bucket and its own record, each with a
 //! checksum, and a member a search by halves in the class's table of members, twenty bytes a
 //! step, each entry with a check of its own (a class asked about often has its table read
-//! whole). Without a cache directory the XML is compiled in memory on the first question, and
-//! answered from the same bytes by the same code. A run that asks nothing reads nothing.
+//! whole). Without a cache directory the XML is compiled in memory on the first question, once for
+//! all the databases of a process, and answered from the same bytes by the same code. A run that
+//! asks nothing reads nothing.
 
 use super::hash;
 use std::collections::HashMap;
@@ -768,7 +769,7 @@ fn compile(xml: &str, key: &[u8]) -> Option<Vec<u8>> {
 
 /// Where the compiled bytes are.
 enum Bytes {
-    Mem(Vec<u8>),
+    Mem(Arc<Vec<u8>>),
     File(Mutex<File>),
 }
 
@@ -1016,7 +1017,7 @@ pub struct ApiDb {
     xml: PathBuf,
     cache_dir: Option<PathBuf>,
     open: OnceLock<Option<Open>>,
-    /// Bytes read from a compiled file, and whether this run compiled the XML.
+    /// Bytes read from a compiled file, and whether this database compiled the XML.
     read: std::sync::atomic::AtomicU64,
     compiled: std::sync::atomic::AtomicBool,
 }
@@ -1041,10 +1042,34 @@ impl ApiDb {
         compile(&String::from_utf8_lossy(&xml), key)
     }
 
+    /// The XML compiled in memory, for a run that keeps nothing. The last one made stays, for the
+    /// other databases of this process, as long as the file is what it was made from. (A file
+    /// written just before could change and look the same: that one is not kept.)
+    fn compile_in_memory(&self) -> Option<Arc<Vec<u8>>> {
+        use super::cached::{now_secs, FileStamp};
+        type Made = (PathBuf, FileStamp, Arc<Vec<u8>>);
+        static LAST: Mutex<Option<Made>> = Mutex::new(None);
+        // Held while one is made, so that it is made once.
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        // Without a stamp (a file dated before 1970, say) nothing tells whether it changed.
+        let Some(stamp) = FileStamp::of(&self.xml) else { return self.compile_now(b"").map(Arc::new) };
+        if let Some((xml, of, image)) = &*last {
+            if *xml == self.xml && *of == stamp {
+                return Some(image.clone());
+            }
+        }
+        let read_at = now_secs();
+        let image = Arc::new(self.compile_now(b"")?);
+        if !stamp.is_racy(read_at) {
+            *last = Some((self.xml.clone(), stamp, image.clone()));
+        }
+        Some(image)
+    }
+
     fn open(&self) -> Option<&Open> {
         self.open
             .get_or_init(|| {
-                let Some(dir) = &self.cache_dir else { return Open::new(Bytes::Mem(self.compile_now(b"")?), b"", &self.read) };
+                let Some(dir) = &self.cache_dir else { return Open::new(Bytes::Mem(self.compile_in_memory()?), b"", &self.read) };
                 // The file is for this XML's verified content and this build of the program,
                 // relocatable across SDK homes while keeping a cheap local fast-path.
                 let digest = super::cached::single_file_verified_digest(dir, "api", &self.xml)?;
@@ -1063,7 +1088,7 @@ impl ApiDb {
                         let _ = std::fs::remove_file(&tmp);
                     }
                 }
-                Open::new(Bytes::Mem(image), &key, &self.read)
+                Open::new(Bytes::Mem(Arc::new(image)), &key, &self.read)
             })
             .as_ref()
     }
@@ -1144,7 +1169,8 @@ impl ApiDb {
         self.open().map_or(&[], |o| &o.sdks)
     }
 
-    /// Bytes read from the compiled file so far, and whether this run compiled the XML.
+    /// Bytes read from the compiled file so far, and whether this database compiled the XML: not if
+    /// a kept file, or what another database of the process compiled, had the answers.
     pub fn stats(&self) -> (u64, bool) {
         (self.read.load(std::sync::atomic::Ordering::Relaxed), self.compiled.load(std::sync::atomic::Ordering::Relaxed))
     }

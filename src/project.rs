@@ -7,7 +7,7 @@
 //! size of the facts, not of the project.
 
 use crate::engine::{FileKind, Finding, SourceFile};
-use crate::rules::lint::gradle::java_level::{java_levels, JavaLevels};
+use crate::rules::lint::gradle::java_level::{java_levels, may_stop_lint, may_turn_off, JavaLevels};
 use crate::rules::{Fact, FactBuf, IdHash, RuleMeta, Severity, Str, CORE};
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -901,6 +901,9 @@ pub struct UnreadBuild {
     pub manifests: bool,
     /// The Java levels set in the same, a catalog's versions unread.
     pub java_levels: JavaLevels,
+    /// What may keep lint from running in a module, and options of lint's, in the same.
+    pub stops_lint: bool,
+    pub lint_options: bool,
 }
 
 /// Whether an external library may name `android.hardware.type.watch` in its manifest, by its
@@ -981,6 +984,8 @@ impl UnreadBuild {
                     found.variants |= shared && VARIANT_CHOICES.iter().any(|w| text.contains(w));
                     if shared {
                         found.java_levels = found.java_levels.and(java_levels(&text, |_| None));
+                        found.stops_lint |= may_stop_lint(&text);
+                        found.lint_options |= may_turn_off(&text);
                         // Other sources and scripts, which are not looked for.
                         found.java_levels.unread |= build && ["srcDir", "SrcDir", "apply(from", "apply from", "\"from\""].iter().any(|w| text.contains(w));
                     }

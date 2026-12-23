@@ -128,6 +128,18 @@ pub(super) fn check(p: &Project, out: &mut ProjectSink, runs_lint: impl Fn(&&Fac
 /// its script's.
 fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
     let Some(dir) = p.modules.get(module as usize) else { return false };
+    let unread = p.unread_build();
+    // The scripts that may set the module up: its own, the root project's, and any that reaches into
+    // other projects.
+    let mut scripts: Vec<(bool, String)> = Vec::new();
+    for other in p.modules.iter().map(String::as_str).chain([""]) {
+        let its = other == dir || other.is_empty();
+        let texts = super::scripts(p, other).map(|text| crate::rulesrc::modules::strip_comments(&String::from_utf8_lossy(&text)));
+        scripts.extend(texts.filter(|text| its || configures_others(text.as_bytes())).map(|text| (its, text)));
+    }
+    if unread.stops_lint || scripts.iter().any(|(_, text)| may_stop_lint(text)) {
+        return false;
+    }
     if !p.stale_modules.contains(dir) {
         if let Some(level) = p.model.as_deref().and_then(|m| m.find_module(dir)).and_then(|m| m.java_source) {
             return (8..=NEWEST).contains(&level);
@@ -140,23 +152,18 @@ fn is_java_8(p: &Project, module: u32, flags: u64) -> bool {
     if p.root.join(dir).join("build.gradle").is_file() || !project_dirs(&String::from_utf8_lossy(&settings)).is_some_and(|dirs| dirs.contains(dir)) {
         return false;
     }
-    if super::target_sdk::reaches_outside(&settings) || has_libraries(&settings) {
+    if unread.lint_options || super::target_sdk::reaches_outside(&settings) || has_libraries(&settings) {
         return false;
     }
     // The settings can give the catalog other versions.
     let catalog = p.version_catalog().filter(|_| !contains(&settings, b"ersionCatalogs"));
     let version = |alias: &str| catalog.and_then(|c| super::plain_version(c, alias));
-    // Its own script, the root project's, and any that reaches into other projects.
-    let mut all = p.unread_build().java_levels;
-    for other in p.modules.iter().map(String::as_str).chain([""]) {
-        let its = other == dir || other.is_empty();
-        for text in super::scripts(p, other).filter(|text| its || configures_others(text)) {
-            let script = String::from_utf8_lossy(&text);
-            if super::target_sdk::may_apply_another(&text) || its && (!knows_plugins(&script) || has_libraries(&text)) {
-                return false;
-            }
-            all = all.and(java_levels(&script, version));
+    let mut all = unread.java_levels;
+    for (its, text) in &scripts {
+        if super::target_sdk::may_apply_another(text.as_bytes()) || *its && (!knows_plugins(text) || has_libraries(text.as_bytes())) || may_turn_off(text) {
+            return false;
         }
+        all = all.and(java_levels(text, version));
     }
     let plugins = |m: usize| p.module_info.get(m).map_or(&[][..], |info| &info.plugins);
     let own = plugins(module as usize);
@@ -179,11 +186,10 @@ fn is_known_plugin(id: &str) -> bool {
     super::target_sdk::is_known_plugin(id) || JAVA_PLUGINS.contains(&id)
 }
 
-/// Whether each statement of a build script's `plugins { }` says which plugin it applies, as the
+/// Whether each statement of a build script's `plugins { }` (its comments taken out) says which plugin it applies, as the
 /// engine reads them (`ModuleInfo::plugins`), or is one of Gradle's Java plugins by its name.
 fn knows_plugins(script: &str) -> bool {
-    let script = crate::rulesrc::modules::strip_comments(script);
-    let Some(statements) = statements(&script) else { return false };
+    let Some(statements) = statements(script) else { return false };
     // `@Suppress("X") plugins { … }`.
     if statements.iter().any(|s| s.starts_with('@') && s.contains("plugins")) {
         return false;
@@ -210,6 +216,11 @@ fn project_dirs(settings: &str) -> Option<Vec<String>> {
     let settings = crate::rulesrc::modules::strip_comments(settings);
     let mut includes = String::new();
     for s in statements(&settings)? {
+        // `@Suppress("UnstableApiUsage")`, mostly before `dependencyResolutionManagement { … }`.
+        let s = s.strip_prefix("@Suppress(\"").and_then(|s| s.split_once("\")")).map_or(s, |(_, s)| s.trim_start());
+        if s.is_empty() {
+            continue;
+        }
         let moves = || s.starts_with("project(\"") && s.contains(").projectDir = file(\"") && s.ends_with("\")") && s.matches('"').count() == 4;
         if s.strip_prefix("include").is_some_and(|rest| rest.starts_with([' ', '('])) || moves() {
             includes.push_str(s);
@@ -231,7 +242,9 @@ fn project_dirs(settings: &str) -> Option<Vec<String>> {
 
 /// What is in the braces of the statement `name { … }`.
 fn block<'s>(statement: &'s str, name: &str) -> Option<&'s str> {
-    statement.strip_prefix(name)?.trim_start().strip_prefix('{')?.strip_suffix('}')
+    let inside = statement.strip_prefix(name)?.trim_start().strip_prefix('{')?.strip_suffix('}')?;
+    // Not `name { }.also { … }`.
+    statements(inside).is_some().then_some(inside)
 }
 
 /// The statements of a script or block (its comments taken out), each up to the line end or `;` that
@@ -280,8 +293,8 @@ fn statements(script: &str) -> Option<Vec<&str>> {
     (quote.is_none() && open.is_empty() && start >= script.len()).then_some(statements)
 }
 
-/// Whether a build script may set up projects other than its own: it says more of projects than
-/// dependencies on them, `implementation(project(":x"))`.
+/// Whether a build script (its comments taken out) may set up projects other than its own: it says more of projects than
+/// dependencies on them, `implementation(project(":x"))`, and the `targetProjectPath` of a module of tests.
 fn configures_others(script: &[u8]) -> bool {
     const NAMES: &[&[u8]] = &[b"parent", b"Parent", b"istener", b"valuationDependsOn", b"getGradle", b"configure("];
     const DEPENDENCIES: &[&[u8]] =
@@ -294,7 +307,29 @@ fn configures_others(script: &[u8]) -> bool {
     let mut projects = super::target_sdk::words(script, b"roject").map(|end| end - b"roject".len());
     // `gradle.allprojects { … }`, not `org.gradle.api.JavaVersion`.
     let mut gradle = super::target_sdk::words(script, b"gradle.").map(|end| &script[..end - b"gradle.".len()]);
-    NAMES.iter().any(|name| contains(script, name)) || gradle.any(|before| !before.ends_with(b"org.")) || projects.any(|at| at == 0 || !is_dependency(at - 1))
+    NAMES.iter().any(|name| contains(script, name)) || gradle.any(|before| !before.ends_with(b"org.")) || projects.any(|at| at == 0 || !script[..at].ends_with(b"targetP") && !is_dependency(at - 1))
+}
+
+/// Whether a file of the build may keep lint from running in a module: by its variants, or its tasks.
+pub fn may_stop_lint(text: &str) -> bool {
+    ["beforeVariants", "variantFilter", "enabled = false", "enabled=false", "setEnabled(", "onlyIf"].iter().any(|name| text.contains(name))
+}
+
+/// Whether a file of the build may turn an issue off elsewhere than by literals in the script's own
+/// `lint { }`, which the engine reads.
+pub fn may_turn_off(text: &str) -> bool {
+    const OPTIONS: &[&str] = &["checkOnly", "disable", "lintConfig"];
+    let sets_options = |s: &str| OPTIONS.iter().any(|name| s.contains(name));
+    // `disable += setOf("X")`, not `disable += off`.
+    let is_literal = |mut value: &str| {
+        while let Some(rest) = [" ", "\n", "\r", "\t", "+=", "=", "(", ".", "addAll", "add", "listOf", "setOf", "rootProject", "file"].iter().find_map(|s| value.strip_prefix(s)) {
+            value = rest;
+        }
+        value.starts_with('"')
+    };
+    let is_own = |s: &str| block(s, "android").or_else(|| block(s, "lint")).is_some_and(|s| OPTIONS.iter().all(|name| s.match_indices(name).all(|(at, _)| is_literal(&s[at + name.len()..]))));
+    let elsewhere = || statements(&crate::rulesrc::modules::strip_comments(text)).is_none_or(|all| all.iter().any(|s| sets_options(s) && !is_own(s)));
+    sets_options(text) && elsewhere()
 }
 
 /// Whether a script puts a library on the classpath of the build whose functions may set a level.
@@ -447,6 +482,7 @@ mod tests {
             "import org.gradle.api.initialization.resolve.RepositoriesMode\npluginManagement {\n    includeBuild(\"logic\")\n}\ninclude(\":app\")",
             "plugins {\n    id(\"com.gradle.develocity\") version \"4.0\"\n    id 'com.android.settings'\n}\nenableFeaturePreview(\"X\")\ninclude(\":app\")",
             "include(\":a:b\")\nproject(\":a:b\").projectDir = file(\"app\")",
+            "@Suppress(\"UnstableApiUsage\")\ndependencyResolutionManagement {\n}\n@Suppress(\"X\") buildCache { }\ninclude(\":app\")",
             "include(\":app:lib\")",
         ] {
             assert!(project_dirs(s).is_some_and(|dirs| dirs.iter().any(|d| d == "app")), "{s}");
@@ -474,6 +510,7 @@ mod tests {
             "include(\":app\")\nrootProject.children.forEach { it.projectDir = file(\"x\") }",
             "plugins {\n    id(\"com.example.projects\") version \"1\"\n}\ninclude(\":app\")",
             "plugins {\n    alias(x)\n}\ninclude(\":app\")",
+            "@Suppress(\"X\") if (x) include(\":app\")",
             "pluginManagement { }.also { x() }\ninclude(\":app\")",
             "include(\":app\"",
             "def re = /\"/\ninclude ':app'",
@@ -484,7 +521,7 @@ mod tests {
 
     #[test]
     fn plugins_greenlight_knows() {
-        for s in ["", "plugins {\n    id(\"x\") version \"1\" apply false // it\n    alias(libs.plugins.x)\n    `java-library`\n}", "plugins { java; kotlin(\"jvm\") }"] {
+        for s in ["", "plugins {\n    id(\"x\") version \"1\" apply false\n    alias(libs.plugins.x)\n    `java-library`\n}", "plugins { java; kotlin(\"jvm\") }"] {
             assert!(knows_plugins(s), "{s}");
         }
         for s in ["plugins {\n    id(libs.plugins.x.get().pluginId)\n}", "plugins {\n    `example-library`\n}", "plugins {\n    if (x) id(\"y\")\n}", "plugins {\n    example\n}"] {
@@ -493,8 +530,26 @@ mod tests {
     }
 
     #[test]
+    fn what_may_keep_lint_from_reporting() {
+        for s in ["", "lint { checkOnly += \"X\" }", "android {\n    lint {\n        disable += \"X\"\n    }\n}", "// disable it", "android { lint { disable.addAll(listOf(\n    \"X\"))\n    lintConfig = file(\"x.xml\") } }", "buildTypes { release { isMinifyEnabled = false } }"] {
+            assert!(!may_stop_lint(s) && !may_turn_off(s), "{s}");
+        }
+        for s in ["androidComponents { beforeVariants { it.enable = false } }", "tasks.matching { it.name == \"lint\" }.configureEach { enabled = false }"] {
+            assert!(may_stop_lint(s), "{s}");
+        }
+        for s in [
+            "subprojects { afterEvaluate { the<LibraryExtension>().lint.disable += \"X\" } }",
+            "android { lint { disable += off } }",
+            "android { lint { checkOnly.clear() } }",
+            "if (old) {\n    android { lint { disable += \"X\" } }\n}",
+        ] {
+            assert!(may_turn_off(s), "{s}");
+        }
+    }
+
+    #[test]
     fn scripts_that_may_set_up_other_projects() {
-        for s in ["", "implementation(project(\":x\"))\ntestImplementation(platform(project(\":x\")))", "\"probe\"(project(\":x\"))", "implementation(libs.x)", "import org.gradle.api.JavaVersion"] {
+        for s in ["", "implementation(project(\":x\"))\ntestImplementation(platform(project(\":x\")))", "\"probe\"(project(\":x\"))", "implementation(libs.x)", "targetProjectPath = \":x\"", "import org.gradle.api.JavaVersion"] {
             assert!(!configures_others(s.as_bytes()), "{s}");
         }
         for s in [

@@ -28,9 +28,10 @@ use super::smart_casts;
 use super::types::Typed;
 use crate::classpath::CallableKind;
 use crate::rules::prelude::*;
+use crate::rules::psi;
 use crate::sem::infer::{Qual, Val};
 use crate::sem::solve::is_assignment;
-use crate::sem::stub::{flag, DeclKind};
+use crate::sem::stub::{flag, Decl, DeclId, DeclKind};
 use crate::sem::ty;
 use crate::sem::{name_str, Cls, Sig, SigKind};
 
@@ -65,6 +66,33 @@ pub(super) enum Access {
     Write,
 }
 
+/// Whether the compiler may give the field of a property another name (`currentState$1`): a class
+/// has the fields of its companion object too, so one of the same name there, or for a companion's
+/// property an enum entry, is in its way.
+fn is_field_renamed(f: &KtFile, property: u32) -> bool {
+    let tree = f.tree;
+    let name = f.name(property).map(name_str);
+    let has = |class: u32, kind: K| psi::members(f, class).any(|m| tree.k(m) == kind && f.name(m).map(name_str) == name);
+    let class_of = |n: u32| tree.parent_of(n).filter(|&p| tree.k(p) == K::ClassBody).and_then(|b| tree.parent_of(b));
+    let Some(class) = class_of(property) else { return false };
+    if tree.k(class) == K::ObjectDeclaration && psi::is_companion(f, class) {
+        return class_of(class).is_some_and(|c| has(c, K::EnumEntry));
+    }
+    psi::members(f, class).any(|m| tree.k(m) == K::ObjectDeclaration && psi::is_companion(f, m) && has(m, K::Property))
+}
+
+/// The same for a property of another file.
+fn is_field_of_file_renamed(cx: &Typed, id: DeclId) -> bool {
+    let decls = &cx.sem.w.files[id.0 as usize].decls;
+    let property = &decls[id.1 as usize];
+    let has = |class: &Decl, kind: DeclKind| class.children.iter().map(|&c| &decls[c as usize]).any(|d| d.kind == kind && d.name == property.name);
+    let Some(class) = decls.get(property.parent as usize) else { return false };
+    if class.kind == DeclKind::Companion {
+        return decls.get(class.parent as usize).is_some_and(|c| has(c, DeclKind::EnumEntry));
+    }
+    class.children.iter().map(|&c| &decls[c as usize]).any(|d| d.kind == DeclKind::Companion && has(d, DeclKind::Prop))
+}
+
 /// Whether a use of a property declared at `node` of this file resolves to a `PsiField` rather
 /// than to an accessor or a parameter. `None`: not known.
 fn is_field_node(cx: &mut Typed, node: u32, access: Access) -> Option<bool> {
@@ -78,7 +106,7 @@ fn is_field_node(cx: &mut Typed, node: u32, access: Access) -> Option<bool> {
     if tree.k(node) != K::Property || receiver_type(f, node).is_some() || tree.child(node, K::PropertyDelegate).is_some() {
         return Some(false);
     }
-    if [Soft::Expect, Soft::Actual, Soft::External].iter().any(|&m| f.has_modifier(node, m)) {
+    if [Soft::Expect, Soft::Actual, Soft::External].iter().any(|&m| f.has_modifier(node, m)) || is_field_renamed(f, node) {
         return None;
     }
     if f.has_modifier(node, Soft::Const) {
@@ -116,7 +144,7 @@ pub(super) fn is_field(cx: &mut Typed, sig: &Sig, access: Access) -> Option<bool
         return if java { Some(true) } else { cx.lib_getter_anns(sig).map(|_| false) };
     };
     // A use in another file than the property's sees neither a private one nor a private setter.
-    if sig.flags & (flag::PRIVATE | flag::EXPECT | flag::ACTUAL) != 0 {
+    if sig.flags & (flag::PRIVATE | flag::EXPECT | flag::ACTUAL) != 0 || is_field_of_file_renamed(cx, id) {
         return None;
     }
     if sig.flags & (flag::CTOR_PROP | flag::DELEGATED) != 0 {

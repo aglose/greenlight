@@ -32,7 +32,7 @@ use super::compose_coroutine_creation::may_name;
 use super::smart_casts;
 use super::types::{Callee, Typed};
 use crate::rules::prelude::*;
-use crate::sem::infer::{Qual, Val};
+use crate::sem::infer::{Cand, Qual, Val};
 use crate::sem::stub::{flag, DeclKind};
 use crate::sem::ty::{self, Ty};
 use crate::sem::{Cls, Local, Sig, SigKind};
@@ -190,6 +190,14 @@ fn referenced_initializer(cx: &mut Typed, arg: u32) -> Initializer {
     }
 }
 
+/// The type of the property a Java getter is: what the project's override of it returns, where
+/// there is one.
+fn getter_type(cx: &mut Typed, getter: &Cand) -> Ty {
+    let members = getter.recv.as_ref().map(|r| cx.sem.members(r, &getter.sig.name).0).unwrap_or_default();
+    let read = members.iter().find(|m| m.sig.kind == SigKind::Fun && m.sig.params.is_empty()).filter(|m| m.sig.decl.is_some());
+    read.map_or_else(|| ty::subst(&getter.sig.ret, &getter.env), |m| ty::subst(&m.sig.ret, &m.env))
+}
+
 /// The class of an expression's type: its name in the message, and whether it is a
 /// `MutableContextWrapper`. `None`: not certain.
 fn class_of(cx: &mut Typed, e: u32) -> Option<(String, bool)> {
@@ -210,9 +218,13 @@ fn class_of(cx: &mut Typed, e: u32) -> Option<(String, bool)> {
         K::Postfix if f.op_kind(e) == T::ExclExcl => {}
         _ => return None,
     }
-    // `applicationContext`, the getter of a `this`.
-    let getter = if tree.k(e) == K::NameRef { cx.sem.implicit_java_accessor(e, false) } else { None };
-    let declared = getter.map_or_else(|| cx.sem.type_of(e), |c| ty::subst(&c.sig.ret, &c.env));
+    // `applicationContext` and `context!!`, the getter of a `this`.
+    let name = if tree.k(e) == K::Postfix { deparenthesize(f, tree.first_child(e)?) } else { e };
+    let getter = if tree.k(name) == K::NameRef { cx.sem.implicit_java_accessor(name, false) } else { None };
+    let declared = match getter {
+        Some(getter) => getter_type(cx, &getter),
+        None => cx.sem.type_of(e),
+    };
     let t = match cx.sem.flow_type(e).ty {
         Ty::Unknown => declared.clone(),
         t => t,

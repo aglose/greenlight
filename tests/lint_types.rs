@@ -12,11 +12,11 @@
 //! start of a jar's file name per line). Skipped without it; a case whose libraries are not
 //! listed is skipped too.
 //!
-//! Each case runs three times: reading the libraries and keeping nothing, reading them and
-//! keeping what was read, and from what was kept. The three must find the same, and the third
-//! must open no archive. Then the binary runs over it twice, with the libraries from a model and as
-//! `--classpath`, from what was kept: one pass over the cases for the two tests that read them
-//! (`passes`), as reading the libraries is most of the time.
+//! Each case runs three times: reading the libraries and keeping nothing, keeping what it reads
+//! beside what the cases before it kept, and from what was kept. The three must find the same, and
+//! the third must open no archive. Then the binary runs over it, from what was kept: with the
+//! libraries from a model, as `--classpath`, and with `--no-types`. It is one pass over the cases
+//! for the tests that read them (`passes`), as reading the libraries is most of the time.
 
 use greenlight::classpath::Classpath;
 use greenlight::config::Config;
@@ -24,6 +24,8 @@ use greenlight::engine::{Engine, Run};
 use greenlight::oracle;
 use std::path::{Path, PathBuf};
 
+#[path = "support/no_types.rs"]
+mod no_types;
 #[path = "support/pool.rs"]
 mod pool;
 
@@ -70,7 +72,7 @@ fn classpath_for_case(cp_text: &str, reqs: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// What the pass over the cases found: each of the two tests that read it asserts its part.
+/// What the pass over the cases found: each of the tests that read it asserts its part.
 struct Passes {
     ran: usize,
     /// The findings greenlight and lint agree on, and those left to lint.
@@ -78,9 +80,12 @@ struct Passes {
     missed: u32,
     /// Where the library's runs differ from lint's report, or from each other.
     differ: Vec<String>,
-    /// The cases the binary found something in, and where its two runs differ.
+    /// The cases the binary found something in, and where its runs with the libraries in a model
+    /// and as `--classpath` differ.
     found_any: usize,
     from_model: Vec<String>,
+    /// Where its run with `--no-types` breaks what that promises.
+    no_types: Vec<String>,
 }
 
 /// The pass, made once for this process; `None` without the libraries.
@@ -117,8 +122,10 @@ fn run_passes() -> Option<Passes> {
 
     let tmp = std::env::temp_dir().join(format!("greenlight-test-{}-lint-types-model", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
-    let results = pool::each(&work, |_, (name, case, only, case_cp)| {
-        let case_kept = kept.join(name);
+    let results = pool::each(&work, |worker, (name, case, only, case_cp)| {
+        // One for the cases of a thread: of two runs that keep something at once, the later to end
+        // keeps only its own.
+        let kept = kept.join(worker.to_string());
         let run_with = |lib_cache: Option<&Path>| {
             let toml = case.join("greenlight.toml");
             let mut cfg = if toml.is_file() { Config::load(case.clone(), &toml).unwrap() } else { Config::new(case.clone()) };
@@ -143,8 +150,8 @@ fn run_passes() -> Option<Passes> {
         };
         let found = |run: &Run| run.findings.iter().map(|f| (f.rule, f.file, f.line, f.col, f.msg.clone())).collect::<Vec<_>>();
         let (engine, run) = run_with(None);
-        let (_, cold) = run_with(Some(&case_kept));
-        let (_, warm) = run_with(Some(&case_kept));
+        let (_, cold) = run_with(Some(&kept));
+        let (_, warm) = run_with(Some(&kept));
         let mut case_failures = String::new();
         if found(&cold) != found(&run) || found(&warm) != found(&run) {
             case_failures.push_str(&format!("{name}: the findings differ with the libraries kept between runs ({} plain, {} keeping, {} from what was kept)\n", run.findings.len(), cold.findings.len(), warm.findings.len()));
@@ -173,18 +180,19 @@ fn run_passes() -> Option<Passes> {
         if !out.is_empty() {
             case_failures.push_str(&format!("{name}\n{out}"));
         }
-        let (found_any, from_model) = model_matches_classpath(name, case, &only.join(","), case_cp, &case_kept, &tmp.join(name));
-        (case_both, case_missed, case_failures, found_any, from_model)
+        let binary = run_binary(name, case, &only.join(","), case_cp, &kept, &tmp.join(name));
+        (case_both, case_missed, case_failures, binary)
     });
     let _ = std::fs::remove_dir_all(&kept);
     let _ = std::fs::remove_dir_all(&tmp);
-    let mut p = Passes { ran: work.len(), both: 0, missed: 0, differ: Vec::new(), found_any: 0, from_model: Vec::new() };
-    for (both, missed, differ, found_any, from_model) in results {
+    let mut p = Passes { ran: work.len(), both: 0, missed: 0, differ: Vec::new(), found_any: 0, from_model: Vec::new(), no_types: Vec::new() };
+    for (both, missed, differ, binary) in results {
         p.both += both;
         p.missed += missed;
         p.differ.extend((!differ.is_empty()).then_some(differ));
-        p.found_any += usize::from(found_any);
-        p.from_model.extend(from_model);
+        p.found_any += usize::from(binary.found_any);
+        p.from_model.extend(binary.from_model);
+        p.no_types.extend(binary.no_types);
     }
     Some(p)
 }
@@ -228,14 +236,33 @@ fn lint_type_fixtures_find_the_same_from_the_model_as_from_the_classpath() {
     assert!(p.ran == 0 || p.found_any * 2 > p.ran, "only {} of {} cases found anything", p.found_any, p.ran);
 }
 
-/// Both runs of the binary over a copy of `case` in `dir`, with the libraries in the model and as
-/// `--classpath`: whether they found anything, and how they differ, if they do. The first reads the
-/// libraries and keeps nothing; the second answers from `kept`, what the library's runs of the
-/// case kept.
-fn model_matches_classpath(name: &str, case: &Path, only: &str, case_cp: &[PathBuf], kept: &Path, dir: &Path) -> (bool, Option<String>) {
+/// `--no-types` over the same fixtures: what it reports is a subset of what the run with types
+/// reports, and of a rule it runs, all of it (`tests/cli.rs` has the other fixtures).
+#[test]
+fn lint_type_fixtures_without_types_find_a_subset() {
+    let Some(p) = passes() else {
+        println!("lint type fixtures with --no-types: skipped (GREENLIGHT_TEST_LINT_CLASSPATH is not set)");
+        return;
+    };
+    assert!(p.no_types.is_empty(), "{} failures:\n{}", p.no_types.len(), p.no_types.join("\n"));
+}
+
+/// The part of `Passes` that the runs of the binary over one case say.
+#[derive(Default)]
+struct Binary {
+    found_any: bool,
+    from_model: Option<String>,
+    no_types: Vec<String>,
+}
+
+/// The runs of the binary over a copy of `case` in `dir`: with the libraries in the model, with
+/// them as `--classpath`, and so with `--no-types`. The libraries are answered from `kept`, where
+/// the library's runs of the case kept what they read; they are found by what they are, so a model
+/// that gave others would have them read.
+fn run_binary(name: &str, case: &Path, only: &str, case_cp: &[PathBuf], kept: &Path, dir: &Path) -> Binary {
     let bin = env!("CARGO_BIN_EXE_greenlight");
-    let out = |args: &[&str], lib_cache: &Path| {
-        let o = std::process::Command::new(bin).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", lib_cache).output().unwrap();
+    let out = |args: &[&str]| {
+        let o = std::process::Command::new(bin).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", kept).output().unwrap();
         // A run that fails finds nothing either way: that is no agreement.
         if !o.status.success() {
             return Err(format!("{name}: greenlight {args:?}: {}\n{}", o.status, String::from_utf8_lossy(&o.stderr)));
@@ -243,8 +270,8 @@ fn model_matches_classpath(name: &str, case: &Path, only: &str, case_cp: &[PathB
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     };
     // One finding per line in `--format json`.
-    let run = |args: &[&str], lib_cache: &Path| {
-        let mut lines: Vec<String> = out(args, lib_cache)?.lines().filter(|l| l.contains("\"rule\"")).map(|l| l.trim_end_matches(',').to_string()).collect();
+    let run = |args: &[&str]| {
+        let mut lines: Vec<String> = out(args)?.lines().filter(|l| l.contains("\"rule\"")).map(|l| l.trim_end_matches(',').to_string()).collect();
         lines.sort();
         Ok(lines)
     };
@@ -262,13 +289,17 @@ fn model_matches_classpath(name: &str, case: &Path, only: &str, case_cp: &[PathB
     let check = ["check", d, "--only", only, "--format", "json", "--exit-zero", "--no-baseline"];
     let mut with = check.to_vec();
     with.extend(["--classpath", list.to_str().unwrap()]);
-    let keep_nothing = Path::new("");
-    let (from_model, from_classpath) = match (run(&check, keep_nothing), run(&with, kept)) {
+    let (from_model, from_classpath) = match (run(&check), run(&with)) {
         (Ok(model), Ok(classpath)) => (model, classpath),
-        (Err(failed), _) | (_, Err(failed)) => return (false, Some(failed)),
+        (Err(failed), _) | (_, Err(failed)) => return Binary { from_model: Some(failed), ..Default::default() },
+    };
+    with.push("--no-types");
+    let no_types = match run(&with) {
+        Ok(fast) => no_types::broken_promises(name, &from_classpath, &fast, |l| l.split_once("\"rule\":\"")?.1.split('"').next()),
+        Err(failed) => vec![failed],
     };
     let differ = (from_model != from_classpath).then(|| {
-        let ids = out(&["rules", "--lint-handoff", d, "--format", "ids"], keep_nothing).unwrap_or_else(|failed| failed);
+        let ids = out(&["rules", "--lint-handoff", d, "--format", "ids"]).unwrap_or_else(|failed| failed);
         let handed: Vec<&str> = only.split(',').filter(|id| ids.lines().any(|l| l == *id)).collect();
         let missing: Vec<&String> = from_classpath.iter().filter(|f| !from_model.contains(f)).collect();
         let extra: Vec<&String> = from_model.iter().filter(|f| !from_classpath.contains(f)).collect();
@@ -278,7 +309,7 @@ fn model_matches_classpath(name: &str, case: &Path, only: &str, case_cp: &[PathB
             from_classpath.len(),
         )
     });
-    (!from_classpath.is_empty(), differ)
+    Binary { found_any: !from_classpath.is_empty(), from_model: differ, no_types }
 }
 
 /// The run's class path is every module's, so the model says which module has the annotations lint's

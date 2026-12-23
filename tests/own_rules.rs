@@ -20,7 +20,20 @@ use std::process::{Command, Output};
 const BIN: &str = env!("CARGO_BIN_EXE_greenlight");
 
 fn run(args: &[&str]) -> Output {
-    Command::new(BIN).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", "").output().expect("run greenlight")
+    Command::new(BIN).args(args).env_remove("GITHUB_ACTIONS").env("GREENLIGHT_CACHE_DIR", kept()).output().expect("run greenlight")
+}
+
+/// Where the runs keep what they read from the libraries for each other: reading them anew takes
+/// most of a run. It starts empty for each run of these tests, so nothing of another build is read.
+/// `fixtures_report_what_expected_says` reads the libraries themselves (`--no-cache`).
+fn kept() -> &'static Path {
+    static KEPT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    KEPT.get_or_init(|| {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("own-rules-libraries");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    })
 }
 
 fn code(o: &Output) -> i32 {
@@ -102,7 +115,7 @@ fn copy_fixture(case: &Path, tag: &str) -> PathBuf {
 }
 
 fn check(dir: &Path, cp: Option<&Path>, extra: &[&str]) -> Output {
-    let mut args = vec!["check", s(dir), "--no-cache"];
+    let mut args = vec!["check", s(dir)];
     if let Some(cp) = cp {
         args.extend(["--classpath", s(cp)]);
     }
@@ -142,7 +155,7 @@ fn every_own_rule_has_a_fixture() {
 fn fixtures_report_what_expected_says() {
     for case in cases() {
         let Some(cp) = classpath("fixtures_report_what_expected_says", &case) else { continue };
-        let o = check(&case, Some(&cp), &[]);
+        let o = check(&case, Some(&cp), &["--no-cache"]);
         assert!(code(&o) < 2, "{}: {}", case.display(), stderr(&o));
         let expected = std::fs::read_to_string(case.join("expected.txt")).unwrap();
         let expected: Vec<&str> = expected.lines().collect();
@@ -241,7 +254,7 @@ fn a_baseline_holds_own_findings() {
         let Some(cp) = classpath("a_baseline_holds_own_findings", &case) else { continue };
         let dir = copy_fixture(&case, "baseline");
         let baseline = dir.join("baseline.xml");
-        let o = run(&["baseline", s(&dir), "--no-cache", "--classpath", s(&cp), "--baseline", s(&baseline)]);
+        let o = run(&["baseline", s(&dir), "--classpath", s(&cp), "--baseline", s(&baseline)]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
         let id = case.file_name().unwrap().to_string_lossy().into_owned();
         assert!(std::fs::read_to_string(&baseline).unwrap().contains(&id));
@@ -249,7 +262,7 @@ fn a_baseline_holds_own_findings() {
         assert_eq!(code(&o), 0, "{}", stderr(&o));
         assert!(findings(&o).is_empty(), "{:?}", findings(&o));
         // `fix --greenlight` leaves what the baseline holds.
-        let o = run(&["fix", "--greenlight", s(&dir), "--no-cache", "--classpath", s(&cp), "--baseline", s(&baseline)]);
+        let o = run(&["fix", "--greenlight", s(&dir), "--classpath", s(&cp), "--baseline", s(&baseline)]);
         assert_eq!((code(&o), stdout(&o)), (0, String::new()), "{}", stderr(&o));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -261,7 +274,7 @@ fn fix_greenlight_applies_safe_fixes_once() {
         let Some(cp) = classpath("fix_greenlight_applies_safe_fixes_once", &case) else { continue };
         let dir = copy_fixture(&case, "fix");
         let fix = |extra: &[&str]| {
-            let mut args = vec!["fix", "--greenlight", s(&dir), "--no-cache", "--classpath", s(&cp)];
+            let mut args = vec!["fix", "--greenlight", s(&dir), "--classpath", s(&cp)];
             args.extend_from_slice(extra);
             run(&args)
         };
@@ -293,7 +306,7 @@ fn fix_greenlight_leaves_crlf_files_and_plain_fix_leaves_own_findings() {
     let file = dir.join("src/Positive.kt");
     let crlf = std::fs::read_to_string(&file).unwrap().replace('\n', "\r\n");
     std::fs::write(&file, &crlf).unwrap();
-    let o = run(&["fix", "--greenlight", s(&dir), "--no-cache", "--classpath", s(&cp)]);
+    let o = run(&["fix", "--greenlight", s(&dir), "--classpath", s(&cp)]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), crlf);
     assert!(stderr(&o).contains("Positive.kt left alone: it has \\r line ends"), "{}", stderr(&o));
@@ -344,7 +357,7 @@ fn remedy_examples_are_right() {
         assert_eq!(report(r.after), 0, "{}: Remedy::after is reported", m.id);
         if r.autofix == Autofix::Safe {
             std::fs::write(&file, r.before).unwrap();
-            let o = run(&["fix", "--greenlight", s(&dir), "--no-cache", "--classpath", s(&cp)]);
+            let o = run(&["fix", "--greenlight", s(&dir), "--classpath", s(&cp)]);
             assert_eq!(code(&o), 0, "{}", stderr(&o));
             assert_eq!(std::fs::read_to_string(&file).unwrap(), r.after, "{}: fixing Remedy::before", m.id);
         }

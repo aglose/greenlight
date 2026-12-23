@@ -97,9 +97,23 @@ gl() {
     eval "$GL_CMD$gl_args$GL_OPTS"
 }
 
-# A top-level value of a manifest: the adapter writes one key per line.
-field() { sed -n "s/^  \"$2\": \"\\(.*\\)\",\$/\\1/p" "$1" | sed 1q; }
-line() { sed -n "s/^  \"$2\": \\(.*\\),\$/\\1/p" "$1" | sed 1q; }
+# A top-level value of a manifest: the adapter writes one key per line. In the shell itself, since
+# several are read of every case.
+field() { value_between "$1" "  \"$2\": \"" '",'; }
+line() { value_between "$1" "  \"$2\": " ','; }
+# value_between FILE BEFORE AFTER: of the first line that starts with BEFORE and ends with AFTER,
+# what is between them.
+value_between() {
+    while IFS= read -r vb_l || [ -n "$vb_l" ]; do
+        case $vb_l in
+            "$2"*"$3")
+                vb_l=${vb_l#"$2"}
+                printf '%s\n' "${vb_l%"$3"}"
+                return
+                ;;
+        esac
+    done < "$1"
+}
 # The strings of a JSON array on one line, one per line.
 strings() {
     printf '%s\n' "$1" | awk '{
@@ -162,7 +176,7 @@ if ! gl rules --json > "$out" 2> "$err"; then
     cat "$err" >&2
     die "greenlight rules --json failed: is GREENLIGHT the greenlight that has the port (options after --with)?"
 fi
-tr '}' '\n' < "$out" | sed -En 's/.*\{"id":"([^"]+)","origin":"[a-z]+","set":"[^"]*","implemented":true,.*/\1/p' | LC_ALL=C sort > "$ported"
+tr '{}' '\n\n' < "$out" | grep '^"id":"[^"][^"]*","origin":"[a-z][a-z]*","set":"[^"]*","implemented":true,' | cut -d'"' -f4 | LC_ALL=C sort > "$ported"
 [ -s "$ported" ] || die "greenlight rules --json lists no implemented rule: not a greenlight this script can read"
 
 find "$export_dir" -name case.json -type f | LC_ALL=C sort > "$list"

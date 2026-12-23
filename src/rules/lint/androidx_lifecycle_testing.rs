@@ -13,9 +13,10 @@
 //! `PsiField`, and the last of them decides: the left one must be named `currentState` and the
 //! right one after a `Lifecycle.State` (`STARTED`), of whichever classes they are. The compiler's
 //! `PsiField`s are few: an enum entry without a body, a constant, a `@JvmField` property, a private
-//! property where no accessor of its own is called. `TestLifecycleOwner.currentState` has accessors,
-//! so the assignment the issue is about is not reported (`upstream`); a private property of a test
-//! class of that name is.
+//! property where no accessor of its own is called. One hidden from Java (`HIDING`) is none, and one
+//! the compiler renames (`is_field_renamed`) has another name. `TestLifecycleOwner.currentState` has
+//! accessors, so the assignment the issue is about is not reported (`upstream`); a private property
+//! of a test class of that name is.
 //!
 //! What the last binary expression is goes by the order lint visits them in: the source's, each
 //! before those inside it, and none inside one that sets `currentState`. The condition of a `do`
@@ -24,6 +25,7 @@
 
 use super::androidx_navigation_compose::{callee_name_node, function, is_visited};
 use super::compose_coroutine_creation::may_name;
+use super::intent_null_action::{self, is_in_multifile_facade};
 use super::smart_casts;
 use super::types::Typed;
 use crate::classpath::CallableKind;
@@ -54,6 +56,8 @@ pub static UNPORTED: &[(&str, &str)] = &[];
 const TEST_PACKAGE: &str = "kotlinx.coroutines.test";
 const MESSAGE: &str = "Incorrect use of currentState property inside of Coroutine, please use the suspending setCurrentState() function.";
 const JVM_FIELD: &str = "kotlin.jvm.JvmField";
+/// The annotations that may hide a property's field from Java, and from lint's `PsiField`s.
+const HIDING: &[&str] = &["kotlin.jvm.JvmSynthetic", "kotlin.Deprecated"];
 const STATES: &[&str] = &["INITIALIZED", "DESTROYED", "CREATED", "STARTED", "RESUMED"];
 
 #[derive(Default)]
@@ -98,6 +102,13 @@ fn is_field_of_file_renamed(cx: &Typed, id: DeclId) -> bool {
 fn is_field_node(cx: &mut Typed, node: u32, access: Access) -> Option<bool> {
     let f = cx.f;
     let tree = f.tree;
+    let mut annotations = Vec::new();
+    for a in f.annotations(node) {
+        annotations.push(cx.annotation_fq(a)?);
+    }
+    if annotations.iter().any(|a| HIDING.contains(&&**a)) {
+        return None;
+    }
     if tree.k(node) == K::EnumEntry {
         // One with a body is a class.
         let body = tree.child(node, K::ClassBody).is_some_and(|b| tree.first_child(b).is_some());
@@ -112,15 +123,16 @@ fn is_field_node(cx: &mut Typed, node: u32, access: Access) -> Option<bool> {
     if f.has_modifier(node, Soft::Const) {
         return Some(true);
     }
-    for a in f.annotations(node) {
-        if cx.annotation_fq(a)? == JVM_FIELD {
-            return Some(true);
-        }
+    if annotations.iter().any(|a| a == JVM_FIELD) {
+        return Some(true);
     }
     let accessors: Vec<u32> = tree.children(node).filter(|&c| tree.k(c) == K::PropertyAccessor).collect();
     let is_setter = |a: u32| f.own_token(a, T::Ident).is_some_and(|t| f.tok_text(t) == b"set");
     let has_body = |a: u32| body_block(f, a).is_some() || body_expression(f, a).is_some();
     let is_private = f.has_modifier(node, Soft::Private);
+    if is_private && is_in_multifile_facade(f, node) {
+        return None;
+    }
     Some(match access {
         // A setter with a body takes the reads along (`accessors`).
         Access::Read => is_private && !accessors.iter().any(|&a| has_body(a)),
@@ -150,10 +162,11 @@ pub(super) fn is_field(cx: &mut Typed, sig: &Sig, access: Access) -> Option<bool
     if sig.flags & (flag::CTOR_PROP | flag::DELEGATED) != 0 {
         return Some(false);
     }
-    if sig.flags & flag::CONST != 0 {
-        return Some(true);
+    let annotations = cx.own_decl_anns(id)?;
+    if annotations.iter().any(|a| HIDING.contains(&&*a.fq)) {
+        return None;
     }
-    Some(cx.own_decl_anns(id)?.iter().any(|a| &*a.fq == JVM_FIELD))
+    Some(sig.flags & flag::CONST != 0 || annotations.iter().any(|a| &*a.fq == JVM_FIELD))
 }
 
 /// Whether the entry `name` of the enum `class` resolves to a `PsiField`. `None`: not known, or no
@@ -320,6 +333,12 @@ fn is_visited_before(f: &KtFile, first: u32, second: u32) -> bool {
     common == first || (in_order && first < second)
 }
 
+/// Whether lint certainly visits the code at `n`: `is_visited`, and it is in nothing that has no
+/// light declaration to start from (a `@JvmSynthetic` property, an accessor of a value class).
+pub(super) fn is_surely_visited(f: &KtFile, n: u32) -> bool {
+    is_visited(f, n) && intent_null_action::is_visited(f, n)
+}
+
 /// Whether `body` sets a `currentState` to the detector.
 fn sets_current_state(cx: &mut Typed, body: u32) -> bool {
     let f = cx.f;
@@ -332,7 +351,8 @@ fn sets_current_state(cx: &mut Typed, body: u32) -> bool {
     let mut others = Vec::new();
     for binary in binaries {
         match says(cx, binary) {
-            Says::Sets => last = Some(binary),
+            Says::Sets if is_surely_visited(f, binary) => last = Some(binary),
+            Says::Sets => others.push(binary),
             Says::Not | Says::Unknown => others.push(binary),
             Says::Nothing => {}
         }
@@ -358,7 +378,7 @@ impl LintCheck for Check {
     fn sem_node(&self, cx: &mut Typed, call: u32, out: &mut Sink) {
         let f = cx.f;
         let Some(callee) = callee_name_node(f, call) else { return };
-        if !may_name(cx.imports(), f.text(callee), &[b"runTest"]) || !is_visited(f, call) {
+        if !may_name(cx.imports(), f.text(callee), &[b"runTest"]) || !is_surely_visited(f, call) {
             return;
         }
         if function(cx, call).is_none_or(|(name, package)| &*name != "runTest" || package != TEST_PACKAGE) {

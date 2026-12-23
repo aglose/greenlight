@@ -407,7 +407,7 @@ does not compile). Left to lint:
 
 ## credentials' check (`androidx_credentials.rs`)
 
-`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 203 of 258
+`CredManMutableContext`, against lint 9.6 with credentials 1.7.0-alpha03's lint.jar: 299 of 386
 findings of `tests/fixtures/lint-types/androidx_credentials/*`, none extra. The `Async` functions of
 `CredentialManager` are not reported, because lint does not either: the library's class file has no
 parameter names for its abstract methods. androidx's main branch leaves out backup agents and
@@ -423,13 +423,20 @@ requests with restore credentials only, which no released lint.jar does. Left to
 - **Smart casts** where the code before checks the context for a type that the resolver does not say
   it has: `c is Runnable`, `when { c is A -> … else -> … }`, an early return
   (`smart_casts.rs`; see navigation-compose above).
-- **A `@JvmField` property of another file**: lint goes by its initializer, which is not at hand.
+- **A `@JvmField` property of another file**, or a constructor's property with a default: lint goes by
+  its initializer, which is not at hand (and which lint does not have of another module's).
+- **A context the resolver has no certain type for**: a type parameter with several or open bounds
+  that only the expected type decides (`val c: Context = bothOf()`), the elements of `listOf(a, b)`
+  of two classes, `view.context` in a class with a `context` of its own, a name with a private
+  property of the class and one of its companion object behind it.
+- **Code in what may have no light declaration** (`@JvmSynthetic` constructors, the constructors of a
+  value class): lint visits some of it.
 - **Code that does not compile**: lint reports a `createCredential(activity)` without a request.
 
 ## lifecycle-runtime-testing's check (`androidx_lifecycle_testing.rs`)
 
 `TestLifecycleOwnerInCoroutine`, against lint 9.6 with lifecycle-runtime-testing 2.11.1's lint.jar:
-251 of 264 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
+336 of 377 findings of `tests/fixtures/lint-types/androidx_lifecycle_testing/*`, none extra. The issue
 is about `TestLifecycleOwner.currentState = …` in `runTest`, and lint never reports that: the detector
 looks for a field, and the property has accessors (`upstream`). What it reports is a `currentState`
 that is a field to the compiler (private or `@JvmField`) and is set to, or compared with, a
@@ -441,6 +448,10 @@ that is a field to the compiler (private or `@JvmField`) and is set to, or compa
   since the last binary expression of two fields decides.
 - **Two such expressions whose order is not certain**: in the body and the condition of a `do`, in an
   index, among the members of a class in the body.
+- **A field the compiler may rename or hide**: a `currentState` whose class has a companion object with
+  one too (`currentState$1`), one that is `@JvmSynthetic` or `@Deprecated`, a private one of a
+  `@file:JvmMultifileClass`.
+- **Code in what may have no light declaration**, as for credentials.
 - **A `runTest` whose body is an `if`**, or whose arguments do not fit, and a project's own `runTest` in
   package `kotlinx.coroutines.test` that is local or called infix.
 

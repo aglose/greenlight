@@ -25,8 +25,8 @@
 //! parameter, and a value the code before it checks for a type that the resolver does not say it has
 //! (`smart_casts`).
 
-use super::androidx_lifecycle_testing::{is_field, Access};
-use super::androidx_navigation_compose::{callee_name_node, function, is_visited};
+use super::androidx_lifecycle_testing::{is_field, is_surely_visited, Access};
+use super::androidx_navigation_compose::{callee_name_node, function};
 use super::composable_state_flow_value::inherits;
 use super::compose_coroutine_creation::may_name;
 use super::smart_casts;
@@ -271,7 +271,7 @@ impl LintCheck for Check {
     fn sem_node(&self, cx: &mut Typed, call: u32, out: &mut Sink) {
         let f = cx.f;
         let Some(callee) = callee_name_node(f, call) else { return };
-        if !may_name(cx.imports(), f.text(callee), NAMES) || !is_visited(f, call) || cx.sem.class(MANAGER).is_none() {
+        if !may_name(cx.imports(), f.text(callee), NAMES) || !is_surely_visited(f, call) || cx.sem.class(MANAGER).is_none() {
             return;
         }
         if function(cx, call).is_none() || may_be_delegated(cx, call) {

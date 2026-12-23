@@ -389,7 +389,8 @@ mod kdoc {
                         K::CodeBlockText => Ty::CodeBlockText,
                         K::CodeSpanText => Ty::CodeSpanText,
                         K::TagName => Ty::TagName,
-                        K::Link => Ty::MarkdownLink,
+                        // (`InlineLink` is 1.x's; this lexer gives none.)
+                        K::Link | K::InlineLink => Ty::MarkdownLink,
                         K::EscapedChar => Ty::MarkdownEscapedChar,
                         K::LPar => Ty::LPar,
                         K::RPar => Ty::RPar,

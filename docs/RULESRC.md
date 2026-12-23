@@ -479,7 +479,7 @@ variants: P-lower adds them with the matching `eval.rs` arm stubbed to `Stop::un
 - `psi/view.rs` (4.6): `PsiView::untyped(f, gen)` (E0's bare tree, for walker tests),
   `is_typed()`. `has_errors` follows the generation's compiler (`build::rejects`: 2.x accepts
   `companion { }`), and is also set where a 1.x tree is not modelled (a `$$` string with a `$`
-  in it; a doc comment with `](` or a code fence on its last line: `kdoc::v1_lexable`).
+  in it; a doc comment with a code fence on its last line: `kdoc::v1_lexable`).
 - `psi/members.rs` (4.6): `MemberValue::ImportPath { fq, all_under, alias }`; `PSI_UTIL` (psiUtil
   extensions without arguments, registered `extension: true`, imported from
   `org.jetbrains.kotlin.psi.psiUtil`); `to_value` makes `FqName` / `Name` / `ImportPath` /

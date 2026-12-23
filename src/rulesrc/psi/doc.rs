@@ -14,8 +14,8 @@
 //! indented code blocks and fences recognised differently. `kotlin::kdoc::tokens_v1` ports that
 //! lexer (checked token for token against 1.23.8's on real comments and fuzzed ones); the 1.x
 //! tree is built from it, with parentheses merged into the text, unless `kdoc::v1_lexable`
-//! refuses the comment (a `](`, or a code fence on its last line). For such a comment the file
-//! is not modelled (it is skipped, as one with errors is).
+//! refuses the comment (a code fence on its last line). For such a comment the file is not
+//! modelled (it is skipped, as one with errors is).
 
 use super::tokens::{self, kt, ElementType, Holder};
 use crate::kotlin::kdoc::{self, Kind as KT, Token};
@@ -224,6 +224,7 @@ impl Parser<'_> {
             KT::CodeBlockText => "CODE_BLOCK_TEXT",
             KT::CodeSpanText => "CODE_SPAN_TEXT",
             KT::TagName => "TAG_NAME",
+            KT::InlineLink => "MARKDOWN_INLINE_LINK",
             KT::EscapedChar => "MARKDOWN_ESCAPED_CHAR",
             KT::LPar => "KDOC_LPAR",
             KT::RPar => "KDOC_RPAR",

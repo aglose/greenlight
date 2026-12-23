@@ -7,7 +7,7 @@ seed, count, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 H = os.path.dirname(os.path.abspath(__file__))
 rnd = random.Random(seed)
 real = [c for c in open(os.environ.get("GL_KDOC_RECORDS", H + "/records.txt"), encoding="utf-8").read().split("\x01") if c]
-frags = ["```", "```kotlin", "~~~", "````", "~~~~", "\n * ```", "\n * ~~~", "\n * ``` x", "\n * ~~~ ", "\n *    ```", "\n * ```\n", "``` ", "``````", "~`~`~`", "@param a ```", "[x]```", " ", "  ", "   ", "    ", "     ", "\t", "\t\t", " \t", "\t ", "\f", "*", "**", "[", "]", "[x]", "[a.b]", "[`x`]", "[a](b)", "(", ")", "\\", "\\[", "\\]", "\\*", "\\`", "`", "``", "`x`", "@see", "@param", "@param x", "@return", "@property", "@constructor", "@throws E", "@sample a.b", "@author", "x", "word", "a.b", ".", "/", "*/", "\n * ", "\n *", "\n", "\n *     ", "\n *\t", "\n * \t", "\n\n", "é", "😀", "{", "}", "<", ">", "_", "$", "-", "- ", "1. ", "#", "|", "~", "'", "\""]
+frags = ["```", "```kotlin", "~~~", "````", "~~~~", "\n * ```", "\n * ~~~", "\n * ``` x", "\n * ~~~ ", "\n *    ```", "\n * ```\n", "``` ", "``````", "~`~`~`", "@param a ```", "[x]```", " ", "  ", "   ", "    ", "     ", "\t", "\t\t", " \t", "\t ", "\f", "*", "**", "[", "]", "[x]", "[a.b]", "[`x`]", "[a](b)", "](", "](u)", "[a](", "[a b](u\n * v)", "[a\n * b](u)", "(", ")", "\\", "\\[", "\\]", "\\*", "\\`", "`", "``", "`x`", "@see", "@param", "@param x", "@return", "@property", "@constructor", "@throws E", "@sample a.b", "@author", "x", "word", "a.b", ".", "/", "*/", "\n * ", "\n *", "\n", "\n *     ", "\n *\t", "\n * \t", "\n\n", "é", "😀", "{", "}", "<", ">", "_", "$", "-", "- ", "1. ", "#", "|", "~", "'", "\""]
 
 def synth():
     n = rnd.randint(1, 8)

@@ -1,13 +1,22 @@
 #!/bin/sh
-# Prints the id of the Release run on main that built and checked every archive of a commit, or
-# nothing (.github/workflows/release.yml, `changes`, on a tag: `draft` then takes that run's
-# archives instead of building them again):
+# Prints the id of the Release run that built and checked every archive of a commit of main, or
+# nothing (.github/workflows/release.yml, `changes`: `draft` then takes that run's archives instead
+# of building them again):
 #
-#   tools/release/find-build.sh COMMIT
+#   tools/release/find-build.sh COMMIT [--pull-request]
 #
-# Only a run of release.yml for a push to main, of exactly COMMIT, that succeeded and still has the
-# archive of every target. Not a pull request's run: its archives are unoptimized, and anyone can
-# open one. While such a run is still going it waits for it (the tag was pushed early), at most
+# First, the run of the pull request that COMMIT merged (a version bump's builds in full), if what it
+# built is what COMMIT has:
+# - COMMIT merges the pull request's head, that head already had all of main (COMMIT's first parent),
+#   and the two have the same files. So whatever main was when the run started, it built these files,
+#   by this same release.yml.
+# - It is a pull request of this repository into main, not of a fork, and the head is in no pull
+#   request into another branch: that one's run would have built other files.
+# An unoptimized build does not count: its archives have other names (`unoptimized-<target>`).
+# --pull-request: only this, for a push to main, whose own run is the one asking.
+#
+# Else a run of release.yml for a push to main, of exactly COMMIT, that succeeded and still has the
+# archive of every target. While such a run is still going it waits for it (the tag was pushed early), at most
 # GREENLIGHT_FIND_BUILD_WAIT seconds (default 7200). Every push to main starts a run, so with none
 # at all it looks again for GREENLIGHT_FIND_BUILD_GRACE seconds (default 30): main and the tag may
 # have been pushed together.
@@ -19,8 +28,11 @@
 # Needs `gh` with a token that can read Actions (GH_TOKEN), and GITHUB_REPOSITORY.
 set -eu
 
-[ $# -eq 1 ] || { echo "usage: $0 COMMIT" >&2; exit 2; }
+usage() { echo "usage: $0 COMMIT [--pull-request]" >&2; exit 2; }
+[ $# -eq 1 ] || [ $# -eq 2 ] || usage
 commit=$1
+only_pr=${2:-}
+[ -z "$only_pr" ] || [ "$only_pr" = --pull-request ] || usage
 repo=${GITHUB_REPOSITORY:-aglose/greenlight}
 started=$(date +%s)
 deadline=$((started + ${GREENLIGHT_FIND_BUILD_WAIT:-7200}))
@@ -58,6 +70,42 @@ has_archives() {
     printf '%s\n' "$names" | grep -qx "greenlight-$t" || { say "run $1 has no archive of $t"; return 1; }
   done
 }
+
+# The id of the merged pull request's run, if COMMIT is such a merge (see the top). 1 if not.
+pull_request_run() {
+  # The tree, then the parents: a squash or a rebase has one, and its head is not in main.
+  # shellcheck disable=SC2046
+  set -- $(api "repos/$repo/git/commits/$commit" --jq '[.tree.sha, .parents[].sha] | join(" ")')
+  [ $# -eq 3 ] || { say "$commit is not the merge of a pull request"; return 1; }
+  tree=$1 before=$2 head=$3
+  head_tree=$(api "repos/$repo/git/commits/$head" --jq .tree.sha) || return 1
+  behind=$(api "repos/$repo/compare/$before...$head?per_page=1" --jq .behind_by) || return 1
+  if [ "$tree" != "$head_tree" ] || [ "$behind" != 0 ]; then
+    say "the pull request was not up to date with main when it was merged: its builds are of other files"
+    return 1
+  fi
+  # GitHub may need a moment to say that COMMIT merged it.
+  while :; do
+    pulls=$(api "repos/$repo/commits/$head/pulls?per_page=100" --jq \
+      '.[] | select(.head.sha == "'"$head"'") | "\(.base.ref) \(.head.repo.full_name) \(if .merged_at then .merge_commit_sha else "-" end)"') || return 1
+    [ "$pulls" != "main $repo $commit" ] || break
+    [ "$(date +%s)" -lt "$grace" ] || { say "not just one pull request of $repo into main, merged as $commit: ${pulls:-none}"; return 1; }
+    sleep "$poll"
+  done
+  ids=$(api "repos/$repo/actions/workflows/release.yml/runs?head_sha=$head&event=pull_request&per_page=100" \
+    --jq '.workflow_runs[] | select(.conclusion == "success" and .head_repository.full_name == "'"$repo"'") | .id') || return 1
+  for id in $ids; do
+    has_archives "$id" || continue
+    say "run $id of the pull request built $head, the same files as $commit"
+    echo "$id"
+    return 0
+  done
+  say "no run of the pull request has the archives of $head"
+  return 1
+}
+
+if pull_request_run; then exit 0; fi
+[ -z "$only_pr" ] || exit 0
 
 while :; do
   list=$(runs) || { say "cannot list the runs of $commit"; exit 0; }

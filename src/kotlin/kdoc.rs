@@ -211,6 +211,8 @@ pub enum KT {
     TagName,
     /// `KDocTokens.MARKDOWN_LINK`: `[name]`, or the subject of a tag.
     Link,
+    /// `KDocTokens.MARKDOWN_INLINE_LINK`: `[text](url)`. 1.x's lexer only (`tokens_v1`).
+    InlineLink,
     EscapedChar,
     LPar,
     RPar,
@@ -465,6 +467,19 @@ fn v1_fence(s: &[u8]) -> bool {
     s.starts_with(b"```") || s.starts_with(b"~~~")
 }
 
+/// 1.x: `"[" [^\[]* "](" [^)]* ")"`, whose longest match counts: the text ends at the last `](`
+/// before the next `[` that has a `)` after it. Both parts may span lines, asterisks included.
+fn v1_inline_link(s: &[u8]) -> Option<usize> {
+    if s.first() != Some(&b'[') {
+        return None;
+    }
+    let text = s[1..].iter().position(|&b| b == b'[').map_or(s.len(), |n| n + 1);
+    (1..text).rev().filter(|&at| s[at..].starts_with(b"](")).find_map(|at| {
+        let url = at + 2;
+        s[url..].iter().position(|&b| b == b')').map(|n| url + n + 1)
+    })
+}
+
 /// The length of what JFlex's `.*` matches at `s`: up to a line terminator (LF, CR, VT, FF, NEL,
 /// LS, PS) or the end.
 fn line_len(s: &[u8]) -> usize {
@@ -493,15 +508,16 @@ impl<'a> Lexer<'a> {
     }
 
     /// 1.x: the token that takes the white space before it (`v1_end_prefix`) into itself: the
-    /// end of the comment, `\[` and `\]`, a link.
+    /// end of the comment, `\[` and `\]`, a link of either kind.
     fn absorbs(&self, rest: &[u8]) -> Option<(KT, usize)> {
         if self.ends_after(rest) {
             return Some((KT::End, rest.len()));
         }
         match rest.first() {
             Some(b'\\') if matches!(rest.get(1), Some(b'[' | b']')) => Some((KT::EscapedChar, 2)),
-            Some(b'[') => match code_link(rest, true) {
-                Some(k) if k < rest.len() && rest[k] != b'(' && rest[k] != b'[' => Some((KT::Link, k)),
+            Some(b'[') => match (v1_inline_link(rest), code_link(rest, true)) {
+                (Some(k), _) => Some((KT::InlineLink, k)),
+                (_, Some(k)) if k < rest.len() && rest[k] != b'(' && rest[k] != b'[' => Some((KT::Link, k)),
                 _ => None,
             },
             _ => None,
@@ -526,9 +542,11 @@ impl<'a> Lexer<'a> {
         } else if c == b')' {
             (KT::RPar, 1)
         } else if c == b'[' {
-            // A link, unless `(` or `[` follows: then it is a Markdown link.
-            match code_link(s, self.v1) {
-                Some(n) if n < s.len() && s[n] != b'(' && s[n] != b'[' => (KT::Link, n),
+            // A link, unless `(` or `[` follows: then it is a Markdown link, which only 1.x has a
+            // token for.
+            match (if self.v1 { v1_inline_link(s) } else { None }, code_link(s, self.v1)) {
+                (Some(n), _) => (KT::InlineLink, n),
+                (_, Some(n)) if n < s.len() && s[n] != b'(' && s[n] != b'[' => (KT::Link, n),
                 _ => (KT::Text, 1),
             }
         } else {
@@ -878,14 +896,10 @@ pub fn tokens_v1<R>(src: &[u8], start: u32, end: u32, then: impl FnOnce(&[Token]
 }
 
 /// Whether the doc comment at `start..end` is one whose tokens `tokens_v1` has verified against
-/// 1.23.8's lexer: no `](` (1.x lexes `[text](url)` as one token) and no code fence on the
-/// comment's last line (a fence takes the rest of its line as text, and on the last line that
-/// would be the closing `*/` too, which is not verified).
+/// 1.23.8's lexer: no code fence on the comment's last line (a fence takes the rest of its line
+/// as text, and on the last line that would be the closing `*/` too, which is not verified).
 pub fn v1_lexable(src: &[u8], start: u32, end: u32) -> bool {
     let t = &src[start as usize..end as usize];
-    if t.windows(2).any(|w| w == b"](") {
-        return false;
-    }
     let mut i = 0;
     while i + 3 <= t.len() {
         if v1_fence(&t[i..]) {
@@ -974,7 +988,7 @@ thread_local! {
 }
 
 fn is_content(k: KT) -> bool {
-    matches!(k, KT::Text | KT::CodeBlockText | KT::CodeSpanText | KT::TagName | KT::Link | KT::EscapedChar | KT::LPar | KT::RPar)
+    matches!(k, KT::Text | KT::CodeBlockText | KT::CodeSpanText | KT::TagName | KT::Link | KT::InlineLink | KT::EscapedChar | KT::LPar | KT::RPar)
 }
 
 /// Kotlin's `trimStart()`: `Char.isWhitespace`, not Rust's notion of white space.
@@ -1137,6 +1151,7 @@ pub(crate) fn dump(src: &[u8], out: &mut String) {
             KT::CodeSpanText => "KDOC_CODE_SPAN_TEXT",
             KT::TagName => "KDOC_TAG_NAME",
             KT::Link => "KDOC_MARKDOWN_LINK",
+            KT::InlineLink => "KDOC_MARKDOWN_INLINE_LINK",
             KT::EscapedChar => "KDOC_MARKDOWN_ESCAPED_CHAR",
             KT::LPar => "KDOC_LPAR",
             KT::RPar => "KDOC_RPAR",

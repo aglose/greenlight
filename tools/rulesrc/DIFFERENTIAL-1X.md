@@ -106,8 +106,8 @@ by a detekt baseline entry; the unmatched entries are the missed findings.
   source rules skip them; detekt still reports on the PSI it has): mozilla 1,077, github-workflows-kt
   309, RevenueCat 313, and a few in the others. Under-reporting only.
 - **Unmodelled 1.x constructs** (the view skips the file): `[text](url)` in a doc comment (65 files
-  of the 39,376), a `$$` string with a `$` in it (55), a fence on a doc comment's last line (a
-  handful), `companion { }`-like compiler errors (63 "other").
+  of the 39,376; modelled since this run), a `$$` string with a `$` in it (55), a fence on a doc
+  comment's last line (a handful), `companion { }`-like compiler errors (63 "other").
 - **Rules that stop at run time** (all of that rule's findings are dropped and a warning printed;
   nothing is over-reported):
   - `anthropics` `TestClassMustBeInternal` and `BuilderNullablePrimitiveSetterMissingUnboxedOverload`
@@ -145,11 +145,14 @@ Before this change the 1.x view refused a file whenever one of its doc comments 
   code line close any block (the closing fence is not matched to the opening one); a fence not at
   the start of a line is still a fence.
 
-`kdoc::v1_lexable` still refuses a comment containing `](` (1.x lexes `[text](url)` as one
-`KDOC_MARKDOWN_INLINE_LINK` whose extent was not pinned down: it may span lines and a
-newline-asterisk) and a fence whose line ends at anything but a line feed or carriage return (a
-`\f`, `\v`, NEL, LS or PS ends the `.*` and the following state was not modelled), or at the
-comment's end.
+- `[text](url)` is one `KDOC_MARKDOWN_INLINE_LINK` token, `"[" [^\[]* "](" [^)]* ")"` with the longest
+  match: it runs to the first `)` after the last `](` before the next `[`, over line breaks and
+  their asterisks too, and takes an indent before it as a `[link]` does. Right after a tag's name
+  there is none: `@see [text](url)` is a link `[text]` and text.
+
+`kdoc::v1_lexable` still refuses a fence whose line ends at anything but a line feed or carriage
+return (a `\f`, `\v`, NEL, LS or PS ends the `.*` and the following state was not modelled), or at
+the comment's end.
 
 The PSI shape facts found by the real-file walk comparison (also `build.rs`): a setter's
 `VALUE_PARAMETER_LIST` holds only the parameter, with the parentheses and the trivia siblings in the
@@ -162,15 +165,19 @@ other modifiers; a `$$` literal template entry is cut differently and stays unmo
   = the real `KDocLexer`): 34,655 of 34,967 distinct comments of the 39,376 files are lexable and
   equal (312 refused); plus about 1.9M fuzzed comments (`kdoc/fuzz.py`: mutated real comments, synthetic
   ones from fragments with fences, backticks, tabs, indents, `\f`, and character soup; seeds 11-13
-  and 21-25), 0 differences each. 
+  and 21-25), 0 differences each. Inline links came later: about 81,000 distinct comments of three
+  trees and 823,000 fuzzed ones, 671 and some 50,000 such links in them, 0 different.
 - **PSI equality on real files** (`v1_walk_of_real_files_equals_the_compiler`, 4,682 files chosen
   from the corpus and Element X with the constructs concerned): 4,392 equal, 114 unmodelled, 176
-  with compiler errors, **0 different** (before the fence port: 4,184 / 322 / 176 / 0).
-- Fixtures `tests/fixtures/rulesrc/walk/v1_kdoc_accessors` and `v1_kdoc_fences` with goldens made by
-  `psi-walk.sh` and `members-dump.sh` on 1.23.8. (`v1_kdoc_fences` had 1.x goldens only: greenlight's
-  2.x view did not model a line of a code span without a leading asterisk, which the 2.x lexer
-  makes `BAD_CHARACTER` leaves of the section and the 2.x compiler accepts. v0.3.0 models them
-  (`psi/doc.rs`), proven by the case's 2.x walk golden `v1_kdoc_fences.walk`.)
+  with compiler errors, **0 different** (before the fence port: 4,184 / 322 / 176 / 0). The same on
+  451 files with a `](` in a doc comment, once links were lexed: 445 equal, 3 unmodelled, 3 with
+  compiler errors, 0 different.
+- Fixtures `tests/fixtures/rulesrc/walk/v1_kdoc_accessors`, `v1_kdoc_links` and `v1_kdoc_fences`,
+  with goldens made by `psi-walk.sh` and `members-dump.sh` on 1.23.8. (`v1_kdoc_fences` had 1.x
+  goldens only: greenlight's 2.x view did not model a line of a code span without a leading
+  asterisk, which the 2.x lexer makes `BAD_CHARACTER` leaves of the section and the 2.x compiler
+  accepts. v0.3.0 models them (`psi/doc.rs`), proven by the case's 2.x walk golden
+  `v1_kdoc_fences.walk`.)
 
 ### Files the 1.x view skips (`v1_skips_in_a_tree`, files skipped by 1.x only)
 
@@ -230,4 +237,4 @@ The PSI walk of real files: `psi-walk.sh --version 1.23.8 --out DIR FILES...` fo
 - `airbnb/viaduct` has one admitted 1.x rule in the corpus partition but its provider is registered
   nowhere (no services file), so neither detekt nor greenlight loads it; it is outside the gate
   (the gate has 64 rules; the partition's 93 admitted include it).
-- Inline links (`](`) stay refused: 65 files of 39,376.
+- Inline links (`](`) were refused in this run (65 files of 39,376). They are modelled since.

@@ -109,17 +109,12 @@ fn skipped_dir(name: &str, parent: &str, project_dir: bool) -> bool {
     false
 }
 
-/// Whether a directory is a Gradle (or Maven) project's: its `build` is build output.
-fn is_project_dir(dir: &Path) -> bool {
-    ["build.gradle.kts", "build.gradle", "pom.xml", "settings.gradle.kts", "settings.gradle"].iter().any(|f| dir.join(f).is_file()) || dir.join("src").is_dir()
-}
-
 fn walk(dir: &Path, rel: &str, parent: &str, depth: usize, out: &mut Vec<String>) {
     if depth > 24 {
         return;
     }
     let Ok(entries) = std::fs::read_dir(dir) else { return };
-    let project_dir = is_project_dir(dir);
+    let project_dir = crate::skipped::is_project_dir(dir);
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let path = e.path();

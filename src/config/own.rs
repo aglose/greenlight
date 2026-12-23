@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! [greenlight]                 # the family: enabled = false turns every own rule off
-//! exclude = ["**/build/**"]    # include / exclude: the files no own rule looks at
+//! exclude = ["**/generated/**"]  # include / exclude: the files no own rule looks at
 //!
 //! [greenlight.algorithms]      # a set: its rules that are not heuristic run
 //! enabled = true

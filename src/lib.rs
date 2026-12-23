@@ -99,6 +99,8 @@ pub mod rulesrc;
 #[doc(hidden)] // internal, not semver-stable
 pub mod sem;
 #[doc(hidden)] // internal, not semver-stable
+pub mod skipped;
+#[doc(hidden)] // internal, not semver-stable
 pub mod signature;
 #[doc(hidden)] // internal, not semver-stable
 pub mod targets;

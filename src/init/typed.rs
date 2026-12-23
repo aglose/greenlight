@@ -1826,7 +1826,9 @@ fn walk_all(dir: &Path, rel: &str, depth: usize, out: &mut Vec<String>) {
         let Ok(ty) = e.file_type() else { continue };
         let child = format!("{rel}/{name}");
         if ty.is_dir() {
-            if depth < 32 && !SKIP.contains(&name.as_str()) {
+            // `build-logic/src/main/kotlin/com/example/build` is a package.
+            let skip = SKIP.contains(&name.as_str()) && (name != "build" || crate::skipped::Skipped::default().is_output(dir, &child));
+            if depth < 32 && !skip {
                 walk_all(&e.path(), &child, depth + 1, out);
             }
         } else if ty.is_file() {
@@ -1965,6 +1967,23 @@ mod tests {
 
     fn build(text: &str) -> Build {
         Build::read(&[("build.gradle.kts".to_string(), strip_code_comments(text))], &["classpath", "libraries"])
+    }
+
+    /// Build logic often has a package named `build`; the directory of that name beside the build
+    /// script is output.
+    #[test]
+    fn build_logic_in_a_package_named_build_is_read() {
+        let root = std::env::temp_dir().join(format!("greenlight-init-build-package-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for rel in ["build-logic/src/main/kotlin/com/example/build/Detekt.kt", "build-logic/build/generated/G.kt"] {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "class A\n").unwrap();
+        }
+        let texts = build_texts(&root, &[], &["build-logic".to_string()]);
+        let files: Vec<&str> = texts.iter().map(|(f, _)| f.as_str()).collect();
+        assert_eq!(files, ["build-logic/src/main/kotlin/com/example/build/Detekt.kt"]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -187,7 +187,7 @@ fn walk_members(suffix: &str, api: &str, what: &str, at_least: usize) {
 /// The parser corpus and the real files against detekt 1.23.8's compiler.
 #[test]
 fn psi_members_equal_the_1x_compilers() {
-    walk_members("members-1.23.8", "1", "1.x", 22);
+    walk_members("members-1.23.8", "1", "1.x", 24);
 }
 
 /// The real files (`real_*`, from the custom-rule corpus, a `.kts` build script among them).
@@ -196,9 +196,9 @@ fn psi_members_equal_the_compilers_on_real_files() {
     walk_members("members", "2", "real files (2.x)", 7);
 }
 
-/// Files the 1.x view does not model (a `$$` string with a `$` in it, a doc comment with `](`:
-/// `psi/doc.rs`): skipped, as files with errors are, instead of typed inexactly.
-const V1_SKIPPED: &[&str] = &["strings", "kdoc_forms"];
+/// Files the 1.x view does not model (a `$$` string with a `$` in it): skipped, as files with errors
+/// are, instead of typed inexactly.
+const V1_SKIPPED: &[&str] = &["strings"];
 
 /// The walk goldens: element types, classes, ranges and the visitor calls, both compilers.
 #[test]
@@ -450,6 +450,7 @@ fn kdoc_v1_tokens_equal_the_compilers() {
                     KT::CodeSpanText => "KDOC_CODE_SPAN_TEXT",
                     KT::TagName => "KDOC_TAG_NAME",
                     KT::Link => "KDOC_MARKDOWN_LINK",
+                    KT::InlineLink => "KDOC_MARKDOWN_INLINE_LINK",
                     KT::EscapedChar => "KDOC_MARKDOWN_ESCAPED_CHAR",
                     KT::LPar => "KDOC_LPAR",
                     KT::RPar => "KDOC_RPAR",

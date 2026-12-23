@@ -1434,11 +1434,12 @@ pub struct RunScope<'a> {
     /// Per Java or Kotlin source directory (as the model has it), a directory in it that
     /// greenlight's walk skips (`skipped_subdir`), found when first asked.
     skipped: std::cell::RefCell<HashMap<String, Option<String>>>,
+    walk: crate::skipped::Skipped,
 }
 
 impl<'a> RunScope<'a> {
     pub fn new(root: &'a std::path::Path, narrowed: Option<&'a str>) -> Self {
-        RunScope { root, narrowed, skipped: Default::default() }
+        RunScope { root, narrowed, skipped: Default::default(), walk: crate::skipped::Skipped::new(root) }
     }
 
     /// A directory in source directory `path` (relative to the root) that greenlight's walk
@@ -1447,28 +1448,25 @@ impl<'a> RunScope<'a> {
         if let Some(found) = self.skipped.borrow().get(path) {
             return found.clone();
         }
-        let found = skipped_subdir(&self.root.join(path)).map(|s| format!("{path}/{s}"));
+        let found = self.skipped_subdir(path);
         self.skipped.borrow_mut().insert(path.to_string(), found.clone());
         found
     }
-}
 
-/// Whether greenlight's walk skips a directory of this name (`Engine::list`): a hidden one, or
-/// `build`, `node_modules`, `Pods`, `DerivedData`, at any depth.
-fn walk_skips(name: &str) -> bool {
-    name.starts_with('.') || crate::engine::SKIP_DIRS.contains(&name)
-}
-
-/// A directory under `dir`, at any depth, that greenlight's walk skips or cannot name (not
-/// UTF-8), as a path relative to `dir`; the first in name order. Only directories are listed.
-fn skipped_subdir(dir: &std::path::Path) -> Option<String> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return None };
-    let mut subs: Vec<(String, std::path::PathBuf)> = rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect();
-    subs.sort();
-    if let Some((name, _)) = subs.iter().find(|(name, path)| walk_skips(name) || path.file_name().and_then(|n| n.to_str()).is_none()) {
-        return Some(name.clone());
+    /// A directory in `rel` (relative to the root), at any depth, that greenlight's walk skips
+    /// (`crate::skipped`) or cannot name (not UTF-8); the first in name order. Only directories are
+    /// listed.
+    fn skipped_subdir(&self, rel: &str) -> Option<String> {
+        let dir = self.root.join(rel);
+        let Ok(rd) = std::fs::read_dir(&dir) else { return None };
+        let mut subs: Vec<(String, bool)> = rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| (e.file_name().to_string_lossy().into_owned(), e.file_name().to_str().is_none())).collect();
+        subs.sort();
+        let at = |name: &str| format!("{rel}/{name}");
+        if let Some((name, _)) = subs.iter().find(|(name, unnamed)| *unnamed || self.walk.skips(&dir, &at(name), name)) {
+            return Some(at(name));
+        }
+        subs.iter().find_map(|(name, _)| self.skipped_subdir(&at(name)))
     }
-    subs.iter().find_map(|(name, path)| skipped_subdir(path).map(|s| format!("{name}/{s}")))
 }
 
 /// Why greenlight cannot decide, for the XML of module `m`, whether a class it names exists as
@@ -1581,7 +1579,7 @@ pub fn undecidable(model: &Model, m: &Module, scope: &RunScope) -> Option<String
 }
 
 /// Why greenlight may not read, as `m`'s, all that `m`'s source directories hold, if it may not:
-/// one outside the project, in a directory greenlight does not walk (`build`, `node_modules`, a
+/// one outside the project, in a directory greenlight does not walk (build output, `node_modules`, a
 /// hidden one), or named by another module too; a Java or Kotlin one (not a test one) with such
 /// a directory in it, at any depth; or `m`'s directory has no build script greenlight reads (its
 /// files would be taken for another module's).
@@ -1596,15 +1594,16 @@ fn unread_dirs(model: &Model, m: &Module, scope: &RunScope) -> Option<String> {
         if std::path::Path::new(path).is_absolute() || path.starts_with('$') || path.split('/').any(|c| c == "..") {
             return Some(format!("{} has a source directory outside the project ({path})", m.path));
         }
-        if let Some(c) = path.split('/').find(|c| c.starts_with('.') || crate::engine::SKIP_DIRS.contains(c)) {
+        if let Some(skipped) = scope.walk.first_in(root, path, true) {
+            let c = skipped.rsplit('/').next().unwrap_or(skipped);
             return Some(format!("{} has a source directory in `{c}`, which greenlight does not read ({path})", m.path));
         }
         if model.shared_source_dir(path) {
             return Some(format!("{} shares the source directory {path} with another module", m.path));
         }
     }
-    // A package directory greenlight's walk skips (`com/example/build`, a hidden one) in a Java
-    // or Kotlin source directory: lint reads its classes, greenlight does not.
+    // A directory greenlight's walk skips (a hidden one, `node_modules`) in a Java or Kotlin source
+    // directory: lint reads its classes, greenlight does not.
     if let Some(at) = java_dirs(m).find_map(|sd| scope.skipped_in(&sd.path)) {
         return Some(format!("{} has sources in `{at}`, a directory greenlight does not read", m.path));
     }
@@ -1618,8 +1617,10 @@ fn java_dirs(m: &Module) -> impl Iterator<Item = &SourceDir> {
 
 /// Whether a Java or Kotlin source directory of the project has a directory greenlight's walk
 /// skips (`skipped_subdir`): the modules' of the model, or without one, `<module>/src/<set>/java`
-/// and `kotlin` of each module greenlight finds. lint reads the classes there and greenlight
-/// does not, so where it cannot decide a class's existence by the model it reports none missing.
+/// and `kotlin` of each module greenlight finds, and any `build` with sources below its `src`, which
+/// may be a source directory of the script's own (`java.srcDirs("src")`). lint reads the classes
+/// there and greenlight does not, so where it cannot decide a class's existence by the model it
+/// reports none missing.
 fn sources_unread(p: &Project, model: Option<&Model>, scope: &RunScope) -> bool {
     if let Some(model) = model {
         return model.modules.iter().flat_map(java_dirs).any(|sd| {
@@ -1629,8 +1630,15 @@ fn sources_unread(p: &Project, model: Option<&Model>, scope: &RunScope) -> bool 
     }
     p.modules.iter().any(|dir| {
         let src = if dir.is_empty() { "src".to_string() } else { format!("{dir}/src") };
+        let source_in_build = |rel: &str, name: &str| {
+            let set = rel[src.len() + 1..].split('/').next().unwrap_or_default();
+            (name.ends_with(".java") || name.ends_with(".kt")) && rel.contains("/build/") && !is_test_name(set) && scope.walk.first_in(scope.root, rel, false).is_some()
+        };
+        if !crate::lint_handoff::walk(scope.root, &scope.root.join(&src), &mut |rel, name| !source_in_build(rel, name)) {
+            return true;
+        }
         let Ok(sets) = std::fs::read_dir(scope.root.join(&src)) else { return false };
-        sets.flatten().filter_map(|e| e.file_name().to_str().map(str::to_string)).filter(|set| !is_test_name(set) && !walk_skips(set)).any(|set| ["java", "kotlin"].iter().any(|k| scope.skipped_in(&format!("{src}/{set}/{k}")).is_some()))
+        sets.flatten().filter_map(|e| e.file_name().to_str().map(str::to_string)).filter(|set| !is_test_name(set) && !scope.walk.skips(&scope.root.join(&src), &format!("{src}/{set}"), set)).any(|set| ["java", "kotlin"].iter().any(|k| scope.skipped_in(&format!("{src}/{set}/{k}")).is_some()))
     })
 }
 
@@ -2000,19 +2008,20 @@ mod tests {
         let mut m = model(app(), libm(), core());
         m.failed.push(("java.base".into(), "no jmods".into()));
         assert!(why(&m).is_some_and(|w| w.contains("for the build")));
-        // A package directory greenlight's walk skips, in a source directory of a module on the
-        // classpath, then of the module itself; one in a test set is no matter. A run walks each
-        // directory once, so each case is a run of its own.
-        write("core/src/test/kotlin/a/build/T.kt");
+        // A directory greenlight's walk skips, in a source directory of a module on the classpath,
+        // then of the module itself; one in a test set is no matter, nor is a package named `build`.
+        // A run walks each directory once, so each case is a run of its own.
+        write("core/src/test/kotlin/a/.hidden/T.kt");
+        write("app/src/main/kotlin/a/build/B.kt");
         let m = model(app(), libm(), core());
         assert_eq!(undecidable(&m, &m.modules[0], &RunScope::new(&dir, None)), None);
         write("lib/src/main/kotlin/a/.hidden/H.kt");
         let got = undecidable(&m, &m.modules[0], &RunScope::new(&dir, None));
         assert_eq!(got.as_deref(), Some(":lib has sources in `lib/src/main/kotlin/a/.hidden`, a directory greenlight does not read"));
         std::fs::remove_dir_all(dir.join("lib/src/main/kotlin/a/.hidden")).unwrap();
-        write("app/src/main/kotlin/a/build/B.kt");
+        write("app/src/main/kotlin/a/node_modules/N.kt");
         let got = undecidable(&m, &m.modules[0], &RunScope::new(&dir, None));
-        assert_eq!(got.as_deref(), Some(":app has sources in `app/src/main/kotlin/a/build`, a directory greenlight does not read"));
+        assert_eq!(got.as_deref(), Some(":app has sources in `app/src/main/kotlin/a/node_modules`, a directory greenlight does not read"));
         // XML of a set no debug variant builds keeps the ids with lint; values, or the debug set's
         // layouts, do not.
         let mut a = app();

@@ -1208,6 +1208,21 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
         for n in engine.notes.lock().unwrap().iter() {
             eprintln!("greenlight: note: {n}");
         }
+        // The paths named on the command line that no run looks at, once for each directory. Not
+        // those in a hidden one (a pre-commit hook passes what was committed, `.idea/` too), nor
+        // those that git or a list names.
+        if let Some(t) = targets.as_ref().filter(|_| !a.sources.any()) {
+            let mut unread: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+            for (rel, dir) in t.dirs().iter().map(|d| (d, true)).chain(t.files().iter().map(|f| (f, false))) {
+                if let Some(skipped) = engine.skipped.first_in(&engine.cfg.root, rel, dir) {
+                    unread.entry(skipped).or_default().push(rel);
+                }
+            }
+            for (dir, paths) in unread.iter().filter(|(dir, _)| !dir.rsplit('/').next().unwrap().starts_with('.')) {
+                let more = if paths.len() > 1 { format!(" (and {} more)", paths.len() - 1) } else { String::new() };
+                eprintln!("greenlight: note: {}{more} not checked: greenlight takes {dir} for dependencies or build output and reads nothing in it", paths[0]);
+            }
+        }
     }
     // The deep tier: findings the real tools made elsewhere join the same baseline and gate.
     let native = |id: &str| engine.metas.iter().zip(&engine.states).any(|(m, st)| m.id == id && st.active);
@@ -2223,7 +2238,7 @@ fn cmd_parity(a: &Args) -> Result<i32, String> {
     Ok(if missed + extra == 0 { 0 } else { 1 })
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+fn walk(skipped: &crate::skipped::Skipped, dir: &Path, rel: &str, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
@@ -2231,10 +2246,10 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let name = name.to_string_lossy();
         let Ok(ft) = e.file_type() else { continue };
         if ft.is_dir() {
-            if name == "build" || name.starts_with('.') || name == "node_modules" {
-                continue;
+            let rel = format!("{rel}/{name}");
+            if !skipped.skips(dir, &rel, &name) {
+                walk(skipped, &p, &rel, out);
             }
-            walk(&p, out);
         } else if name.ends_with(".kt") || name.ends_with(".kts") {
             out.push(p);
         }
@@ -2296,7 +2311,7 @@ fn cmd_parse_check(a: &Args) -> Result<i32, String> {
     for p in &a.rest {
         let p = Path::new(p);
         if p.is_dir() {
-            walk(p, &mut files);
+            walk(&crate::skipped::Skipped::new(p), p, "", &mut files);
         } else {
             files.push(p.to_path_buf());
         }
@@ -2361,7 +2376,9 @@ fn cmd_parse_check(a: &Args) -> Result<i32, String> {
     Ok(if bad > 0 { 1 } else { 0 })
 }
 
-fn collect_kt_files(path: &Path, out: &mut Vec<PathBuf>) {
+/// The Kotlin files at `path`: itself, or those below it that are not in a directory greenlight
+/// skips. `rel` is `path` relative to the root.
+fn collect_kt_files(skipped: &crate::skipped::Skipped, path: &Path, rel: &str, out: &mut Vec<PathBuf>) {
     if path.is_file() {
         if matches!(path.extension().and_then(|e| e.to_str()), Some("kt" | "kts")) {
             out.push(path.to_path_buf());
@@ -2372,12 +2389,13 @@ fn collect_kt_files(path: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
     entries.sort();
     for p in entries {
-        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-            if name.starts_with('.') || matches!(name, "build" | "target" | "node_modules") {
-                continue;
-            }
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        let rel = format!("{rel}/{name}");
+        // (A `build` that is a link leads out of the sources: `check` follows none.)
+        if name.starts_with('.') || matches!(&*name, "target" | "node_modules") || p.is_dir() && (skipped.skips(path, &rel, &name) || name == "build" && p.is_symlink()) {
+            continue;
         }
-        collect_kt_files(&p, out);
+        collect_kt_files(skipped, &p, &rel, out);
     }
 }
 
@@ -2394,11 +2412,12 @@ fn cmd_fix(a: &Args) -> Result<i32, String> {
     let t0 = Instant::now();
     let scope = crate::targets::resolve(a.explicit_root.as_deref(), &a.rest, &a.sources)?;
     let mut files = Vec::new();
+    let skipped = crate::skipped::Skipped::new(&scope.root);
     match &scope.targets {
-        None => collect_kt_files(&scope.root, &mut files),
+        None => collect_kt_files(&skipped, &scope.root, "", &mut files),
         Some(t) => {
             for rel in t.dirs().iter().chain(t.files()) {
-                collect_kt_files(&scope.root.join(rel), &mut files);
+                collect_kt_files(&skipped, &scope.root.join(rel), rel, &mut files);
             }
             files.sort();
             files.dedup();

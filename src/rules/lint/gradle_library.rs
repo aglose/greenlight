@@ -341,7 +341,7 @@ fn is_read_script(path: &str, depth: usize) -> bool {
     let is_script = segments.next().is_some_and(|name| name.ends_with(".gradle") || name.ends_with(".gradle.kts"));
     let up = path.split('/').filter(|s| *s == "..").count();
     let known = !path.contains('$') || ["$rootDir/", "${rootDir}/", "$projectDir/", "${projectDir}/", "${rootProject.projectDir}/"].iter().any(|dir| path.starts_with(dir));
-    is_script && known && !path.contains("://") && up <= depth && !path.starts_with('/') && segments.all(|s| s == ".." || s == "." || !s.starts_with('.') && s != "src" && !crate::engine::SKIP_DIRS.contains(&s))
+    is_script && known && !path.contains("://") && up <= depth && !path.starts_with('/') && segments.all(|s| s == ".." || s == "." || !s.starts_with('.') && s != "src" && !crate::skipped::NAMES.contains(&s))
 }
 
 /// Where a text has `what`, outside `//` comments: the line before it, and all after it.

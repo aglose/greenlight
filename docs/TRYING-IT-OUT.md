@@ -30,12 +30,11 @@ Do not start until all of these hold on greenlight's `main`:
 - [ ] Kotlin/Android, with detekt and/or Android lint already running in CI. That is the
       comparison; a repository without them can try greenlight, but can't measure it.
 - [ ] Record the versions it uses, because greenlight reproduces specific ones:
-  - detekt: greenlight follows **2.0.0-alpha.7** (and compose-rules 0.6.8, which is built for
-    alpha.6). A configuration written for **2.0.0-alpha.5** is read as alpha.5 reads it with
-    `[detekt] config-version = "2.0.0-alpha.5"`: alpha.5's rule sets and its default-active rules
-    (the rules themselves still behave as in alpha.7; see `docs/KNOWN-GAPS.md`). Other alphas are
-    not supported. A repository on detekt 1.x has renamed rules and option keys; note them, since
-    each difference will show up in step 4.
+  - detekt: greenlight follows **2.0.0-alpha.7** (with `config-version = "2.0.0-alpha.5"` and
+    `config-version = "1.23"` compatibility modes) and **compose-rules 0.6.0–0.6.10** (default
+    `0.6.10`, all 43 detekt-flavour rules including the 9 `RequiresAnalysisApi` typed rules; set
+    `[detekt] compose-rules-version` or let `init` / `model` detect it). See `docs/KNOWN-GAPS.md`
+    for per-version notes.
   - AGP / lint: greenlight follows lint **9.6** (AGP 9.6). Older lint has fewer checks and a few
     different messages.
   - Plugins: detekt plugins (compose-rules, its own rules), and lint checks from libraries

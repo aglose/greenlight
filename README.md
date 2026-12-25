@@ -1,6 +1,6 @@
 # greenlight
 
-detekt's rules, Android lint's checks and compose-rules as one fast check, with one baseline.
+detekt's rules, Android lint's checks, compose-rules, ktlint, and greenlight's own performance/leak rules as one fast check, with one baseline.
 
 ## Quickstart
 
@@ -56,7 +56,8 @@ greenlight lsp                                  # built-in LSP server for Androi
 ```
 
 The rest of this README: [Install](#install), [Use](#use) (`greenlight.toml`, targeted runs, exit
-status, JSON, `--format agent`), [AI Agents & Editors](#ai-agents-and-editors), [Library types](#library-types),
+status, JSON, `--format agent`), [AI Agents & Editors](#ai-agents-and-editors),
+[compose-rules](#compose-rules), [Library types](#library-types),
 [Taking over existing baselines](#taking-over-existing-baselines), [GitHub Action](#github-action),
 [Tests](#tests) and [Docs](#docs).
 
@@ -84,9 +85,17 @@ those the lint of the Android Gradle plugin each module applies knows, AGP 8.13 
 the same baseline. The recipe, with the YAML for both jobs, is "Two jobs, one baseline" in
 [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md#two-jobs-one-baseline).
 
-> Status: in development. See `greenlight rules` for what is implemented, `scripts/verify.sh` for how
-> fidelity is measured, and [docs/TRYING-IT-OUT.md](docs/TRYING-IT-OUT.md) for running it on another
-> repository.
+> Status: 1,169 rules implemented across five rule families (see `greenlight rules` and
+> [docs/SCORECARD.md](docs/SCORECARD.md) for measured OSS parity, and
+> [docs/TRYING-IT-OUT.md](docs/TRYING-IT-OUT.md) for running it on another repository).
+
+| Family | Rules | Autofix | Notes |
+|---|---:|---|---|
+| **Android lint** (`9.6`) | 637 | `fix --lint` (21 issues / 19 detectors) | Kotlin, XML, Gradle, and library `lint.jar` checks (Compose, AndroidX, Timber, …); 350 `stable`, 287 `beta` |
+| **detekt** (`1.23` / `2.0.0-alpha.5` / `alpha.7`) | 338 | — | 237 core rules (0 unported, including typed rules) + 101 `ktlint` wrapper rules |
+| **compose-rules** (`0.6.0–0.6.10`) | 43 / 43 | — | All 34 syntactic + all 9 typed (`RequiresAnalysisApi`) rules of [mrmans0n/compose-rules](https://github.com/mrmans0n/compose-rules) (detekt flavour) |
+| **ktlint** (`1.8.0`) | 102 / 102 | `fix` (82 / 101 standard rules) | All 102 `stable`; 0.00% inter-formatter churn against `ktlint 1.8.0 -F` |
+| **greenlight own rules** | 49 | `fix --greenlight` (18 safe fixes) | Opt-in `algorithms`, `collections`, `compose-performance` (12-phase stability inference), and `leaks` |
 
 ## Install
 
@@ -105,7 +114,7 @@ curl -fsSL https://github.com/aglose/greenlight/releases/download/v0.6.2/install
 ```
 
 ```powershell
-# Windows (x64; Arm64 through emulation): installs to %LOCALAPPDATA%\Programs\greenlight\bin and
+# Windows (x64 and native Arm64): installs to %LOCALAPPDATA%\Programs\greenlight\bin and
 # adds it to your PATH (GREENLIGHT_NO_MODIFY_PATH=1 to leave PATH alone)
 irm https://github.com/aglose/greenlight/releases/latest/download/install.ps1 | iex
 ```
@@ -139,8 +148,9 @@ cargo build --release
 ./target/release/greenlight check PROJECT_DIR --no-types      # syntax only: no type rules, no libraries read
 ./target/release/greenlight check PROJECT_DIR --format agent  # compact, token-efficient output for AI coding agents
 ./target/release/greenlight fix PROJECT_DIR --dry-run         # files ktlint's fixers would change (--include/--exclude supported)
-./target/release/greenlight fix --lint PROJECT_DIR            # 9 oracle-verified Android lint safe quick fixes (XML & Kotlin)
-./target/release/greenlight fix --greenlight PROJECT_DIR      # 15 safe fixes of greenlight's own rules (when on)
+./target/release/greenlight fix --lint PROJECT_DIR            # 21 oracle-verified Android lint safe quick fixes across 19 detectors
+./target/release/greenlight fix --greenlight PROJECT_DIR      # 18 safe fixes of greenlight's own rules (when on)
+./target/release/greenlight fix --all PROJECT_DIR             # run --lint, --greenlight, and ktlint formatting in one command
 ./target/release/greenlight mcp                               # built-in MCP JSON-RPC 2.0 server over stdio
 ./target/release/greenlight lsp [PROJECT_DIR]                 # built-in LSP 3.17 server over stdio
 ./target/release/greenlight --version                         # greenlight 0.6.2 (<commit> <target>)
@@ -364,6 +374,29 @@ options are not listed yet.
 - **Built-in LSP (`greenlight lsp [ROOT]`)**: serves incremental in-memory diagnostics and
   `source.fixAll.greenlight` code actions over LSP 3.17 stdio, with a thin IntelliJ / Android Studio
   plugin under [editors/intellij/](editors/intellij/README.md).
+
+### compose-rules
+
+greenlight builds in the detekt flavour of
+[mrmans0n/compose-rules](https://github.com/mrmans0n/compose-rules) (`io.nlopez.compose.rules`,
+releases **0.6.0–0.6.10**, default `0.6.10`) with no plugin jar required:
+
+- **All 43 of 43 rules implemented:** all 34 syntax-based rules (no classpath required; `stable`)
+  plus all **9 full-analysis (`RequiresAnalysisApi`) typed rules** (`ConditionHoist`,
+  `InvalidReadOnlyComposable`, `MissingNonRestartableComposable`, `MissingReadOnlyComposable`,
+  `ModifierShouldBeForwardedToEveryBranch`, `StaleRememberUpdatedStateInRemember`,
+  `UnnecessaryComposable`, `UnnecessaryLaunchedEffect`, `VarsWithoutStateBacking`) backed by
+  greenlight's type resolver (`greenlight model` or `--classpath`).
+- **Activation & options:** runs automatically whenever your detekt YAML has a `Compose:` section
+  (or via `--only-set Compose` / `--only <RuleId>`), honoring all upstream rule options
+  (`contentEmitters`, `contentEmittersDenylist`, `allowedComposableFunctionNames`,
+  `allowedFromM2`, etc.).
+- **Version selection:** set `[detekt] compose-rules-version = "0.6.2"` (or let `greenlight init`
+  and `greenlight model` detect it from your version catalog / `detektPlugins`).
+- **ktlint flavour:** only the detekt `Compose:` rule set is ported (`ktlint:compose:*` /
+  `ktlint_compose_*` in `.editorconfig` are not ported). `@Suppress("ktlint:compose:...")` is
+  accepted without false positives, and external ktlint reports can be imported via `[import] ktlint`.
+- **Beyond compose-rules:** greenlight also ports AndroidX Compose `lint.jar` runtime/UI/Foundation/Material/Animation checks natively (scoped per module by the model's `lint.jar`s) and adds 15 opt-in `compose-performance` rules with 12-phase Compose stability inference ([docs/OWN-RULES.md](docs/OWN-RULES.md)).
 
 ### greenlight's own rules
 
@@ -706,7 +739,7 @@ It runs the release it is pinned to: `@v0.6.2` runs v0.6.2, `@v0` the newest v0.
 `version` says otherwise.
 
 The action downloads the release's binary for the runner (Linux x64 and arm64, glibc or musl,
-macOS arm64 and x64, Windows x64; Windows on Arm runs the x64 build), checks it against the
+macOS arm64 and x64, Windows x64 and native Arm64), checks it against the
 release's `checksums.txt`, puts it on `PATH` and runs `greenlight check` in `working-directory`. The
 step fails when the check does (exit 1: a new error; 2: greenlight could not run). Findings are
 annotations on the pull request's diff, named relative to the repository root even when
@@ -829,3 +862,4 @@ them and prints why. Tests that need an Android SDK or a Gradle cache skip the s
 - [docs/PORTING-LINT.md](docs/PORTING-LINT.md): porting an Android lint detector
 - [docs/TRYING-IT-OUT.md](docs/TRYING-IT-OUT.md): checklist for trying greenlight on another repository
 - [docs/PARITY-AND-BEYOND-PLAN.md](docs/PARITY-AND-BEYOND-PLAN.md): parity and exceed-upstream implementation roadmap and status
+- [Documentation site](https://greenlight-lint.web.app/) ([website/](website/mkdocs.yml), built with `scripts/docs-site.py`)

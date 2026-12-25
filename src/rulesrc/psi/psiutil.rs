@@ -56,11 +56,16 @@ fn has_modifier(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     Ok(Value::Bool(has))
 }
 
-/// detekt's `dev.detekt.psi` `isOverride()` (data 0) and `isConstant()` (1): `hasModifier` of
-/// `KtTokens.OVERRIDE_KEYWORD` / `CONST_KEYWORD` (their bytecode, alpha.5 and alpha.7).
+/// detekt's `isOverride()` (data 0), `isConstant()` (1), and `isInline()` (2): `hasModifier` of
+/// `KtTokens.OVERRIDE_KEYWORD` / `CONST_KEYWORD` / `INLINE_KEYWORD`.
 fn detekt_modifier(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
-    let (n, cx) = recv(h, &a, if a.data == 0 { "isOverride" } else { "isConstant" })?;
-    let t = super::tokens::kt(if a.data == 0 { "OVERRIDE_KEYWORD" } else { "CONST_KEYWORD" });
+    let (name, tok_name) = match a.data {
+        0 => ("isOverride", "OVERRIDE_KEYWORD"),
+        1 => ("isConstant", "CONST_KEYWORD"),
+        _ => ("isInline", "INLINE_KEYWORD"),
+    };
+    let (n, cx) = recv(h, &a, name)?;
+    let t = super::tokens::kt(tok_name);
     let v = cx.view;
     let has = Q::new(&cx).modifier_list(n).is_some_and(|l| v.all_children(l).into_iter().any(|c| v.element_type(c) == t));
     Ok(Value::Bool(has))
@@ -243,6 +248,26 @@ fn tree_find_children(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     Ok(Value::list(xs.into_iter().map(Value::Psi).collect()))
 }
 
+/// `PsiTreeUtil.findChildOfType(element, C::class.java, strict = true)`: first descendant matching
+/// `C`, excluding `element` when `strict` is true (default).
+fn tree_find_child(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let Some(Value::Psi(n)) = a.get(0).cloned() else {
+        if matches!(a.get(0), Some(Value::Null)) {
+            return Ok(Value::Null);
+        }
+        return Err(stop(h, "PsiTreeUtil.findChildOfType of a value that is not a PSI element"));
+    };
+    let Some(cx) = h.file() else { return Err(stop(h, "PsiTreeUtil.findChildOfType outside a file")) };
+    let Some(c) = class_arg(a.get(1), None) else { return Err(stop(h, "PsiTreeUtil.findChildOfType of a class that is not a PSI class")) };
+    let strict = match a.get(2) {
+        Some(Value::Bool(b)) => *b,
+        None => true,
+        _ => return Err(stop(h, "PsiTreeUtil.findChildOfType strict argument is not a Boolean")),
+    };
+    let found = Q::new(&cx).descendants_pre(n, c).into_iter().find(|&x| !strict || x != n);
+    Ok(node_or_null(found))
+}
+
 /// `KtParameter.ownerDeclaration` (2.x): the owner function of a parameter in a parameter list.
 /// A context parameter (`context(a: A)`) stops: the dump has no proof of it.
 fn owner_declaration(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
@@ -389,19 +414,32 @@ pub fn register(t: &mut Table) {
     t.add(row(kpu, "safeDeparenthesize", Static, Arity::exactly(1), &["expression"], false, true, false, deparenthesize, 1, "deparenthesize, or the expression itself"));
     t.add(row(kpu, "isLocal", Static, Arity::exactly(1), &["declaration"], false, true, false, ktpsiutil_is_local, 0, "not a member of the file, a class body or a script"));
     t.add(row(tree, "findChildrenOfType", Static, Arity::exactly(2), &["element", "aClass"], false, true, false, tree_find_children, 0, "the descendants of the class in document order, the element not included"));
+    t.add(row(tree, "findChildOfType", Static, Arity::range(2, 3), &["element", "aClass", "strict"], false, true, false, tree_find_child, 0, "first descendant of the class in document order (strict by default)"));
     {
         let mut r = row(psi("KtParameter"), "ownerDeclaration", MemberKind::Property, Arity::exactly(0), &[], false, true, false, owner_declaration, 0, "2.x: the owner function of a parameter in a parameter list");
         r.gens = Gens::Only(crate::rulesrc::spec::ApiGen::V2);
         t.add(r);
     }
-    for (i, (name, doc)) in [("isOverride", "dev.detekt.psi: hasModifier(OVERRIDE_KEYWORD) (detekt's bytecode)"), ("isConstant", "dev.detekt.psi: hasModifier(CONST_KEYWORD) (detekt's bytecode)")].into_iter().enumerate() {
-        let mut r = row(psi("KtModifierListOwner"), name, Method, Arity::exactly(0), &[], true, true, false, detekt_modifier, i as u32, doc);
-        r.import = Some("dev.detekt.psi");
-        r.gens = Gens::Only(crate::rulesrc::spec::ApiGen::V2);
-        r.evidence = Evidence::Probe;
-        t.add(r);
+    for (i, (name, doc)) in [
+        ("isOverride", "hasModifier(OVERRIDE_KEYWORD) (detekt's bytecode)"),
+        ("isConstant", "hasModifier(CONST_KEYWORD) (detekt's bytecode)"),
+        ("isInline", "hasModifier(INLINE_KEYWORD) (detekt's bytecode)"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut r2 = row(psi("KtModifierListOwner"), name, Method, Arity::exactly(0), &[], true, true, false, detekt_modifier, i as u32, doc);
+        r2.import = Some("dev.detekt.psi");
+        r2.gens = Gens::Only(crate::rulesrc::spec::ApiGen::V2);
+        r2.evidence = Evidence::Probe;
+        t.add(r2);
+        let mut r1 = row(psi("KtModifierListOwner"), name, Method, Arity::exactly(0), &[], true, true, false, detekt_modifier, i as u32, doc);
+        r1.import = Some("io.gitlab.arturbosch.detekt.rules");
+        r1.gens = Gens::Only(crate::rulesrc::spec::ApiGen::V1);
+        r1.evidence = Evidence::Probe;
+        t.add(r1);
     }
-    t.add(row(psi("PsiElement"), "getChildrenOfType", Method, Arity::exactly(0), &[], true, false, false, children_of_type, 0, "children, leaves included, that are T"));
+    t.add(row(psi("PsiElement"), "getChildrenOfType", Method, Arity::exactly(0), &[], true, true, false, children_of_type, 0, "children, leaves included, that are T"));
 }
 
 #[cfg(test)]

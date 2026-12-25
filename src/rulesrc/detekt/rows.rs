@@ -573,6 +573,7 @@ pub fn register(t: &mut Table) {
     r(H::ConfigProperty, "config", Function, a(1), config_delegate, Verified, "config(default): 2.x").params(&["defaultValue"]).gens(v2).top(V2_PKG).add(t);
     r(H::ConfigProperty, "config", Function, a(1), config_delegate, Verified, "config(default): 1.x (comma-separated lists too)").params(&["defaultValue"]).gens(v1).top(V1_PKG).add(t);
     r(H::ConfigProperty, "config", Function, a(2), config_delegate, Verified, "2.x config(default) { transform }: the transform runs on the configured value or the default, once per instance (probe ProbeOptionsTransform)").params(&["defaultValue", "transform"]).top(V2_PKG).gens(v2).add(t);
+    r(H::ConfigProperty, "config", Function, a(2), config_delegate, Verified, "1.x config(default) { transform }: the transform runs on the configured value or the default, once per instance").params(&["defaultValue", "transform"]).top(V1_PKG).gens(v1).add(t);
 
     // Entity and locations.
     r(H::Entity, "from", Static, Arity::range(1, 2), entity_from, Verified, "Entity.from(element, offset = 0): the element's PSI start (KDoc and comments bound to it included) plus offset; from(e, sigElement) from detekt's bytecode").params(&["element", "offset"]).add(t);

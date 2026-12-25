@@ -283,6 +283,155 @@ fn name_new(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     Ok(if a.data == 0 { fq(s) } else { name(s) })
 }
 
+/// An `ASTNode` view of a PSI element (`PsiElement.node`).
+pub struct AstNodeValue {
+    pub id: super::PsiId,
+}
+
+impl HostValue for AstNodeValue {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::AstNode)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn host_eq(&self, other: &dyn HostValue) -> Option<bool> {
+        Some(other.as_any().downcast_ref::<AstNodeValue>().is_some_and(|o| o.id == self.id))
+    }
+
+    fn host_hash(&self) -> Option<u64> {
+        Some(self.id as u64)
+    }
+}
+
+fn psi_node(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let Some(Value::Psi(n)) = a.recv else { return Err(bad(h, "PsiElement.node")) };
+    Ok(Value::Host(Rc::new(AstNodeValue { id: n })))
+}
+
+/// `ASTNode.elementType` (0), `text` / `chars` (1), `psi` (2), `startOffset` (3), `textLength` (4).
+fn ast_node_member(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let node = match a.recv.as_ref() {
+        Some(Value::Host(v)) => v.as_any().downcast_ref::<AstNodeValue>(),
+        _ => None,
+    };
+    let Some(node) = node else { return Err(bad(h, "an ASTNode member")) };
+    let Some(cx) = h.file() else { return Err(h.stop(Stop::unsupported("ASTNode member outside a file"))) };
+    Ok(match a.data {
+        0 => Value::ElementType(cx.view.element_type(node.id)),
+        1 => Value::Str(KStr::new(&super::query::Q::new(&cx).text(node.id))),
+        2 => Value::Psi(node.id),
+        3 => Value::Int(cx.view.text_range(node.id).0 as i32),
+        _ => {
+            let (s, e) = cx.view.text_range(node.id);
+            Value::Int((e - s) as i32)
+        }
+    })
+}
+
+/// A `VirtualFile` view of a `KtFile` (`KtFile.virtualFile`).
+pub struct VirtualFileValue {
+    pub path: String,
+}
+
+impl HostValue for VirtualFileValue {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::VirtualFile)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn host_eq(&self, other: &dyn HostValue) -> Option<bool> {
+        Some(other.as_any().downcast_ref::<VirtualFileValue>().is_some_and(|o| o.path == self.path))
+    }
+
+    fn host_hash(&self) -> Option<u64> {
+        NameValue { fq: true, s: self.path.clone() }.host_hash()
+    }
+
+    fn to_kstring(&self) -> Option<KStr> {
+        Some(KStr::new(&self.path))
+    }
+}
+
+fn psi_virtual_file(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let Some(Value::Psi(_)) = a.recv else { return Err(bad(h, "PsiFile.virtualFile")) };
+    let Some(cx) = h.file() else { return Err(h.stop(Stop::unsupported("virtualFile outside a file"))) };
+    let path = super::members::absolute(&cx);
+    Ok(Value::Host(Rc::new(VirtualFileValue { path })))
+}
+
+fn virtual_file_member(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let vf = match a.recv.as_ref() {
+        Some(Value::Host(v)) => v.as_any().downcast_ref::<VirtualFileValue>(),
+        _ => None,
+    };
+    let Some(vf) = vf else { return Err(bad(h, "a VirtualFile member")) };
+    Ok(match a.data {
+        0 => Value::Str(KStr::new(&vf.path)),
+        _ => Value::Str(KStr::new(vf.path.rsplit('/').next().unwrap_or(&vf.path))),
+    })
+}
+
+/// `org.jetbrains.kotlin.descriptors.annotations.AnnotationUseSiteTarget`.
+pub struct UseSiteTargetValue {
+    pub render_name: &'static str,
+}
+
+impl HostValue for UseSiteTargetValue {
+    fn class(&self) -> ClassRef {
+        ClassRef::Host(HostClass::AnnotationUseSiteTarget)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn host_eq(&self, other: &dyn HostValue) -> Option<bool> {
+        Some(other.as_any().downcast_ref::<UseSiteTargetValue>().is_some_and(|o| o.render_name == self.render_name))
+    }
+
+    fn host_hash(&self) -> Option<u64> {
+        NameValue { fq: false, s: self.render_name.to_string() }.host_hash()
+    }
+
+    fn to_kstring(&self) -> Option<KStr> {
+        Some(KStr::new(self.render_name))
+    }
+}
+
+fn psi_get_use_site_target(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let Some(Value::Psi(n)) = a.recv else { return Err(bad(h, "getAnnotationUseSiteTarget")) };
+    let Some(cx) = h.file() else { return Err(h.stop(Stop::unsupported("getAnnotationUseSiteTarget outside a file"))) };
+    let txt = super::query::Q::new(&cx).text(n);
+    let render_name = match txt.trim() {
+        "field" => "field",
+        "file" => "file",
+        "property" => "property",
+        "get" => "get",
+        "set" => "set",
+        "receiver" => "receiver",
+        "param" => "param",
+        "setparam" => "setparam",
+        "delegate" => "delegate",
+        _ => return Ok(Value::Null),
+    };
+    Ok(Value::Host(Rc::new(UseSiteTargetValue { render_name })))
+}
+
+fn use_site_render_name(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
+    let u = match a.recv.as_ref() {
+        Some(Value::Host(v)) => v.as_any().downcast_ref::<UseSiteTargetValue>(),
+        _ => None,
+    };
+    let Some(u) = u else { return Err(bad(h, "AnnotationUseSiteTarget.renderName")) };
+    Ok(Value::Str(KStr::new(u.render_name)))
+}
+
 pub fn register(t: &mut Table) {
     use HostClass::{FqName, ImportPath, Name};
     // 2.x, the typed probe (`ClassId(FqName("kotlin"), Name.identifier("Boolean"))`).
@@ -304,15 +453,42 @@ pub fn register(t: &mut Table) {
     t.add(row(FqName, "asString", Method, name_member, 0, true, "the dotted name"));
     t.add(row(FqName, "shortName", Method, name_member, 1, true, "the last segment"));
     t.add(row(FqName, "parent", Method, name_member, 2, true, "without the last segment"));
-    t.add(row(FqName, "isRoot", Property, name_member, 3, false, "the empty name"));
+    t.add(row(FqName, "isRoot", Property, name_member, 3, true, "the empty name"));
     t.add(row(Name, "asString", Method, name_member, 0, true, "the name"));
     t.add(row(Name, "identifier", Property, name_member, 4, true, "the name; a special name stops (the dump's `argumentName.identifier`)"));
-    t.add(row(Name, "isSpecial", Property, name_member, 5, false, "`<...>`"));
+    t.add(row(Name, "isSpecial", Property, name_member, 5, true, "`<...>`"));
     t.add(row(ImportPath, "pathStr", Property, path_member, 0, true, "`a.b.C` or `a.b.*`"));
     t.add(row(ImportPath, "fqName", Property, path_member, 1, true, "the imported name"));
     t.add(row(ImportPath, "isAllUnder", Property, path_member, 2, true, "`.*`"));
     t.add(row(ImportPath, "alias", Property, path_member, 3, true, "the `as` name"));
-    t.add(row(ImportPath, "hasAlias", Method, path_member, 4, false, "an `as` name"));
+    t.add(row(ImportPath, "hasAlias", Method, path_member, 4, true, "an `as` name"));
+    if let Some(psi_elem) = super::classes::by_name("PsiElement") {
+        t.add(Row {
+            owner: Owner::Class(ClassRef::Psi(psi_elem)),
+            ..row(HostClass::AstNode, "node", Property, psi_node, 0, true, "PsiElement.node: the backing ASTNode")
+        });
+    }
+    t.add(row(HostClass::AstNode, "elementType", Property, ast_node_member, 0, true, "ASTNode.elementType"));
+    t.add(row(HostClass::AstNode, "text", Property, ast_node_member, 1, true, "ASTNode.text"));
+    t.add(row(HostClass::AstNode, "chars", Property, ast_node_member, 1, true, "ASTNode.chars (CharSequence text)"));
+    t.add(row(HostClass::AstNode, "psi", Property, ast_node_member, 2, true, "ASTNode.psi"));
+    t.add(row(HostClass::AstNode, "startOffset", Property, ast_node_member, 3, true, "ASTNode.startOffset"));
+    t.add(row(HostClass::AstNode, "textLength", Property, ast_node_member, 4, true, "ASTNode.textLength"));
+    if let Some(psi_file) = super::classes::by_name("PsiFile") {
+        t.add(Row {
+            owner: Owner::Class(ClassRef::Psi(psi_file)),
+            ..row(HostClass::VirtualFile, "virtualFile", Property, psi_virtual_file, 0, true, "PsiFile.virtualFile")
+        });
+    }
+    t.add(row(HostClass::VirtualFile, "path", Property, virtual_file_member, 0, true, "VirtualFile.path"));
+    t.add(row(HostClass::VirtualFile, "name", Property, virtual_file_member, 1, true, "VirtualFile.name"));
+    if let Some(use_site) = super::classes::by_name("KtAnnotationUseSiteTarget") {
+        t.add(Row {
+            owner: Owner::Class(ClassRef::Psi(use_site)),
+            ..row(HostClass::AnnotationUseSiteTarget, "getAnnotationUseSiteTarget", Method, psi_get_use_site_target, 0, true, "KtAnnotationUseSiteTarget.getAnnotationUseSiteTarget()")
+        });
+    }
+    t.add(row(HostClass::AnnotationUseSiteTarget, "renderName", Property, use_site_render_name, 0, true, "AnnotationUseSiteTarget.renderName"));
     // The structure lines print every element's range.
     t.add(row(HostClass::TextRange, "startOffset", Property, range_member, 0, true, "UTF-16"));
     t.add(row(HostClass::TextRange, "endOffset", Property, range_member, 1, true, "UTF-16"));

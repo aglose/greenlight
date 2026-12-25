@@ -218,6 +218,8 @@ fn helper_class(fq: &str) -> Option<HostClass> {
         "com.intellij.psi.tree.IElementType" | "org.jetbrains.kotlin.lexer.KtToken" | "org.jetbrains.kotlin.lexer.KtModifierKeywordToken" | "org.jetbrains.kotlin.lexer.KtSingleValueToken" | "org.jetbrains.kotlin.lexer.KtKeywordToken" => HostClass::ElementType,
         "com.intellij.psi.tree.TokenSet" => HostClass::TokenSet,
         "com.intellij.lang.ASTNode" => HostClass::AstNode,
+        "com.intellij.openapi.vfs.VirtualFile" => HostClass::VirtualFile,
+        "org.jetbrains.kotlin.descriptors.annotations.AnnotationUseSiteTarget" => HostClass::AnnotationUseSiteTarget,
         "org.jetbrains.kotlin.lexer.KtTokens" => HostClass::KtTokens,
         "org.jetbrains.kotlin.KtNodeTypes" => HostClass::KtNodeTypes,
         "org.jetbrains.kotlin.psi.stubs.elements.KtStubElementTypes" => HostClass::KtStubElementTypes,
@@ -3949,7 +3951,10 @@ impl Lw<'_> {
                 ("symbol", None) => ETy::of(ClassRef::Host(HostClass::KaFunctionSymbol)),
                 _ => ETy::default(),
             },
-            ClassRef::Host(HostClass::ClassId) if (name, argc) == ("packageFqName", None) => ETy::of(ClassRef::Host(HostClass::FqName)),
+            ClassRef::Host(HostClass::ClassId) => match (name, argc) {
+                ("packageFqName", None) | ("asSingleFqName", Some(0)) => ETy::of(ClassRef::Host(HostClass::FqName)),
+                _ => ETy::default(),
+            },
             ClassRef::Host(HostClass::KaFunctionSymbol | HostClass::KaConstructorSymbol) => match (name, argc) {
                 ("containingClassId", None) => ETy::of(ClassRef::Host(HostClass::ClassId)),
                 ("valueParameters", None) => ETy::coll(ClassRef::Builtin(BuiltinClass::List), Some(ClassRef::Host(HostClass::KaVariableSymbol))),
@@ -3957,9 +3962,23 @@ impl Lw<'_> {
                 _ => ETy::default(),
             },
             ClassRef::Host(HostClass::CallableId) => match (name, argc) {
-                ("packageName" | "className", None) => ETy::of(ClassRef::Host(HostClass::FqName)),
+                ("packageName" | "className", None) | ("asSingleFqName", Some(0)) => ETy::of(ClassRef::Host(HostClass::FqName)),
                 ("callableName", None) => ETy::of(ClassRef::Host(HostClass::Name)),
                 ("classId", None) => ETy::of(ClassRef::Host(HostClass::ClassId)),
+                _ => ETy::default(),
+            },
+            ClassRef::Host(HostClass::AstNode) => match (name, argc) {
+                ("elementType", None) => ETy::of(ClassRef::Host(HostClass::ElementType)),
+                ("text" | "chars", None) => ETy::of(ClassRef::Builtin(BuiltinClass::String)),
+                ("startOffset" | "textLength", None) => ETy::of(ClassRef::Builtin(BuiltinClass::Int)),
+                _ => ETy::default(),
+            },
+            ClassRef::Host(HostClass::VirtualFile) => match (name, argc) {
+                ("path" | "name", None) => ETy::of(ClassRef::Builtin(BuiltinClass::String)),
+                _ => ETy::default(),
+            },
+            ClassRef::Host(HostClass::AnnotationUseSiteTarget) => match (name, argc) {
+                ("renderName", None) => ETy::of(ClassRef::Builtin(BuiltinClass::String)),
                 _ => ETy::default(),
             },
             ClassRef::Host(HostClass::KaVariableSignature) => match (name, argc) {

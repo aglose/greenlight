@@ -233,18 +233,29 @@ fn in_synthetic_variable(f: &KtFile, node: u32) -> bool {
 }
 
 /// The object a qualifier names, for a property read on it (`Registry.x`, `Holder.x` of a
-/// companion): a project object, or a project class's companion.
+/// companion, or a typealias to one): a project object, or a project class's companion.
 fn object_of(cx: &mut Typed, fq: &str) -> Option<Box<str>> {
-    let Some(Cls::Proj(id)) = cx.sem.class(fq) else { return None };
-    let w = cx.sem.w;
-    let d = w.decl(id);
-    match d.kind {
-        DeclKind::Object | DeclKind::Companion => Some(d.fq.clone()),
-        DeclKind::Class | DeclKind::Interface | DeclKind::EnumClass => {
-            d.children.iter().map(|&c| w.decl((id.0, c))).find(|c| c.kind == DeclKind::Companion).map(|c| c.fq.clone())
+    let mut cur = fq.to_string();
+    for _ in 0..8 {
+        let Cls::Proj(id) = cx.sem.class(&cur)? else { return None };
+        let w = cx.sem.w;
+        let d = w.decl(id);
+        match d.kind {
+            DeclKind::Object | DeclKind::Companion => return Some(d.fq.clone()),
+            DeclKind::Class | DeclKind::Interface | DeclKind::EnumClass => {
+                return d.children.iter().map(|&c| w.decl((id.0, c))).find(|c| c.kind == DeclKind::Companion).map(|c| c.fq.clone());
+            }
+            DeclKind::TypeAlias => {
+                let crate::sem::stub::Hint::Text(target) = &d.ret else { return None };
+                let target = target.to_string();
+                let ctx = cx.sem.decl_ctx(id, false);
+                let Ty::Class { fq: next, .. } = cx.sem.resolve_text(&target, &ctx) else { return None };
+                cur = next.to_string();
+            }
+            _ => return None,
         }
-        _ => None,
     }
+    None
 }
 
 impl Check {
@@ -261,14 +272,39 @@ impl Check {
                 return;
             }
         }
-        let sigs: Vec<Arc<Sig>> = match cx.sem.call_receiver(call).filter(|&r| tree.k(r) == K::Super) {
+        let sigs: Vec<Arc<Sig>> = match cx.sem.call_receiver(call) {
             // `super.make()`: the function of a supertype.
-            Some(recv) => {
+            Some(recv) if tree.k(recv) == K::Super => {
                 let Some(class) = tree.ancestor(call, &[K::Class, K::ObjectDeclaration]) else { return };
                 let Some(supers) = cx.super_callees(recv, call, class) else { return };
                 supers
             }
-            None => {
+            // `object : A { override fun f() = 3 }.f()`: resolve `f` on the anonymous object's supertypes.
+            Some(recv) if tree.k(deparenthesize(f, recv)) == K::ObjectLiteral => {
+                let obj = deparenthesize(f, recv);
+                let Some(decl) = tree.child(obj, K::ObjectDeclaration) else { return };
+                let (supers, complete) = cx.sem.node_supers(decl);
+                if !complete || supers.is_empty() {
+                    return;
+                }
+                let mut found = Vec::new();
+                for s in &supers {
+                    if !matches!(s, Ty::Class { .. }) {
+                        return;
+                    }
+                    let (mems, c) = cx.sem.members(s, written_str.trim_matches('`'));
+                    if !c {
+                        return;
+                    }
+                    for m in mems {
+                        if m.sig.kind == SigKind::Fun && m.sig.recv.is_none() {
+                            found.push(m.sig);
+                        }
+                    }
+                }
+                found
+            }
+            _ => {
                 let Ok(callees) = cx.callees(call) else { return };
                 callees.into_iter().map(|c| c.sig).collect()
             }
@@ -326,24 +362,55 @@ impl Check {
         }
         let sig = if selector {
             let Some(recv) = tree.first_child(parent) else { return };
-            let t = match cx.sem.qualifier(recv) {
-                Qual::Value => cx.sem.type_of(recv),
-                Qual::Class(fq) => {
-                    let Some(object) = object_of(cx, &fq) else { return };
-                    cx.sem.self_type(&object)
+            if tree.k(recv) == K::Super {
+                let types = if let Some(tr) = tree.child(recv, K::TypeReference) {
+                    vec![cx.sem.type_of_ref(tr)]
+                } else {
+                    let Some(class) = tree.ancestor(recv, &[K::Class, K::ObjectDeclaration]) else { return };
+                    let (supers, complete) = cx.sem.node_supers(class);
+                    if !complete {
+                        return;
+                    }
+                    supers
+                };
+                let Some(s) = prop_from_types(cx, &types, name) else { return };
+                s
+            } else {
+                let t = match cx.sem.qualifier(recv) {
+                    Qual::Value => cx.sem.type_of(recv),
+                    Qual::Class(fq) => {
+                        let Some(object) = object_of(cx, &fq) else { return };
+                        cx.sem.self_type(&object)
+                    }
+                    Qual::Package(_) => {
+                        let Ok(sigs) = cx.sem.selector_props(recv, n) else { return };
+                        let mut props = sigs.into_iter().filter(|s| s.kind == SigKind::Prop && s.recv.is_none());
+                        let (Some(only), None) = (props.next(), props.next()) else { return };
+                        if !getter_annotated(cx, &only) || in_synthetic_variable(f, n) || in_composition(cx, n) != Some(true) {
+                            return;
+                        }
+                        out.report(&REMEMBER_IN_COMPOSITION, n, f.span(n).0, MESSAGE);
+                        return;
+                    }
+                    _ => return,
+                };
+                if let Ty::Param { name: tp_name, .. } = &t {
+                    let Some(bounds) = cx.sem.type_param_bounds(recv, tp_name) else { return };
+                    let Some(s) = prop_from_types(cx, &bounds, name) else { return };
+                    s
+                } else {
+                    if !matches!(t, Ty::Class { .. }) {
+                        return;
+                    }
+                    let (mems, complete) = cx.sem.members(&t, name);
+                    if !complete {
+                        return;
+                    }
+                    let mut props = mems.into_iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0);
+                    let Some(m) = props.next() else { return };
+                    m.sig
                 }
-                _ => return,
-            };
-            if !matches!(t, Ty::Class { .. }) {
-                return;
             }
-            let (mems, complete) = cx.sem.members(&t, name);
-            if !complete {
-                return;
-            }
-            let mut props = mems.into_iter().filter(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0);
-            let Some(m) = props.next() else { return };
-            m.sig
         } else {
             match cx.sem.resolve_value(n, name.as_bytes()) {
                 Val::Member(m) if m.sig.kind == SigKind::Prop => m.sig,
@@ -381,4 +448,25 @@ impl LintCheck for Check {
             _ => {}
         }
     }
+}
+
+fn prop_from_types(cx: &mut Typed, types: &[Ty], name: &str) -> Option<Arc<Sig>> {
+    let mut found: Option<Arc<Sig>> = None;
+    for t in types {
+        if !matches!(t, Ty::Class { .. }) {
+            return None;
+        }
+        let (mems, complete) = cx.sem.members(t, name);
+        if !complete {
+            return None;
+        }
+        if let Some(m) = mems.into_iter().find(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0) {
+            match &found {
+                None => found = Some(m.sig),
+                Some(prev) if prev.owner == m.sig.owner && prev.name == m.sig.name => {}
+                Some(_) => return None,
+            }
+        }
+    }
+    found
 }

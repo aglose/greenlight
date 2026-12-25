@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="AppLinkWarning"
+        severity="Warning"
+        message="This intent filter has the format of an Android App Link but is missing the `autoVerify` attribute; add `android:autoVerify=&quot;true&quot;` to ensure your domain will be validated and enable App Link-related Lint warnings. If you do not want clicked URLs to bring the user to your app, remove the `android.intent.category.BROWSABLE` category, or set `android:autoVerify=&quot;false&quot;` to make it clear this is not intended to be an Android App Link."
+        category="Correctness"
+        priority="5"
+        summary="App Link warning"
+        explanation="From Android 12, intent filters that use the HTTP and HTTPS schemes will no longer               bring the user to your app when the user clicks a link, unless the intent filter is               an Android App Link. Such intent filters must include certain elements, and at least               one Android App Link for each domain must have `android:autoVerify=&quot;true&quot;` to verify               ownership of the domain. We recommend adding `android:autoVerify=&quot;true&quot;` to any intent               filter that is intended to be an App Link, in case the other App Links are modified."
+        url="https://developer.android.com/training/app-links"
+        urls="https://developer.android.com/training/app-links,https://g.co/AppIndexing/AndroidStudio"
+        errorLine1="            &lt;intent-filter>"
+        errorLine2="             ~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="5"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UnusedQuantity"
+        severity="Warning"
+        message="For language &quot;ja&quot; (Japanese) the following quantities are not relevant: `one`"
+        category="Correctness:Messages"
+        priority="3"
+        summary="Unused quantity translations"
+        explanation="Android defines a number of different quantity strings, such as `zero`, `one`, `few` and `many`. However, many languages do not distinguish grammatically between all these different quantities.&#xA;&#xA;This lint check looks at the quantity strings defined for each translation and flags any quantity strings that are unused (because the language does not make that quantity distinction, and Android will therefore not look it up).&#xA;&#xA;For example, in Chinese, only the `other` quantity is used, so even if you provide translations for `zero` and `one`, these strings will **not** be returned when `getQuantityString()` is called, even with `0` or `1`."
+        url="https://developer.android.com/guide/topics/resources/string-resource.html#Plurals"
+        urls="https://developer.android.com/guide/topics/resources/string-resource.html#Plurals"
+        errorLine1="    &lt;plurals name=&quot;items&quot;>"
+        errorLine2="    ^">
+        <location
+            file="res/values-ja/plurals.xml"
+            line="2"
+            column="5"/>
+    </issue>
+
+</issues>

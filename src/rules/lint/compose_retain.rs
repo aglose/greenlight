@@ -189,6 +189,15 @@ fn visit(cx: &mut Typed, call: u32, at: u32, out: &mut Sink) {
                 t = alt;
             }
         }
+        if matches!(t, Ty::Unknown) {
+            // `val c: Context? = retain { null }`: when calculation is `null` (or returns via
+            // `return@retain`), fall back to an explicit non-trivial expected type.
+            if let Ok(Some(exp)) = cx.sem.expected_type(call) {
+                if matches!(&exp, Ty::Class { fq, .. } if !matches!(&**fq, "kotlin.Any" | "kotlin.Unit" | "kotlin.Nothing")) {
+                    t = exp;
+                }
+            }
+        }
         if let Ty::Class { fq, .. } = &t {
             let fq = fq.clone();
             if out.is_enabled(&RETAIN_REMEMBER_OBSERVER) && !trivial(&fq) && known_class(cx, &fq) && inherits(cx, &fq, &[REMEMBER_OBSERVER]) == Some(true) && inherits(cx, &fq, &[RETAIN_OBSERVER]) == Some(false) {
@@ -259,6 +268,20 @@ fn anonymous_or_local_retain_type(cx: &mut Typed, call: u32) -> Option<Ty> {
     let block = tree.child(lit, K::Block)?;
     let last = statements(f, block).last()?;
     let last = psi::deparenthesize(f, last);
+    // `retain { return@retain context }`: unwrap labeled return targeting `retain`.
+    if tree.k(last) == K::Return {
+        if let Some(lbl) = tree.child(last, K::LabelQualifier) {
+            let label = f.text(lbl).strip_prefix(b"@").unwrap_or(f.text(lbl));
+            if psi::callee_name(f, call) == Some(label) {
+                if let Some(expr) = tree.children(last).find(|&c| tree.k(c) != K::LabelQualifier) {
+                    let rt = cx.sem.type_of(expr);
+                    if !matches!(rt, Ty::Unknown) {
+                        return Some(rt);
+                    }
+                }
+            }
+        }
+    }
     let decl = match tree.k(last) {
         K::ObjectLiteral => tree.child(last, K::ObjectDeclaration)?,
         K::Call => {
@@ -302,9 +325,6 @@ fn type_is_inferred(cx: &mut Typed, call: u32, depth: u32) -> bool {
                 while let Some(a) = cur {
                     match tree.k(a) {
                         K::Fun => {
-                            if f.name(a).is_none() {
-                                return false;
-                            }
                             return psi::return_type(f, a).is_some_and(|t| !may_be_unit(cx, t));
                         }
                         K::PropertyAccessor => {
@@ -340,8 +360,11 @@ fn type_is_inferred(cx: &mut Typed, call: u32, depth: u32) -> bool {
                 };
                 return match declared {
                     Some(t) => !may_be_unit(cx, t),
-                    // An anonymous function's result may come from an expected function type.
-                    None => tree.k(p) == K::Fun && f.name(p).is_some(),
+                    // Untyped getter (`get() = retain { ... }`) and named expression-body funs
+                    // infer their type from the expression. For an anonymous `fun() = retain { ... }`,
+                    // check if it initializes an untyped property or is passed to a generic parameter.
+                    None if tree.k(p) == K::PropertyAccessor || f.name(p).is_some() => true,
+                    None => untyped_expr_fn_context(cx, p, depth + 1),
                 };
             }
             K::Block => {
@@ -362,7 +385,7 @@ fn type_is_inferred(cx: &mut Typed, call: u32, depth: u32) -> bool {
                             Some(_) => false,
                             None => match passed_for_type_parameter(cx, lambda) {
                                 Some(outer) => type_is_inferred(cx, outer, depth + 1),
-                                None => false,
+                                None => untyped_lambda_initializer(f, lambda),
                             },
                         };
                     }
@@ -381,6 +404,46 @@ fn may_be_unit(cx: &mut Typed, type_ref: u32) -> bool {
         Ty::Class { fq, .. } => &*fq == "kotlin.Unit",
         Ty::Param { .. } => false,
         Ty::Unknown => true,
+    }
+}
+
+/// Whether `lambda` (through `@Composable` / parentheses) is the initializer of an untyped
+/// property (`val e = { retain { view } }`, `val l1 = @Composable { retain { view } }`), where
+/// no expected type constrains its return type to `Unit`.
+fn untyped_lambda_initializer(f: &KtFile, mut e: u32) -> bool {
+    let tree = f.tree;
+    while let Some(p) = tree.parent_of(e).filter(|&p| matches!(tree.k(p), K::Annotated | K::Parenthesized | K::Labeled)) {
+        e = p;
+    }
+    tree.parent_of(e).is_some_and(|p| tree.k(p) == K::Property && psi::declared_type(f, p).is_none())
+}
+
+/// Whether an anonymous expression-body function (`fun() = retain { view }`) stands in an
+/// unconstrained context (untyped property initializer or generic parameter `T`).
+fn untyped_expr_fn_context(cx: &mut Typed, fun_node: u32, depth: u32) -> bool {
+    if depth > 8 {
+        return false;
+    }
+    let f = cx.f;
+    let tree = f.tree;
+    let mut cur = fun_node;
+    while let Some(p) = tree.parent_of(cur).filter(|&p| matches!(tree.k(p), K::Annotated | K::Parenthesized | K::Labeled)) {
+        cur = p;
+    }
+    let Some(p) = tree.parent_of(cur) else { return false };
+    match tree.k(p) {
+        K::Property => psi::declared_type(f, p).is_none(),
+        K::ValueArgument => {
+            let Some(call) = tree.parent_of(p).and_then(|al| tree.parent_of(al)).filter(|&c| tree.k(c) == K::Call) else {
+                return false;
+            };
+            cx.for_all_callees(call, |cx, callee| {
+                let args = cx.arguments(call, callee)?;
+                let (_, i) = args.iter().find(|(x, _)| *x == cur)?;
+                Some(matches!(callee.sig.params.get(*i).map(|pr| &pr.ty), Some(Ty::Param { .. })))
+            }) == Some(true)
+        }
+        _ => false,
     }
 }
 

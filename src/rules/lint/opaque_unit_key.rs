@@ -336,7 +336,13 @@ fn opaque_keys(cx: &mut Typed, call: u32) -> Keys {
         match cx.sem.type_of(at) {
             t if ty::is_class(&t, "kotlin.Unit") => found.push((at, param)),
             Ty::Class { .. } | Ty::Param { .. } => {}
-            Ty::Unknown => unknown = true,
+            Ty::Unknown => {
+                if expr_is_known_unit(cx, bare) {
+                    found.push((at, param));
+                } else {
+                    unknown = true;
+                }
+            }
         }
     }
     // What lint would report is undecided where an argument's type is: an empty list is only
@@ -345,4 +351,195 @@ fn opaque_keys(cx: &mut Typed, call: u32) -> Keys {
         return None;
     }
     Some(found)
+}
+
+/// Conservative fallback for expressions whose type `sem.type_of` currently leaves `Unknown`
+/// even though their Kotlin type is certainly `kotlin.Unit`:
+/// - qualified `kotlin.Unit` object expression (not the bare `Unit` literal);
+/// - `this` / `this@Label` when the enclosing receiver is `kotlin.Unit`;
+/// - a delegated property `val x by delegate` whose delegate's `getValue` (or `Lazy<Unit>` /
+///   `State<Unit>`) yields `Unit`;
+/// - a call to a variable/property of function type `(...) -> Unit` or `operator fun invoke(): Unit`.
+fn expr_is_known_unit(cx: &mut Typed, e: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let e = psi::deparenthesize(f, e);
+    match tree.k(e) {
+        K::DotQualified => {
+            if matches!(cx.sem.qualifier(e), crate::sem::infer::Qual::Class(ref c) if &**c == "kotlin.Unit") {
+                return true;
+            }
+            // `lazyUnit.value` where `lazyUnit` is `Lazy<Unit>`.
+            if let Some((recv, sel)) = psi::qualified_parts(f, e) {
+                if tree.k(sel) == K::NameRef && f.text(sel) == b"value" {
+                    if let Some(Ty::Class { fq, args, .. }) = delegate_expr_type(cx, recv) {
+                        if matches!(&*fq, "kotlin.Lazy" | "androidx.compose.runtime.State" | "androidx.compose.runtime.MutableState")
+                            && args.first().is_some_and(|a| ty::is_class(&a.ty, "kotlin.Unit"))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            false
+        }
+        K::This => {
+            if let Some(lbl) = tree.child(e, K::LabelQualifier) {
+                let label = f.text(lbl).strip_prefix(b"@").unwrap_or(f.text(lbl));
+                // `fun Unit.Self() { remember(this@Self) { 1 } }`
+                let mut cur = tree.parent_of(e);
+                while let Some(a) = cur {
+                    if tree.k(a) == K::Fun && f.name(a) == Some(label) {
+                        if let Some(rt) = psi::receiver_type(f, a) {
+                            return ty::is_class(&cx.sem.type_of_ref(rt), "kotlin.Unit");
+                        }
+                    }
+                    cur = tree.parent_of(a);
+                }
+                return false;
+            }
+            // `with(kotlin.Unit) { remember(this) { 1 } }`
+            let mut cur = tree.parent_of(e);
+            while let Some(a) = cur {
+                if tree.k(a) == K::FunctionLiteral {
+                    if let Some(lam) = tree.parent_of(a).filter(|&g| tree.k(g) == K::Lambda) {
+                        if let Some(call) = tree.parent_of(lam).and_then(|p| if tree.k(p) == K::LambdaArgument { tree.parent_of(p) } else { tree.parent_of(p).and_then(|al| tree.parent_of(al)) }).filter(|&c| tree.k(c) == K::Call) {
+                            if psi::callee_name(f, call) == Some(b"with") {
+                                if let Some(first) = psi::value_args(f, call).next().and_then(|va| psi::arg_expression(f, va)) {
+                                    let first = psi::deparenthesize(f, first);
+                                    if matches!(cx.sem.qualifier(first), crate::sem::infer::Qual::Class(ref c) if &**c == "kotlin.Unit")
+                                        || ty::is_class(&cx.sem.type_of(first), "kotlin.Unit")
+                                    {
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+                cur = tree.parent_of(a);
+            }
+            false
+        }
+        K::NameRef => {
+            // Delegated local or top-level property without explicit type: `val x by lazy { doSomething() }` / `by UnitDelegate()` / `by st`.
+            let name = f.text(e);
+            // Local delegated property in enclosing blocks.
+            let mut cur = tree.parent_of(e);
+            while let Some(a) = cur {
+                if tree.k(a) == K::Block {
+                    for s in psi::statements(f, a) {
+                        if s >= e {
+                            break;
+                        }
+                        if tree.k(s) == K::Property && f.name(s) == Some(name) && psi::declared_type(f, s).is_none() {
+                            if let Some(del) = tree.child(s, K::PropertyDelegate).and_then(|d| tree.first_child(d)) {
+                                return delegate_yields_unit(cx, del);
+                            }
+                            return false;
+                        }
+                    }
+                }
+                cur = tree.parent_of(a);
+            }
+            // Same-file top-level delegated property.
+            for s in tree.children(0) {
+                if tree.k(s) == K::Property && f.name(s) == Some(name) && psi::declared_type(f, s).is_none() {
+                    if let Some(del) = tree.child(s, K::PropertyDelegate).and_then(|d| tree.first_child(d)) {
+                        return delegate_yields_unit(cx, del);
+                    }
+                }
+            }
+            false
+        }
+        K::Call => {
+            // Calling a variable/property of function type `(...) -> Unit`, or an `operator fun invoke(): Unit`.
+            let Some(callee) = tree.first_child(e).filter(|&c| tree.k(c) == K::NameRef) else {
+                return false;
+            };
+            let t = cx.sem.type_of(callee);
+            if let Ty::Class { fq, args, .. } = &t {
+                if fq.starts_with("kotlin.Function") || fq.starts_with("kotlin.coroutines.SuspendFunction") {
+                    return args.last().is_some_and(|a| ty::is_class(&a.ty, "kotlin.Unit"));
+                }
+                let (mems, complete) = cx.sem.members(&t, "invoke");
+                if complete {
+                    let invokes: Vec<_> = mems
+                        .into_iter()
+                        .filter(|m| m.sig.kind == SigKind::Fun && m.sig.flags & crate::sem::stub::flag::OPERATOR != 0)
+                        .collect();
+                    if !invokes.is_empty() && invokes.iter().all(|m| ty::is_class(&m.sig.ret, "kotlin.Unit")) {
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn delegate_expr_type(cx: &mut Typed, e: u32) -> Option<Ty> {
+    let t = cx.sem.type_of(e);
+    if !matches!(t, Ty::Unknown) {
+        return Some(t);
+    }
+    let f = cx.f;
+    let tree = f.tree;
+    let e = psi::deparenthesize(f, e);
+    if tree.k(e) == K::NameRef {
+        let name = f.text(e);
+        for s in tree.children(0) {
+            if tree.k(s) == K::Property && f.name(s) == Some(name) {
+                if let Some(init) = psi::initializer(f, s) {
+                    return delegate_expr_type(cx, init);
+                }
+            }
+        }
+    }
+    if tree.k(e) == K::Call && psi::callee_name(f, e) == Some(b"lazy") {
+        let lam = tree.child(e, K::LambdaArgument).and_then(|la| tree.first_child(la));
+        if let Some(lam) = lam {
+            let lit = tree.child(lam, K::FunctionLiteral).unwrap_or(lam);
+            if let Some(block) = tree.child(lit, K::Block) {
+                let last = psi::statements(f, block).last();
+                let is_unit = match last {
+                    None => true,
+                    Some(st) => ty::is_class(&cx.sem.type_of(st), "kotlin.Unit"),
+                };
+                if is_unit {
+                    return Some(Ty::Class {
+                        fq: "kotlin.Lazy".into(),
+                        args: vec![crate::classpath::TyArg { variance: crate::classpath::Variance::Inv, ty: ty::cls("kotlin.Unit") }],
+                        null: Null::NotNull,
+                        suspend_fn: false,
+                        ext_fn: false,
+                        flex_mut: false,
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
+fn delegate_yields_unit(cx: &mut Typed, del: u32) -> bool {
+    let Some(t) = delegate_expr_type(cx, del) else { return false };
+    if let Ty::Class { fq, args, .. } = &t {
+        if matches!(&**fq, "kotlin.Lazy" | "androidx.compose.runtime.State" | "androidx.compose.runtime.MutableState") {
+            return args.first().is_some_and(|a| ty::is_class(&a.ty, "kotlin.Unit"));
+        }
+        let (mems, complete) = cx.sem.members(&t, "getValue");
+        if complete {
+            let getters: Vec<_> = mems
+                .into_iter()
+                .filter(|m| m.sig.kind == SigKind::Fun && m.sig.flags & crate::sem::stub::flag::OPERATOR != 0)
+                .collect();
+            if !getters.is_empty() && getters.iter().all(|m| ty::is_class(&m.sig.ret, "kotlin.Unit")) {
+                return true;
+            }
+        }
+    }
+    false
 }

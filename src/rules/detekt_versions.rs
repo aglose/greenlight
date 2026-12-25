@@ -104,15 +104,27 @@ impl DetektVersion {
         if self != DetektVersion::V1_23 {
             return None;
         }
-        V1_23_OPTION_RENAMES.iter().find(|&&(r, a7, _)| r == rule_id && a7 == alpha7_key).map(|&(_, _, v1)| v1)
+        V1_23_OPTION_RENAMES.iter().find(|&&(r, a7, _, _)| r == rule_id && a7 == alpha7_key).map(|&(_, _, v1, _)| v1)
+    }
+
+    /// In detekt 1.23.x, the YAML option key and integer offset (`alpha7_val = v1_23_val + delta`)
+    /// for a renamed option. Most 1.23 `threshold` options reported at `>= threshold`, whereas
+    /// detekt 2.0 `allowed…` reports at `> allowed…`, so `delta = -1`.
+    pub fn option_alias_int_delta(self, rule_id: &str, alpha7_key: &str) -> Option<(&'static str, i64)> {
+        if self != DetektVersion::V1_23 {
+            return None;
+        }
+        V1_23_OPTION_RENAMES.iter().find(|&&(r, a7, _, _)| r == rule_id && a7 == alpha7_key).map(|&(_, _, v1, d)| (v1, d))
     }
 
     /// The default option values of one rule that differ in this release from the ones the rule
     /// itself falls back to (alpha.7's), as the YAML node a configuration would have for it.
     pub fn option_defaults(self, id: &str) -> Option<&'static Yaml> {
         static ALPHA5_OPTIONS: OnceLock<Vec<(&'static str, Yaml)>> = OnceLock::new();
+        static V1_23_OPTIONS: OnceLock<Vec<(&'static str, Yaml)>> = OnceLock::new();
         let all = match self {
-            DetektVersion::V1_23 | DetektVersion::Alpha5 => ALPHA5_OPTIONS.get_or_init(|| options_of(ALPHA5)),
+            DetektVersion::V1_23 => V1_23_OPTIONS.get_or_init(v1_23_options),
+            DetektVersion::Alpha5 => ALPHA5_OPTIONS.get_or_init(|| options_of(ALPHA5)),
             DetektVersion::Alpha7 => return None,
         };
         all.iter().find(|(i, _)| *i == id).map(|(_, y)| y)
@@ -134,30 +146,62 @@ pub static V1_23_RULE_RENAMES: &[(&str, &str)] = &[
     ("UnusedImport", "UnusedImports"),
 ];
 
-/// Options renamed between detekt 1.23.x and detekt 2.0.0-alpha.7 (`(alpha7_rule_id, alpha7_key, v1_23_key)`).
-pub static V1_23_OPTION_RENAMES: &[(&str, &str, &str)] = &[
-    ("AbsentOrWrongFileLicense", "licenseTemplate", "licenseTemplateFile"),
-    ("CognitiveComplexMethod", "allowedComplexity", "threshold"),
-    ("ComplexCondition", "allowedConditions", "threshold"),
-    ("ComplexInterface", "allowedDefinitions", "threshold"),
-    ("CouldBeSequence", "allowedOperations", "threshold"),
-    ("CyclomaticComplexMethod", "allowedComplexity", "threshold"),
-    ("ForbiddenImport", "forbiddenImports", "imports"),
-    ("LargeClass", "allowedLines", "threshold"),
-    ("LongMethod", "allowedLines", "threshold"),
-    ("LongParameterList", "allowedConstructorParameters", "constructorThreshold"),
-    ("LongParameterList", "allowedFunctionParameters", "functionThreshold"),
-    ("MethodOverloading", "allowedOverloads", "threshold"),
-    ("NamedArguments", "allowedArguments", "threshold"),
-    ("NestedBlockDepth", "allowedDepth", "threshold"),
-    ("NestedScopeFunctions", "allowedDepth", "threshold"),
-    ("StringLiteralDuplication", "allowedDuplications", "threshold"),
-    ("TooManyFunctions", "allowedFunctionsPerClass", "thresholdInClasses"),
-    ("TooManyFunctions", "allowedFunctionsPerEnum", "thresholdInEnums"),
-    ("TooManyFunctions", "allowedFunctionsPerFile", "thresholdInFiles"),
-    ("TooManyFunctions", "allowedFunctionsPerInterface", "thresholdInInterfaces"),
-    ("TooManyFunctions", "allowedFunctionsPerObject", "thresholdInObjects"),
+/// Options renamed between detekt 1.23.x and detekt 2.0.0-alpha.7:
+/// `(alpha7_rule_id, alpha7_key, v1_23_key, int_delta)`.
+/// Verified against `detekt-cli-1.23.8-all.jar`: 1.23 `threshold*` rules checked `>= threshold`
+/// (`if_icmplt`), except `NamedArguments` and `NestedScopeFunctions` which already checked
+/// `> threshold` (`if_icmple`, `delta = 0`).
+pub static V1_23_OPTION_RENAMES: &[(&str, &str, &str, i64)] = &[
+    ("AbsentOrWrongFileLicense", "licenseTemplate", "licenseTemplateFile", 0),
+    ("CognitiveComplexMethod", "allowedComplexity", "threshold", -1),
+    ("ComplexCondition", "allowedConditions", "threshold", -1),
+    ("ComplexInterface", "allowedDefinitions", "threshold", -1),
+    ("CouldBeSequence", "allowedOperations", "threshold", -1),
+    ("CyclomaticComplexMethod", "allowedComplexity", "threshold", -1),
+    ("ForbiddenImport", "forbiddenImports", "imports", 0),
+    ("LargeClass", "allowedLines", "threshold", -1),
+    ("LongMethod", "allowedLines", "threshold", -1),
+    ("LongParameterList", "allowedConstructorParameters", "constructorThreshold", -1),
+    ("LongParameterList", "allowedFunctionParameters", "functionThreshold", -1),
+    ("MethodOverloading", "allowedOverloads", "threshold", -1),
+    ("NamedArguments", "allowedArguments", "threshold", 0),
+    ("NestedBlockDepth", "allowedDepth", "threshold", -1),
+    ("NestedScopeFunctions", "allowedDepth", "threshold", 0),
+    ("StringLiteralDuplication", "allowedDuplications", "threshold", -1),
+    ("TooManyFunctions", "allowedFunctionsPerClass", "thresholdInClasses", -1),
+    ("TooManyFunctions", "allowedFunctionsPerEnum", "thresholdInEnums", -1),
+    ("TooManyFunctions", "allowedFunctionsPerFile", "thresholdInFiles", -1),
+    ("TooManyFunctions", "allowedFunctionsPerInterface", "thresholdInInterfaces", -1),
+    ("TooManyFunctions", "allowedFunctionsPerObject", "thresholdInObjects", -1),
 ];
+
+/// Rules whose detekt 1.23.8 default `>= threshold` maps to `alpha7_default - 1` under `>`
+/// semantics (verified against `detekt-cli-1.23.8-all.jar`'s `default-detekt-config.yml`).
+static V1_23_DEFAULT_OVERRIDES: &[(&str, &str)] = &[
+    ("CognitiveComplexMethod", "allowedComplexity: 14"),
+    ("ComplexInterface", "allowedDefinitions: 9"),
+    ("LargeClass", "allowedLines: 599"),
+    ("LongMethod", "allowedLines: 59"),
+    ("MethodOverloading", "allowedOverloads: 5"),
+    ("NestedBlockDepth", "allowedDepth: 3"),
+    (
+        "TooManyFunctions",
+        "allowedFunctionsPerFile: 10\nallowedFunctionsPerClass: 10\nallowedFunctionsPerInterface: 10\nallowedFunctionsPerObject: 10\nallowedFunctionsPerEnum: 10",
+    ),
+];
+
+fn v1_23_options() -> Vec<(&'static str, Yaml)> {
+    let mut out = options_of(ALPHA5);
+    for &(id, opts) in V1_23_DEFAULT_OVERRIDES {
+        let y = yaml::parse(opts);
+        if let Some((_, existing)) = out.iter_mut().find(|(i, _)| *i == id) {
+            *existing = yaml::merge(existing.clone(), y);
+        } else {
+            out.push((id, y));
+        }
+    }
+    out
+}
 
 fn options_of(table: &'static [Earlier]) -> Vec<(&'static str, Yaml)> {
     table.iter().filter(|e| !e.options.is_empty()).map(|e| (e.id, yaml::parse(e.options))).collect()
@@ -292,5 +336,98 @@ mod tests {
         assert_eq!(DetektVersion::V1_23.config_id("MayBeConstant"), Some("MayBeConst"));
         assert_eq!(DetektVersion::V1_23.canonical_id("MayBeConst"), Some("MayBeConstant"));
         assert_eq!(DetektVersion::V1_23.option_alias("LongMethod", "allowedLines"), Some("threshold"));
+        assert_eq!(DetektVersion::V1_23.option_alias_int_delta("LongParameterList", "allowedFunctionParameters"), Some(("functionThreshold", -1)));
+        assert_eq!(DetektVersion::V1_23.option_alias_int_delta("NamedArguments", "allowedArguments"), Some(("threshold", 0)));
+        assert_eq!(DetektVersion::V1_23.option_defaults("LongMethod").and_then(|y| y.get("allowedLines")).and_then(|v| v.as_i64()), Some(59));
+    }
+
+    #[test]
+    fn v1_23_threshold_boundary_matches_inclusive_semantics() {
+        let dir = std::env::temp_dir().join(format!("greenlight-detekt-123-boundary-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let kt = r#"package p
+
+fun twoParams(a: Int, b: Int) {
+    if (a > 0 && b > 0) {
+        if (a > 1) {
+            val s1 = "abcdef"
+            val s2 = "abcdef"
+        }
+    }
+}
+
+fun ov(a: Int) = a
+fun ov(a: String) = a
+
+interface TwoIf {
+    fun a()
+    fun b()
+}
+
+class TwoCls(val a: Int, val b: Int) {
+    fun x() {}
+    fun y() {}
+}
+"#;
+        std::fs::write(dir.join("Boundary.kt"), kt).unwrap();
+        let yml = r#"complexity:
+  active: true
+  ComplexCondition:
+    active: true
+    threshold: 2
+  ComplexInterface:
+    active: true
+    threshold: 2
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 4
+  LargeClass:
+    active: true
+    threshold: 4
+  LongParameterList:
+    active: true
+    functionThreshold: 2
+    constructorThreshold: 2
+  MethodOverloading:
+    active: true
+    threshold: 2
+  NestedBlockDepth:
+    active: true
+    threshold: 2
+  StringLiteralDuplication:
+    active: true
+    threshold: 2
+  TooManyFunctions:
+    active: true
+    thresholdInFiles: 3
+    thresholdInClasses: 2
+    thresholdInInterfaces: 2
+"#;
+        let mut cfg = crate::config::Config::new(dir.clone());
+        cfg.detekt = crate::yaml::parse(yml);
+        cfg.detekt_defaults = false;
+        cfg.detekt_version = DetektVersion::V1_23;
+        cfg.lint_enabled = false;
+        cfg.ktlint_enabled = false;
+        cfg.types_enabled = false;
+        let run = crate::engine::Engine::new(cfg).run();
+        let ids: Vec<&str> = run.findings.iter().map(|f| run.metas[f.rule as usize].id).collect();
+        for expected in [
+            "LongParameterList",
+            "ComplexCondition",
+            "ComplexInterface",
+            "CyclomaticComplexMethod",
+            "LargeClass",
+            "MethodOverloading",
+            "NestedBlockDepth",
+            "StringLiteralDuplication",
+            "TooManyFunctions",
+        ] {
+            assert!(ids.contains(&expected), "expected {expected} to fire at exact 1.23 threshold boundary, got {ids:?}");
+        }
+        // LongParameterList should fire for both twoParams (2 == 2) and TwoCls constructor (2 == 2).
+        assert_eq!(ids.iter().filter(|&&id| id == "LongParameterList").count(), 2, "got {ids:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

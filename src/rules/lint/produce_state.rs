@@ -149,7 +149,12 @@ fn assigns(cx: &mut Typed, producer: u32) -> Option<bool> {
                     return Some(true);
                 }
             }
-            K::SuperTypeCallEntry | K::ConstructorDelegationCall => return None,
+            K::SuperTypeCallEntry => {
+                if supertype_call_may_take_scope(cx, n)? {
+                    return Some(true);
+                }
+            }
+            K::ConstructorDelegationCall => return None,
             _ => {}
         }
     }
@@ -346,4 +351,44 @@ fn bounds_of(cx: &mut Typed, sig: &Sig, name: &str) -> Option<Vec<Ty>> {
             Some(raw.iter().map(|b| cx.sem.resolve_text(b, &ctx)).collect())
         }
     }
+}
+
+/// Whether a `SuperTypeCallEntry` (`object : Plain() {}`, `class Local : PlainBase(1)`) may pass
+/// `ProduceStateScope` / `MutableState` to its supertype constructor. `Some(false)` when every
+/// constructor of the resolved supertype takes neither (or no arguments are passed and a no-arg
+/// constructor exists with no scope parameter).
+fn supertype_call_may_take_scope(cx: &mut Typed, entry: u32) -> Option<bool> {
+    let f = cx.f;
+    let tree = f.tree;
+    let tr = tree.descendants(entry).find(|&d| tree.k(d) == K::TypeReference)?;
+    let Ty::Class { fq, .. } = cx.sem.type_of_ref(tr) else { return None };
+    let ctors = cx.sem.constructors(&fq);
+    if ctors.is_empty() {
+        // Project class with implicit no-arg constructor: check if it's a known project class with no params.
+        return match cx.sem.class(&fq)? {
+            Cls::Proj(id) => {
+                let d = cx.sem.w.decl(id);
+                if d.kind == DeclKind::Class && d.params.is_empty() {
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            Cls::Lib(_) => None,
+        };
+    }
+    let mut known = true;
+    for sig in ctors {
+        if sig.flags & flag::CONTEXT != 0 {
+            return None;
+        }
+        for p in sig.params.iter().filter(|p| !p.vararg) {
+            match param_takes_scope(cx, &sig, &p.ty) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => known = false,
+            }
+        }
+    }
+    known.then_some(false)
 }

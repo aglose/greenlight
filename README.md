@@ -368,7 +368,7 @@ options are not listed yet.
 ### greenlight's own rules
 
 Rules no upstream tool has, in four sets: `leaks`, `collections`, `algorithms` and
-`compose-performance` (46 rules; the list is in [docs/OWN-RULES.md](docs/OWN-RULES.md) and in
+`compose-performance` (49 rules; the list is in [docs/OWN-RULES.md](docs/OWN-RULES.md) and in
 `greenlight rules`).
 They are off until `greenlight.toml` turns a set (`[greenlight.<set>] enabled = true`) or a rule
 (`[greenlight.<set>.<Rule>] enabled = true`) on; a heuristic rule runs only when named. Each says
@@ -823,7 +823,7 @@ them and prints why. Tests that need an Android SDK or a Gradle cache skip the s
 - [docs/STABILITY.md](docs/STABILITY.md): per-rule maturity tiers (`stable` vs. `beta`) and the `v1.0` stability contract for the proven core
 - [docs/SCORECARD.md](docs/SCORECARD.md): reproducible OSS parity, speed, peak-RSS, formatter-churn, and Isolated Projects benchmark scorecard (`tools/ci/scorecard.sh`)
 - [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md): your own rules (syntax & typed declarative YAML rule packs, Rust rule crates, plugins, your detekt rules read from their Kotlin source: 170 of the 325 rules of a 46-repository corpus run), scaffolding a lint detector port from its Kotlin source (`cargo run --example lint_scaffold`), and keeping detekt and lint jars
-- [docs/OWN-RULES.md](docs/OWN-RULES.md): greenlight's own rules (46 rules, 15 with `Autofix::Safe`): configuration, fixes, the JSON for agents, and writing one
+- [docs/OWN-RULES.md](docs/OWN-RULES.md): greenlight's own rules (49 rules, 18 with `Autofix::Safe` across all 4 sets): configuration, fixes, the JSON for agents, and writing one
 - [editors/intellij/README.md](editors/intellij/README.md): thin Android Studio / IntelliJ IDEA LSP plugin powered by `greenlight lsp`
 - [docs/PORTING.md](docs/PORTING.md): the Kotlin tree, and porting a detekt rule
 - [docs/PORTING-LINT.md](docs/PORTING-LINT.md): porting an Android lint detector

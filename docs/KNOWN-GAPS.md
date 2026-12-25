@@ -1433,8 +1433,10 @@ whose every remaining candidate is deprecated with one message (a project functi
 constructor whose `@Deprecated` resolves to `kotlin.Deprecated` at level `WARNING`, with a
 message of string literals, `+` and top-level `const val`s; a Java method or constructor of the
 libraries, `Deprecated in Java`), and type references naming a deprecated project class or
-typealias or Java class as written. Everything else is left to detekt (`missed.txt` of
-`tests/fixtures/types/Deprecation` allows 66 of its 275):
+typealias or Java class as written, plus annotated properties, companion/object qualifiers,
+callable references, and Kotlin library `@Deprecated` metadata. Remaining gaps are tracked in
+`tests/fixtures/types/Deprecation/missed.txt` (currently allowing 20 of 275; 255/275 matched,
+92.7% recall, 0 over-reports):
 
 - **Kotlin libraries' deprecations** (`capitalize`, `Char.toInt`, `sumBy`, `readLine`): their
   level, message and `DeprecatedSinceKotlin` (judged against API 2.4) are not read from the
@@ -1465,7 +1467,7 @@ typealias or Java class as written. Everything else is left to detekt (`missed.t
   `DEPRECATION` (or anything not literal), nothing is reported, even when the constant turns out
   to name another warning (`@Suppress(OTHER)`).
 
-Measured against detekt itself: the fixture (209 of 275, 0 extra); every other type fixture as a
+Measured against detekt itself: the fixture (255 of 275, 0 extra); every other type fixture as a
 corpus (9 of 12 findings, 0 extra); the `lint-types` fixtures with the Android 35 platform and
 their AndroidX libraries (187 of 236, 0 extra) and the `lint` fixtures likewise (130 of 390, 0
 extra: most of the rest are `Handler()` supertypes, whose class has an undeprecated constructor
@@ -1553,10 +1555,11 @@ them); the fixture test allows misses there and nothing else.
   classpaths give their `lint-jar` and manifest records, which library-module checks read, so the
   findings would change); the second artifact view only when the first is empty (the providers are
   stored by the configuration cache, and a lazy fallback is not known to stay lazy there);
-  isolated projects (the init script would have to configure each project from
-  `gradle.lifecycle` hooks, and whether AGP's variant configurations exist by then was not
-  established; `model` still turns them off); the library cache keyed per archive (its answers,
-  "no such class" among them, are over the whole classpath; a per-archive store is a redesign).
+  isolated projects (supported in piggybacked export and via `greenlight model --isolated-projects`,
+  which uses `gradle.lifecycle.afterProject` instead of `allprojects`; standalone `greenlight model`
+  still disables Isolated Projects by default unless `--isolated-projects` is passed); the library
+  cache keyed per archive (its answers, "no such class" among them, are over the whole classpath;
+  a per-archive store is a redesign).
 - `model --only-stale` still configures every project (Gradle has no other way); it saves the
   resolution of the modules that are not out of date. It takes the options it is given, not those
   the model was made with: run it with the same `--no-tests` / `--variant` / `--no-manifests`. A
@@ -1615,10 +1618,12 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
 
 ## lint `fix` (`greenlight fix --lint`, against `lint --apply-suggestions`, lint 9.6)
 
-Only `DisableBaselineAlignment` is fixed (`lintfix::FIXES`); lint's other safe quick fixes (about 27
-detectors call `autoFix()`: `ChromeOs`, `WearRecents`, `RtlHardcoded`, `GridLayout`, `MissingClass`,
-`UseKtx`, the Kotlin and Gradle ones, ...) are not, and the findings of those checks are left as
-they are. Within `DisableBaselineAlignment`, files lint edits and greenlight leaves alone:
+`lintfix::FIXES` currently ports safe byte-exact auto-fixes for 11 Android lint issues
+(`DisableBaselineAlignment`, `UnsupportedChromeOsHardware`, `UnsupportedTvHardware`,
+`EllipsizeMaxLines`, `WearBackNavigation`, `RtlHardcoded` redundant attrs, `GridLayout`,
+`WrongCommentType`, `UnnecessaryArrayInit`, `AppLinkWarning`, and `UnusedQuantity`). Lint's
+remaining safe auto-fix detectors are not yet ported and are left unchanged. Within
+`DisableBaselineAlignment`, files lint edits and greenlight leaves alone:
 
 - **Not UTF-8.** lint reads a file in its declared encoding and writes it back as UTF-8 without
   changing the declaration (an `ISO-8859-1` file comes back as UTF-8 that says it is Latin-1);

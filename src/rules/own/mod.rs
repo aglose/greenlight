@@ -132,6 +132,7 @@ pub mod collections {
     pub mod distinct_count_without_list;
     pub mod distinct_then_to_set;
     pub mod enum_values_allocation;
+    pub mod map_not_null_identity;
     pub mod mapped_to_set;
     pub mod redundant_collection_copy;
     pub mod reversed_then_first;
@@ -147,6 +148,7 @@ pub mod compose_performance {
     pub mod lazy_items_without_key;
     pub mod misleading_compose_stability_annotation;
     pub mod random_lazy_item_key;
+    pub mod redundant_remember_unit_key;
     pub mod snapshot_flow_constant_capture;
     pub mod unbounded_nested_lazy_layout;
     pub mod unstable_composable_parameter;
@@ -161,6 +163,7 @@ pub mod leaks {
     pub mod lifecycle_scope_never_cancelled;
     pub mod media_resource_not_released;
     pub mod registered_never_unregistered;
+    pub mod try_finally_close_to_use;
     pub mod unclosed_files_stream;
 }
 
@@ -207,6 +210,7 @@ own_rules! {
         distinct_count_without_list,
         distinct_then_to_set,
         enum_values_allocation,
+        map_not_null_identity,
         mapped_to_set,
         redundant_collection_copy,
         reversed_then_first,
@@ -222,6 +226,7 @@ own_rules! {
         lazy_items_without_key,
         misleading_compose_stability_annotation,
         random_lazy_item_key,
+        redundant_remember_unit_key,
         snapshot_flow_constant_capture,
         unbounded_nested_lazy_layout,
         unstable_composable_parameter,
@@ -236,6 +241,7 @@ own_rules! {
         lifecycle_scope_never_cancelled,
         media_resource_not_released,
         registered_never_unregistered,
+        try_finally_close_to_use,
         unclosed_files_stream,
     }
 }

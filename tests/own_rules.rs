@@ -324,9 +324,14 @@ fn fix_greenlight_leaves_crlf_files_and_plain_fix_leaves_own_findings() {
 fn fix_greenlight_usage() {
     let dir = temp_dir("fix-usage");
     std::fs::write(dir.join("A.kt"), "fun f(xs: List<String>) = xs.map { it.toIntOrNull() }.filterNotNull()\n").unwrap();
+    // `--greenlight --lint` and `--all` now compose cleanly in one command.
     let o = run(&["fix", "--greenlight", "--lint", s(&dir)]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let o = run(&["fix", "--all", "--dry-run", s(&dir)]);
+    assert!(code(&o) <= 1, "{}", stderr(&o));
+    let o = run(&["fix", "--all", "--only", "MappedNullFiltering", s(&dir)]);
     assert_eq!(code(&o), 2);
-    assert!(stderr(&o).contains("not both"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("--only cannot be combined"), "{}", stderr(&o));
     assert_eq!(code(&run(&["check", "--greenlight", s(&dir)])), 2);
     let o = run(&["fix", "--greenlight", "--only", "RegexInLoop", s(&dir)]);
     assert_eq!(code(&o), 2);

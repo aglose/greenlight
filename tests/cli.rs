@@ -735,14 +735,20 @@ fn detekt_type_resolution_cli_flag_and_no_types_stats_note() {
     let dir = temp_dir("detekt-tr-cli");
     std::fs::create_dir_all(dir.join("src/main/kotlin")).unwrap();
     std::fs::write(dir.join("src/main/kotlin/A.kt"), "package p\n\nfun f(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) {}\n").unwrap();
+    // `--no-types` defaults detekt type-resolution to `off` so plain `--no-types` matches `./gradlew detekt`.
     let with_no_types = run(&["check", s(&dir), "--only", "LongParameterList", "--no-baseline", "--no-types", "--stats"]);
-    assert_eq!(code(&with_no_types), 1, "{}", stderr(&with_no_types));
-    assert!(stderr(&with_no_types).contains("--detekt-type-resolution off"), "{}", stderr(&with_no_types));
+    assert_eq!(code(&with_no_types), 0, "{}", stderr(&with_no_types));
+    assert!(stdout(&with_no_types).is_empty(), "{}", stdout(&with_no_types));
+    assert!(!stderr(&with_no_types).contains("still ran syntactically"), "{}", stderr(&with_no_types));
 
-    let with_off = run(&["check", s(&dir), "--only", "LongParameterList", "--no-baseline", "--no-types", "--detekt-type-resolution", "off", "--stats"]);
-    assert_eq!(code(&with_off), 0, "{}", stderr(&with_off));
-    assert!(stdout(&with_off).is_empty(), "{}", stdout(&with_off));
-    assert!(!stderr(&with_off).contains("still ran syntactically"), "{}", stderr(&with_off));
+    // Explicit `--detekt-type-resolution full` with `--no-types` runs syntactically and warns even without `--stats`.
+    let with_full = run(&["check", s(&dir), "--only", "LongParameterList", "--no-baseline", "--no-types", "--detekt-type-resolution", "full"]);
+    assert_eq!(code(&with_full), 1, "{}", stderr(&with_full));
+    assert!(stderr(&with_full).contains("--detekt-type-resolution off"), "{}", stderr(&with_full));
+
+    // `--build-type` without a model emits a clear warning.
+    let no_model_bt = run(&["check", s(&dir), "--no-baseline", "--no-types", "--build-type", "debug"]);
+    assert!(stderr(&no_model_bt).contains("--variant / --build-type has no effect without `.greenlight/model`"), "{}", stderr(&no_model_bt));
 
     let bad = run(&["check", s(&dir), "--detekt-type-resolution", "bogus"]);
     assert_eq!(code(&bad), 2);
@@ -1727,15 +1733,18 @@ fn missing_class_with_a_model_only_is_reported_or_left_with_lint() {
 fn agent_format_and_rule_maturity_tiers() {
     let dir = temp_dir("agent-format-maturity");
     std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(dir.join("src/A.kt"), "package p\n\nfun f() {}\nfun g() {\n    val x = 1;\n}\n").unwrap();
-    let o = run(&["check", "--no-types", "--ktlint", "--only", "EmptyFunctionBlock,standard:no-semi", "--format", "agent", dir.to_str().unwrap()]);
+    std::fs::write(dir.join("src/A.kt"), "package p\n\nfun BadName() {}\nfun g() {\n    val x = 1;\n}\n").unwrap();
+    let o = run(&["check", "--no-types", "--ktlint", "--only", "EmptyFunctionBlock,standard:no-semi,standard:function-naming", "--format", "agent", dir.to_str().unwrap()]);
     let out = stdout(&o);
     assert!(out.contains("src/A.kt"), "missing file header: {out}");
     assert!(out.contains("L3:"), "missing line prefix: {out}");
     assert!(out.contains("EmptyFunctionBlock"), "missing rule id: {out}");
-    assert!(out.contains("> fun f() {}"), "missing trimmed source snippet: {out}");
+    // Fixable ktlint rule gets `autofix:ktlint`, report-only `function-naming` must NOT.
+    assert!(out.contains("standard:no-semi autofix:ktlint"), "fixable ktlint rule should be tagged: {out}");
+    assert!(out.contains("standard:function-naming]"), "report-only ktlint rule must not advertise autofix: {out}");
+    assert!(out.contains("> fun BadName() {}"), "missing trimmed source snippet: {out}");
     assert!(out.contains("autofix:ktlint"), "missing autofix tag: {out}");
-    assert!(out.contains("SUMMARY: 2 findings"), "missing summary line: {out}");
+    assert!(out.contains("SUMMARY: 3 findings (3 errors, 0 warnings, 1 autofixable)"), "missing summary line: {out}");
     let _ = std::fs::remove_dir_all(&dir);
 
     let stable = run(&["rules", "--maturity", "stable", "--json"]);

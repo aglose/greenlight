@@ -207,7 +207,7 @@ fn render_agent(run: &Run, idx: &[usize], root: Option<&Path>, out: &mut String)
                 Severity::Warning => warnings += 1,
                 Severity::Info => {}
             }
-            let fix_tag = if m.origin == Origin::Ktlint {
+            let fix_tag = if m.origin == Origin::Ktlint && crate::rules::ktlint::fix::has_fixer(m.id) {
                 autofixable += 1;
                 " autofix:ktlint"
             } else if m.origin == Origin::Lint && crate::lintfix::fix_for(m.id).is_some() {

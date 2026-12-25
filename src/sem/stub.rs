@@ -1167,10 +1167,41 @@ impl World {
         fn set_name(s: &str) -> &str {
             s.rsplit('/').next().unwrap_or("")
         }
-        only(&|s: &str| s == set).or_else(|| {
-            let mine = set_name(set);
-            only(&|s: &str| !s.is_empty() && set_name(s) == mine)
-        })
+        only(&|s: &str| s == set)
+            .or_else(|| {
+                let mine = set_name(set);
+                only(&|s: &str| !s.is_empty() && set_name(s) == mine)
+            })
+            .or_else(|| {
+                // KMP `expect` / `actual`: when every visible duplicate is an `expect` or `actual`
+                // declaration across distinct KMP source sets (`commonMain`/`commonTest` + target
+                // `*Main`/`*Test`), fall back to the single `expect` contract so cross-target and
+                // cross-module callers do not collapse to `Unknown`.
+                let mut expect_hit: Option<DeclId> = None;
+                let mut expect_count = 0usize;
+                let mut vis_count = 0usize;
+                for &d in all {
+                    if !self.can_see(from, d.0) {
+                        continue;
+                    }
+                    vis_count += 1;
+                    let fl = self.decl(d).flags;
+                    if fl & (flag::EXPECT | flag::ACTUAL) == 0 {
+                        return None;
+                    }
+                    let ss = &*self.files[d.0 as usize].source_set;
+                    if fl & flag::EXPECT != 0 {
+                        if !ss.starts_with("common") {
+                            return None;
+                        }
+                        expect_hit = Some(d);
+                        expect_count += 1;
+                    } else if ss.is_empty() || ss.starts_with("common") || !(ss.ends_with("Main") || ss.ends_with("Test")) {
+                        return None;
+                    }
+                }
+                if vis_count > 1 && expect_count == 1 { expect_hit } else { None }
+            })
     }
 
     pub fn top_level(&self, package: &str, name: &str) -> &[DeclId] {

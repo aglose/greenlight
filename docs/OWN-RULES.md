@@ -31,6 +31,7 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 | `DistinctCountWithoutList` | collections | on with its set | safe | `distinct().size`: `toSet().size` |
 | `DistinctThenToSet` | collections | on with its set | safe | `distinct().toSet()` deduplicates twice: call `toSet()` directly |
 | `EnumValuesAllocation` | collections | on with its set | suggested | `MyEnum.values()` allocates a new array on every call: use `MyEnum.entries` |
+| `MapNotNullIdentity` | collections | on with its set | safe | `mapNotNull { it }` maps each element to itself instead of `filterNotNull()` |
 | `MappedToSet` | collections | heuristic | suggested | `map { … }.toSet()` allocates an intermediate list before building the set |
 | `RedundantCollectionCopy` | collections | on with its set | safe | chained copies like `toList().toSet()` or `toList().toMutableList()` copy twice |
 | `ReversedThenFirst` | collections | on with its set | safe | `reversed().firstOrNull { }`: `lastOrNull { }` |
@@ -44,6 +45,7 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 | `LazyItemsWithoutKey` | compose-performance | heuristic | suggested | lazy `items` without a `key` whose content holds state |
 | `MisleadingComposeStabilityAnnotation` | compose-performance | on with its set | none | `@Immutable` class declaring a mutable `var` or `MutableList`/`HashMap`/`StringBuilder` field |
 | `RandomLazyItemKey` | compose-performance | on with its set | none | `UUID.randomUUID()` / `Random` / `System.nanoTime()` inside a lazy item `key` |
+| `RedundantRememberUnitKey` | compose-performance | on with its set | safe | `remember(Unit) { … }` passes a constant key that never invalidates instead of `remember { … }` |
 | `SnapshotFlowConstantCapture` | compose-performance | on with its set | none | `snapshotFlow { … }` block that reads no Compose `State` and never re-emits |
 | `UnboundedNestedLazyLayout` | compose-performance | on with its set | none | lazy layout inside a same-axis scrollable parent without a size bound (measure-time crash) |
 | `UnstableComposableParameter` | compose-performance | heuristic | none | restartable `@Composable` parameter whose 12-phase Compose stability is unstable |
@@ -56,6 +58,7 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 | `LifecycleScopeNeverCancelled` | leaks | heuristic | none | a coroutine scope created by a lifecycle component and never cancelled |
 | `MediaResourceNotReleased` | leaks | on with its set | suggested | a local media codec, player, recorder or handler thread never released |
 | `RegisteredNeverUnregistered` | leaks | heuristic | none | a component that registers a system callback and never unregisters it |
+| `TryFinallyCloseToUse` | leaks | on with its set | safe | `try { … } finally { x.close() }` can lose the primary exception instead of `x.use { … }` |
 | `UnclosedFilesStream` | leaks | on with its set | none | `Files.list`/`lines`/`walk`/`find` stream consumed without `.use { … }` |
 
 All of them need resolved types: without a classpath or `.greenlight/model` they say nothing.

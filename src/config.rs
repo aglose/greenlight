@@ -142,6 +142,8 @@ pub struct Config {
     /// `[detekt] type-resolution`: whether detekt rules that need type resolution run (`full`,
     /// `auto`, or `off`).
     pub detekt_type_resolution: DetektTypeResolution,
+    /// Whether `[detekt] type-resolution` was explicitly set in `greenlight.toml`.
+    pub detekt_type_resolution_set: bool,
     pub lint_enabled: bool,
     /// ktlint's rules: off unless `[ktlint] enabled = true`, `--ktlint` or a ktlint report to
     /// compare with. Which of them run on a file is then up to its `.editorconfig`, as in ktlint.
@@ -295,6 +297,7 @@ impl Config {
             detekt_version: DetektVersion::default(),
             compose_rules_version: None,
             detekt_type_resolution: DetektTypeResolution::default(),
+            detekt_type_resolution_set: false,
             lint_enabled: true,
             ktlint_enabled: false,
             detekt_include: Vec::new(),
@@ -510,6 +513,7 @@ impl Config {
                         "off" | "false" => DetektTypeResolution::Off,
                         _ => return Err(format!("{}:{}: unsupported detekt type-resolution `{v}` (expected \"full\", \"auto\", or \"off\")", path.display(), n + 1)),
                     };
+                    cfg.detekt_type_resolution_set = true;
                 }
                 ("detekt", "rule-sources") => cfg.rule_sources = toml_list(value),
                 ("detekt", "require-rule-sources") => cfg.require_rule_sources = toml_bool(value).ok_or_else(|| format!("{}:{}: [detekt] require-rule-sources must be true or false", path.display(), n + 1))?,
@@ -595,6 +599,7 @@ impl Config {
         c.detekt_version = self.detekt_version;
         c.compose_rules_version = self.compose_rules_version;
         c.detekt_type_resolution = self.detekt_type_resolution;
+        c.detekt_type_resolution_set = self.detekt_type_resolution_set;
         c.lint_enabled = false;
         c.lint_gradle = false;
         c.ktlint_enabled = false;
@@ -1532,7 +1537,29 @@ impl<'a> RuleConfig<'a> {
     }
 
     pub fn int(&self, key: &str, default: i64) -> i64 {
-        match self.get(key) {
+        if let Some(n) = self.node {
+            if let Some(v) = n.get(key) {
+                return match v {
+                    Yaml::Null => default,
+                    _ => v.as_i64().unwrap_or_else(|| {
+                        self.invalid(key, format!("`{}` is not an integer", v.as_str().unwrap_or("(a list or map)")));
+                        default
+                    }),
+                };
+            }
+            if let Some((old, delta)) = self.detekt_version.option_alias_int_delta(self.id, key) {
+                if let Some(v) = n.get(old) {
+                    return match v {
+                        Yaml::Null => default,
+                        _ => v.as_i64().map(|x| (x + delta).max(0)).unwrap_or_else(|| {
+                            self.invalid(old, format!("`{}` is not an integer", v.as_str().unwrap_or("(a list or map)")));
+                            default
+                        }),
+                    };
+                }
+            }
+        }
+        match self.defaults.and_then(|d| d.get(key)) {
             None | Some(Yaml::Null) => default,
             Some(v) => v.as_i64().unwrap_or_else(|| {
                 self.invalid(key, format!("`{}` is not an integer", v.as_str().unwrap_or("(a list or map)")));
@@ -1927,9 +1954,10 @@ formatting:
         assert!(c123.rule_state(meta("MayBeConstant")).active);
         assert!(c123.rule_state(meta("UnusedImport")).active);
         assert!(c123.rule_state(meta("NoUnusedImports")).active);
-        assert_eq!(c123.rule_config(meta("LongMethod")).int("allowedLines", 60), 42);
-        assert_eq!(c123.rule_config(meta("LongParameterList")).int("allowedFunctionParameters", 6), 8);
-        assert_eq!(c123.rule_config(meta("LongParameterList")).int("allowedConstructorParameters", 7), 9);
+        // detekt 1.23 `threshold*` reported at `>= N`, which maps to `allowed* = N - 1` under `>`.
+        assert_eq!(c123.rule_config(meta("LongMethod")).int("allowedLines", 60), 41);
+        assert_eq!(c123.rule_config(meta("LongParameterList")).int("allowedFunctionParameters", 5), 7);
+        assert_eq!(c123.rule_config(meta("LongParameterList")).int("allowedConstructorParameters", 6), 8);
         std::fs::write(&toml, "[detekt]\ntype-resolution = \"off\"\n[types]\nenabled = false\n").unwrap();
         let loaded = Config::load(dir.clone(), &toml).unwrap();
         assert_eq!(loaded.detekt_type_resolution, DetektTypeResolution::Off);

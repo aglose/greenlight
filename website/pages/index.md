@@ -11,7 +11,7 @@ version: '@VERSION@'
   <a href="./ci-and-model/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#shield"></use></svg><span><strong>One baseline</strong>For the whole team</span></a>
 </div>
 
-<section class="wrap split" id="features">
+<section tabindex="-1" class="wrap split" id="features">
   <div>
     <h2>Five rule families.<br>One fast check.</h2>
     <p>Run <a href="./rules-and-compose/">Android lint, detekt, compose-rules, and ktlint</a> in a single Rust binary. Reuse library types from your build to enable <a href="./own-rules/">49 additional checks</a> for leaks, wasted allocations, and unnecessary Compose recompositions.</p>
@@ -30,7 +30,7 @@ version: '@VERSION@'
   </div>
 </section>
 
-<section class="wrap split" id="workflow">
+<section tabindex="-1" class="wrap split" id="workflow">
   <div>
     <h2>Feedback before<br>the build finishes</h2>
     <p>On a synthetic 400-module Android app, all 50 focused Kotlin checks finished in under 200 ms. We timed the CLI step an agent can run after an edit, from startup to report.</p>
@@ -49,7 +49,7 @@ version: '@VERSION@'
   </div>
 </section>
 
-<section class="wrap" id="benchmarks">
+<section tabindex="-1" class="wrap" id="benchmarks">
   <h2>What changes at app scale?</h2>
   <p>On HomeSafe, separate cold runs took 24.5–25.1 seconds for detekt and 9.8–10.9 seconds for ktlint. greenlight ran both sets of checks in 160–200 ms on the same 12-core Apple M4 Pro. Here’s how the combined scans compared with the upstream reports.</p>
   <table aria-label="Combined detekt and ktlint scans">
@@ -64,7 +64,7 @@ version: '@VERSION@'
   <a class="more" href="./benchmarks/">See the full results and methodology <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
 </section>
 
-<section class="wrap split" id="install">
+<section tabindex="-1" class="wrap split" id="install">
   <div>
     <h2>Get started</h2>
     <p>Install greenlight, then run <code>init</code> at the root of your project. It reads your existing detekt YAML, <code>lint.xml</code>, and <code>.editorconfig</code> and writes a starter configuration.</p>
@@ -87,7 +87,7 @@ greenlight check</code><button aria-label="Copy project commands" hidden><svg cl
   </div>
 </section>
 
-<section class="wrap split" id="roadmap">
+<section tabindex="-1" class="wrap split" id="roadmap">
   <div>
     <h2>Roadmap</h2>
     <p>We want more checks that teams can afford to run on every edit. New rules should use local code and build data, require no LLM, and add no work when disabled. Our target for the focused agent check is a p95 under 200 ms.</p>

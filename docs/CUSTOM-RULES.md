@@ -105,8 +105,26 @@ A condition is a pattern (a string), a list of conditions (any of them), or a ma
 all hold: `pattern`, `any`, `kind`, `annotated`, `name`, `regex`, `not`.
 
 `refers-to: android.util.Log` checks what a name stands for, going by the file's imports and
-package (greenlight does not resolve types): `Log` imported from `android.util`, or written as
+package (syntax-only, zero classpath needed): `Log` imported from `android.util`, or written as
 `android.util.Log`, refers to it; `Log` imported from elsewhere does not.
+
+#### Typed predicates (optional, second pass)
+
+When a YAML rule needs real type resolution (subtypes, resolved call targets, resolved annotations,
+or Compose scope), add any of these predicates at the rule level or under `where: $HOLE:`:
+
+| Key | Where | Meaning |
+| --- | --- | --- |
+| `subtype-of: ["fq.Base"]` | `where: $X:` | Resolved type of `$X` equals or extends/implements any listed FQN |
+| `type-is: ["fq.Type"]` | `where: $X:` | Resolved type of `$X` equals any listed FQN |
+| `resolves-to: ["fq.fn"]` | rule or `where: $X:` | Call resolves to any listed qualified function/method/constructor |
+| `receiver-subtype: ["fq.Base"]` | rule | Receiver of the matched call is a subtype of any listed FQN |
+| `extends: ["fq.Base"]` | rule | Matched `Class` / `ObjectDeclaration` is a subtype of any listed FQN |
+| `annotated-with: ["fq.Ann"]` | rule or `where: $X:` | Declaration carries any listed resolved annotation FQN |
+| `in-composable: true\|false` | rule | Matched node is (or is not) inside a `@Composable` scope |
+
+Rules without typed predicates stay syntax-only and incur zero type-resolution overhead. Rules with
+typed predicates run in the second pass (and stay silent on `Unknown`, never over-reporting).
 
 A name a condition or `report` uses must be a hole of every pattern of the rule; otherwise loading
 the pack fails, rather than the rule silently never firing.

@@ -1,0 +1,17 @@
+<idea-plugin>
+    <id>dev.greenlight.intellij</id>
+    <name>greenlight</name>
+    <vendor url="https://github.com/aglose/greenlight">greenlight</vendor>
+    <description><![CDATA[
+        Fast, zero-JVM diagnostics and auto-fixes for Kotlin and Android projects via
+        <code>greenlight lsp</code> (detekt, compose-rules, ktlint, Android lint, and greenlight rules).
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.ultimate</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <platform.lsp.serverSupportProvider
+            implementation="dev.greenlight.intellij.GreenlightLspServerSupportProvider"/>
+    </extensions>
+</idea-plugin>

@@ -105,7 +105,7 @@ macro_rules! report_options {
   --require-imports      Exit 2 when a named report does not exist or a glob matches nothing, instead of
                          skipping it (or `[import] required = true`); identical findings of several
                          reports count once
-  --format FORMAT        text (default; github when GITHUB_ACTIONS is set and no --format is given), github, json, sarif
+  --format FORMAT        text (default; github when GITHUB_ACTIONS is set and no --format is given), github, json, sarif, agent
   --output FILE          Write the report there instead of to standard output
   --exit-zero            Exit 0 even when there are findings (errors still exit 2)
   --imported-only        Report and gate only the findings taken from those reports (or [import]'s):
@@ -196,6 +196,8 @@ Usage:
                                      the compiler's tree as ktlint walks it)
   greenlight parse-check PATH...         Parse Kotlin files and report syntax errors
   greenlight test-rules PACK...          Run the examples in custom rule packs
+  greenlight mcp                         Run the built-in MCP server over stdio for AI coding agents
+  greenlight lsp [ROOT]                  Run the built-in LSP server over stdio for IDEs and editors
   greenlight version                     Print the version (also --version, -V)
   greenlight help [COMMAND]              This text, or one command's (also: greenlight COMMAND --help)
 
@@ -287,7 +289,9 @@ or listed) with ktlint's standard fixers, as each file's .editorconfig says.
 
 With --lint, apply instead the safe quick fixes of the Android lint checks greenlight has them for,
 writing what `lint --apply-suggestions --check` with the same issues writes, byte for byte:
-DisableBaselineAlignment. Only the findings `greenlight check` would report are fixed (not those
+DisableBaselineAlignment, UnsupportedChromeOsHardware, UnsupportedTvHardware, EllipsizeMaxLines,
+WearBackNavigation, RtlHardcoded (redundant), GridLayout, WrongCommentType, and
+UnnecessaryArrayInit. Only the findings `greenlight check` would report are fixed (not those
 suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held by the
 baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
 
@@ -382,8 +386,9 @@ leaves out the ids that version's lint does not know. UnknownIssueId itself is n
 
 Options:
   --unported             Only the rules that are not run natively, with the reason
+  --maturity TIER        Filter rules by maturity tier: stable or beta (see docs/STABILITY.md)
   --json                 A JSON array, one object per rule: id, origin, set, implemented,
-                         default_active, severity, requires_types (null if not implemented),
+                         default_active, severity, maturity, requires_types (null if not implemented),
                          aliases, default_excludes (with --unported: id, origin, set, reason);
                          greenlight's own rules also active_with_set, heuristic, remediation
   --rules PACK           Include the rules of a custom rule pack (may repeat)
@@ -463,6 +468,18 @@ Usage: greenlight test-rules PACK... [--rules PACK]
 
 Run the examples (`matching` / `not-matching`) of custom rule packs. Exits 1 if any fails.
 ",
+        "mcp" => "\
+Usage: greenlight mcp
+
+Start the built-in Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio, exposing
+greenlight_check, greenlight_fix, greenlight_explain and greenlight_rules for AI coding agents.
+",
+        "lsp" => "\
+Usage: greenlight lsp [ROOT]
+
+Start the built-in Language Server Protocol (LSP) server over stdio, serving incremental
+diagnostics and source.fixAll.greenlight code actions for editors and IDEs.
+",
         "version" => "\
 Usage: greenlight version (or greenlight --version, greenlight -V)
 
@@ -530,6 +547,8 @@ struct Args {
     /// `parity --custom`: compare only the rules that are not greenlight's own.
     custom: bool,
     unported: bool,
+    /// `rules --maturity stable|beta`: filter rules by maturity tier.
+    maturity: Option<String>,
     /// `dump --leaves`: print ktlint's leaves (white space and comments included) instead of the tree.
     leaves: bool,
     /// `dump --psi`: print the compiler's tree as ktlint walks it (every element and leaf).
@@ -640,6 +659,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         examples: false,
         custom: false,
         unported: false,
+        maturity: None,
         leaves: false,
         psi: false,
         dry_run: false,
@@ -743,6 +763,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--lint-base" => a.lint_base = Some(value()?),
             "--all" => a.all = true,
             "--unported" => a.unported = true,
+            "--maturity" => {
+                let v = value()?;
+                if !matches!(v.as_str(), "stable" | "beta") {
+                    return Err(format!("--maturity takes stable or beta, not `{v}`"));
+                }
+                a.maturity = Some(v);
+            }
             "--leaves" => a.leaves = true,
             "--psi" => a.psi = true,
             "--dry-run" => a.dry_run = true,
@@ -957,14 +984,31 @@ fn build_config(a: &Args, root: &Path) -> Result<Config, String> {
     Ok(cfg)
 }
 
+thread_local! {
+    static CAPTURE_OUT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+fn write_stdout(text: &str) -> Result<(), String> {
+    let captured = CAPTURE_OUT.with(|cell| {
+        if let Some(buf) = cell.borrow_mut().as_mut() {
+            buf.push_str(text);
+            true
+        } else {
+            false
+        }
+    });
+    if captured {
+        return Ok(());
+    }
+    let out = std::io::stdout();
+    let mut lock = out.lock();
+    lock.write_all(text.as_bytes()).map_err(|e| e.to_string())
+}
+
 fn emit(a: &Args, text: &str) -> Result<(), String> {
     match &a.output {
         Some(p) => std::fs::write(p, text).map_err(|e| format!("{}: {e}", p.display())),
-        None => {
-            let out = std::io::stdout();
-            let mut lock = out.lock();
-            lock.write_all(text.as_bytes()).map_err(|e| e.to_string())
-        }
+        None => write_stdout(text),
     }
 }
 
@@ -1486,7 +1530,7 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
     // `--imported-only`: greenlight's own findings are neither reported nor gated.
     let imported = |i: &usize| crate::import::imported_from(run.metas[run.findings[*i].rule as usize]).is_some();
     let (fresh, total) = if a.imported_only { (fresh.into_iter().filter(imported).collect(), (0..run.findings.len()).filter(imported).count()) } else { (fresh, run.findings.len()) };
-    emit(a, &report::render(&run, Some(&fresh), report_format(a)))?;
+    emit(a, &report::render_with_root(&run, Some(&fresh), report_format(a), Some(&engine.cfg.root)))?;
     // An error fails the run, except one lint was told not to abort on (`abortOnError = false`).
     let errors = crate::lintopts::failing(&run, &engine.cfg, &fresh);
     if !a.quiet {
@@ -1599,9 +1643,27 @@ fn rule_infos(a: &Args) -> Result<Vec<RuleInfo>, String> {
         .collect())
 }
 
+impl RuleInfo {
+    /// Maturity tier (`docs/STABILITY.md`): `stable` for deterministic syntax/formatting rules
+    /// and deterministic `Origin::Greenlight` rules; `beta` for typed/classpath-dependent rules
+    /// and heuristic `Origin::Greenlight` rules; `unported` when not implemented.
+    fn maturity(&self) -> &'static str {
+        if !self.implemented {
+            return "unported";
+        }
+        if self.typed == Some(true) || self.classpath_only {
+            return "beta";
+        }
+        if crate::rules::own::remedy(self.meta).is_some_and(|r| r.heuristic) {
+            return "beta";
+        }
+        "stable"
+    }
+}
+
 /// Print to standard output; a reader that stopped reading (`greenlight rules | head`) is no error.
 fn print_out(text: &str) {
-    let _ = std::io::stdout().lock().write_all(text.as_bytes());
+    let _ = write_stdout(text);
 }
 
 fn json_str(s: &str, out: &mut String) {
@@ -1645,6 +1707,8 @@ fn rule_json(r: &RuleInfo, out: &mut String) {
     json_str_list(m.aliases, out);
     out.push_str(",\"default_excludes\":");
     json_str_list(m.default_excludes, out);
+    out.push_str(",\"maturity\":");
+    json_str(r.maturity(), out);
     if let Some(remedy) = own {
         own_rule_json(m, remedy, out);
     }
@@ -1762,6 +1826,7 @@ fn cmd_explain(a: &Args) -> Result<i32, String> {
         };
         out.push_str(&format!("  on by default:     {on}\n"));
         out.push_str(&format!("  default severity:  {}\n", report::sev(m.severity)));
+        out.push_str(&format!("  maturity:          {}\n", r.maturity()));
         out.push_str(&format!(
             "  needs types:       {}\n",
             match r.typed {
@@ -1907,7 +1972,10 @@ fn cmd_rules(a: &Args) -> Result<i32, String> {
     if a.lint_handoff {
         return cmd_lint_handoff(a);
     }
-    let infos = rule_infos(a)?;
+    let mut infos = rule_infos(a)?;
+    if let Some(ref tier) = a.maturity {
+        infos.retain(|r| r.maturity() == tier.as_str());
+    }
     let known: Vec<(&'static crate::rules::RuleMeta, bool)> = infos.iter().map(|r| (r.meta, r.implemented)).collect();
     let origin = origin_name;
     if a.json {
@@ -2591,7 +2659,7 @@ fn cmd_fix(a: &Args) -> Result<i32, String> {
             }
         }
     }
-    std::io::stdout().lock().write_all(out.as_bytes()).map_err(|e| e.to_string())?;
+    write_stdout(&out)?;
     if !errors.is_empty() {
         // An I/O error fails the run (exit 2), after the files that could be fixed were.
         let n = errors.len();
@@ -2686,8 +2754,8 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
         }
         _ => (0..run.findings.len()).collect(),
     };
-    // Per file, in path order: where each finding is, and its fix.
-    let mut by_file: std::collections::BTreeMap<&str, Vec<(u32, u32, &crate::lintfix::Fix)>> = std::collections::BTreeMap::new();
+    // Per file, in path order: where each finding is, its message, and its fix.
+    let mut by_file: std::collections::BTreeMap<&str, Vec<(u32, u32, &str, &crate::lintfix::Fix)>> = std::collections::BTreeMap::new();
     for i in fresh {
         let f = &run.findings[i];
         let meta = run.metas[f.rule as usize];
@@ -2695,10 +2763,10 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
             continue;
         }
         let Some(fix) = crate::lintfix::fix_for(meta.id) else { continue };
-        by_file.entry(run.files[f.file as usize].rel.as_str()).or_default().push((f.line, f.col, fix));
+        by_file.entry(run.files[f.file as usize].rel.as_str()).or_default().push((f.line, f.col, f.msg.as_str(), fix));
     }
     // Prepare edits in parallel, then write in path order so errors leave later files untouched.
-    let by_file: Vec<(&str, Vec<(u32, u32, &crate::lintfix::Fix)>)> = by_file.into_iter().collect();
+    let by_file: Vec<(&str, Vec<(u32, u32, &str, &crate::lintfix::Fix)>)> = by_file.into_iter().collect();
     let threads = engine.cfg.threads;
     let threads = if threads > 0 { threads } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) };
     let fixed: Vec<Result<Option<crate::lintfix::Fixed>, String>> = parallel_map(&by_file, threads, |(rel, at)| {
@@ -2730,7 +2798,7 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
             }
         }
     }
-    std::io::stdout().lock().write_all(out.as_bytes()).map_err(|e| e.to_string())?;
+    write_stdout(&out)?;
     if a.stats && !a.quiet {
         eprintln!(
             "greenlight fix --lint: {} files checked, {} {} ({} edits) in {:.1} ms",
@@ -2860,7 +2928,7 @@ fn cmd_fix_own(a: &Args) -> Result<i32, String> {
             }
         }
     }
-    std::io::stdout().lock().write_all(out.as_bytes()).map_err(|e| e.to_string())?;
+    write_stdout(&out)?;
     if a.stats && !a.quiet {
         eprintln!(
             "greenlight fix --greenlight: {} files checked, {} {} ({} edits) in {:.1} ms",
@@ -2942,6 +3010,25 @@ fn cmd_init(a: &Args) -> Result<i32, String> {
 /// assert_eq!(greenlight::cli::run(args(&["greenlight", "--version"])), 0);
 /// assert_eq!(greenlight::cli::run(args(&["greenlight", "no-such-command"])), 2);
 /// ```
+/// Run a `greenlight` command in-process, capturing its standard output (used by `greenlight mcp`).
+pub(crate) fn run_capture(argv: Vec<String>) -> Result<(i32, String), String> {
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            CAPTURE_OUT.with(|c| {
+                *c.borrow_mut() = None;
+            });
+        }
+    }
+    CAPTURE_OUT.with(|c| {
+        *c.borrow_mut() = Some(String::new());
+    });
+    let _guard = Guard;
+    let code = run(argv);
+    let out = CAPTURE_OUT.with(|c| c.borrow_mut().take().unwrap_or_default());
+    Ok((code, out))
+}
+
 pub fn run(argv: Vec<String>) -> i32 {
     let args: Vec<String> = argv.into_iter().skip(1).collect();
     let Some(cmd) = args.first().cloned() else {
@@ -3015,6 +3102,8 @@ pub fn run(argv: Vec<String>) -> i32 {
         "dump" => cmd_dump(&parsed),
         "parse-check" => cmd_parse_check(&parsed),
         "test-rules" => cmd_test_rules(&parsed),
+        "mcp" => crate::mcp::run_stdio(),
+        "lsp" => crate::lsp::run_stdio(parsed.rest.first().map(PathBuf::from)),
         other => Err(format!("unknown command `{other}`; try `greenlight help`")),
     };
     match result {

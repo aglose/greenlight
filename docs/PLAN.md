@@ -16,7 +16,7 @@ Measured on this branch, release build, 12 cores:
 
 What is missing (`greenlight rules --unported`, 30 entries after #80–#125, #64, #144, Batch 3,
 `Deprecation` and the lint 9.6 batch below, all of them lint; it was 377 when this plan was written;
-1,061 rules are ported: 637 lint, 280 detekt, 102 ktlint, 42 greenlight):
+1,065 rules are ported: 637 lint, 280 detekt, 102 ktlint, 46 greenlight):
 
 - **ktlint**: nothing in check mode (102 rules ported). In fix mode (#23), 82 of 101 standard
   rules have autofixers (`greenlight fix` CLI, 29 byte-exact fixtures across #68, #71, #75, #77,

@@ -13,6 +13,9 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 |---|---|---|---|---|
 | `CountForExistence` | algorithms | on with its set | suggested | `count { … } > 0` / `== 0` scans every element instead of `any` / `none` |
 | `DuplicateMapProbe` | algorithms | heuristic | none | `if (m.containsKey(k)) … m[k]` hashes the same key twice on non-null value maps |
+| `FilterThenAnyNone` | algorithms | on with its set | safe | `filter { … }.isNotEmpty()` / `.isEmpty()` allocates a list instead of `any { … }` / `none { … }` |
+| `FilterThenCount` | algorithms | on with its set | safe | `filter { … }.size` / `.count()` allocates a list instead of `count { … }` |
+| `FilterThenFirst` | algorithms | on with its set | safe | `filter { … }.firstOrNull()` / `.first()` allocates a list instead of `firstOrNull { … }` / `first { … }` |
 | `FirstSuccessfulProjection` | algorithms | on with its set | suggested | `mapNotNull { … }.firstOrNull()` maps every element instead of `firstNotNullOfOrNull` |
 | `FlatProjectionFusion` | algorithms | on with its set | safe | `map { … }.flatten()` is one `flatMap { … }` |
 | `MapKeyIterationLookup` | algorithms | heuristic | none | `for (k in m.keys) … m[k]` hashes every key again instead of iterating entries |
@@ -26,6 +29,7 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 | `BuilderSnapshotForLength` | collections | on with its set | safe | `StringBuilder.toString().length` / `.isEmpty()` allocates a throwaway `String` |
 | `DiscardedEagerMap` | collections | on with its set | safe | a `map` whose result is never used: `forEach` |
 | `DistinctCountWithoutList` | collections | on with its set | safe | `distinct().size`: `toSet().size` |
+| `DistinctThenToSet` | collections | on with its set | safe | `distinct().toSet()` deduplicates twice: call `toSet()` directly |
 | `EnumValuesAllocation` | collections | on with its set | suggested | `MyEnum.values()` allocates a new array on every call: use `MyEnum.entries` |
 | `MappedToSet` | collections | heuristic | suggested | `map { … }.toSet()` allocates an intermediate list before building the set |
 | `RedundantCollectionCopy` | collections | on with its set | safe | chained copies like `toList().toSet()` or `toList().toMutableList()` copy twice |

@@ -1967,6 +1967,40 @@ impl Engine {
         }
     }
 
+    /// Check a single in-memory file buffer (used by `greenlight lsp` for interactive diagnostics).
+    pub fn check_single_in_memory(&self, rel: &str, bytes: &[u8]) -> Run {
+        let name = rel.rsplit('/').next().unwrap_or(rel);
+        let kind = classify_for(rel, name, self.cfg.model.as_deref()).unwrap_or_else(|| {
+            if name.ends_with(".gradle.kts") {
+                FileKind::Gradle
+            } else if name.ends_with(".kts") {
+                FileKind::Script
+            } else if name.ends_with(".xml") {
+                FileKind::Xml(XmlKind::Other)
+            } else {
+                FileKind::Kotlin
+            }
+        });
+        let sf = SourceFile { rel: rel.to_string(), kind };
+        let retained_bytes = AtomicUsize::new(0);
+        let mut w = Worker::new(self);
+        w.buf.clear();
+        w.buf.extend_from_slice(bytes);
+        w.check_file_bytes(0, &sf, &retained_bytes);
+        let mut parsed: Vec<Option<ParsedKt>> = Vec::new();
+        if !w.parsed.is_empty() {
+            parsed.push(None);
+            for (id, pk) in w.parsed {
+                if (id as usize) < parsed.len() {
+                    parsed[id as usize] = Some(pk);
+                }
+            }
+        }
+        let mut stats = Stats::default();
+        stats.add(&w.stats, w.sink.facts.facts.len());
+        self.conclude(vec![sf], Vec::new(), false, w.findings, stats, vec![w.sink.facts], w.stubs, w.hidden, parsed)
+    }
+
     /// Check a given list of files (as `discover` returns it).
     pub fn run_files(&self, d: Discovery) -> Run {
         let Discovery { files, modules, has_version_catalog, java_files } = d;
@@ -3196,6 +3230,22 @@ impl<'e> Worker<'e> {
         if !read_file(&self.path, &mut self.buf) {
             return;
         }
+        self.check_file_bytes_inner(id, file, retained_bytes, hidden, collect, collect_gradle);
+    }
+
+    fn check_file_bytes(&mut self, id: u32, file: &SourceFile, retained_bytes: &AtomicUsize) {
+        let e = self.engine;
+        let hidden = !e.lint_sees(&file.rel, &mut self.projects);
+        if hidden {
+            self.hidden.push(id);
+        }
+        let collect = !e.project_checks.is_empty() && !hidden;
+        let collect_gradle = !hidden && (collect || e.lint_on);
+        self.check_file_bytes_inner(id, file, retained_bytes, hidden, collect, collect_gradle);
+    }
+
+    fn check_file_bytes_inner(&mut self, id: u32, file: &SourceFile, retained_bytes: &AtomicUsize, hidden: bool, collect: bool, collect_gradle: bool) {
+        let e = self.engine;
         self.stats.bytes += self.buf.len() as u64;
         let rel = file.rel.as_bytes();
         e.fill_scopes(rel, &mut self.scope_on[..e.n_active_scopes]);

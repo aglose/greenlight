@@ -17,6 +17,7 @@
 //! `greenlight fix --lint` (`cli.rs`) runs the checks, keeps the findings a `check` would report
 //! (suppression, `lint.xml`, the baseline), and hands each file's to `fix_file`.
 
+use crate::kotlin::{KtFile, KtWorkspace, K};
 use crate::xml::{XmlDoc, XmlEncoding, XmlFile, ANDROID_URI, AUTO_URI, TOOLS_URI};
 
 /// A fix as a detector builds it (`LintFix`), for the kinds ported.
@@ -26,6 +27,24 @@ pub enum Fix {
     /// `value` `None` is `fix().unset(...)`. The value is a constant without characters XML
     /// escapes in an attribute.
     SetAttribute { uri: Option<&'static [u8]>, name: &'static str, value: Option<&'static str> },
+    /// Composite: set `(uri, name, value)` on the element owning the reported attribute, and unset
+    /// the reported attribute (`EllipsizeMaxLines`).
+    SetAndUnsetReported { uri: Option<&'static [u8]>, name: &'static str, value: &'static str },
+    /// Delete the reported XML element (and its full line when alone on the line, as
+    /// `LintFixPerformer` does for `WearBackNavigation`).
+    DeleteElement,
+    /// Unset the reported XML attribute when the finding's message contains `needle`
+    /// (`RtlHardcoded` redundant left/right attributes).
+    UnsetReportedIfMsgContains { needle: &'static str },
+    /// Move the reported XML attribute to `uri` (preserving its value and declaring the namespace
+    /// on the root if needed) and unset the original attribute (`GridLayout`).
+    MoveAttrToUri { uri: &'static [u8] },
+    /// In a Kotlin file, replace the opening `/*` of the block comment covering the finding with
+    /// `/**` (`WrongCommentType`).
+    KotlinBlockCommentToKdoc,
+    /// In a Kotlin file, delete the reported unnecessary array-initialization lambda (and leading
+    /// horizontal whitespace before it, matching `ArrayInitDetector`'s `autoFix()`).
+    KotlinDeleteInitLambda,
 }
 
 /// The issues whose findings greenlight fixes, with the fix each one's detector reports with
@@ -33,6 +52,22 @@ pub enum Fix {
 pub static FIXES: &[(&str, Fix)] = &[
     // InefficientWeightDetector: `fix().set(ANDROID_URI, ATTR_BASELINE_ALIGNED, VALUE_FALSE).autoFix()`.
     ("DisableBaselineAlignment", Fix::SetAttribute { uri: Some(ANDROID_URI), name: "baselineAligned", value: Some("false") }),
+    // ChromeOsDetector: `fix().set(ANDROID_URI, ATTR_REQUIRED, VALUE_FALSE).autoFix()`.
+    ("UnsupportedChromeOsHardware", Fix::SetAttribute { uri: Some(ANDROID_URI), name: "required", value: Some("false") }),
+    // AndroidTvDetector: `fix().set(ANDROID_URI, ATTR_REQUIRED, VALUE_FALSE).autoFix()`.
+    ("UnsupportedTvHardware", Fix::SetAttribute { uri: Some(ANDROID_URI), name: "required", value: Some("false") }),
+    // EllipsizeMaxLinesDetector: composite `set(ANDROID_URI, "singleLine", "true")` + `unset(ANDROID_URI, attr)`.
+    ("EllipsizeMaxLines", Fix::SetAndUnsetReported { uri: Some(ANDROID_URI), name: "singleLine", value: "true" }),
+    // WearBackNavigationDetector: `fix().replace().with("").autoFix()` on `<item name="android:windowSwipeToDismiss">false</item>`.
+    ("WearBackNavigation", Fix::DeleteElement),
+    // RtlDetector: `fix().unset(ANDROID_URI, oldAttribute).autoFix()` on redundant left/right attributes.
+    ("RtlHardcoded", Fix::UnsetReportedIfMsgContains { needle: "Redundant attribute" }),
+    // GridLayoutDetector: move `android:layout_*` attribute to `app:layout_*` (`AUTO_URI`).
+    ("GridLayout", Fix::MoveAttrToUri { uri: AUTO_URI }),
+    // WrongCommentTypeDetector: replace `/*` with `/**`.
+    ("WrongCommentType", Fix::KotlinBlockCommentToKdoc),
+    // ArrayInitDetector: delete the unnecessary zero-init lambda.
+    ("UnnecessaryArrayInit", Fix::KotlinDeleteInitLambda),
 ];
 
 /// The fix lint applies to a finding of this issue, if greenlight has it.
@@ -68,10 +103,17 @@ pub struct Fixed {
     pub edits: usize,
 }
 
-/// Fix the findings in one XML file, whose bytes are `buf`: `at` holds, per finding, the 1-based
-/// line and column it was reported at (the element's start or its name, as lint's location of it)
-/// and its fix. `None` when nothing changes, or the file is one greenlight leaves alone.
-pub fn fix_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &Fix)]) -> Option<Fixed> {
+/// Fix the findings in one XML or Kotlin file, whose bytes are `buf`: `at` holds, per finding,
+/// the 1-based line and column it was reported at, its message, and its fix. `None` when nothing
+/// changes, or the file is one greenlight leaves alone.
+pub fn fix_file(path: &str, buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> Option<Fixed> {
+    if path.ends_with(".kt") || path.ends_with(".kts") {
+        return fix_kotlin_file(path, buf, at);
+    }
+    fix_xml_file(path, buf, at)
+}
+
+fn fix_xml_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> Option<Fixed> {
     let mut doc = XmlDoc::default();
     // A UTF-8 file, the only kind fixed, is parsed as it is: `buf` stays the file's bytes.
     doc.parse_file(&mut buf);
@@ -82,20 +124,73 @@ pub fn fix_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &Fix)]) -> Option
         return None;
     }
     let f = XmlFile { path, src: &buf, doc: &doc, kind: crate::rules::XmlKind::Other };
-    let offsets = offsets_at(&f, &at.iter().map(|&(line, col, _)| (line, col)).collect::<Vec<_>>());
+    let offsets = offsets_at(&f, &at.iter().map(|&(line, col, _, _)| (line, col)).collect::<Vec<_>>());
     let mut edits: Vec<Edit> = Vec::new();
     let mut root_ns = RootNs::default();
-    for (&(_, _, fix), off) in at.iter().zip(offsets) {
-        let Some(e) = off.and_then(|off| elem_at(&doc, off)) else {
+    for (&(_, _, msg, fix), off) in at.iter().zip(offsets) {
+        let Some(off) = off else {
             continue;
         };
         match *fix {
             Fix::SetAttribute { uri, name, value } => {
+                let Some(e) = elem_at(&doc, off).or_else(|| elem_containing_attr(&doc, off)) else {
+                    continue;
+                };
                 // An edit lint would make that greenlight cannot tell: the whole file is left alone.
                 if !set_attribute(&f, e, uri, name, value, &mut root_ns, &mut edits)? {
                     continue;
                 }
             }
+            Fix::SetAndUnsetReported { uri, name, value } => {
+                let Some((e, attr_local)) = attr_at(&f, off) else {
+                    continue;
+                };
+                set_attribute(&f, e, uri, name, Some(value), &mut root_ns, &mut edits)?;
+                set_attribute(&f, e, Some(ANDROID_URI), &attr_local, None, &mut root_ns, &mut edits)?;
+            }
+            Fix::DeleteElement => {
+                let Some(e) = elem_at(&doc, off) else {
+                    continue;
+                };
+                let el = doc.elems[e as usize];
+                let (mut start, mut end) = (el.start as usize, el.close_end as usize);
+                // If the element is alone on its line, remove the whole line (leading indent +
+                // trailing newline), matching `LintFixPerformer`'s blank-line cleanup.
+                let mut line_start = start;
+                while line_start > skip && matches!(buf[line_start - 1], b' ' | b'\t') {
+                    line_start -= 1;
+                }
+                let at_bol = line_start == skip || buf[line_start - 1] == b'\n';
+                let mut line_end = end;
+                while line_end < buf.len() && matches!(buf[line_end], b' ' | b'\t') {
+                    line_end += 1;
+                }
+                if at_bol && line_end < buf.len() && buf[line_end] == b'\r' && buf.get(line_end + 1) == Some(&b'\n') {
+                    start = line_start;
+                    end = line_end + 2;
+                } else if at_bol && line_end < buf.len() && buf[line_end] == b'\n' {
+                    start = line_start;
+                    end = line_end + 1;
+                }
+                edits.push(Edit { start, end, text: String::new() });
+            }
+            Fix::UnsetReportedIfMsgContains { needle } => {
+                if !msg.contains(needle) {
+                    continue;
+                }
+                let Some((e, attr_local)) = attr_at(&f, off) else {
+                    continue;
+                };
+                set_attribute(&f, e, Some(ANDROID_URI), &attr_local, None, &mut root_ns, &mut edits)?;
+            }
+            Fix::MoveAttrToUri { uri } => {
+                let Some((e, attr_local, attr_val)) = attr_with_value_at(&f, off) else {
+                    continue;
+                };
+                set_attribute(&f, e, Some(uri), &attr_local, Some(&attr_val), &mut root_ns, &mut edits)?;
+                set_attribute(&f, e, Some(ANDROID_URI), &attr_local, None, &mut root_ns, &mut edits)?;
+            }
+            Fix::KotlinBlockCommentToKdoc | Fix::KotlinDeleteInitLambda => {}
         }
     }
     if edits.is_empty() {
@@ -113,6 +208,134 @@ pub fn fix_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &Fix)]) -> Option
         return None;
     }
     Some(Fixed { output: out, edits: edits.len() })
+}
+
+fn fix_kotlin_file(path: &str, buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> Option<Fixed> {
+    if std::str::from_utf8(&buf).is_err() {
+        return None;
+    }
+    let skip = if buf.starts_with(b"\xEF\xBB\xBF") { 3 } else { 0 };
+    // Preserve original bytes/line-endings: only edit UTF-8 without CRLF rewriting.
+    let mut norm = buf[skip..].to_vec();
+    let has_crlf = norm.windows(2).any(|w| w == b"\r\n");
+    if has_crlf {
+        // Keep exact byte mapping on LF files; skip CRLF Kotlin files to stay byte-safe.
+        return None;
+    }
+    let mut ws = KtWorkspace::default();
+    if path.ends_with(".kts") {
+        ws.parse_script(&norm);
+    } else {
+        ws.parse(&norm);
+    }
+    let kf = KtFile::new(path, &norm, &ws.lexed, &ws.tree);
+    let mut edits: Vec<Edit> = Vec::new();
+    for &(line, col, _, fix) in at {
+        let Some(off) = kt_offset_at(&norm, &ws.lexed.line_starts, line, col) else {
+            continue;
+        };
+        match *fix {
+            Fix::KotlinBlockCommentToKdoc => {
+                // Find the block comment containing `off` whose opener is `/*` (not `/**`).
+                if let Some(c) = ws.lexed.comments.iter().find(|c| c.start <= off && off < c.end) {
+                    let cs = c.start as usize;
+                    let ce = c.end as usize;
+                    if ce >= cs + 2 && &norm[cs..cs + 2] == b"/*" && !norm[cs..ce].starts_with(b"/**") {
+                        edits.push(Edit { start: skip + cs, end: skip + cs + 2, text: "/**".to_string() });
+                    }
+                }
+            }
+            Fix::KotlinDeleteInitLambda => {
+                // Find the lambda (or anonymous fun) starting at `off`.
+                let mut found: Option<(usize, usize)> = None;
+                for i in 0..ws.tree.kind.len() {
+                    let k = ws.tree.kind[i];
+                    if matches!(k, K::Lambda | K::Fun) {
+                        let (s, e) = kf.span(i as u32);
+                        if s == off {
+                            found = Some((s as usize, e as usize));
+                            break;
+                        }
+                    }
+                }
+                if let Some((mut start, end)) = found {
+                    // Delete preceding horizontal spaces/tabs before the lambda, as lint's
+                    // `ArrayInitDetector` (`range(start - leadingSpaces, end)`) does.
+                    while start > 0 && matches!(norm[start - 1], b' ' | b'\t') {
+                        start -= 1;
+                    }
+                    edits.push(Edit { start: skip + start, end: skip + end, text: String::new() });
+                }
+            }
+            _ => {}
+        }
+    }
+    let _ = &mut norm;
+    if edits.is_empty() {
+        return None;
+    }
+    let edits = sorted_unique(edits);
+    if edits.windows(2).any(|w| w[0].start < w[1].end) {
+        return None;
+    }
+    let out = apply_edits(&buf, skip, &edits);
+    if out == buf {
+        return None;
+    }
+    Some(Fixed { output: out, edits: edits.len() })
+}
+
+fn kt_offset_at(src: &[u8], line_starts: &[u32], line: u32, col: u32) -> Option<u32> {
+    let &start = line.checked_sub(1).and_then(|l| line_starts.get(l as usize))?;
+    let mut c = 1u32;
+    let mut p = start as usize;
+    while c < col {
+        let &b = src.get(p)?;
+        if b == b'\n' {
+            return None;
+        }
+        let (len, units) = match b {
+            0xF0.. => (4, 2),
+            0xE0.. => (3, 1),
+            0xC0.. => (2, 1),
+            _ => (1, 1),
+        };
+        c += units;
+        p += len;
+    }
+    (c == col).then(|| u32::try_from(p).ok()).flatten()
+}
+
+/// Element whose start tag contains an attribute at `off`.
+fn elem_containing_attr(doc: &XmlDoc, off: u32) -> Option<u32> {
+    let i = doc.elems.partition_point(|el| el.start <= off).checked_sub(1)?;
+    let el = doc.elems[i];
+    (off >= el.start && off < el.open_end).then_some(i as u32)
+}
+
+/// Find the element and local name of the attribute starting at `off`.
+fn attr_at(f: &XmlFile, off: u32) -> Option<(u32, String)> {
+    let e = elem_containing_attr(f.doc, off)?;
+    for a in f.attrs(e) {
+        if a.name_start == off || a.value_start == off {
+            let local = std::str::from_utf8(f.local(a)).ok()?.to_string();
+            return Some((e, local));
+        }
+    }
+    None
+}
+
+/// Find the element, local name, and raw UTF-8 value of the attribute starting at `off`.
+fn attr_with_value_at(f: &XmlFile, off: u32) -> Option<(u32, String, String)> {
+    let e = elem_containing_attr(f.doc, off)?;
+    for a in f.attrs(e) {
+        if a.name_start == off || a.value_start == off {
+            let local = std::str::from_utf8(f.local(a)).ok()?.to_string();
+            let val = std::str::from_utf8(f.attr_value(a)).ok()?.to_string();
+            return Some((e, local, val));
+        }
+    }
+    None
 }
 
 /// The edits in lint's order (`edit_order`, a stable sort), each kept once. Equal edits sort next
@@ -524,7 +747,7 @@ mod tests {
     const SET: Fix = Fix::SetAttribute { uri: Some(ANDROID_URI), name: "baselineAligned", value: Some("false") };
 
     fn fix(src: &str, line: u32, col: u32) -> Option<String> {
-        fix_file("t.xml", src.as_bytes().to_vec(), &[(line, col, &SET)]).map(|r| String::from_utf8(r.output).unwrap())
+        fix_file("t.xml", src.as_bytes().to_vec(), &[(line, col, "", &SET)]).map(|r| String::from_utf8(r.output).unwrap())
     }
 
     #[test]
@@ -549,7 +772,7 @@ mod tests {
     fn leaves_alone_what_it_cannot_tell() {
         // Not UTF-8: lint would write it back as UTF-8.
         let latin = b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"><!-- caf\xe9 --></LinearLayout>";
-        assert!(fix_file("t.xml", latin.to_vec(), &[(2, 2, &SET)]).is_none());
+        assert!(fix_file("t.xml", latin.to_vec(), &[(2, 2, "", &SET)]).is_none());
         // A root with a default namespace.
         assert!(fix("<LinearLayout xmlns=\"urn:x\" xmlns:android=\"http://schemas.android.com/apk/res/android\"></LinearLayout>", 1, 2).is_none());
         // Set already.
@@ -561,7 +784,7 @@ mod tests {
         let decl = "xmlns:android=\"http://schemas.android.com/apk/res/android\"";
         let row = format!("<LinearLayout {decl}>\n</LinearLayout>");
         let src = format!("<merge>\n{row}\n{row}\n{row}</merge>");
-        let at: Vec<(u32, u32, &Fix)> = [2, 4, 6].iter().map(|&line| (line, 2, &SET)).collect();
+        let at: Vec<(u32, u32, &str, &Fix)> = [2, 4, 6].iter().map(|&line| (line, 2, "", &SET)).collect();
         let fixed = fix_file("t.xml", src.clone().into_bytes(), &at).unwrap();
         let fixed_row = format!("<LinearLayout {decl} android:baselineAligned=\"false\">\n</LinearLayout>");
         assert_eq!(String::from_utf8(fixed.output).unwrap(), format!("<merge {decl}>\n{fixed_row}\n{fixed_row}\n{fixed_row}</merge>"));

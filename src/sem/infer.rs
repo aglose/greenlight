@@ -647,6 +647,27 @@ impl<'a> Sem<'a> {
                     _ => Ty::Unknown,
                 }
             }
+            K::ObjectLiteral => {
+                // An anonymous `object : SingleSuper(...) {}` with exactly one supertype and no
+                // member overrides resolves cleanly to that supertype without masking overridden
+                // member signatures or annotations.
+                let Some(obj) = f.tree.child(e, K::ObjectDeclaration) else { return Ty::Unknown };
+                let has_members = f.tree.child(obj, K::ClassBody).is_some_and(|b| {
+                    f.tree.children(b).any(|c| matches!(f.tree.k(c), K::Fun | K::Property))
+                });
+                if has_members {
+                    return Ty::Unknown;
+                }
+                let Some(list) = f.tree.child(obj, K::SuperTypeList) else { return Ty::Unknown };
+                let mut entries = f.tree.children(list).filter(|&c| matches!(f.tree.k(c), K::SuperTypeCallEntry | K::SuperTypeEntry | K::DelegatedSuperTypeEntry));
+                let (Some(only), None) = (entries.next(), entries.next()) else { return Ty::Unknown };
+                let Some(tr) = f.tree.descendants(only).find(|&d| f.tree.k(d) == K::TypeReference) else { return Ty::Unknown };
+                let ty = self.type_of_ref(tr);
+                match ty {
+                    Ty::Class { .. } => ty::with_null(ty, Null::NotNull),
+                    _ => Ty::Unknown,
+                }
+            }
             K::Binary => self.binary_type(e),
             K::Prefix => match f.op_kind(e) {
                 T::Excl => cls("kotlin.Boolean"),

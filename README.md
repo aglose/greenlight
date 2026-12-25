@@ -340,7 +340,7 @@ options are not listed yet.
 ### greenlight's own rules
 
 Rules no upstream tool has, in four sets: `leaks`, `collections`, `algorithms` and
-`compose-performance` (42 rules; the list is in [docs/OWN-RULES.md](docs/OWN-RULES.md) and in
+`compose-performance` (46 rules; the list is in [docs/OWN-RULES.md](docs/OWN-RULES.md) and in
 `greenlight rules`).
 They are off until `greenlight.toml` turns a set (`[greenlight.<set>] enabled = true`) or a rule
 (`[greenlight.<set>.<Rule>] enabled = true`) on; a heuristic rule runs only when named. Each says

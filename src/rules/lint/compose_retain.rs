@@ -183,7 +183,12 @@ fn visit(cx: &mut Typed, call: u32, at: u32, out: &mut Sink) {
         return;
     }
     if type_is_inferred(cx, call, 0) {
-        let t = cx.sem.type_of(call);
+        let mut t = cx.sem.type_of(call);
+        if matches!(t, Ty::Unknown) {
+            if let Some(alt) = anonymous_or_local_retain_type(cx, call) {
+                t = alt;
+            }
+        }
         if let Ty::Class { fq, .. } = &t {
             let fq = fq.clone();
             if out.is_enabled(&RETAIN_REMEMBER_OBSERVER) && !trivial(&fq) && known_class(cx, &fq) && inherits(cx, &fq, &[REMEMBER_OBSERVER]) == Some(true) && inherits(cx, &fq, &[RETAIN_OBSERVER]) == Some(false) {
@@ -233,6 +238,42 @@ fn reason(why: &str) -> String {
     } else {
         format!(": {why}")
     }
+}
+
+/// Fallback for `retain { object : SingleSuper { ... } }` and `retain { class Local : SingleSuper; Local() }`
+/// where Kotlin's anonymous/local class type is not in the file's top-level stub table, so its
+/// single declared supertype is the effective retained type when it has no `@DoNotRetain` of its own.
+fn anonymous_or_local_retain_type(cx: &mut Typed, call: u32) -> Option<Ty> {
+    let f = cx.f;
+    let tree = f.tree;
+    // Find the calculation lambda argument (trailing lambda or last value argument).
+    let lambda = tree
+        .child(call, K::LambdaArgument)
+        .and_then(|la| tree.first_child(la))
+        .or_else(|| psi::value_args(f, call).last().and_then(|a| psi::arg_expression(f, a)))?;
+    let lambda = psi::deparenthesize(f, lambda);
+    if tree.k(lambda) != K::Lambda {
+        return None;
+    }
+    let lit = tree.child(lambda, K::FunctionLiteral).unwrap_or(lambda);
+    let block = tree.child(lit, K::Block)?;
+    let last = statements(f, block).last()?;
+    let last = psi::deparenthesize(f, last);
+    let decl = match tree.k(last) {
+        K::ObjectLiteral => tree.child(last, K::ObjectDeclaration)?,
+        K::Call => {
+            let cname = callee_name(f, last)?;
+            // Look for a local `class <cname>` declared in the same lambda block.
+            statements(f, block).find(|&s| tree.k(s) == K::Class && f.name(s) == Some(cname))?
+        }
+        _ => return None,
+    };
+    let list = tree.child(decl, K::SuperTypeList)?;
+    let mut entries = tree.children(list).filter(|&c| matches!(tree.k(c), K::SuperTypeCallEntry | K::SuperTypeEntry | K::DelegatedSuperTypeEntry));
+    let (Some(only), None) = (entries.next(), entries.next()) else { return None };
+    let tr = tree.descendants(only).find(|&d| tree.k(d) == K::TypeReference)?;
+    let ty = cx.sem.type_of_ref(tr);
+    matches!(ty, Ty::Class { .. }).then_some(ty)
 }
 
 /// Whether the type of the call at `e` is inferred from its calculation alone: no expected type

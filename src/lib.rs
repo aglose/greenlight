@@ -73,6 +73,8 @@ pub mod import;
 #[doc(hidden)] // internal, not semver-stable
 pub mod init;
 #[doc(hidden)] // internal, not semver-stable
+pub mod json;
+#[doc(hidden)] // internal, not semver-stable
 pub mod lint_handoff;
 #[doc(hidden)] // internal, not semver-stable
 pub mod lintjars;
@@ -80,6 +82,10 @@ pub mod lintjars;
 pub mod lintfix;
 #[doc(hidden)] // internal, not semver-stable
 pub mod lintopts;
+#[doc(hidden)] // internal, not semver-stable
+pub mod lsp;
+#[doc(hidden)] // internal, not semver-stable
+pub mod mcp;
 #[doc(hidden)] // internal, not semver-stable
 pub mod ownfix;
 #[doc(hidden)] // internal, not semver-stable

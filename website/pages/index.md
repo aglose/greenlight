@@ -1,111 +1,91 @@
 ---
 title: greenlight
-hide:
-  - navigation
-  - toc
+template: home.html
+version: '@VERSION@'
 ---
 
-<div class="hero" markdown>
-<div markdown>
-
-# One fast native binary for Kotlin and Android static analysis
-
-<p class="lead">greenlight runs detekt's rules, Android lint's checks, all 43 rules of <code>mrmans0n/compose-rules</code>, ktlint 1.8.0 (check &amp; autofix), and 49 of its own Kotlin &amp; Compose performance checks in one zero-dependency Rust binary — with one shared baseline and zero JVM startup.</p>
-
-```bash
-curl -fsSL https://github.com/aglose/greenlight/releases/latest/download/install.sh | sh
-greenlight init && greenlight check
-```
-
-[Quick start](quickstart.md){ .md-button .md-button--primary }
-[Rules & compose-rules](rules-and-compose.md){ .md-button }
-[Parity & benchmarks](benchmarks.md){ .md-button }
-
-<p class="hero-release">Release <a href="https://github.com/aglose/greenlight/releases/tag/v@VERSION@">v@VERSION@</a> · <a href="https://github.com/aglose/greenlight/releases">Releases</a> · <a href="https://github.com/aglose/greenlight">GitHub</a></p>
-
-</div>
+<div class="stats wrap">
+  <a href="#benchmarks"><svg aria-hidden="true"><use href="./site-assets/icons.svg#bolt"></use></svg><span><strong>160–200 ms</strong>1,301 Kotlin files</span></a>
+  <a href="./rules-and-compose/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#stack"></use></svg><span><strong>1,169 rules</strong>Five rule families</span></a>
+  <a href="./installation/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#chip"></use></svg><span><strong>No JVM</strong>Native Rust binary</span></a>
+  <a href="./ci-and-model/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#shield"></use></svg><span><strong>One baseline</strong>Only new issues</span></a>
 </div>
 
-<div class="stat-strip">
-<div class="stat-card">
-<div class="stat-value">1,169 rules</div>
-<div class="stat-label">Native Rust rules</div>
-<div class="stat-note">637 Android lint · 338 detekt · 43 compose-rules · 102 ktlint · 49 own</div>
-</div>
-<div class="stat-card">
-<div class="stat-value">160–880 ms</div>
-<div class="stat-label">Full cold repo scan</div>
-<div class="stat-note">1,300–3,600 Kotlin files vs. 35+ s combined cold JVMs</div>
-</div>
-<div class="stat-card">
-<div class="stat-value">100.00%</div>
-<div class="stat-label">Oracle precision</div>
-<div class="stat-note">0 over-reports across Thunderbird, Pocket Casts, Element X &amp; HomeSafe</div>
-</div>
-<div class="stat-card">
-<div class="stat-value">0.00% churn</div>
-<div class="stat-label">ktlint 1.8.0 autofix</div>
-<div class="stat-note">0 files modified when chained with <code>ktlint -F</code> in either direction</div>
-</div>
-</div>
+<section class="wrap split" id="features">
+  <div>
+    <h2>Five rule families.<br>One fast check.</h2>
+    <p>Start with <a href="./rules-and-compose/">detekt, Android lint, compose-rules, and ktlint</a>. Turn on <a href="./own-rules/">49 additional checks</a> for leaks, wasted allocations, and Compose performance once you’ve loaded library types.</p>
+    <p>Preview safe fixes with <code>greenlight fix --all --dry-run</code>. Here’s how one of them avoids building a list just to see if it’s empty.</p>
+    <a class="more" href="./cli-reference/">Explore the CLI <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
+  </div>
+  <div class="panel example">
+    <div class="bar"><span>Response.kt</span><span>Kotlin</span></div>
+    <pre aria-live="polite"><code><b>fun</b> <em>hasErrors</em>(codes: List&lt;Int&gt;): Boolean =
+    codes.<mark>filter { it &gt;= 500 }.isNotEmpty()</mark></code></pre>
+    <div class="finding">
+      <strong>FilterThenAnyNone</strong>
+      <p>Use <code>any</code> to stop at the first match. This predicate has no side effects, so it’s safe to skip the rest.</p>
+      <button class="small" hidden aria-pressed="false">Preview fix</button>
+    </div>
+  </div>
+</section>
 
-## Why greenlight
+<section class="wrap" id="benchmarks">
+  <h2>How fast is a full scan?</h2>
+  <p>We timed greenlight’s detekt and ktlint checks together on a 12-core Apple M4 Pro. We compared the findings with each tool’s own report, down to the line, column, and message.</p>
+  <table aria-label="Combined detekt and ktlint scans">
+    <thead><tr><th>Project</th><th>Kotlin files</th><th>Scan time</th><th>Missed</th><th>Extra</th></tr></thead>
+    <tbody>
+      <tr><th>HomeSafe</th><td>1,301</td><td><span class="timing" style="--duration: 20%">160–200 ms</span></td><td>0</td><td>0</td></tr>
+      <tr><th>Thunderbird Android</th><td>3,602</td><td><span class="timing" style="--duration: 64%">640 ms</span></td><td>7</td><td>0</td></tr>
+      <tr><th>Pocket Casts</th><td>2,566</td><td><span class="timing" style="--duration: 88%">880 ms</span></td><td>11</td><td>0</td></tr>
+    </tbody>
+  </table>
+  <p>All 18 misses came from ktlint. Android lint runs have a different scope. On HomeSafe’s app module, greenlight matched 163 of 169 findings in 478 ms, with no extra reports.</p>
+  <a class="more" href="./benchmarks/">See the full results and methodology <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
+</section>
 
-<div class="grid cards" markdown>
+<section class="wrap split" id="install">
+  <div>
+    <h2>Get started</h2>
+    <p>Install greenlight, then run <code>init</code> at the root of your project. It reads your existing detekt YAML, <code>lint.xml</code>, and <code>.editorconfig</code> and writes a starter configuration.</p>
+    <a class="more" href="./installation/">All installation options <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
+  </div>
+  <div class="panel commands">
+    <div class="bar">
+      <label>Install with <select disabled aria-label="Installation method">
+        <option>macOS / Linux</option>
+        <option>Homebrew</option>
+        <option>Windows PowerShell</option>
+        <option>Cargo</option>
+      </select></label>
+    </div>
+    <div class="command"><code>curl -fsSL https://github.com/aglose/greenlight/releases/latest/download/install.sh | sh</code><button aria-label="Copy install command" hidden><svg class="icon"><use href="./site-assets/icons.svg#copy"></use></svg></button></div>
+    <div class="bar">In your project</div>
+    <div class="command"><code>greenlight init
+greenlight check</code><button aria-label="Copy project commands" hidden><svg class="icon"><use href="./site-assets/icons.svg#copy"></use></svg></button></div>
+    <span role="status"></span>
+  </div>
+</section>
 
--   **Exact oracle fidelity, zero over-reports**
+<section class="wrap split" id="workflow">
+  <h2>From your editor<br>to the pull request</h2>
+  <div class="links">
+    <a href="./ci-and-model/"><strong>Keep your baseline</strong>Import detekt, lint, and ktlint baselines. Run <code>greenlight check --changed-since origin/main</code> to focus on files your branch touched.</a>
+    <a href="./agents-and-editors/"><strong>Use the same rules in your tools</strong>Connect Android Studio or Neovim over LSP. Give coding agents checks, fixes, and rule explanations over MCP.</a>
+    <a href="./custom-rules/"><strong>Bring your own rules</strong>Write a YAML rule, load a Rust plugin, or run supported custom detekt rules directly from Kotlin source.</a>
+  </div>
+</section>
 
-    Every ported rule is verified against the original tool's own output (`expected.xml` fixtures and real OSS apps) down to file, line, column, and message. Where a type cannot be proven, greenlight stays silent (`Unknown`-safe) rather than breaking pull requests.
-
-    [Parity & benchmarks →](benchmarks.md)
-
--   **Full `mrmans0n/compose-rules` + Compose stability**
-
-    All **43 / 43** detekt-flavour rules of `io.nlopez.compose.rules` (0.6.0–0.6.10) — including all 9 full-analysis (`RequiresAnalysisApi`) typed rules — plus 38+ AndroidX Compose `lint.jar` checks and 15 opt-in `compose-performance` rules powered by 12-phase Compose stability inference.
-
-    [Rules & compose-rules →](rules-and-compose.md)
-
--   **Unified safe autofix (`greenlight fix --all`)**
-
-    Format Kotlin with ktlint 1.8.0 (82/101 standard fixers, `0.00%` churn), apply 21 byte-exact Android lint safe quick fixes (`--lint`), and apply 18 safe rewrites from greenlight's own rules (`--greenlight`) in a single fast pass.
-
-    [CLI reference →](cli-reference.md)
-
--   **Zero extra Gradle pass in CI**
-
-    Syntax checks run with zero JVM or Gradle. For typed rules and library `lint.jar`s, piggyback `.greenlight/model` onto your existing Gradle compile task (`--print-init-script` + `--ingest`, Gradle Isolated Projects compatible) or cache a portable library bundle via `aglose/greenlight@v0`.
-
-    [CI, model & baselines →](ci-and-model.md)
-
--   **Built for AI coding agents & IDEs**
-
-    Ships a built-in stdio MCP server (`greenlight mcp`), compact token-efficient `--format agent` output with autofix tags, a built-in LSP 3.17 server (`greenlight lsp`), and an IntelliJ / Android Studio plugin.
-
-    [AI agents & editors →](agents-and-editors.md)
-
--   **Bring your own custom rules**
-
-    Run declarative YAML rule packs (syntax & typed), load Rust `cdylib` plugins, or execute your existing Kotlin detekt custom rules directly from source (`[detekt] rule-sources`) — and import any remaining jar reports into one shared baseline.
-
-    [Custom rules & plugins →](custom-rules.md)
-
-</div>
-
-## Against running detekt, Android lint, and ktlint separately
-
-| | greenlight `v@VERSION@` | detekt + Android lint + ktlint |
-|---|---|---|
-| **Runtime** | Single native Rust binary, 0 crate deps | 3 separate JVM/Gradle invocations |
-| **Cold scan (1,301 `.kt` files)** | **160–200 ms**, ~50 MB RSS | 35+ s combined (`ktlint` 10 s + `detekt` 25 s), 1+ GB RSS |
-| **Rule families** | detekt (338) + compose-rules (43) + lint (637) + ktlint (102) + own (49) | Separate plugins, configs, and tasks |
-| **Baselines** | One shared baseline (`baseline --import` migrates all 3 formats) | 3 incompatible XML baseline formats |
-| **Autofix** | `fix --all` (`ktlint` + 21 Android lint + 18 own rules) | Separate formatters & `--apply-suggestions` |
-| **AI & Editor protocols** | Built-in `greenlight mcp` + `greenlight lsp` + `--format agent` | External wrappers / IDE-only inspections |
-| **Config migration** | Reads existing `detekt.yml`, `lint.xml`, `.editorconfig`, and `build.gradle.kts` as is | Existing configs |
-
-## Explore the docs
-
-- Start in two minutes with the [Quick Start](quickstart.md) or [Installation](installation.md).
-- Inspect every supported family — including all 43 `mrmans0n/compose-rules` checks — in [detekt, Lint, compose-rules & ktlint](rules-and-compose.md).
-- Wire up fast PR gates, piggybacked `.greenlight/model`, and safe two-tier `--lint-handoff` in [CI, Model & Baselines](ci-and-model.md).
-- Connect Claude Code, Cursor, Codex, T3 Code, Neovim, or Android Studio in [AI Agents & Editors](agents-and-editors.md).
+<section class="wrap split" id="roadmap">
+  <div>
+    <h2>Roadmap</h2>
+    <p>These proposals share a performance goal. Disabled rules should add no work, and syntax checks should stay independent of Gradle and the JVM.</p>
+    <a class="more" href="./roadmap/">Read the plan and speed criteria <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
+  </div>
+  <div class="links">
+    <a href="./roadmap/#next"><strong>Next · Explain missing checks</strong>See which setting, exclusion, or missing library kept a rule from running on a file.</a>
+    <a href="./roadmap/#rules"><strong>Proposed rules · UI and modules</strong>Detect blocking calls on the main thread and dependencies that cross a team’s module boundaries.</a>
+    <a href="./roadmap/#research"><strong>Research · Version catalogs</strong>Find unused aliases when every consumer is known.</a>
+  </div>
+</section>

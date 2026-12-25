@@ -1,6 +1,16 @@
 # greenlight
 
-detekt's rules, Android lint's checks, compose-rules, ktlint, and greenlight's own performance/leak rules as one fast check, with one baseline.
+**Kotlin lint at native speed.** Run detekt, Android lint, compose-rules, ktlint, and 49 opt-in
+performance and leak checks in one zero-dependency Rust binary. Import existing baselines,
+preview safe fixes, and use the same checks in CI, editors (LSP), and coding agents (MCP).
+
+On HomeSafe, greenlight ran detekt and ktlint checks across **1,301 Kotlin files in 160–200 ms**
+on a 12-core Apple M4 Pro, matching both reports with no extra findings.
+
+[Explore greenlight](https://greenlight-lint.web.app/) ·
+[Try a safe fix](https://greenlight-lint.web.app/#features) ·
+[Compare benchmarks](https://greenlight-lint.web.app/benchmarks/) ·
+[See proposed features and rules](https://greenlight-lint.web.app/roadmap/)
 
 ## Quickstart
 
@@ -852,6 +862,7 @@ them and prints why. Tests that need an Android SDK or a Gradle cache skip the s
 
 ## Docs
 
+- [Roadmap](website/pages/roadmap.md) for proposed features, new rules, and performance criteria
 - [docs/AGENTS-AND-CI.md](docs/AGENTS-AND-CI.md): setting up `greenlight` with AI coding agents (MCP configs for Claude Code, Cursor, Codex, T3 Code; `AGENTS.md` snippet; Claude Code `PostToolUse` hook; LSP) and copy-pasteable CI recipes (fast PR gate, piggybacked Gradle model, safe two-tier lint handoff, agent autofix bot, shadow parity, GitLab CI)
 - [docs/STABILITY.md](docs/STABILITY.md): per-rule maturity tiers (`stable` vs. `beta`) and the `v1.0` stability contract for the proven core
 - [docs/SCORECARD.md](docs/SCORECARD.md): reproducible OSS parity, speed, peak-RSS, formatter-churn, and Isolated Projects benchmark scorecard (`tools/ci/scorecard.sh`)

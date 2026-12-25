@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="TypographyDashes"
+        severity="Warning"
+        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Hyphen can be replaced with dash"
+        explanation="The &quot;n dash&quot; (\u2013, &amp;#8211;) and the &quot;m dash&quot; (\u2014, &amp;#8212;) characters are used for ranges (n dash) and breaks (m dash). Using these instead of plain hyphens can make text easier to read and your application will look more polished."
+        url="https://en.wikipedia.org/wiki/Dash"
+        urls="https://en.wikipedia.org/wiki/Dash"
+        errorLine1="    &lt;string name=&quot;dash_range&quot;>1 - 2 and 10--20 and foo -- bar&lt;/string>"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="3"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="TypographyDashes"
+        severity="Warning"
+        message="Replace &quot;--&quot; with an &quot;em dash&quot; character (—, &amp;#8212;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Hyphen can be replaced with dash"
+        explanation="The &quot;n dash&quot; (\u2013, &amp;#8211;) and the &quot;m dash&quot; (\u2014, &amp;#8212;) characters are used for ranges (n dash) and breaks (m dash). Using these instead of plain hyphens can make text easier to read and your application will look more polished."
+        url="https://en.wikipedia.org/wiki/Dash"
+        urls="https://en.wikipedia.org/wiki/Dash"
+        errorLine1="    &lt;string name=&quot;dash_range&quot;>1 - 2 and 10--20 and foo -- bar&lt;/string>"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="3"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="TypographyDashes"
+        severity="Warning"
+        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Hyphen can be replaced with dash"
+        explanation="The &quot;n dash&quot; (\u2013, &amp;#8211;) and the &quot;m dash&quot; (\u2014, &amp;#8212;) characters are used for ranges (n dash) and breaks (m dash). Using these instead of plain hyphens can make text easier to read and your application will look more polished."
+        url="https://en.wikipedia.org/wiki/Dash"
+        urls="https://en.wikipedia.org/wiki/Dash"
+        errorLine1="    &lt;string name=&quot;formatted_false&quot; formatted=&quot;false&quot;>1/2 and 1 - 2 and ...&lt;/string>"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="15"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="TypographyDashes"
+        severity="Warning"
+        message="Replace &quot;--&quot; with an &quot;em dash&quot; character (—, &amp;#8212;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Hyphen can be replaced with dash"
+        explanation="The &quot;n dash&quot; (\u2013, &amp;#8211;) and the &quot;m dash&quot; (\u2014, &amp;#8212;) characters are used for ranges (n dash) and breaks (m dash). Using these instead of plain hyphens can make text easier to read and your application will look more polished."
+        url="https://en.wikipedia.org/wiki/Dash"
+        urls="https://en.wikipedia.org/wiki/Dash"
+        errorLine1="        &lt;item>a -- b&lt;/item>"
+        errorLine2="              ~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="19"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="TypographyEllipsis"
+        severity="Warning"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Ellipsis string can be replaced with ellipsis character"
+        explanation="You can replace the string &quot;...&quot; with a dedicated ellipsis character, ellipsis character (\u2026, &amp;#8230;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Ellipsis"
+        urls="https://en.wikipedia.org/wiki/Ellipsis"
+        errorLine1="    &lt;string name=&quot;ellipsis_three&quot;>Loading...&lt;/string>"
+        errorLine2="                                  ~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="6"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="TypographyEllipsis"
+        severity="Warning"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Ellipsis string can be replaced with ellipsis character"
+        explanation="You can replace the string &quot;...&quot; with a dedicated ellipsis character, ellipsis character (\u2026, &amp;#8230;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Ellipsis"
+        urls="https://en.wikipedia.org/wiki/Ellipsis"
+        errorLine1="    &lt;string name=&quot;ellipsis_cdata&quot;>&lt;![CDATA[Wait... and 1/2]]&gt;&lt;/string>"
+        errorLine2="                                           ~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="8"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="TypographyEllipsis"
+        severity="Warning"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Ellipsis string can be replaced with ellipsis character"
+        explanation="You can replace the string &quot;...&quot; with a dedicated ellipsis character, ellipsis character (\u2026, &amp;#8230;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Ellipsis"
+        urls="https://en.wikipedia.org/wiki/Ellipsis"
+        errorLine1="    &lt;string name=&quot;formatted_false&quot; formatted=&quot;false&quot;>1/2 and 1 - 2 and ...&lt;/string>"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="15"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="TypographyEllipsis"
+        severity="Warning"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Ellipsis string can be replaced with ellipsis character"
+        explanation="You can replace the string &quot;...&quot; with a dedicated ellipsis character, ellipsis character (\u2026, &amp;#8230;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Ellipsis"
+        urls="https://en.wikipedia.org/wiki/Ellipsis"
+        errorLine1="        &lt;item>One...&lt;/item>"
+        errorLine2="              ~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="17"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="TypographyEllipsis"
+        severity="Warning"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Ellipsis string can be replaced with ellipsis character"
+        explanation="You can replace the string &quot;...&quot; with a dedicated ellipsis character, ellipsis character (\u2026, &amp;#8230;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Ellipsis"
+        urls="https://en.wikipedia.org/wiki/Ellipsis"
+        errorLine1="        &lt;item quantity=&quot;one&quot;>1/2 item...&lt;/item>"
+        errorLine2="                             ~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="22"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="TypographyEllipsis"
+        severity="Warning"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Ellipsis string can be replaced with ellipsis character"
+        explanation="You can replace the string &quot;...&quot; with a dedicated ellipsis character, ellipsis character (\u2026, &amp;#8230;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Ellipsis"
+        urls="https://en.wikipedia.org/wiki/Ellipsis"
+        errorLine1="        &lt;item quantity=&quot;other&quot;>%d items...&lt;/item>"
+        errorLine2="                               ~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="23"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="TypographyFractions"
+        severity="Warning"
+        message="Use fraction character ½ (&amp;#189;) instead of 1/2?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Fraction string can be replaced with fraction character"
+        explanation="You can replace certain strings, such as 1/2, and 1/4, with dedicated characters for these, such as ½ (&amp;#189;) and ¼ (&amp;#188;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Number_Forms"
+        urls="https://en.wikipedia.org/wiki/Number_Forms"
+        errorLine1="    &lt;string name=&quot;ellipsis_cdata&quot;>&lt;![CDATA[Wait... and 1/2]]&gt;&lt;/string>"
+        errorLine2="                                           ~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="8"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="TypographyFractions"
+        severity="Warning"
+        message="Use fraction character ¾ (&amp;#190;) instead of 3/4?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Fraction string can be replaced with fraction character"
+        explanation="You can replace certain strings, such as 1/2, and 1/4, with dedicated characters for these, such as ½ (&amp;#189;) and ¼ (&amp;#188;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Number_Forms"
+        urls="https://en.wikipedia.org/wiki/Number_Forms"
+        errorLine1="    &lt;string name=&quot;frac_12&quot;>Add 1/2 cup and 1/4 tsp and 3/4 lb&lt;/string>"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="9"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="TypographyFractions"
+        severity="Warning"
+        message="Use fraction character ½ (&amp;#189;) instead of 1/2?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Fraction string can be replaced with fraction character"
+        explanation="You can replace certain strings, such as 1/2, and 1/4, with dedicated characters for these, such as ½ (&amp;#189;) and ¼ (&amp;#188;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Number_Forms"
+        urls="https://en.wikipedia.org/wiki/Number_Forms"
+        errorLine1="    &lt;string name=&quot;frac_date&quot;>2026/1/2&lt;/string>"
+        errorLine2="                             ~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="10"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="TypographyFractions"
+        severity="Warning"
+        message="Use fraction character ½ (&amp;#189;) instead of 1/2?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Fraction string can be replaced with fraction character"
+        explanation="You can replace certain strings, such as 1/2, and 1/4, with dedicated characters for these, such as ½ (&amp;#189;) and ¼ (&amp;#188;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Number_Forms"
+        urls="https://en.wikipedia.org/wiki/Number_Forms"
+        errorLine1="    &lt;string name=&quot;formatted_false&quot; formatted=&quot;false&quot;>1/2 and 1 - 2 and ...&lt;/string>"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="15"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="TypographyFractions"
+        severity="Warning"
+        message="Use fraction character ½ (&amp;#189;) instead of 1/2?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Fraction string can be replaced with fraction character"
+        explanation="You can replace certain strings, such as 1/2, and 1/4, with dedicated characters for these, such as ½ (&amp;#189;) and ¼ (&amp;#188;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Number_Forms"
+        urls="https://en.wikipedia.org/wiki/Number_Forms"
+        errorLine1="        &lt;item>1/2&lt;/item>"
+        errorLine2="              ~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="18"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="TypographyFractions"
+        severity="Warning"
+        message="Use fraction character ½ (&amp;#189;) instead of 1/2?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Fraction string can be replaced with fraction character"
+        explanation="You can replace certain strings, such as 1/2, and 1/4, with dedicated characters for these, such as ½ (&amp;#189;) and ¼ (&amp;#188;). This can help make the text more readable."
+        url="https://en.wikipedia.org/wiki/Number_Forms"
+        urls="https://en.wikipedia.org/wiki/Number_Forms"
+        errorLine1="        &lt;item quantity=&quot;one&quot;>1/2 item...&lt;/item>"
+        errorLine2="                             ~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="22"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="TypographyQuotes"
+        severity="Warning"
+        message="Replace straight quotes (&apos;&apos;) with directional quotes (‘’, &amp;#8216; and &amp;#8217;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Straight quotes can be replaced with curvy quotes, and apostrophes with typographic apostrophes."
+        explanation="Straight single quotes and double quotes, when used as a pair, can be replaced by &quot;curvy quotes&quot; (or directional quotes). Use the right single quotation mark for apostrophes. Never use generic quotes &quot;, &apos; or free-standing accents `, ´ for quotation marks, apostrophes, or primes. This can make the text more readable."
+        url="https://en.wikipedia.org/wiki/Quotation_mark"
+        urls="https://en.wikipedia.org/wiki/Quotation_mark"
+        errorLine1="    &lt;string name=&quot;escaped_quotes&quot;>Say \&quot;hello\&quot; and \&apos;world\&apos;&lt;/string>"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="12"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="TypographyQuotes"
+        severity="Warning"
+        message="Replace straight quotes (&apos;&apos;) with directional quotes (‘’, &amp;#8216; and &amp;#8217;) ?"
+        category="Usability:Typography"
+        priority="5"
+        summary="Straight quotes can be replaced with curvy quotes, and apostrophes with typographic apostrophes."
+        explanation="Straight single quotes and double quotes, when used as a pair, can be replaced by &quot;curvy quotes&quot; (or directional quotes). Use the right single quotation mark for apostrophes. Never use generic quotes &quot;, &apos; or free-standing accents `, ´ for quotation marks, apostrophes, or primes. This can make the text more readable."
+        url="https://en.wikipedia.org/wiki/Quotation_mark"
+        urls="https://en.wikipedia.org/wiki/Quotation_mark"
+        errorLine1="    &lt;string name=&quot;entity_quotes&quot;>Say &amp;quot;hello&amp;quot; and &amp;#39;world&amp;#39;&lt;/string>"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="13"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="TypographyOther"
+        severity="Warning"
+        message="Replace (c) with copyright symbol © (&amp;#169;) ?"
+        category="Usability:Typography"
+        priority="3"
+        summary="Other typographical problems"
+        explanation="This check looks for miscellaneous typographical problems and offers replacement                     sequences that will make the text easier to read and your application more                     polished."
+        errorLine1="    &lt;string name=&quot;other_c&quot;>(c) 2026 (C) (r) (tm)&lt;/string>"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="11"
+            column="28"/>
+    </issue>
+
+</issues>

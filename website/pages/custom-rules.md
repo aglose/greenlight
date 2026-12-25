@@ -30,7 +30,7 @@ rule-sources = ["build-logic/detekt-rules"]
 # rule-sources-off = ["LegacyRule"]
 ```
 
-greenlight parses your Kotlin detekt `Rule` classes (both detekt 1.x and 2.x APIs), admits every rule whose behavior it can execute identically (170 of 325 rules in a 46-repository OSS corpus run automatically), and names any un-admitted rule with the exact blocking construct:
+greenlight parses your Kotlin detekt `Rule` classes (both detekt 1.x and 2.x APIs), admits every rule whose behavior it can execute identically (194 of 325 rules — 59.7%, or 94.6% of the language-only ceiling — in a 46-repository OSS corpus run automatically), and names any un-admitted rule with the exact blocking construct:
 
 ```bash
 # See which source rules run and why any do not

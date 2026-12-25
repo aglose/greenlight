@@ -71,10 +71,10 @@ Measured against real AGP / lint `9.6` (Android SDK 35 + Compose/AndroidX) and `
 
 | Corpus / Rule | Fixtures | Matched | Missed (`missed.txt`) | Extra (Over-Reports) | Precision | Recall |
 |---|---:|---:|---:|---:|---:|---:|
-| `tests/fixtures/lint-types/` (all Android/Compose lint) | 549 | 22,296 | 4,365 | 0 | 100.00% | 83.63% |
+| `tests/fixtures/lint-types/` (all Android/Compose lint) | 549 | 22,315 | 4,346 | 0 | 100.00% | 83.70% |
 | — `CompileTimeConstant` | 6 | 318 | 25 | 0 | 100.00% | **92.71%** |
 | — `ThreadConstraint` / `StaticInitializerThreadConstraint` | 6 | 265 | 22 | 0 | 100.00% | **92.33%** |
-| — Compose runtime checks (`compose_retain`, `mutableStateOf`, etc.) | 27+ | 1,447 | 91 | 0 | 100.00% | **94.08%** |
+| — Compose runtime checks (`compose_retain`, `mutableStateOf`, etc.) | 27+ | 1,459 | 79 | 0 | 100.00% | **94.86%** |
 | `tests/fixtures/types/` (all typed detekt) | 102 | 5,160 | 453 | 0 | 100.00% | 91.93% |
 | — `Deprecation` | 1 | 255 | 20 | 0 | 100.00% | **92.73%** |
 | `tests/fixtures/lint/` (syntactic Android lint) | 1,179 | exact | 0 | 0 | 100.00% | 100.00% |

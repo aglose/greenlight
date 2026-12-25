@@ -584,8 +584,65 @@ fn lib_index(members: &[cp::Callable], sig: &Sig) -> Option<usize> {
     found
 }
 
-/// A literal as an annotation's value.
+/// Unescape a regular double-quoted Kotlin string literal body (after stripping the outer quotes).
+fn unescape_kotlin_str(raw: &str) -> Option<String> {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next()? {
+            't' => out.push('\t'),
+            'b' => out.push('\u{0008}'),
+            'n' => out.push('\n'),
+            'r' => out.push('\r'),
+            '\'' => out.push('\''),
+            '"' => out.push('"'),
+            '\\' => out.push('\\'),
+            '$' => out.push('$'),
+            'u' => {
+                let mut hex = String::with_capacity(4);
+                for _ in 0..4 {
+                    hex.push(chars.next()?);
+                }
+                let code = u32::from_str_radix(&hex, 16).ok()?;
+                out.push(char::from_u32(code)?);
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// Look up a top-level string `const val <name> = <expr>` in the same file (bounded recursion).
+/// Only string constants are folded here so integer `@IntDef(A, B)` arguments keep their
+/// `AnnValue::Expr("A")` symbol name for typedef checks.
+fn same_file_const_str(f: &KtFile, name: &[u8], depth: u8) -> Option<AnnValue> {
+    if depth > 4 {
+        return None;
+    }
+    let tree = f.tree;
+    for c in tree.children(0) {
+        if tree.k(c) == K::Property && f.has_modifier(c, crate::kotlin::Soft::Const) && f.name(c) == Some(name) {
+            if let Some(init) = psi::initializer(f, c) {
+                let v = literal_depth(f, init, depth + 1);
+                if matches!(v, AnnValue::Str(_)) {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// A literal (or simple compile-time string/const expression) as an annotation's value.
 fn literal(f: &KtFile, e: u32) -> AnnValue {
+    literal_depth(f, e, 0)
+}
+
+fn literal_depth(f: &KtFile, e: u32, depth: u8) -> AnnValue {
     let e = psi::deparenthesize(f, e);
     let text = f.text_str(e);
     let as_text = || AnnValue::Expr(text.into());
@@ -605,10 +662,24 @@ fn literal(f: &KtFile, e: u32) -> AnnValue {
         }
         K::FloatConst => text.replace('_', "").trim_end_matches(['f', 'F']).parse().map_or_else(|_| as_text(), AnnValue::Float),
         K::StringTemplate => match psi::plain_string(f, e) {
+            Some(s) if text.starts_with("\"\"\"") => AnnValue::Str(String::from_utf8_lossy(s).into()),
             Some(s) if !s.contains(&b'\\') => AnnValue::Str(String::from_utf8_lossy(s).into()),
-            _ => as_text(),
+            Some(s) => std::str::from_utf8(s).ok().and_then(unescape_kotlin_str).map_or_else(as_text, |u| AnnValue::Str(u.into())),
+            None => as_text(),
         },
-        K::Prefix if text.starts_with('-') => match f.tree.first_child(e).map(|c| literal(f, c)) {
+        K::Binary if depth < 8 && f.op(e).is_some_and(|op| op.kind == crate::kotlin::T::Plus) => {
+            let mut kids = f.tree.children(e).filter(|&c| f.tree.k(c) != K::OperationRef);
+            if let (Some(l), Some(r)) = (kids.next(), kids.next()) {
+                match (literal_depth(f, l, depth + 1), literal_depth(f, r, depth + 1)) {
+                    (AnnValue::Str(a), AnnValue::Str(b)) => AnnValue::Str(format!("{a}{b}").into()),
+                    _ => as_text(),
+                }
+            } else {
+                as_text()
+            }
+        }
+        K::NameRef => same_file_const_str(f, f.text(e), depth).unwrap_or_else(as_text),
+        K::Prefix if text.starts_with('-') => match f.tree.first_child(e).map(|c| literal_depth(f, c, depth + 1)) {
             Some(AnnValue::Int(i)) => AnnValue::Int(-i),
             Some(AnnValue::Float(x)) => AnnValue::Float(-x),
             _ => as_text(),

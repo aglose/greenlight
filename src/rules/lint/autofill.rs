@@ -4,10 +4,8 @@
 //! Issues:
 //! - Autofill: Use Autofill (xml-local)
 //!
-//! The check applies when the module's `targetSdkVersion` is at least 26. greenlight is told the
-//! minimum SDK level but not the target one, so it uses what lint itself falls back on when a
-//! module declares no target: the minimum (`Project.getTargetSdkVersion`). A module that declares
-//! a target of 26 or more with a lower minimum is therefore not checked: see `target_sdk`.
+//! The check applies when the module's `targetSdkVersion` is at least 26 (falling back to
+//! `minSdkVersion` when no target is declared, matching `Project.getTargetSdkVersion`).
 
 use crate::rules::prelude::*;
 
@@ -44,8 +42,7 @@ impl LintCheck for Check {
     }
 
     fn configure(&mut self, cfg: &RuleConfig) {
-        // The one place to change when the configuration learns the target SDK level.
-        self.target_sdk = cfg.min_sdk;
+        self.target_sdk = cfg.target_sdk().unwrap_or(1);
     }
 
     fn xml_kinds(&self) -> &'static [XmlKind] {

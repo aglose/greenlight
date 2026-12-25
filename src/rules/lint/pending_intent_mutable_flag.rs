@@ -21,9 +21,9 @@
 //! other files) is not evaluated, so not reported: a known gap.
 //!
 //! lint drops the finding when the module's `targetSdkVersion` is below 23 and lowers it to a
-//! warning below 31 (`filterIncident`). greenlight is told the minimum SDK level, not the target, and
-//! uses it as the target, as lint does for a module that declares none (see `autofill.rs`); a
-//! finding cannot carry its own severity, so it is always the issue's (fatal, an error here).
+//! warning below 31 (`filterIncident`). greenlight uses `cfg.target_sdk()` (which falls back to
+//! `minSdkVersion` when no target is declared) and sets per-finding `Severity::Warning` when
+//! `targetSdkVersion < 31`.
 //!
 //! Java sources are not parsed by greenlight; this port is for Kotlin.
 
@@ -82,7 +82,7 @@ impl LintCheck for Check {
     }
 
     fn configure(&mut self, cfg: &RuleConfig) {
-        self.target_sdk = cfg.min_sdk;
+        self.target_sdk = cfg.target_sdk().unwrap_or(1);
     }
 
     fn kinds(&self) -> &'static [K] {
@@ -103,7 +103,8 @@ impl LintCheck for Check {
         }
         let Some(v) = eval(f, flags, 0) else { return };
         if v & FLAG_MASK == 0 {
-            out.report(&UNSPECIFIED_IMMUTABLE_FLAG, n, f.span(flags).0, "Missing `PendingIntent` mutability flag");
+            let sev = (self.target_sdk < 31).then_some(Severity::Warning);
+            out.report_with(&UNSPECIFIED_IMMUTABLE_FLAG, n, f.span(flags).0, sev, "Missing `PendingIntent` mutability flag");
         }
     }
 }

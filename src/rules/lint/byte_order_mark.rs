@@ -60,6 +60,7 @@ const XML_KINDS: &[XmlKind] = &[
     XmlKind::Animator,
     XmlKind::Transition,
     XmlKind::Font,
+    XmlKind::Interpolator,
 ];
 
 #[derive(Default)]

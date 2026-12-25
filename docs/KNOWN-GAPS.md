@@ -1500,12 +1500,12 @@ most ports went through an adversarial pass: an agent wrote inputs meant to brea
 the real tool on them and fixed what differed. To save cost, these ports have not had that pass
 yet:
 
-lint-kt-01..05, lint-kt-08, lint-kt-09, lint-kt-11..15; lint-xml-1..4; lint-gradle;
-lint-androidx-misc; lint-layout-a11y-text; lint-layout-structure;
-lint-drawables-misc; and the three library batches
+lint-kt-01..05, lint-kt-08, lint-kt-09, lint-kt-11..15; lint-gradle;
+lint-androidx-misc; and the three library batches
 (lifecycle/activity/fragment, other androidx, third-party). Nor have the later `build.gradle.kts`
-checks (`gradle_dsl.rs`), the LintImpl checks and RecyclerView. (`lint-typography-encoding` and
-`lint-layout-perf` were adversarially audited against Android SDK `lint 9.6.0-alpha08` with
+checks (`gradle_dsl.rs`), the LintImpl checks and RecyclerView. (`lint-typography-encoding`,
+`lint-layout-perf`, `lint-layout-a11y-text`, `lint-layout-structure`, `lint-drawables-misc`, and
+`lint-xml-1..4` were adversarially audited against Android SDK `lint 9.6.0-alpha08` with
 committed `adv_*` fixtures.)
 
 Fixtures named `gap-*` record inputs where greenlight is known to miss findings (never to add

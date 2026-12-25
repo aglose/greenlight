@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="StopShip"
+        severity="Fatal"
+        message="`STOPSHIP` comment found; points to code which must be fixed prior to release"
+        category="Correctness"
+        priority="10"
+        summary="Code contains `STOPSHIP` marker"
+        explanation="Using the comment `// STOPSHIP` can be used to flag code that is incomplete but checked in. This comment marker can be used to indicate that the code should not be shipped until the issue is addressed, and lint will look for these. In Gradle projects, this is only checked for non-debug (release) builds.&#xA;&#xA;In Kotlin, the `TODO()` method is also treated as a stop ship marker; you can use it to make incomplete code compile, but it will throw an exception at runtime and therefore should be fixed before shipping releases."
+        errorLine1="    &lt;!-- STOPSHIP: ï»¿remove before release -->"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/interpolator/adv_interp.xml"
+            line="4"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingPrefix"
+        severity="Error"
+        message="Attribute is missing the Android namespace prefix"
+        category="Correctness"
+        priority="6"
+        summary="Missing Android XML namespace"
+        explanation="Most Android views have attributes in the Android namespace. When referencing these attributes you **must** include the namespace prefix, or your attribute will be interpreted by `aapt` as just a custom attribute.&#xA;&#xA;Similarly, in manifest files, nearly all attributes should be in the `android:` namespace."
+        errorLine1="    orientation=&quot;vertical&quot;>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_xml.xml"
+            line="6"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="FullBackupContent"
+        severity="Fatal"
+        message="Include `prefs.xml` is also excluded"
+        category="Correctness"
+        priority="5"
+        summary="Valid Full Backup Content File"
+        explanation="Ensures that `&lt;data-extraction-rules`> and `&lt;full-backup-content>` files, which configure backup options, are valid."
+        url="https://android-developers.googleblog.com/2015/07/auto-backup-for-apps-made-simple.html"
+        urls="https://android-developers.googleblog.com/2015/07/auto-backup-for-apps-made-simple.html"
+        errorLine1="    &lt;exclude domain=&quot;sharedpref&quot; path=&quot;prefs.xml&quot; />"
+        errorLine2="                                       ~~~~~~~~~">
+        <location
+            file="res/xml/adv_backup.xml"
+            line="4"
+            column="40"/>
+        <location
+            file="res/xml/adv_backup.xml"
+            line="3"
+            column="34"
+            message="Unnecessary/conflicting &lt;include>"/>
+    </issue>
+
+    <issue
+        id="FullBackupContent"
+        severity="Fatal"
+        message="`other.db` is not in an included path"
+        category="Correctness"
+        priority="5"
+        summary="Valid Full Backup Content File"
+        explanation="Ensures that `&lt;data-extraction-rules`> and `&lt;full-backup-content>` files, which configure backup options, are valid."
+        url="https://android-developers.googleblog.com/2015/07/auto-backup-for-apps-made-simple.html"
+        urls="https://android-developers.googleblog.com/2015/07/auto-backup-for-apps-made-simple.html"
+        errorLine1="    &lt;exclude domain=&quot;database&quot; path=&quot;other.db&quot; />"
+        errorLine2="                                     ~~~~~~~~">
+        <location
+            file="res/xml/adv_backup.xml"
+            line="5"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="FullBackupContent"
+        severity="Fatal"
+        message="Unexpected element `&lt;bogus>`"
+        category="Correctness"
+        priority="5"
+        summary="Valid Full Backup Content File"
+        explanation="Ensures that `&lt;data-extraction-rules`> and `&lt;full-backup-content>` files, which configure backup options, are valid."
+        url="https://android-developers.googleblog.com/2015/07/auto-backup-for-apps-made-simple.html"
+        urls="https://android-developers.googleblog.com/2015/07/auto-backup-for-apps-made-simple.html"
+        errorLine1="    &lt;bogus />"
+        errorLine2="     ~~~~~">
+        <location
+            file="res/xml/adv_backup.xml"
+            line="6"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="InvalidManifestAttribute"
+        severity="Warning"
+        message="Attribute `launchMode` on `&lt;activity-alias>` `.Alias` is invalid, and will be silently ignored. This attribute is always ignored on `&lt;activity-alias>`."
+        category="Correctness"
+        priority="5"
+        summary="Invalid manifest attribute"
+        explanation="Most manifest attributes can be added to any tag without triggering any build-time warnings or errors, but those attributes may be invalid, and will be silently ignored.&#xA;&#xA;For example, only a very specific subset of `&lt;activity>` attributes are valid on an `&lt;activity-alias>`; the rest are ignored, which can be confusing."
+        errorLine1="            android:launchMode=&quot;singleTop&quot; />"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="10"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ManifestTypo"
+        severity="Fatal"
+        message="Misspelled tag `&lt;applicaton>`: Did you mean `&lt;application>`?"
+        category="Correctness"
+        priority="5"
+        summary="Typos in manifest tags"
+        explanation="This check looks through the manifest, and if it finds any tags that look like likely misspellings, they are flagged."
+        errorLine1="    &lt;applicaton android:label=&quot;x&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="4"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="NetworkSecurityConfig"
+        severity="Fatal"
+        message="Expecting at most 1 `&lt;debug-overrides>`"
+        category="Correctness"
+        priority="5"
+        summary="Valid Network Security Config File"
+        explanation="Ensures that a `&lt;network-security-config>` file, which is pointed to by an `android:networkSecurityConfig` attribute in the manifest file, is valid"
+        url="https://developer.android.com/preview/features/security-config.html"
+        urls="https://developer.android.com/preview/features/security-config.html"
+        errorLine1="    &lt;debug-overrides />"
+        errorLine2="     ~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/adv_netsec.xml"
+            line="9"
+            column="6"/>
+        <location
+            file="res/xml/adv_netsec.xml"
+            line="8"
+            column="5"
+            message="Already declared here"/>
+    </issue>
+
+    <issue
+        id="WrongCase"
+        severity="Fatal"
+        message="Invalid tag `&lt;Include>`; should be `&lt;include>`"
+        category="Correctness"
+        priority="4"
+        summary="Wrong case for view tag"
+        explanation="Most layout tags, such as `&lt;Button>`, refer to actual view classes and are therefore capitalized. However, there are exceptions such as `&lt;fragment>` and `&lt;include>`. This lint check looks for incorrect capitalizations."
+        url="https://developer.android.com/guide/components/fragments.html"
+        urls="https://developer.android.com/guide/components/fragments.html"
+        errorLine1="    &lt;Include layout=&quot;@layout/other&quot; />"
+        errorLine2="     ~~~~~~~">
+        <location
+            file="res/layout/adv_xml.xml"
+            line="7"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="WrongCase"
+        severity="Fatal"
+        message="Invalid tag `&lt;RequestFocus>`; should be `&lt;requestFocus>`"
+        category="Correctness"
+        priority="4"
+        summary="Wrong case for view tag"
+        explanation="Most layout tags, such as `&lt;Button>`, refer to actual view classes and are therefore capitalized. However, there are exceptions such as `&lt;fragment>` and `&lt;include>`. This lint check looks for incorrect capitalizations."
+        url="https://developer.android.com/guide/components/fragments.html"
+        urls="https://developer.android.com/guide/components/fragments.html"
+        errorLine1="    &lt;RequestFocus />"
+        errorLine2="     ~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_xml.xml"
+            line="8"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="ExtraText"
+        severity="Error"
+        message="Unexpected text found in interpolator file: &quot;stray text in interpolator&quot;"
+        category="Correctness"
+        priority="3"
+        summary="Extraneous text in resource files"
+        explanation="Non-value resource files should only contain elements and attributes. Any XML text content found in the file is likely accidental (and potentially dangerous if the text resembles XML and the developer believes the text to be functional)."
+        errorLine1="    stray text in interpolator"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/interpolator/adv_interp.xml"
+            line="5"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="StringEscaping"
+        severity="Error"
+        message="Apostrophe not preceded by \\"
+        category="Correctness:Messages"
+        priority="9"
+        summary="Invalid string escapes"
+        explanation="Apostrophes (&apos;) must always be escaped (with a \\\\), unless they appear in a string which is itself escaped in double quotes (\&quot;)."
+        errorLine1="    &lt;string name=&quot;bad_apos&quot;>It&apos;s unescaped&lt;/string>"
+        errorLine2="                              ~~~~~~~~~~~~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="3"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="StringEscaping"
+        severity="Error"
+        message="Bad character in \\u unicode escape sequence"
+        category="Correctness:Messages"
+        priority="9"
+        summary="Invalid string escapes"
+        explanation="Apostrophes (&apos;) must always be escaped (with a \\\\), unless they appear in a string which is itself escaped in double quotes (\&quot;)."
+        errorLine1="    &lt;string name=&quot;bad_unicode&quot;>\u123Z&lt;/string>"
+        errorLine2="                                    ~">
+        <location
+            file="res/values/adv_strings.xml"
+            line="5"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="AcceptsUserCertificates"
+        severity="Warning"
+        message="The Network Security Configuration allows the use of user certificates in the release version of your app"
+        category="Security"
+        priority="5"
+        summary="Allowing User Certificates"
+        explanation="Allowing user certificates could allow eavesdroppers to intercept data sent by your app, which could impact the privacy of your users. Consider nesting your app&apos;s `trust-anchors` inside a `&lt;debug-overrides>` element to make sure they are only available when `android:debuggable` is set to `true`."
+        url="https://goo.gle/AcceptsUserCertificates"
+        urls="https://goo.gle/AcceptsUserCertificates,https://developer.android.com/training/articles/security-config#TrustingDebugCa"
+        errorLine1="            &lt;certificates src=&quot;user&quot; />"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/xml/adv_netsec.xml"
+            line="5"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="InsecureBaseConfiguration"
+        severity="Warning"
+        message="Insecure Base Configuration"
+        category="Security"
+        priority="5"
+        summary="Insecure Base Configuration"
+        explanation="Permitting cleartext traffic could allow eavesdroppers to intercept data sent by your app, which impacts the privacy of your users. Consider only allowing encrypted traffic by setting the `cleartextTrafficPermitted` tag to `false`."
+        url="https://goo.gle/InsecureBaseConfiguration"
+        urls="https://goo.gle/InsecureBaseConfiguration,https://developer.android.com/preview/features/security-config.html"
+        errorLine1="    &lt;base-config cleartextTrafficPermitted=&quot;true&quot;>"
+        errorLine2="                                            ~~~~">
+        <location
+            file="res/xml/adv_netsec.xml"
+            line="3"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="InvalidPermission"
+        severity="Error"
+        message="Protecting an unsupported element with a permission is a no-op and potentially dangerous"
+        category="Security"
+        priority="5"
+        summary="Invalid Permission Attribute"
+        explanation="Not all elements support the permission attribute. If a permission is set on an invalid element, it is a no-op and ignored. Ensure that this permission attribute was set on the correct element to protect the correct component."
+        errorLine1="        &lt;uses-library android:name=&quot;com.example&quot; android:permission=&quot;com.example.PERM&quot; />"
+        errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="11"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="ByteOrderMark"
+        severity="Error"
+        message="Found byte-order-mark in the middle of a file"
+        category="Internationalization"
+        priority="8"
+        summary="Byte order mark inside files"
+        explanation="Lint will flag any byte-order-mark (BOM) characters it finds in the middle of a file. Since we expect files to be encoded with UTF-8 (see the EnforceUTF8 issue), the BOM characters are not necessary, and they are not handled correctly by all tools. For example, if you have a BOM as part of a resource name in one particular translation, that name will not be considered identical to the base resource&apos;s name and the translation will not be used."
+        url="https://en.wikipedia.org/wiki/Byte_order_mark"
+        urls="https://en.wikipedia.org/wiki/Byte_order_mark"
+        errorLine1="    &lt;!-- ﻿ -->"
+        errorLine2="         ~">
+        <location
+            file="res/interpolator/adv_interp_bom.xml"
+            line="4"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="EnforceUTF8"
+        severity="Fatal"
+        message="ISO-8859-1: Not using UTF-8 as the file encoding. This can lead to subtle bugs with non-ascii characters"
+        category="Internationalization"
+        priority="5"
+        summary="Encoding used in resource files is not UTF-8"
+        explanation="XML supports encoding in a wide variety of character sets. However, not all tools handle the XML encoding attribute correctly, and nearly all Android apps use UTF-8, so by using UTF-8 you can protect yourself against subtle bugs when using non-ASCII characters.&#xA;&#xA;In particular, the Android Gradle build system will merge resource XML files assuming the resource files are using UTF-8 encoding."
+        errorLine1="&lt;?xml version=&quot;1.0&quot; encoding=&quot;ISO-8859-1&quot;?>"
+        errorLine2="                              ~~~~~~~~~~">
+        <location
+            file="res/interpolator/adv_interp.xml"
+            line="1"
+            column="31"/>
+    </issue>
+
+</issues>

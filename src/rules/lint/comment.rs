@@ -77,7 +77,7 @@ const TODO_MESSAGE: &str = "`TODO` call found; points to code which must be fixe
 pub struct Check;
 
 /// XML files lint parses for this detector: every resource folder type but `raw`, and the
-/// manifest. (`interpolator` arrives as `Other`, with the folders lint does not know.)
+/// manifest.
 const XML_KINDS: &[XmlKind] = &[
     XmlKind::Manifest,
     XmlKind::Layout,
@@ -92,7 +92,7 @@ const XML_KINDS: &[XmlKind] = &[
     XmlKind::Animator,
     XmlKind::Transition,
     XmlKind::Font,
-    XmlKind::Other,
+    XmlKind::Interpolator,
 ];
 
 impl LintCheck for Check {
@@ -146,9 +146,6 @@ impl LintCheck for Check {
     }
 
     fn xml_file(&self, f: &XmlFile, out: &mut Sink) {
-        if f.kind == XmlKind::Other && split_folder(f.folder()).0 != "interpolator" {
-            return;
-        }
         for &(start, end) in &f.doc.comments {
             let text = &f.src[start as usize..end as usize];
             if !contains(text, b"STOPSHIP") && !text.contains(&b'\\') {

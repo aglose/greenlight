@@ -1,9 +1,11 @@
-//! Output: findings as text, as GitHub annotations, as JSON or as SARIF.
+//! Output: findings as text, as GitHub annotations, as JSON, as SARIF, or compact agent format.
 
 use crate::engine::{FixEntry, Run};
 use crate::rules::own::{self, Autofix, Remedy};
 use crate::rules::{Origin, RuleMeta, Severity};
+use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
+use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -11,6 +13,7 @@ pub enum Format {
     Github,
     Json,
     Sarif,
+    Agent,
 }
 
 impl Format {
@@ -20,6 +23,7 @@ impl Format {
             "github" => Some(Format::Github),
             "json" => Some(Format::Json),
             "sarif" => Some(Format::Sarif),
+            "agent" => Some(Format::Agent),
             _ => None,
         }
     }
@@ -51,6 +55,11 @@ pub(crate) fn json_escape(s: &str, out: &mut String) {
 
 /// Render the findings at `indices` (all of them if `None`).
 pub fn render(run: &Run, indices: Option<&[usize]>, format: Format) -> String {
+    render_with_root(run, indices, format, None)
+}
+
+/// Render findings, using `root` when available to include trimmed source snippets in `Format::Agent`.
+pub fn render_with_root(run: &Run, indices: Option<&[usize]>, format: Format, root: Option<&Path>) -> String {
     let all: Vec<usize>;
     let idx: &[usize] = match indices {
         Some(i) => i,
@@ -153,8 +162,83 @@ pub fn render(run: &Run, indices: Option<&[usize]>, format: Format) -> String {
             }
             out.push_str("\n]}]}\n");
         }
+        Format::Agent => {
+            render_agent(run, idx, root, &mut out);
+        }
     }
     out
+}
+
+/// Token-efficient output for AI coding agents (`--format agent`): grouped by file, deduplicated,
+/// with trimmed source snippets, autofix markers, 1-line remediation, and a trailing summary.
+fn render_agent(run: &Run, idx: &[usize], root: Option<&Path>, out: &mut String) {
+    let mut by_file: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for &i in idx {
+        let f = &run.findings[i];
+        let rel = run.files[f.file as usize].rel.as_str();
+        by_file.entry(rel).or_default().push(i);
+    }
+    let mut total = 0usize;
+    let mut errors = 0usize;
+    let mut warnings = 0usize;
+    let mut autofixable = 0usize;
+    let mut files_with = 0usize;
+    for (rel, list) in by_file {
+        let src_lines: Vec<String> = root
+            .and_then(|r| std::fs::read_to_string(r.join(rel)).ok())
+            .map(|s| s.lines().map(str::to_string).collect())
+            .unwrap_or_default();
+        let mut seen: HashSet<(u32, &str, &str)> = HashSet::new();
+        let mut header_emitted = false;
+        for &i in &list {
+            let f = &run.findings[i];
+            let m = run.metas[f.rule as usize];
+            if !seen.insert((f.line, m.id, f.msg.as_str())) {
+                continue;
+            }
+            if !header_emitted {
+                let _ = writeln!(out, "{rel}");
+                header_emitted = true;
+                files_with += 1;
+            }
+            total += 1;
+            match run.severity(f) {
+                Severity::Error => errors += 1,
+                Severity::Warning => warnings += 1,
+                Severity::Info => {}
+            }
+            let fix_tag = if m.origin == Origin::Ktlint {
+                autofixable += 1;
+                " autofix:ktlint"
+            } else if m.origin == Origin::Lint && crate::lintfix::fix_for(m.id).is_some() {
+                autofixable += 1;
+                " autofix:lint"
+            } else if own::remedy(m).is_some_and(|r| r.autofix == Autofix::Safe) && run.fix_of(f).is_some() {
+                autofixable += 1;
+                " autofix:greenlight"
+            } else {
+                ""
+            };
+            if f.line == 0 {
+                let _ = writeln!(out, "  file [{} {}{}] {}", sev(run.severity(f)), m.id, fix_tag, f.msg);
+            } else {
+                let _ = writeln!(out, "  L{}:{} [{} {}{}] {}", f.line, f.col, sev(run.severity(f)), m.id, fix_tag, f.msg);
+                if let Some(line_txt) = src_lines.get(f.line.saturating_sub(1) as usize) {
+                    let trimmed = line_txt.trim();
+                    if !trimmed.is_empty() {
+                        let _ = writeln!(out, "    > {trimmed}");
+                    }
+                }
+            }
+            if let Some(remedy) = own::remedy(m) {
+                let _ = writeln!(out, "    fix: {}", remedy.how_to_fix);
+            }
+        }
+    }
+    let _ = writeln!(
+        out,
+        "SUMMARY: {total} findings ({errors} errors, {warnings} warnings, {autofixable} autofixable) across {files_with} files"
+    );
 }
 
 /// The keys an own rule's finding has after `message` in the JSON report: `fix` (the edits, or

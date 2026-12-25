@@ -72,7 +72,7 @@ fn version_prints_version_commit_and_target() {
 
 #[test]
 fn every_command_has_its_own_help() {
-    for cmd in ["init", "check", "fix", "baseline", "rules", "explain", "parity", "dump", "parse-check", "test-rules", "version"] {
+    for cmd in ["init", "check", "fix", "baseline", "rules", "explain", "parity", "dump", "parse-check", "test-rules", "mcp", "lsp", "version"] {
         for flag in ["--help", "-h"] {
             let o = run(&[cmd, flag]);
             assert_eq!(code(&o), 0, "{cmd} {flag}: {}", stderr(&o));
@@ -1721,4 +1721,39 @@ fn missing_class_with_a_model_only_is_reported_or_left_with_lint() {
     assert!(!handed_off && err.contains(":app has XML in app/src/release/res that the debug lint run does not check"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&libs);
+}
+
+#[test]
+fn agent_format_and_rule_maturity_tiers() {
+    let dir = temp_dir("agent-format-maturity");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/A.kt"), "package p\n\nfun f() {}\nfun g() {\n    val x = 1;\n}\n").unwrap();
+    let o = run(&["check", "--no-types", "--ktlint", "--only", "EmptyFunctionBlock,standard:no-semi", "--format", "agent", dir.to_str().unwrap()]);
+    let out = stdout(&o);
+    assert!(out.contains("src/A.kt"), "missing file header: {out}");
+    assert!(out.contains("L3:"), "missing line prefix: {out}");
+    assert!(out.contains("EmptyFunctionBlock"), "missing rule id: {out}");
+    assert!(out.contains("> fun f() {}"), "missing trimmed source snippet: {out}");
+    assert!(out.contains("autofix:ktlint"), "missing autofix tag: {out}");
+    assert!(out.contains("SUMMARY: 2 findings"), "missing summary line: {out}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let stable = run(&["rules", "--maturity", "stable", "--json"]);
+    assert_eq!(code(&stable), 0, "{}", stderr(&stable));
+    let s_out = stdout(&stable);
+    assert!(s_out.contains("\"maturity\":\"stable\""));
+    assert!(!s_out.contains("\"maturity\":\"beta\""));
+
+    let beta = run(&["rules", "--maturity", "beta", "--json"]);
+    assert_eq!(code(&beta), 0, "{}", stderr(&beta));
+    let b_out = stdout(&beta);
+    assert!(b_out.contains("\"maturity\":\"beta\""));
+    assert!(!b_out.contains("\"maturity\":\"stable\""));
+
+    let bad = run(&["rules", "--maturity", "unknown"]);
+    assert_eq!(code(&bad), 2);
+
+    let exp = run(&["explain", "MagicNumber"]);
+    assert_eq!(code(&exp), 0, "{}", stderr(&exp));
+    assert!(stdout(&exp).contains("maturity:          stable"), "{}", stdout(&exp));
 }

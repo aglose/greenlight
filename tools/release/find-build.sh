@@ -40,7 +40,7 @@ started=$(date +%s)
 deadline=$((started + ${GREENLIGHT_FIND_BUILD_WAIT:-7200}))
 grace=$((started + ${GREENLIGHT_FIND_BUILD_GRACE:-30}))
 poll=${GREENLIGHT_FIND_BUILD_POLL:-15}
-targets='x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin'
+targets='x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-msvc'
 
 say() { echo "find-build.sh: $*" >&2; }
 

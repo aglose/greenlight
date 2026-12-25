@@ -309,7 +309,7 @@ impl KtRule for Rule {
         self.match_declarations_order = cfg.bool("matchDeclarationsOrder", true);
         self.allow_param_on_constructor_properties = cfg.bool("allowParamOnConstructorProperties", false);
         self.exhaustive = cfg.bool("exhaustive", true);
-        self.alpha5 = cfg.detekt_version == crate::rules::detekt_versions::DetektVersion::Alpha5;
+        self.alpha5 = cfg.detekt_version.is_pre_alpha7();
     }
 
     // `visitClass` is also called for enum entries (`KtEnumEntry` is a `KtClass`).

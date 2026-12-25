@@ -33,8 +33,9 @@ agent's playbook built on it.
 
    or `git fetch origin main && git tag v1.2.3 origin/main && git push origin v1.2.3`. The tag's
    `Release` run takes the archives that were built of that commit and `draft` makes a **draft** release
-   of the six of them, `install.sh` (with this version as its default), `checksums.txt` and a build
-   provenance attestation. That takes a minute or two. A tag pushed before `main`'s
+   of the seven of them, `install.sh` and `install.ps1` (with this version as their default),
+   `checksums.txt` and a build provenance attestation. That takes a minute or two. A tag pushed
+   before `main`'s
    `Release` run has finished waits for it, up to two hours. It does not wait for the tests, and those
    on arm64 (`linux-arm64`) first run on `main`, after the merge: `release.sh tag` checks that they
    passed. A tag on a commit that was not built, whose run failed, or whose
@@ -59,8 +60,10 @@ agent's playbook built on it.
    saying so. Alongside it, `verify-install` installs the release with `scripts/install.sh`, with
    no token, in fresh `ubuntu:22.04`, `debian:12` and `alpine:latest` containers and on macOS,
    and checks that `greenlight --version` prints the new version
-   (`tools/release/verify-install.sh v1.2.3 [IMAGE...]` runs the same check locally). `action-tag` moves the major
-   tag (`v0`, `v1`, ...) to the release, for `uses: aglose/greenlight@v0`; not for a prerelease.
+   (`tools/release/verify-install.sh v1.2.3 [IMAGE...]` runs the same check locally), and
+   `verify-install-windows` checks `scripts/install.ps1` on `windows-latest`. `action-tag` moves
+   the major tag (`v0`, `v1`, ...) to the release, for `uses: aglose/greenlight@v0`; not for a
+   prerelease.
 
 ## GitHub Marketplace
 
@@ -94,10 +97,10 @@ cargo binstall --git https://github.com/aglose/greenlight greenlight
 The attestation names the tag's run, which made the release. That run's summary links the run that
 built the archives, the pull request's or `main`'s.
 
-Archive names are a contract, used by `action.yml`, `scripts/install.sh`, Cargo.toml's
-`[package.metadata.binstall]` and the cask: `greenlight-<target>.tar.gz` holds the bare
-`greenlight` at its root. Windows is paused from v0.3.0: no Windows archive, no `install.ps1`
-(v0.2.4 is the last release with them). `install.sh` is linked from the README as `releases/latest/download/...`.
+Archive names are a contract, used by `action.yml`, `scripts/install.sh`, `scripts/install.ps1`,
+Cargo.toml's `[package.metadata.binstall]` and the cask: `greenlight-<target>.tar.gz` holds the bare
+`greenlight` at its root, and `greenlight-x86_64-pc-windows-msvc.zip` holds `greenlight.exe` at its
+root. `install.sh` and `install.ps1` are linked from the README as `releases/latest/download/...`.
 
 ## Something went wrong
 

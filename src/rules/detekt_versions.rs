@@ -11,6 +11,9 @@ use std::sync::OnceLock;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum DetektVersion {
+    /// detekt 1.23.x compatibility mode (1.23.0–1.23.8): maps renamed rule IDs, renamed option
+    /// keys, moved `standard-library` rules, and the `formatting` rule set.
+    V1_23,
     Alpha5,
     /// The release greenlight's rules, rule sets and defaults follow.
     #[default]
@@ -18,17 +21,31 @@ pub enum DetektVersion {
 }
 
 impl DetektVersion {
-    pub const ALL: &'static [DetektVersion] = &[DetektVersion::Alpha5, DetektVersion::Alpha7];
+    pub const ALL: &'static [DetektVersion] = &[DetektVersion::V1_23, DetektVersion::Alpha5, DetektVersion::Alpha7];
 
     pub fn name(self) -> &'static str {
         match self {
+            DetektVersion::V1_23 => "1.23",
             DetektVersion::Alpha5 => "2.0.0-alpha.5",
             DetektVersion::Alpha7 => "2.0.0-alpha.7",
         }
     }
 
     pub fn parse(s: &str) -> Option<DetektVersion> {
+        if s == "1.23" || s == "1.23.x" {
+            return Some(DetektVersion::V1_23);
+        }
+        if let Some(patch) = s.strip_prefix("1.23.") {
+            if !patch.is_empty() && patch.bytes().all(|b| b.is_ascii_digit()) {
+                return Some(DetektVersion::V1_23);
+            }
+        }
         DetektVersion::ALL.iter().copied().find(|v| v.name() == s)
+    }
+
+    /// Whether this release predates detekt 2.0.0-alpha.7's behaviour changes (1.23.x and alpha.5).
+    pub fn is_pre_alpha7(self) -> bool {
+        matches!(self, DetektVersion::V1_23 | DetektVersion::Alpha5)
     }
 
     /// Whether this release runs the detekt rule `id` only with type resolution (its class is
@@ -39,13 +56,14 @@ impl DetektVersion {
     /// here, which those runs skip already. From both releases' rule classes.
     pub fn runs_only_with_types(self, id: &str) -> bool {
         match self {
+            DetektVersion::V1_23 => matches!(id, "ForbiddenNamedParam" | "ForbiddenOptIn"),
             DetektVersion::Alpha5 | DetektVersion::Alpha7 => matches!(id, "ForbiddenNamedParam" | "ForbiddenOptIn" | "LongParameterList"),
         }
     }
 
     fn earlier(self) -> &'static [Earlier] {
         match self {
-            DetektVersion::Alpha5 => ALPHA5,
+            DetektVersion::V1_23 | DetektVersion::Alpha5 => ALPHA5,
             DetektVersion::Alpha7 => &[],
         }
     }
@@ -54,11 +72,39 @@ impl DetektVersion {
     /// alpha.7's (`RuleMeta::set` and `default_active`): its rule set, `None` if the release has no
     /// such rule, and whether it is on by default.
     pub fn place(self, id: &str, set: &'static str, default_active: bool) -> (Option<&'static str>, bool) {
-        match self.earlier().iter().find(|e| e.id == id) {
+        let (s, on) = match self.earlier().iter().find(|e| e.id == id) {
             Some(e) => (e.set, e.default_active),
             None if self == DetektVersion::Alpha7 && matches!(id, "ConditionWrapping" | "ContextReceiverListWrapping") => (None, false),
             None => (Some(set), default_active),
+        };
+        if self == DetektVersion::V1_23 && s == Some("ktlint") {
+            return (Some("formatting"), on);
         }
+        (s, on)
+    }
+
+    /// In detekt 1.23.x, the YAML rule key for a rule whose ID was renamed in detekt 2.0.
+    pub fn config_id(self, alpha7_id: &str) -> Option<&'static str> {
+        if self != DetektVersion::V1_23 {
+            return None;
+        }
+        V1_23_RULE_RENAMES.iter().find(|&&(a7, _)| a7 == alpha7_id).map(|&(_, v1)| v1)
+    }
+
+    /// Reverse of `config_id`: maps a detekt 1.23.x rule ID to greenlight's alpha.7 canonical ID.
+    pub fn canonical_id(self, id: &str) -> Option<&'static str> {
+        if self != DetektVersion::V1_23 {
+            return None;
+        }
+        V1_23_RULE_RENAMES.iter().find(|&&(_, v1)| v1 == id).map(|&(a7, _)| a7)
+    }
+
+    /// In detekt 1.23.x, the YAML option key for an option that was renamed in detekt 2.0.
+    pub fn option_alias(self, rule_id: &str, alpha7_key: &str) -> Option<&'static str> {
+        if self != DetektVersion::V1_23 {
+            return None;
+        }
+        V1_23_OPTION_RENAMES.iter().find(|&&(r, a7, _)| r == rule_id && a7 == alpha7_key).map(|&(_, _, v1)| v1)
     }
 
     /// The default option values of one rule that differ in this release from the ones the rule
@@ -66,12 +112,52 @@ impl DetektVersion {
     pub fn option_defaults(self, id: &str) -> Option<&'static Yaml> {
         static ALPHA5_OPTIONS: OnceLock<Vec<(&'static str, Yaml)>> = OnceLock::new();
         let all = match self {
-            DetektVersion::Alpha5 => ALPHA5_OPTIONS.get_or_init(|| options_of(ALPHA5)),
+            DetektVersion::V1_23 | DetektVersion::Alpha5 => ALPHA5_OPTIONS.get_or_init(|| options_of(ALPHA5)),
             DetektVersion::Alpha7 => return None,
         };
         all.iter().find(|(i, _)| *i == id).map(|(_, y)| y)
     }
 }
+
+/// Rules renamed 1:1 between detekt 1.23.x and detekt 2.0.0-alpha.7 (`(alpha7_id, v1_23_id)`).
+pub static V1_23_RULE_RENAMES: &[(&str, &str)] = &[
+    ("AbstractClassCanBeConcreteClass", "UnnecessaryAbstractClass"),
+    ("DocumentationOverPrivateFunction", "CommentOverPrivateFunction"),
+    ("DocumentationOverPrivateProperty", "CommentOverPrivateProperty"),
+    ("EmptyKotlinFile", "EmptyKtFile"),
+    ("FunctionNameMaxLength", "FunctionMaxLength"),
+    ("FunctionNameMinLength", "FunctionMinLength"),
+    ("MayBeConstant", "MayBeConst"),
+    ("RangeUntilInsteadOfRangeTo", "UntilInsteadOfRangeTo"),
+    ("RedundantVisibilityModifier", "RedundantVisibilityModifierRule"),
+    ("SpacingAfterPackageAndImports", "SpacingBetweenPackageAndImports"),
+    ("UnusedImport", "UnusedImports"),
+];
+
+/// Options renamed between detekt 1.23.x and detekt 2.0.0-alpha.7 (`(alpha7_rule_id, alpha7_key, v1_23_key)`).
+pub static V1_23_OPTION_RENAMES: &[(&str, &str, &str)] = &[
+    ("AbsentOrWrongFileLicense", "licenseTemplate", "licenseTemplateFile"),
+    ("CognitiveComplexMethod", "allowedComplexity", "threshold"),
+    ("ComplexCondition", "allowedConditions", "threshold"),
+    ("ComplexInterface", "allowedDefinitions", "threshold"),
+    ("CouldBeSequence", "allowedOperations", "threshold"),
+    ("CyclomaticComplexMethod", "allowedComplexity", "threshold"),
+    ("ForbiddenImport", "forbiddenImports", "imports"),
+    ("LargeClass", "allowedLines", "threshold"),
+    ("LongMethod", "allowedLines", "threshold"),
+    ("LongParameterList", "allowedConstructorParameters", "constructorThreshold"),
+    ("LongParameterList", "allowedFunctionParameters", "functionThreshold"),
+    ("MethodOverloading", "allowedOverloads", "threshold"),
+    ("NamedArguments", "allowedArguments", "threshold"),
+    ("NestedBlockDepth", "allowedDepth", "threshold"),
+    ("NestedScopeFunctions", "allowedDepth", "threshold"),
+    ("StringLiteralDuplication", "allowedDuplications", "threshold"),
+    ("TooManyFunctions", "allowedFunctionsPerClass", "thresholdInClasses"),
+    ("TooManyFunctions", "allowedFunctionsPerEnum", "thresholdInEnums"),
+    ("TooManyFunctions", "allowedFunctionsPerFile", "thresholdInFiles"),
+    ("TooManyFunctions", "allowedFunctionsPerInterface", "thresholdInInterfaces"),
+    ("TooManyFunctions", "allowedFunctionsPerObject", "thresholdInObjects"),
+];
 
 fn options_of(table: &'static [Earlier]) -> Vec<(&'static str, Yaml)> {
     table.iter().filter(|e| !e.options.is_empty()).map(|e| (e.id, yaml::parse(e.options))).collect()
@@ -198,5 +284,13 @@ mod tests {
         assert!(DetektVersion::Alpha7.option_defaults("DestructuringDeclarationWithTooManyEntries").is_none());
         assert_eq!(DetektVersion::parse("2.0.0-alpha.5"), Some(DetektVersion::Alpha5));
         assert_eq!(DetektVersion::parse("2.0.0-alpha.6"), None);
+        assert_eq!(DetektVersion::parse("1.23"), Some(DetektVersion::V1_23));
+        assert_eq!(DetektVersion::parse("1.23.x"), Some(DetektVersion::V1_23));
+        assert_eq!(DetektVersion::parse("1.23.8"), Some(DetektVersion::V1_23));
+        assert_eq!(DetektVersion::parse("1.22.0"), None);
+        assert_eq!(DetektVersion::V1_23.place("NoUnusedImports", "ktlint", true), (Some("formatting"), true));
+        assert_eq!(DetektVersion::V1_23.config_id("MayBeConstant"), Some("MayBeConst"));
+        assert_eq!(DetektVersion::V1_23.canonical_id("MayBeConst"), Some("MayBeConstant"));
+        assert_eq!(DetektVersion::V1_23.option_alias("LongMethod", "allowedLines"), Some("threshold"));
     }
 }

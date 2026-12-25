@@ -86,7 +86,7 @@ Every [release](https://github.com/aglose/greenlight/releases) carries the insta
 prebuilt binaries, `checksums.txt` and a build provenance attestation
 (`gh attestation verify FILE --repo aglose/greenlight`). The installers pick the binary for the
 machine, check its SHA-256 before installing anything, and need nothing but `curl` (or `wget`) on
-macOS and Linux (Windows builds are paused from v0.3.0; v0.2.4 is the last release with one):
+macOS and Linux, or PowerShell on Windows:
 
 ```bash
 # macOS or Linux, x86_64 or arm64: installs to ~/.local/bin
@@ -94,6 +94,12 @@ curl -fsSL https://github.com/aglose/greenlight/releases/latest/download/install
 # one release, for reproducible CI: that release's own copy of the installer
 curl -fsSL https://github.com/aglose/greenlight/releases/download/v0.2.1/install.sh | sh
 # another directory: ... | GREENLIGHT_INSTALL_DIR=/usr/local/bin sh
+```
+
+```powershell
+# Windows (x64; Arm64 through emulation): installs to %LOCALAPPDATA%\Programs\greenlight\bin and
+# adds it to your PATH (GREENLIGHT_NO_MODIFY_PATH=1 to leave PATH alone)
+irm https://github.com/aglose/greenlight/releases/latest/download/install.ps1 | iex
 ```
 
 Other ways:
@@ -334,7 +340,7 @@ options are not listed yet.
 ### greenlight's own rules
 
 Rules no upstream tool has, in four sets: `leaks`, `collections`, `algorithms` and
-`compose-performance` (21 rules; the list is in [docs/OWN-RULES.md](docs/OWN-RULES.md) and in
+`compose-performance` (42 rules; the list is in [docs/OWN-RULES.md](docs/OWN-RULES.md) and in
 `greenlight rules`).
 They are off until `greenlight.toml` turns a set (`[greenlight.<set>] enabled = true`) or a rule
 (`[greenlight.<set>.<Rule>] enabled = true`) on; a heuristic rule runs only when named. Each says

@@ -797,22 +797,28 @@ impl Config {
         };
         let known = crate::rules::detekt_versions::known_rules();
         let place = |v: DetektVersion, id: &str, set: &'static str, on: bool| v.place(id, set, on).0;
-        let builtin = |s: &str| DetektVersion::ALL.iter().any(|&v| known.iter().any(|&(id, set, on)| place(v, id, set, on) == Some(s)));
         let ours = self.detekt_version;
+        let builtin = |s: &str| {
+            if s == "formatting" && ours != DetektVersion::V1_23 {
+                return false;
+            }
+            DetektVersion::ALL.iter().any(|&v| known.iter().any(|&(id, set, on)| place(v, id, set, on) == Some(s)))
+        };
         let mut warnings = Vec::new();
         for (set, rules) in sets {
             let Yaml::Map(rules) = rules else { continue };
             if !builtin(set) {
                 continue;
             }
-            for (id, _) in rules {
-                let Some(&(id, set7, on7)) = known.iter().find(|(i, _, _)| i == id) else { continue };
+            for (raw_id, _) in rules {
+                let lookup_id = ours.canonical_id(raw_id).unwrap_or(raw_id.as_str());
+                let Some(&(id, set7, on7)) = known.iter().find(|(i, _, _)| *i == lookup_id) else { continue };
                 let mut w = match place(ours, id, set7, on7) {
                     Some(s) if s == set => continue,
-                    Some(s) => format!("detekt configuration: the settings of {id} under `{set}` are not read: detekt {} has it in `{s}`", ours.name()),
-                    None => format!("detekt configuration: the settings of {id} under `{set}` are not read: detekt {} has no such rule", ours.name()),
+                    Some(s) => format!("detekt configuration: the settings of {raw_id} under `{set}` are not read: detekt {} has it in `{s}`", ours.name()),
+                    None => format!("detekt configuration: the settings of {raw_id} under `{set}` are not read: detekt {} has no such rule", ours.name()),
                 };
-                if let Some(v) = DetektVersion::ALL.iter().find(|&&v| place(v, id, set7, on7) == Some(set.as_str())) {
+                if let Some(v) = DetektVersion::ALL.iter().find(|&&v| v != DetektVersion::V1_23 && place(v, id, set7, on7) == Some(set.as_str())).or_else(|| DetektVersion::ALL.iter().find(|&&v| place(v, id, set7, on7) == Some(set.as_str()))) {
                     w.push_str(&format!(" (detekt {0} has it there: `[detekt] config-version = \"{0}\"` in greenlight.toml)", v.name()));
                 }
                 warnings.push(w);
@@ -840,10 +846,17 @@ impl Config {
         let Yaml::Map(sets) = &self.detekt else { return };
         let known = crate::rules::detekt_versions::known_rules();
         let builtin_set = |s: &str| {
+            // `formatting:` is only a built-in set when `config-version = "1.23"`.
+            if s == "formatting" && self.detekt_version != DetektVersion::V1_23 {
+                return false;
+            }
             known.iter().any(|&(id, set, on)| set == s || DetektVersion::ALL.iter().any(|&v| v.place(id, set, on).0 == Some(s)))
         };
         let rule_set = |s: &str| metas.iter().any(|m| matches!(m.origin, Origin::Detekt | Origin::Custom) && m.set == s);
-        let rule_known = |s: &str, id: &str| known.iter().any(|&(i, _, _)| i == id) || metas.iter().any(|m| m.id == id && (m.set == s || m.origin == Origin::Detekt));
+        let rule_known = |s: &str, id: &str| {
+            let lookup = self.detekt_version.canonical_id(id).unwrap_or(id);
+            known.iter().any(|&(i, _, _)| i == lookup) || metas.iter().any(|m| m.id == lookup && (m.set == s || m.origin == Origin::Detekt))
+        };
         let off = |v: &Yaml| v.get("active").and_then(|a| a.as_bool()) == Some(false);
         let on = |v: &Yaml| v.get("active").and_then(|a| a.as_bool()) == Some(true);
         let mut warnings = Vec::new();
@@ -919,7 +932,7 @@ impl Config {
                     return st;
                 }
                 let set = self.detekt.get(st.set);
-                let rule = set.and_then(|s| s.get(meta.id));
+                let rule = set.and_then(|s| s.get(meta.id).or_else(|| self.detekt_version.config_id(meta.id).and_then(|old| s.get(old))));
                 // compose-rules is a detekt plugin: detekt runs its rules only where the plugin is
                 // loaded, which a project says by configuring it. greenlight runs them only when the
                 // configuration has a `Compose:` section (or `--only` names them).
@@ -1128,7 +1141,8 @@ impl Config {
                 // alpha.5 `DestructuringDeclarationWithTooManyEntries` fixture: 3 with a config
                 // file that sets no maximum).
                 let sn = set.and_then(|set| self.detekt.get(set));
-                (sn.and_then(|s| s.get(meta.id)), sn, self.detekt_version.option_defaults(meta.id))
+                let rn = sn.and_then(|s| s.get(meta.id).or_else(|| self.detekt_version.config_id(meta.id).and_then(|old| s.get(old))));
+                (rn, sn, self.detekt_version.option_defaults(meta.id))
             }
             // A Rust rule crate's or a plugin's rule reads its options where a detekt plugin's
             // would be (rule packs read none).
@@ -1502,7 +1516,9 @@ impl<'a> RuleConfig<'a> {
     }
 
     fn get(&self, key: &str) -> Option<&'a Yaml> {
-        self.node.and_then(|n| n.get(key)).or_else(|| self.defaults.and_then(|d| d.get(key)))
+        self.node
+            .and_then(|n| n.get(key).or_else(|| self.detekt_version.option_alias(self.id, key).and_then(|old| n.get(old))))
+            .or_else(|| self.defaults.and_then(|d| d.get(key)))
     }
 
     pub fn int(&self, key: &str, default: i64) -> i64 {
@@ -1868,7 +1884,42 @@ mod tests {
         assert_eq!(Config::load(dir.clone(), &toml).unwrap().detekt_version, ALPHA7);
         std::fs::write(&toml, "[detekt]\nconfig-version = \"2.0.0-alpha.6\"\n").unwrap();
         let err = Config::load(dir.clone(), &toml).err().unwrap();
-        assert!(err.ends_with(":2: unsupported detekt config-version `2.0.0-alpha.6` (supported: 2.0.0-alpha.5, 2.0.0-alpha.7)"), "{err}");
+        assert!(err.ends_with(":2: unsupported detekt config-version `2.0.0-alpha.6` (supported: 1.23, 2.0.0-alpha.5, 2.0.0-alpha.7)"), "{err}");
+        std::fs::write(&toml, "[detekt]\nconfig-version = \"1.23.8\"\n").unwrap();
+        assert_eq!(Config::load(dir.clone(), &toml).unwrap().detekt_version, DetektVersion::V1_23);
+
+        // Detekt 1.23.x compatibility: renamed rule IDs, renamed option keys, and `formatting:` set.
+        let yml = "\
+style:
+  MayBeConst:
+    active: true
+  UnusedImports:
+    active: true
+complexity:
+  LongMethod:
+    active: true
+    threshold: 42
+  LongParameterList:
+    active: true
+    functionThreshold: 8
+    constructorThreshold: 9
+formatting:
+  active: true
+  NoUnusedImports:
+    active: true
+";
+        let mut c123 = config(DetektVersion::V1_23, yml);
+        c123.detekt_defaults = false;
+        c123.check_detekt_rule_sets();
+        assert!(c123.warnings.is_empty(), "{:?}", c123.warnings);
+        let known = crate::rules::detekt::known();
+        let meta = |id: &str| known.iter().find(|(m, _)| m.id == id).unwrap().0;
+        assert!(c123.rule_state(meta("MayBeConstant")).active);
+        assert!(c123.rule_state(meta("UnusedImport")).active);
+        assert!(c123.rule_state(meta("NoUnusedImports")).active);
+        assert_eq!(c123.rule_config(meta("LongMethod")).int("allowedLines", 60), 42);
+        assert_eq!(c123.rule_config(meta("LongParameterList")).int("allowedFunctionParameters", 6), 8);
+        assert_eq!(c123.rule_config(meta("LongParameterList")).int("allowedConstructorParameters", 7), 9);
         std::fs::write(&toml, "[detekt]\ntype-resolution = \"off\"\n[types]\nenabled = false\n").unwrap();
         let loaded = Config::load(dir.clone(), &toml).unwrap();
         assert_eq!(loaded.detekt_type_resolution, DetektTypeResolution::Off);

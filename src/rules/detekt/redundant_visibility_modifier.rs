@@ -100,7 +100,7 @@ impl KtRule for Rule {
     }
 
     fn configure(&mut self, cfg: &RuleConfig) {
-        self.alpha5 = cfg.detekt_version == crate::rules::detekt_versions::DetektVersion::Alpha5;
+        self.alpha5 = cfg.detekt_version.is_pre_alpha7();
     }
 
     fn kinds(&self) -> &'static [K] {

@@ -12,9 +12,9 @@
 #   commit (find-build.sh finds that run, and waits for main's if it is still going),
 #   checksums.txt (sha256sum format) and a build provenance attestation
 #   (actions/attest-build-provenance, which `gh attestation verify` checks; its run is the tag's,
-#   whose summary links the run that built), plus the installer install.sh with this version as its
-#   default. A tag on a commit that was not built, or whose archives are gone, runs `build`
-#   first. No Windows build: Windows is paused.
+#   whose summary links the run that built), plus the installers install.sh and install.ps1 with
+#   this version as their default. A tag on a commit that was not built, or whose archives are gone,
+#   runs `build` first.
 # - The draft is protected: `draft` runs in the `release` environment (give it required reviewers
 #   in Settings -> Environments to gate every draft), checks that the tag is Cargo.toml's version,
 #   and refuses to touch a release that already exists for the tag, draft or published. Nothing
@@ -44,11 +44,12 @@
 #   (`gh workflow run release.yml --ref BRANCH`).
 # - A new push to a pull request cancels its older run; main's, tag and release runs always finish.
 #
-# Assets: a contract. action.yml, scripts/install.sh, Cargo.toml's binstall metadata and the
-# Homebrew cask download them by these names:
+# Assets: a contract. action.yml, scripts/install.sh, scripts/install.ps1, Cargo.toml's binstall
+# metadata and the Homebrew cask download them by these names:
 #   greenlight-<target>.tar.gz              the bare `greenlight` at the archive's root
+#   greenlight-x86_64-pc-windows-msvc.zip   `greenlight.exe` at the archive's root
 #   checksums.txt                          `sha256sum` of every archive
-#   install.sh                             the installer, defaulting to this release
+#   install.sh, install.ps1                the installers, defaulting to this release
 #
 # Each leg (tools/release/build.sh, then tools/release/check-installed.sh):
 # - *-linux-gnu: built and checked inside manylinux_2_28 (AlmaLinux 8, glibc 2.28;
@@ -176,6 +177,7 @@ jobs:
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           - { os: macos-latest, target: aarch64-apple-darwin }
           - { os: macos-26-intel, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -186,6 +188,9 @@ jobs:
       # The gnu legs build, and check the installed copy, in this image.
       IN_IMAGE: ${{ matrix.image && format('tools/release/in-image.sh {0}', matrix.image) || '' }}
     steps:
+      - name: Allow NTFS-unsafe sparse-excluded paths on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.protectNTFS false
       - uses: actions/checkout@v7
         with:
           # Windows can't hold a path with `|` (detekt's InvalidPackageDeclaration fixture has one):
@@ -221,7 +226,9 @@ jobs:
         run: $IN_IMAGE tools/release/build.sh "${{ matrix.target }}"
       - name: Check the installed copy
         run: |
-          $IN_IMAGE tools/release/check-installed.sh ${{ matrix.target }} dist/greenlight-${{ matrix.target }}.tar.gz
+          archive=dist/greenlight-${{ matrix.target }}.tar.gz
+          case ${{ matrix.target }} in *windows*) archive=dist/greenlight-${{ matrix.target }}.zip ;; esac
+          $IN_IMAGE tools/release/check-installed.sh ${{ matrix.target }} "$archive"
       # Each Linux archive in fresh containers of the distributions users' CI runs on, natively:
       # the same check, with no network.
       - name: Run in clean containers
@@ -302,6 +309,8 @@ jobs:
           mkdir -p dist
           sed 's/^default_version=latest$/default_version='"$GITHUB_REF_NAME"'/' scripts/install.sh > dist/install.sh
           grep -qx "default_version=$GITHUB_REF_NAME" dist/install.sh
+          sed 's/^\$DefaultVersion = .latest.$/$DefaultVersion = '"'$GITHUB_REF_NAME'"'/' scripts/install.ps1 > dist/install.ps1
+          grep -qx "\$DefaultVersion = '$GITHUB_REF_NAME'" dist/install.ps1
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -317,21 +326,24 @@ jobs:
           for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin; do
             test -s "greenlight-$t.tar.gz"
           done
-          sha256sum greenlight-*.tar.gz install.sh > checksums.txt
+          test -s "greenlight-x86_64-pc-windows-msvc.zip"
+          sha256sum greenlight-*.tar.gz greenlight-*.zip install.sh install.ps1 > checksums.txt
           cat checksums.txt
       - name: Build provenance
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/greenlight-*.tar.gz
+            dist/greenlight-*.zip
             dist/install.sh
+            dist/install.ps1
             dist/checksums.txt
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "greenlight ${GITHUB_REF_NAME#v}" \
-            --generate-notes dist/greenlight-*.tar.gz dist/install.sh dist/checksums.txt
+            --generate-notes dist/greenlight-*.tar.gz dist/greenlight-*.zip dist/install.sh dist/install.ps1 dist/checksums.txt
           {
             echo "### Draft $GITHUB_REF_NAME is ready"
             echo
@@ -347,6 +359,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Allow NTFS-unsafe sparse-excluded paths on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.protectNTFS false
       - uses: actions/checkout@v7
       - name: Update the Homebrew tap
         env:
@@ -392,6 +407,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
+      - name: Allow NTFS-unsafe sparse-excluded paths on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.protectNTFS false
       - uses: actions/checkout@v7
         with:
           sparse-checkout: |
@@ -404,6 +422,36 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: tools/release/verify-install.sh "$TAG" ${IMAGE:+"$IMAGE"}
 
+  verify-install-windows:
+    if: github.event_name == 'release'
+    name: verify-install (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Allow NTFS-unsafe sparse-excluded paths on Windows
+        shell: bash
+        run: git config --global core.protectNTFS false
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts
+      - name: Install with scripts/install.ps1 and check the version
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "greenlight-install"
+          $env:GREENLIGHT_VERSION = $env:TAG
+          $env:GREENLIGHT_INSTALL_DIR = $dir
+          $env:GREENLIGHT_NO_MODIFY_PATH = "1"
+          & ./scripts/install.ps1
+          $out = & (Join-Path $dir "greenlight.exe") --version
+          Write-Host $out
+          $want = $env:TAG.TrimStart('v')
+          if (-not $out.StartsWith("greenlight $want ")) {
+            throw "expected version $want, got: $out"
+          }
+
   # Publishing the draft (not a prerelease): the major tag (v0, v1, ...) moves to the release's
   # commit, so `uses: aglose/greenlight@v0` and Marketplace's major-version listing follow it. The
   # push is made with the workflow's token, so it starts no workflow (and `push` above ignores
@@ -415,6 +463,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Allow NTFS-unsafe sparse-excluded paths on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.protectNTFS false
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.release.tag_name }}

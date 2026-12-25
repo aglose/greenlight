@@ -570,12 +570,46 @@ impl PartRef {
     }
 }
 
+/// Per-module archive allowlist bitsets over `Jars::main` and `Jars::nested` (`.aar`) archives.
+/// Builtins and `.jmod` (JDK) archives are always allowed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArchiveMask {
+    main: Arc<[u64]>,
+    aar: Arc<[u64]>,
+    matched: usize,
+}
+
+impl ArchiveMask {
+    /// Whether at least one requested non-jmod archive matched the opened classpath.
+    #[inline]
+    pub fn has_matches(&self) -> bool {
+        self.matched > 0
+    }
+
+    #[inline]
+    fn allows_main(&self, idx: usize) -> bool {
+        self.main.get(idx >> 6).is_some_and(|w| (w & (1u64 << (idx & 63))) != 0)
+    }
+
+    #[inline]
+    fn allows_aar(&self, idx: usize) -> bool {
+        self.aar.get(idx >> 6).is_some_and(|w| (w & (1u64 << (idx & 63))) != 0)
+    }
+
+    #[inline]
+    fn allows(&self, is_aar: bool, idx: usize) -> bool {
+        if is_aar { self.allows_aar(idx) } else { self.allows_main(idx) }
+    }
+}
+
 /// The top-level declarations of a package, across every archive.
 #[derive(Default)]
 struct PackageData {
     parts: Vec<PartRef>,
     /// For each part, the class file it came from (none for builtins).
     part_names: Vec<Option<Box<str>>>,
+    /// For each part, `(is_aar, archive_idx)` it came from (`None` for builtins).
+    part_archives: Vec<Option<(bool, usize)>>,
     names: ByName<Slot>,
 }
 
@@ -586,6 +620,9 @@ pub(crate) struct Jars {
     nested: OnceLock<Layer>,
     builtins: Vec<BuiltinFile>,
     classes: Vec<RwLock<ByName<Option<Arc<Class>>>>>,
+    /// Per-archive decoded classes used only when a module's `ArchiveMask` excludes the global
+    /// winning archive (e.g., KMP multi-target or distinct per-module library versions).
+    scoped_classes: Vec<RwLock<HashMap<(bool, usize, Box<str>), Option<Arc<Class>>>>>,
     packages: Vec<RwLock<ByName<Arc<OnceLock<PackageData>>>>>,
     no_callables: Arc<[Callable]>,
     /// The `annotations.zip` files of the classpath, what each package's say, and what has been
@@ -735,6 +772,32 @@ impl Layer {
         (name == internal).then_some((archive, at))
     }
 
+    /// The archive and directory record of the class with this internal name, restricted to
+    /// archives whose bit is set in `bits`.
+    fn find_masked(&self, internal: &[u8], bits: &[u64]) -> Option<(usize, u32)> {
+        if let Some((a, at)) = self.find(internal) {
+            if bits.get(a >> 6).is_some_and(|w| (w & (1u64 << (a & 63))) != 0) {
+                return Some((a, at));
+            }
+        }
+        let dir = &internal[..internal.iter().rposition(|&c| c == b'/').unwrap_or(0)];
+        let dir_h = hash(dir);
+        for a in self.with_package(dir_h) {
+            if !bits.get(a >> 6).is_some_and(|w| (w & (1u64 << (a & 63))) != 0) {
+                continue;
+            }
+            let arch = &self.archives[a];
+            for (at, name) in arch.zip.entries() {
+                if let Some(stem) = name.strip_prefix(arch.prefix).and_then(|s| s.strip_suffix(b".class")) {
+                    if stem == internal {
+                        return Some((a, at));
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// The archives with classes in or below the package whose directory hashes to `h`.
     fn with_package(&self, h: u64) -> impl Iterator<Item = usize> + '_ {
         let from = self.packages.partition_point(|&(p, _)| p < h);
@@ -849,6 +912,7 @@ impl Jars {
             nested: OnceLock::new(),
             builtins,
             classes: (0..MEMO_SHARDS).map(|_| RwLock::default()).collect(),
+            scoped_classes: (0..MEMO_SHARDS).map(|_| RwLock::default()).collect(),
             packages: (0..MEMO_SHARDS).map(|_| RwLock::default()).collect(),
             no_callables: Arc::from(Vec::new()),
             external: OnceLock::new(),
@@ -884,9 +948,75 @@ impl Jars {
         std::iter::once(&self.main).chain(std::iter::once_with(|| self.nested()).flatten())
     }
 
+    /// Build an `ArchiveMask` matching `paths` (exact or canonical path match). JDK `.jmod`
+    /// archives are always included in the mask.
+    pub fn mask_for(&self, paths: &[PathBuf]) -> ArchiveMask {
+        let mut allowed: HashSet<PathBuf> = HashSet::with_capacity(paths.len() * 2);
+        for p in paths {
+            allowed.insert(p.clone());
+            if let Ok(c) = std::fs::canonicalize(p) {
+                allowed.insert(c);
+            }
+        }
+        let matches = |p: &PathBuf| {
+            allowed.contains(p)
+                || std::fs::canonicalize(p).ok().is_some_and(|c| allowed.contains(&c))
+        };
+        let mut main = vec![0u64; self.main.archives.len().div_ceil(64).max(1)];
+        let mut matched = 0usize;
+        for (i, a) in self.main.archives.iter().enumerate() {
+            let is_jmod = a.path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("jmod"));
+            if is_jmod {
+                main[i >> 6] |= 1u64 << (i & 63);
+            } else if matches(&a.path) {
+                main[i >> 6] |= 1u64 << (i & 63);
+                matched += 1;
+            }
+        }
+        let mut aar = vec![0u64; self.aars.len().div_ceil(64).max(1)];
+        for (i, (p, _, _)) in self.aars.iter().enumerate() {
+            if matches(p) {
+                aar[i >> 6] |= 1u64 << (i & 63);
+                matched += 1;
+            }
+        }
+        ArchiveMask { main: Arc::from(main), aar: Arc::from(aar), matched }
+    }
+
     /// The archive and directory record of the class with this internal name.
     fn find(&self, internal: &[u8]) -> Option<(&Archive, u32)> {
         self.layers().find_map(|l| l.find(internal).map(|(a, at)| (&l.archives[a], at)))
+    }
+
+    /// Like `find`, also returning `(is_aar, archive_index)` for archive-mask checks.
+    fn find_loc(&self, internal: &[u8]) -> Option<(bool, usize, u32)> {
+        if let Some((a, at)) = self.main.find(internal) {
+            return Some((false, a, at));
+        }
+        self.nested()?.find(internal).map(|(a, at)| (true, a, at))
+    }
+
+    /// Like `find_loc`, restricted to archives allowed by `mask`.
+    fn find_loc_masked(&self, internal: &[u8], mask: &ArchiveMask) -> Option<(bool, usize, u32)> {
+        if let Some((a, at)) = self.main.find_masked(internal, &mask.main) {
+            return Some((false, a, at));
+        }
+        if mask.aar.iter().any(|&w| w != 0) {
+            if let Some(nested) = self.nested() {
+                if let Some((a, at)) = nested.find_masked(internal, &mask.aar) {
+                    return Some((true, a, at));
+                }
+            }
+        }
+        None
+    }
+
+    fn archive_at(&self, is_aar: bool, idx: usize) -> Option<&Archive> {
+        if is_aar {
+            self.nested()?.archives.get(idx)
+        } else {
+            self.main.archives.get(idx)
+        }
     }
 
     fn read(&self, archive: &Archive, at: u32) -> Res<Vec<u8>> {
@@ -1037,6 +1167,61 @@ impl Jars {
         shard.write().unwrap_or_else(|e| e.into_inner()).entry(fq.into()).or_insert(class).clone()
     }
 
+    /// Like `class`, restricted to archives in `mask` (builtins and `.jmod`s are always visible).
+    /// Returns `Ok(true)` when the global `class(fq)` winner is valid for `mask`, or `Ok(false)`
+    /// with a scoped lookup result when another archive wins or the class is absent from `mask`.
+    pub fn class_in(&self, fq: &str, mask: &ArchiveMask) -> Option<Arc<Class>> {
+        if self.builtin_class(fq).is_some() || function_class(fq).is_some() {
+            return self.class(fq);
+        }
+        let mut name = slashed(fq);
+        loop {
+            if let Some((is_aar, idx, at)) = self.find_loc(&name) {
+                if mask.allows(is_aar, idx) {
+                    return self.class(fq);
+                }
+                // Global winner is in another module's archive: check allowed archives only.
+                if let Some((m_aar, m_idx, m_at)) = self.find_loc_masked(&name, mask) {
+                    let key = (m_aar, m_idx, Box::<str>::from(fq));
+                    let shard = &self.scoped_classes[(hash(fq.as_bytes()) >> 58) as usize % MEMO_SHARDS];
+                    if let Some(hit) = shard.read().unwrap_or_else(|e| e.into_inner()).get(&key) {
+                        return hit.clone();
+                    }
+                    let cls = self
+                        .archive_at(m_aar, m_idx)
+                        .and_then(|arch| self.read(arch, m_at).ok())
+                        .and_then(|bytes| match self.decode(&bytes) {
+                            Ok(Decoded::Class(c)) => Some(Arc::new(c)),
+                            _ => None,
+                        });
+                    return shard.write().unwrap_or_else(|e| e.into_inner()).entry(key).or_insert(cls).clone();
+                }
+                let _ = at;
+                return None;
+            }
+            let last = name.iter().rposition(|&b| b == b'/')?;
+            name[last] = b'$';
+        }
+    }
+
+    /// Whether the global `class(fq)` winner is allowed by `mask` (so cached callers can reuse
+    /// their disk/memory cache directly).
+    pub fn class_winner_allowed(&self, fq: &str, mask: &ArchiveMask) -> bool {
+        if self.builtin_class(fq).is_some() || function_class(fq).is_some() {
+            return true;
+        }
+        let mut name = slashed(fq);
+        loop {
+            if let Some((is_aar, idx, _)) = self.find_loc(&name) {
+                return mask.allows(is_aar, idx);
+            }
+            let Some(last) = name.iter().rposition(|&b| b == b'/') else {
+                return true;
+            };
+            name[last] = b'$';
+        }
+    }
+
     /// What an archive's `.kotlin_module` files say: for each package, its facade classes.
     fn module_map<'a>(&self, archive: &'a Archive) -> &'a ByName<Vec<Box<str>>> {
         archive.module_map.get_or_init(|| {
@@ -1069,9 +1254,10 @@ impl Jars {
             }
         }
         let parts = parallel(&facades, if facades.len() < 4 || self.serial.load(Ordering::Relaxed) { 1 } else { threads() }, |name| {
-            let (archive, at) = self.find(name.as_bytes())?;
+            let (is_aar, idx, at) = self.find_loc(name.as_bytes())?;
+            let archive = self.archive_at(is_aar, idx)?;
             match self.read(archive, at).and_then(|bytes| self.decode(&bytes)) {
-                Ok(Decoded::Facade(part)) => Some((part, *name)),
+                Ok(Decoded::Facade(part)) => Some((part, *name, (is_aar, idx))),
                 Ok(_) => None,
                 Err(_) => {
                     self.stat_failures.fetch_add(1, Ordering::Relaxed);
@@ -1079,15 +1265,17 @@ impl Jars {
                 }
             }
         });
-        for (part, name) in parts.into_iter().flatten() {
+        for (part, name, loc) in parts.into_iter().flatten() {
             data.parts.push(PartRef::Own(Box::new(part)));
             data.part_names.push(Some(name.into()));
+            data.part_archives.push(Some(loc));
         }
         // Builtins declare a few top-level functions too (`arrayOf`).
         for file in self.builtins.iter().filter(|f| &*f.package == package) {
             if let Some(b) = self.builtin_data(file) {
                 data.parts.push(PartRef::Builtin(b.clone()));
                 data.part_names.push(None);
+                data.part_archives.push(None);
             }
         }
         for (i, part) in data.parts.iter().enumerate() {
@@ -1149,6 +1337,31 @@ impl Jars {
                 Arc::from(out)
             })
             .clone()
+    }
+
+    /// Like `callables`, restricted to facade parts whose archive is allowed by `mask` (builtins
+    /// are always included).
+    pub fn callables_in(&self, package: &str, name: &str, mask: &ArchiveMask) -> Arc<[Callable]> {
+        if !self.has_package(package) {
+            return self.no_callables.clone();
+        }
+        let cell = self.package(package);
+        let Some(data) = cell.get() else { return self.no_callables.clone() };
+        let Some(slot) = data.names.get(name) else { return self.no_callables.clone() };
+        let mut out = Vec::new();
+        for (part, decl) in slot.decls.iter().filter(|(_, d)| d.kind != DeclKind::Alias) {
+            let allowed = match data.part_archives.get(*part as usize).copied().flatten() {
+                None => true,
+                Some((is_aar, idx)) => mask.allows(is_aar, idx),
+            };
+            if !allowed {
+                continue;
+            }
+            if let Ok(c) = data.parts[*part as usize].part().callable(decl) {
+                out.push(c);
+            }
+        }
+        if out.is_empty() { self.no_callables.clone() } else { Arc::from(out) }
     }
 
     /// Whether any archive has classes or Kotlin top-level declarations in `package`, or in a

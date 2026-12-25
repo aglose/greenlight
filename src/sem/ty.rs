@@ -108,6 +108,32 @@ pub fn erase_params(t: &Ty) -> Ty {
     }
 }
 
+/// Substitutes `env` into `t` and replaces any `Ty::Param` that was NOT bound in `env` with
+/// `Ty::Unknown`, while preserving caller-scoped `Ty::Param` values substituted in from `env`.
+pub fn subst_erase_unbound(t: &Ty, env: &Env) -> Ty {
+    match t {
+        Ty::Param { name, null } => match env.iter().find(|(n, _)| n == name) {
+            Some((_, v)) => {
+                if *null == Null::Nullable {
+                    with_null(v.clone(), Null::Nullable)
+                } else {
+                    v.clone()
+                }
+            }
+            None => Ty::Unknown,
+        },
+        Ty::Unknown => Ty::Unknown,
+        Ty::Class { fq, args, null, ext_fn, suspend_fn, flex_mut } => Ty::Class {
+            fq: fq.clone(),
+            args: args.iter().map(|a| TyArg { variance: a.variance, ty: subst_erase_unbound(&a.ty, env) }).collect(),
+            null: *null,
+            ext_fn: *ext_fn,
+            suspend_fn: *suspend_fn,
+            flex_mut: *flex_mut,
+        },
+    }
+}
+
 /// A type as written, before its names are resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TExpr {

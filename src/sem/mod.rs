@@ -562,6 +562,15 @@ impl<'a> Sem<'a> {
         if !self.w.has_cp {
             return None;
         }
+        if let Some(mask) = self.w.archive_mask(self.fs.module, self.fs.is_test) {
+            let key = format!("{}:{}\u{0}{fq}", self.fs.module, u8::from(self.fs.is_test));
+            if let Some(c) = self.c.lib_classes.get(key.as_str()) {
+                return c.clone();
+            }
+            let c = self.w.cp.class_in(fq, Some(mask));
+            self.c.lib_classes.insert(key.into(), c.clone());
+            return c;
+        }
         if let Some(c) = self.c.lib_classes.get(fq) {
             return c.clone();
         }
@@ -596,6 +605,27 @@ impl<'a> Sem<'a> {
             return None;
         }
         self.lib_class(fq).map(Cls::Lib)
+    }
+
+    /// Direct constructors of class `fq`, if the class is known.
+    pub fn constructors(&mut self, fq: &str) -> Vec<Arc<Sig>> {
+        let Some(c) = self.class(fq) else { return Vec::new() };
+        self.own_members(&c, "<init>").iter().filter(|s| s.kind == SigKind::Ctor).cloned().collect()
+    }
+
+    /// Type of expression `e`, falling back to its classifier type when `e` names a class/object
+    /// (e.g., `Base::f` or `OldClass.Companion`).
+    pub fn sem_type_or_companion(&mut self, e: u32) -> Ty {
+        let t = self.type_of(e);
+        if !matches!(t, Ty::Unknown) {
+            return t;
+        }
+        if self.f.tree.k(e) == K::NameRef {
+            if let crate::sem::infer::Val::Classifier(fq) = self.resolve_value(e, self.f.text(e)) {
+                return Ty::Class { fq: fq.into_string().into(), args: Vec::new(), null: crate::classpath::Null::NotNull, ext_fn: false, suspend_fn: false, flex_mut: false };
+            }
+        }
+        Ty::Unknown
     }
 
     fn classifier_exists(&mut self, fq: &str) -> bool {
@@ -653,6 +683,59 @@ impl<'a> Sem<'a> {
             p = pd.parent;
         }
         Ctx { fs, classes, tparams }
+    }
+
+    /// Resolves the explicit upper bounds of an enclosing type parameter `name` visible at `at`
+    /// (inline `T : Bound` and `where T : Bound`), stopping at the innermost declaration declaring
+    /// `name`. Returns `None` if `name` is not found or any bound fails to resolve to a concrete
+    /// `Ty::Class`. Unbounded `T` yields `kotlin.Any?`.
+    pub fn type_param_bounds(&mut self, at: u32, name: &str) -> Option<Vec<Ty>> {
+        let f = self.f;
+        let mut p = Some(at);
+        while let Some(a) = p {
+            if matches!(f.tree.k(a), K::Fun | K::Class | K::Property | K::TypeAlias | K::ObjectDeclaration) {
+                if let Some(list) = f.tree.child(a, K::TypeParameterList) {
+                    if let Some(tp) = f.tree.children(list).find(|&c| f.tree.k(c) == K::TypeParameter && f.name(c).is_some_and(|nm| name_str(nm) == name)) {
+                        let mut bounds = Vec::new();
+                        if let Some(tr) = f.tree.child(tp, K::TypeReference) {
+                            let bt = self.type_of_ref(tr);
+                            if !matches!(bt, Ty::Class { .. }) {
+                                return None;
+                            }
+                            bounds.push(bt);
+                        }
+                        if let Some(cl) = f.tree.child(a, K::TypeConstraintList) {
+                            for tc in f.tree.children(cl) {
+                                if f.tree.k(tc) != K::TypeConstraint {
+                                    continue;
+                                }
+                                let matches_tp = f.tree.first_child(tc).is_some_and(|c| f.tree.k(c) == K::NameRef && name_str(f.text(c)) == name);
+                                if !matches_tp {
+                                    continue;
+                                }
+                                if let Some(tr) = f.tree.child(tc, K::TypeReference) {
+                                    let bt = self.type_of_ref(tr);
+                                    if !matches!(bt, Ty::Class { .. }) {
+                                        return None;
+                                    }
+                                    bounds.push(bt);
+                                }
+                            }
+                        }
+                        if bounds.is_empty() {
+                            bounds.push(ty::with_null(cls("kotlin.Any"), Null::Nullable));
+                        }
+                        return Some(bounds);
+                    }
+                }
+                // A non-inner nested class does not inherit outer type parameters.
+                if matches!(f.tree.k(a), K::Class | K::ObjectDeclaration) && !f.has_modifier(a, crate::kotlin::Soft::Inner) {
+                    return None;
+                }
+            }
+            p = f.tree.parent_of(a);
+        }
+        None
     }
 
     /// The context of a place in the file being checked.
@@ -1363,6 +1446,35 @@ impl<'a> Sem<'a> {
 
     // --- signatures -----------------------------------------------------------------------
 
+    /// Whether a type reference text written in `ctx` expands through one or more project
+    /// `typealias`es to a `@Composable` function type (with Compose's own
+    /// `androidx.compose.runtime.Composable` on the classpath and unshadowed in the alias's file).
+    pub fn expands_to_composable_alias(&mut self, text: &str, ctx: &Ctx<'_>) -> bool {
+        self.expands_to_composable_alias_depth(text, ctx, 0)
+    }
+
+    fn expands_to_composable_alias_depth(&mut self, text: &str, ctx: &Ctx<'_>, depth: u8) -> bool {
+        const COMPOSABLE: &str = "androidx.compose.runtime.Composable";
+        if depth >= 8 {
+            return false;
+        }
+        let TExpr::User { segs, .. } = parse_type(text) else { return false };
+        let names: Vec<&str> = segs.iter().map(|s| s.as_str()).collect();
+        let TypeRes::AliasProj(id) = self.resolve_classifier(ctx, &names) else { return false };
+        let d = self.w.decl(id);
+        let actx = self.decl_ctx(id, false);
+        if d.composable_alias {
+            if self.class(COMPOSABLE).is_none() {
+                return false;
+            }
+            let t = self.resolve_text("Composable", &actx);
+            return !ty::fq_of(&t).is_some_and(|fq| fq != COMPOSABLE);
+        }
+        let Hint::Text(rhs) = &d.ret else { return false };
+        let rhs = rhs.clone();
+        self.expands_to_composable_alias_depth(&rhs, &actx, depth + 1)
+    }
+
     pub fn proj_sig(&mut self, id: DeclId) -> Arc<Sig> {
         // Kept for every worker: a declaration's signature does not depend on who asks.
         if !self.ignore_unresolved_supers {
@@ -1374,7 +1486,17 @@ impl<'a> Sem<'a> {
         let d: &Decl = &fsd.decls[id.1 as usize];
         let ctx = self.decl_ctx(id, false);
         let (owner, member): (Box<str>, bool) = if d.parent == NONE { (fsd.package.clone(), false) } else { (fsd.decls[d.parent as usize].fq.clone(), true) };
-        let params = d.params.iter().map(|p| SParam { name: p.name.clone(), ty: self.resolve_text(&p.ty, &ctx), has_default: p.has_default, vararg: p.vararg, flags: p.flags }).collect();
+        let params = d
+            .params
+            .iter()
+            .map(|p| {
+                let mut flags = p.flags;
+                if flags & cp::param_flags::COMPOSABLE == 0 && self.expands_to_composable_alias(&p.ty, &ctx) {
+                    flags |= cp::param_flags::COMPOSABLE;
+                }
+                SParam { name: p.name.clone(), ty: self.resolve_text(&p.ty, &ctx), has_default: p.has_default, vararg: p.vararg, flags }
+            })
+            .collect();
         let recv = d.receiver.as_ref().map(|r| self.resolve_text(r, &ctx));
         let (kind, ret, tparams) = match d.kind {
             DeclKind::Ctor => {
@@ -1564,6 +1686,23 @@ impl<'a> Sem<'a> {
 
     /// A library package's top-level functions and properties of one name.
     fn lib_top(&mut self, package: &str, name: &str) -> Arc<Vec<Arc<Sig>>> {
+        if let Some(mask) = self.w.archive_mask(self.fs.module, self.fs.is_test) {
+            let pkey = format!("{}:{}\u{0}{package}", self.fs.module, u8::from(self.fs.is_test));
+            if let Some(v) = self.c.lib_tops.get(pkey.as_str()).and_then(|p| p.get(name)) {
+                return v.clone();
+            }
+            let v: Vec<Arc<Sig>> = if self.w.has_cp {
+                self.w.cp.callables_in(package, name, Some(mask)).iter().map(|c| Arc::new(Self::lib_sig(c, package, false))).collect()
+            } else {
+                Vec::new()
+            };
+            let v = if v.is_empty() { self.c.empty.clone() } else { Arc::new(v) };
+            if !self.c.lib_tops.contains_key(pkey.as_str()) {
+                self.c.lib_tops.insert(pkey.clone().into(), FxMap::default());
+            }
+            self.c.lib_tops.get_mut(pkey.as_str()).unwrap().insert(name.into(), v.clone());
+            return v;
+        }
         if let Some(v) = self.c.lib_tops.get(package).and_then(|p| p.get(name)) {
             return v.clone();
         }
@@ -1990,6 +2129,9 @@ impl<'a> Sem<'a> {
         for &id in &h.proj {
             let d = self.w.decl(id);
             if d.flags & flag::PRIVATE != 0 && self.w.files[id.0 as usize].file != fs.file {
+                continue;
+            }
+            if !self.w.can_see_file(fs.file, id.0) {
                 continue;
             }
             out.push(self.proj_sig(id));

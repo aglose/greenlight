@@ -730,6 +730,31 @@ impl Classpath {
         no_such_class_in(l, fq)
     }
 
+    /// Build an archive mask for a module's compile classpath paths.
+    pub fn mask_for(&self, paths: &[PathBuf]) -> super::ArchiveMask {
+        self.jars().mask_for(paths)
+    }
+
+    /// See `Jars::class_in`: uses the fast global cache when `mask` is `None` or allows the
+    /// global winning archive, falling back to masked archive resolution otherwise.
+    pub fn class_in(&self, fq: &str, mask: Option<&super::ArchiveMask>) -> Option<Arc<Class>> {
+        let Some(mask) = mask else {
+            return self.class(fq);
+        };
+        if self.jars().class_winner_allowed(fq, mask) {
+            return self.class(fq);
+        }
+        self.jars().class_in(fq, mask)
+    }
+
+    /// See `Jars::callables_in`.
+    pub fn callables_in(&self, package: &str, name: &str, mask: Option<&super::ArchiveMask>) -> Arc<[Callable]> {
+        match mask {
+            None => self.callables(package, name),
+            Some(mask) => self.jars().callables_in(package, name, mask),
+        }
+    }
+
     /// See `Jars::class`.
     pub fn class(&self, fq: &str) -> Option<Arc<Class>> {
         if self.file.is_none() {

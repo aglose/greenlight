@@ -38,7 +38,7 @@ LOGS=${GREENLIGHT_RELEASE_LOGS:-${tmp%/}/greenlight-release}
 mkdir -p "$LOGS"
 # The asset contract of release.yml (its header comment): every one, or the release is incomplete.
 TARGETS="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin"
-ASSETS="checksums.txt install.sh"
+ASSETS="checksums.txt install.sh install.ps1 greenlight-x86_64-pc-windows-msvc.zip"
 for t in $TARGETS; do ASSETS="$ASSETS greenlight-$t.tar.gz"; done
 
 say() { printf '%s\n' "$*"; }

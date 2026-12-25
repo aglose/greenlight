@@ -40,12 +40,18 @@ macro_rules! run_options {
                          (default: from the model `greenlight model` wrote)
   --no-types             Turn off every rule that needs types, and never read the libraries: a fast,
                          syntax-only run (greenlight.toml: [types] enabled = false)
+  --detekt-type-resolution MODE
+                         Whether detekt rules marked type-resolution-only run: full, auto, or off
+                         (greenlight.toml: [detekt] type-resolution; use `off` to match plain
+                         `./gradlew detekt`)
   --require-model        Fail (exit 2) if .greenlight/model is missing, unreadable, out of date or
                          incomplete (libraries not on disk, or not in the --libraries bundle, or
                          something Gradle could not resolve when it was made), instead of running
                          with library types unknown ([types] require-model = true)
   --libraries DIR        Read the model's libraries from DIR, a bundle `greenlight model --bundle DIR`
                          made, and from nowhere else ([model] libraries)
+  --variant NAME         Active Android variant for source-set filtering ([model] variant)
+  --build-type NAME      Active Android build type for source-set filtering ([model] build-type)
   --stale-model POLICY   What a .greenlight/model older than the build files does ([model] stale):
                          hold (the default): when only some modules' own build files changed, keep
                            it, and do not judge the rules that need types or the model in those
@@ -295,6 +301,8 @@ Options:
   --lint                 Apply lint's safe quick fixes instead of ktlint's formatting
   --greenlight           Apply the safe fixes of greenlight's own rules instead
   --dry-run              Change nothing; list the files that would change (exit 1 if any)
+  --include GLOB         Format only files matching (may repeat)
+  --exclude GLOB         Skip files matching (may repeat)
   --only RULE[,RULE]     Apply only these fixers (with --lint, these lint issues, with
                          --greenlight, these own rules, where the configuration has them on)
   --threads N            Worker threads (default: one per core)
@@ -341,7 +349,7 @@ Options:
 Usage: greenlight rules [--unported] [--json] [--rules PACK] [--plugin LIB]
        greenlight rules --sources [--not-running] [--json | --format detekt-yml] [--rule-sources DIR]
        greenlight rules --lint-handoff [ROOT] [--format init-script|gradle-kts|ids] [--no-types]
-                        [--keep-typed] [--keep ID,...] [--lint-version X.Y] [--output FILE]
+                        [--include-typed | --keep-typed] [--keep ID,...] [--lint-version X.Y] [--output FILE]
 
 List every rule greenlight knows of: its origin (detekt, lint, ktlint, custom, greenlight), rule
 set, whether it is implemented and whether it is on by default. greenlight's own rules are off
@@ -393,8 +401,10 @@ Options:
   --no-types             With --lint-handoff: the checks that need types (or read the libraries)
                          stay with lint, for a fast job that runs with --no-types; likewise with
                          [types] enabled = false
-  --keep-typed           With --lint-handoff: the checks that need types stay with lint too, so
-                         its report fills the places they are silent
+  --keep-typed           With --lint-handoff: keep the checks that need types with lint so its
+                         report fills the places greenlight is silent on Unknown (the default)
+  --include-typed        With --lint-handoff: also hand off the checks that need types (when a
+                         fresh .greenlight/model or --classpath is present)
   --keep ID,...          With --lint-handoff: these issues stay with lint
   --lint-version X.Y     With --lint-handoff: leave out the ids this lint does not know; the
                          Android Gradle plugin's version (9.3.2, 8.13, 9.6.0-alpha06) or lint's
@@ -534,10 +544,15 @@ struct Args {
     exit_zero: bool,
     /// `--no-types`: the rules that need types are off, and the libraries are never read.
     no_types: bool,
+    /// `--detekt-type-resolution full|auto|off`: overrides `[detekt] type-resolution`.
+    detekt_type_resolution: Option<crate::config::DetektTypeResolution>,
     /// `--require-model`: a missing or out-of-date `.greenlight/model` is an error.
     require_model: bool,
     /// `--libraries DIR`: the library bundle the model's libraries are read from.
     libraries: Option<PathBuf>,
+    /// `--variant NAME` / `--build-type NAME`: active Android variant / build type.
+    variant: Option<String>,
+    build_type: Option<String>,
     /// `--stale-model`: what an out-of-date `.greenlight/model` does.
     stale_model: Option<crate::config::StaleModel>,
     /// `baseline --prune`: drop only stale entries whose findings are gone, without adding new ones.
@@ -570,8 +585,10 @@ struct Args {
     lint_handoff: bool,
     /// `rules --lint-handoff --format ...`: `init-script`, `gradle-kts`, `ids` (or `lint-xml`, refused).
     handoff_format: Option<String>,
-    /// `rules --lint-handoff --keep-typed`, `--keep ID,...`: leave those in the lint run.
+    /// `rules --lint-handoff --keep-typed` / `--include-typed`, `--keep ID,...`: whether typed
+    /// checks stay with lint (the safe default) or are handed off too.
     keep_typed: bool,
+    include_typed: bool,
     keep: Vec<String>,
     /// `rules --lint-handoff --lint-version X.Y[.Z]`: the lint the list is for.
     lint_version: Option<String>,
@@ -630,8 +647,11 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         own_fix: false,
         exit_zero: false,
         no_types: false,
+        detekt_type_resolution: None,
         require_model: false,
         libraries: None,
+        variant: None,
+        build_type: None,
         stale_model: None,
         prune: false,
         update: false,
@@ -649,6 +669,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         lint_handoff: false,
         handoff_format: None,
         keep_typed: false,
+        include_typed: false,
         keep: Vec::new(),
         lint_version: None,
         psi_members: false,
@@ -704,6 +725,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--source-subset" => a.source_subset = true,
             "--lint-handoff" => a.lint_handoff = true,
             "--keep-typed" => a.keep_typed = true,
+            "--include-typed" => a.include_typed = true,
             "--keep" => a.keep.extend(value()?.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty())),
             "--lint-version" => a.lint_version = Some(value()?),
             "--psi-members" => a.psi_members = true,
@@ -730,11 +752,23 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--custom" => a.custom = true,
             "--exit-zero" => a.exit_zero = true,
             "--no-types" => a.no_types = true,
+            "--detekt-type-resolution" => {
+                let v = value()?;
+                let mode = match v.as_str() {
+                    "full" | "true" => crate::config::DetektTypeResolution::Full,
+                    "auto" => crate::config::DetektTypeResolution::Auto,
+                    "off" | "false" => crate::config::DetektTypeResolution::Off,
+                    _ => return Err(format!("--detekt-type-resolution takes full, auto or off, not `{v}`")),
+                };
+                a.detekt_type_resolution = Some(mode);
+            }
             "--require-model" => a.require_model = true,
             "--libraries" => {
                 let p = PathBuf::from(value()?);
                 a.libraries = Some(if p.is_absolute() { p } else { std::env::current_dir().map(|d| d.join(&p)).unwrap_or(p) });
             }
+            "--variant" => a.variant = Some(value()?),
+            "--build-type" => a.build_type = Some(value()?),
             "--stale-model" => {
                 let v = value()?;
                 a.stale_model = Some(crate::config::StaleModel::parse(&v).ok_or_else(|| format!("--stale-model takes hold, drop or fail, not `{v}`"))?);
@@ -764,8 +798,11 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if (a.detekt_yml || a.not_running) && !a.sources_inventory {
         return Err("--not-running and --format detekt-yml go with `greenlight rules --sources`".into());
     }
-    if (a.handoff_format.is_some() || a.keep_typed || !a.keep.is_empty() || a.lint_version.is_some()) && !a.lint_handoff {
-        return Err("--keep-typed, --keep, --lint-version and --format init-script|gradle-kts|ids go with `greenlight rules --lint-handoff`".into());
+    if (a.handoff_format.is_some() || a.keep_typed || a.include_typed || !a.keep.is_empty() || a.lint_version.is_some()) && !a.lint_handoff {
+        return Err("--keep-typed, --include-typed, --keep, --lint-version and --format init-script|gradle-kts|ids go with `greenlight rules --lint-handoff`".into());
+    }
+    if a.keep_typed && a.include_typed {
+        return Err("--keep-typed and --include-typed contradict each other".into());
     }
     Ok(a)
 }
@@ -869,11 +906,20 @@ fn build_config(a: &Args, root: &Path) -> Result<Config, String> {
         cfg.types_enabled = false;
         cfg.require_model = false;
     }
+    if let Some(mode) = a.detekt_type_resolution {
+        cfg.detekt_type_resolution = mode;
+    }
     if a.require_model {
         cfg.require_model = true;
     }
     if let Some(dir) = &a.libraries {
         cfg.libraries = Some(dir.clone());
+    }
+    if let Some(v) = &a.variant {
+        cfg.variant = Some(v.clone());
+    }
+    if let Some(bt) = &a.build_type {
+        cfg.build_type = Some(bt.clone());
     }
     if let Some(policy) = a.stale_model {
         cfg.stale_model = policy;
@@ -975,6 +1021,44 @@ fn print_stats(run: &Run, engine: &Engine, setup: std::time::Duration, total: st
     }
     if !engine.cfg.types_enabled {
         eprintln!("greenlight: type rules: off (--no-types or [types] enabled = false): no second pass, no libraries read");
+        if engine.cfg.detekt_type_resolution == crate::config::DetektTypeResolution::Full {
+            let extra: usize = engine
+                .metas
+                .iter()
+                .zip(&engine.states)
+                .filter(|(m, st)| st.active && m.origin == Origin::Detekt && engine.cfg.detekt_version.runs_only_with_types(m.id))
+                .count();
+            if extra > 0 {
+                eprintln!(
+                    "greenlight: note: {extra} detekt {} marked type-resolution-only still ran syntactically (pass --detekt-type-resolution off or set [detekt] type-resolution = \"off\" to match plain `./gradlew detekt`)",
+                    if extra == 1 { "rule" } else { "rules" },
+                );
+            }
+        }
+    }
+    if s.java_files > 0 {
+        eprintln!(
+            "greenlight: skipped {} .java {} (Java sources are not parsed)",
+            s.java_files,
+            if s.java_files == 1 { "file" } else { "files" },
+        );
+    }
+    if engine.cfg.lint_enabled {
+        let mut unported: usize = crate::rules::lint::unported().len() + crate::rules::inventory::NOT_PORTED.len();
+        if !engine.cfg.only.is_empty() {
+            unported = crate::rules::lint::unported()
+                .into_iter()
+                .map(|(id, _)| id)
+                .chain(crate::rules::inventory::NOT_PORTED.iter().map(|(_, id, _, _, _)| *id))
+                .filter(|id| engine.cfg.only.iter().any(|o| o == id))
+                .count();
+        }
+        if unported > 0 {
+            eprintln!(
+                "greenlight: note: {unported} unported Android lint {} not checked (run `greenlight rules --unported` to list)",
+                if unported == 1 { "check is" } else { "checks are" },
+            );
+        }
     }
     if s.syntax_errors > 0 {
         eprintln!("greenlight: {} syntax errors in {} files (they are checked as far as they parse)", s.syntax_errors, s.files_with_syntax_errors);
@@ -1797,7 +1881,7 @@ fn cmd_lint_handoff(a: &Args) -> Result<i32, String> {
     for w in &engine.cfg.warnings {
         eprintln!("greenlight: warning: {w}");
     }
-    let opts = crate::lint_handoff::Options { keep_typed: a.keep_typed, keep: a.keep.clone(), lint_version };
+    let opts = crate::lint_handoff::Options { keep_typed: !a.include_typed, keep: a.keep.clone(), lint_version };
     let h = crate::lint_handoff::plan(&engine, &opts);
     if format == crate::lint_handoff::Format::Ids && !a.quiet {
         // The other formats carry these as comments.
@@ -2422,6 +2506,14 @@ fn cmd_fix(a: &Args) -> Result<i32, String> {
             files.sort();
             files.dedup();
         }
+    }
+    if !a.include.is_empty() || !a.exclude.is_empty() {
+        files.retain(|path| {
+            let rel = path.strip_prefix(&scope.root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+            let b = rel.as_bytes();
+            let excluded = a.exclude.iter().any(|g| crate::glob::glob_match(g.as_bytes(), b));
+            !excluded && (a.include.is_empty() || a.include.iter().any(|g| crate::glob::glob_match(g.as_bytes(), b)))
+        });
     }
     let ec_root = scope.root;
     let ec = crate::editorconfig::EditorConfigs::default();

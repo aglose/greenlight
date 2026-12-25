@@ -20,13 +20,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     defaults:
       run:
         shell: bash
     steps:
+      - name: Allow NTFS-unsafe sparse-excluded paths on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.protectNTFS false
       # The action and the project it checks are all this needs.
       - uses: actions/checkout@v7
         with:

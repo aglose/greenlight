@@ -431,6 +431,9 @@ abstract class GreenlightModelTask extends DefaultTask {
     abstract Property<Boolean> getAppendMode()
 
     @Internal
+    abstract Property<Boolean> getPiggyback()
+
+    @Internal
     abstract Property<String> getProjPath()
 
     @Internal
@@ -468,21 +471,33 @@ abstract class GreenlightModelTask extends DefaultTask {
         if (pp != null) {
             lines.add(GreenlightUtil.line("timing-detail", pp, start, end, parts.size(), counters[0], rawArtifacts, counters[1]))
         }
-        def target = getOutFile().get()
-        if (target.parentFile != null) {
-            target.parentFile.mkdirs()
-        }
-        def sb = new StringBuilder(lines.size() * 64)
-        for (String l : lines) {
-            sb.append(l).append('\n')
-        }
-        def text = sb.toString()
-        if (getAppendMode().getOrElse(false)) {
-            synchronized (GreenlightModelTask.class) {
-                target.append(text, "UTF-8")
+        def piggyback = getPiggyback().getOrElse(false)
+        try {
+            def target = getOutFile().get()
+            if (target.parentFile != null) {
+                target.parentFile.mkdirs()
             }
-        } else {
-            target.setText(text, "UTF-8")
+            def sb = new StringBuilder(lines.size() * 64)
+            for (String l : lines) {
+                sb.append(l).append('\n')
+            }
+            def text = sb.toString()
+            if (getAppendMode().getOrElse(false)) {
+                synchronized (GreenlightModelTask.class) {
+                    target.append(text, "UTF-8")
+                }
+            } else {
+                def tmp = new File(target.parentFile, target.name + ".tmp")
+                tmp.setText(text, "UTF-8")
+                if (!tmp.renameTo(target)) {
+                    target.setText(text, "UTF-8")
+                    tmp.delete()
+                }
+            }
+        } catch (Throwable t) {
+            if (!piggyback) {
+                throw t
+            }
         }
     }
 }
@@ -502,27 +517,32 @@ def greenlightTreeBuilds = { gr ->
 }
 
 // Each application's variants as `androidComponents` hands them out, by project directory: read in
-// `projectsEvaluated`, when every plugin has had its say about them.
-def greenlightVariants = new HashMap<File, List>()
+// `projectsEvaluated` (or `lifecycle.afterProject`), when every plugin has had its say about them.
+def greenlightVariants = new java.util.concurrent.ConcurrentHashMap<File, List>()
+def greenlightRootDir = null
+def greenlightPiggyback = Boolean.parseBoolean(System.getProperty("greenlight.piggyback") ?: "false")
+def greenlightIpActive = Boolean.parseBoolean(System.getProperty("org.gradle.unsafe.isolated-projects") ?: System.getProperty("org.gradle.isolated-projects") ?: "false")
 
-allprojects { p ->
+gradle.settingsEvaluated { s ->
+    if (greenlightRootDir == null) {
+        greenlightRootDir = s.settingsDir.canonicalFile
+    }
+}
+
+def greenlightRegisterProject = { p ->
     p.plugins.withId("com.android.application") {
         try {
             def components = p.extensions.getByName("androidComponents")
-            def variants = []
+            def variants = java.util.Collections.synchronizedList(new ArrayList())
             components.onVariants(components.selector().all(), { v -> variants.add(v) } as Action)
             greenlightVariants.put(p.projectDir, variants)
         } catch (Throwable ignored) {}
     }
-    p.tasks.register("greenlightModel", GreenlightModelTask) { t ->
-        // The command line's `greenlightModel` names the root build's tasks only: the root build's
-        // root task runs every included build's, and an included build's root task runs its other
-        // projects'. Each build's own included builds are not followed from there: two builds may
-        // include each other, and their tasks would depend on each other. Said here and computed
-        // when Gradle schedules the task, not in `projectsEvaluated`: under configure-on-demand
-        // Gradle has scheduled the root build's tasks by then, and a dependency added later is
-        // never run.
-        if (p == p.rootProject) {
+    def glTask = p.tasks.register("greenlightModel", GreenlightModelTask) { t ->
+        t.piggyback.set(greenlightPiggyback)
+        // In standalone mode (and without Isolated Projects), the root build's root task pulls in
+        // included builds' tasks. In piggyback mode each module runs lazily via `finalizedBy`.
+        if (!greenlightPiggyback && p.path == ":") {
             t.dependsOn {
                 def deps = []
                 try {
@@ -532,7 +552,7 @@ allprojects { p ->
                         builds.each { inc ->
                             try { deps.add(inc.task(":greenlightModel")) } catch (Throwable ignored) {}
                         }
-                    } else {
+                    } else if (!greenlightIpActive) {
                         p.subprojects.each { sub -> deps.add(sub.path + ":greenlightModel") }
                     }
                 } catch (Throwable ignored) {}
@@ -540,20 +560,49 @@ allprojects { p ->
             }
         }
     }
+    if (greenlightPiggyback) {
+        // Attach lazily as a finalizer of normal compile/assemble/lint/detekt/test tasks so
+        // `greenlightModel` runs only for modules already in the build's task graph.
+        p.tasks.configureEach { task ->
+            def n = task.name
+            if (n == "greenlightModel") { return }
+            if ((n.startsWith("compile") && (n.endsWith("Kotlin") || n.contains("Kotlin") || n.endsWith("JavaWithJavac")))
+                || n.startsWith("assemble")
+                || n.startsWith("bundle")
+                || n.startsWith("lint")
+                || n.startsWith("detekt")
+                || n.startsWith("test")) {
+                task.finalizedBy(glTask)
+            }
+        }
+    }
 }
 
-gradle.projectsEvaluated { g ->
+def greenlightUseLifecycle = gradle.hasProperty("lifecycle") && (greenlightPiggyback || greenlightIpActive)
+if (greenlightUseLifecycle) {
+    gradle.lifecycle.beforeProject { p -> greenlightRegisterProject(p) }
+} else {
+    allprojects { p -> greenlightRegisterProject(p) }
+}
+
+def greenlightConfigureBuildOrProject = { Object target, boolean isolated ->
     def hookStartMs = System.currentTimeMillis()
+    def g = isolated ? target.gradle : target
     def sysProp = { String name ->
         try {
-            return g.rootProject.providers.systemProperty(name).getOrNull()
+            def host = isolated ? target : g.rootProject
+            return host.providers.systemProperty(name).getOrNull()
         } catch (Throwable ignored) {
             return System.getProperty(name)
         }
     }
     def outDirProp = sysProp("greenlight.outDir")
     def outFileProp = sysProp("greenlight.out")
-    def outDir = outDirProp != null && !outDirProp.trim().isEmpty() ? new File(outDirProp) : null
+    def outDir = outDirProp != null && !outDirProp.trim().isEmpty()
+        ? new File(outDirProp)
+        : (greenlightPiggyback && (outFileProp == null || outFileProp.trim().isEmpty()) && greenlightRootDir != null
+            ? new File(greenlightRootDir, ".greenlight/model.out")
+            : null)
     def singleOut = outFileProp != null && !outFileProp.trim().isEmpty() ? new File(outFileProp) : null
 
     def splitList = { String raw ->
@@ -659,7 +708,7 @@ gradle.projectsEvaluated { g ->
         buildHasFileDeps = true
     }
     if (!buildHasFileDeps) {
-        g.allprojects { proj ->
+        def scanFileDeps = { proj ->
             if (buildHasFileDeps) { return }
             try {
                 for (def cfg : proj.configurations) {
@@ -675,6 +724,11 @@ gradle.projectsEvaluated { g ->
             } catch (Throwable ignored) {
                 buildHasFileDeps = true
             }
+        }
+        if (isolated) {
+            scanFileDeps(target)
+        } else {
+            g.allprojects { proj -> scanFileDeps(proj) }
         }
     }
     // Reuse AGP's bootClasspath across modules sharing the same compileSdk when they request no
@@ -703,7 +757,7 @@ gradle.projectsEvaluated { g ->
         return true
     }
 
-    g.allprojects { p ->
+    def configureProject = { p ->
         def projHookStart = System.currentTimeMillis()
         def task = p.tasks.findByName("greenlightModel")
         if (!(task instanceof GreenlightModelTask)) { return }
@@ -1388,19 +1442,35 @@ gradle.projectsEvaluated { g ->
         hookTimingLines.add(GreenlightUtil.line("project-hook", projPath, projHookDur, wanted.size(), runtimeWanted.size(), skippedConfigs))
     }
 
+    if (isolated) {
+        configureProject(target)
+    } else {
+        g.allprojects { p -> configureProject(p) }
+    }
+
     if (outDir != null) {
         try {
             outDir.mkdirs()
             synchronized (GreenlightModelTask.class) {
                 def timingSb = new StringBuilder()
-                timingSb.append(GreenlightUtil.line("init", greenlightInitMs)).append('\n')
-                timingSb.append(GreenlightUtil.line("hook", hookStartMs, System.currentTimeMillis())).append('\n')
+                if (!isolated || target.path == ":") {
+                    timingSb.append(GreenlightUtil.line("init", greenlightInitMs)).append('\n')
+                    timingSb.append(GreenlightUtil.line("hook", hookStartMs, System.currentTimeMillis())).append('\n')
+                }
                 for (String hl : hookTimingLines) {
                     timingSb.append(hl).append('\n')
                 }
                 new File(outDir, "_timing.txt").append(timingSb.toString(), "UTF-8")
-                new File(outDir, "_projects.txt").append(expected.collect { GreenlightUtil.clean(it) + "\n" }.join(""), "UTF-8")
+                if (!greenlightPiggyback && !expected.isEmpty()) {
+                    new File(outDir, "_projects.txt").append(expected.collect { GreenlightUtil.clean(it) + "\n" }.join(""), "UTF-8")
+                }
             }
         } catch (Throwable ignored) {}
     }
+}
+
+if (greenlightUseLifecycle) {
+    gradle.lifecycle.afterProject { p -> greenlightConfigureBuildOrProject(p, true) }
+} else {
+    gradle.projectsEvaluated { g -> greenlightConfigureBuildOrProject(g, false) }
 }

@@ -205,14 +205,14 @@ fn the_compose_rules_release_is_written() {
 fn a_detekt_version_greenlight_does_not_follow_is_noted_not_written() {
     let root = temp_dir("old-detekt");
     write(&root, "settings.gradle", "include ':app'\n");
-    write(&root, "build.gradle", "plugins {\n    id 'io.gitlab.arturbosch.detekt' version '1.23.7'\n}\n");
+    write(&root, "build.gradle", "plugins {\n    id 'io.gitlab.arturbosch.detekt' version '1.22.0'\n}\n");
     write(&root, "detekt.yml", "style:\n  MaxLineLength:\n    maxLineLength: 140\n");
     write(&root, "lint.xml", "<lint/>\n");
     let o = run(&["init", s(&root)]);
     assert_eq!(code(&o), 0, "{}", text(&o.stderr));
     let toml = std::fs::read_to_string(root.join("greenlight.toml")).unwrap();
     assert!(toml.contains("config = \"detekt.yml\"\n"), "{toml}");
-    assert!(toml.contains("# The build uses detekt 1.23.7 (build.gradle)"), "{toml}");
+    assert!(toml.contains("# The build uses detekt 1.22.0 (build.gradle)"), "{toml}");
     assert!(!toml.contains("config-version ="), "{toml}");
     // No script sets buildUponDefaultConfig: detekt's default, false, not greenlight's.
     assert!(toml.contains("No build script sets buildUponDefaultConfig") && toml.contains("\nbuild-upon-default-config = false\n"), "{toml}");

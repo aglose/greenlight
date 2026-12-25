@@ -1423,6 +1423,80 @@ impl Model {
         let app_libraries: HashSet<&str> = app.iter().filter_map(|&i| library(i)).collect();
         plugins.into_iter().filter(|i| !app.contains(i) && library(*i).is_some_and(|name| app_libraries.contains(name))).collect()
     }
+
+    /// Active non-test Android variant names for module `m` given optional CLI/config selectors.
+    /// Defaults to debug variants (`*Debug` / `debug`), falling back to all non-test variants
+    /// recorded in the model when no debug variant exists (e.g. a `--build-type release` model).
+    pub fn active_variants<'a>(&self, m: &'a Module, selected_variant: Option<&str>, selected_build_type: Option<&str>) -> Vec<&'a str> {
+        let mut all: Vec<&'a str> = Vec::new();
+        for (cfg_name, _) in &m.classpaths {
+            if is_test_name(cfg_name) {
+                continue;
+            }
+            let Some(v) = cfg_name.strip_suffix("CompileClasspath") else { continue };
+            if v.is_empty() || is_test_name(v) || all.iter().any(|x| x.eq_ignore_ascii_case(v)) {
+                continue;
+            }
+            all.push(v);
+        }
+        if all.is_empty() {
+            return all;
+        }
+        if let Some(want) = selected_variant {
+            let matched: Vec<&'a str> = all.iter().copied().filter(|v| v.eq_ignore_ascii_case(want)).collect();
+            return matched;
+        }
+        if let Some(bt) = selected_build_type {
+            let bt_low = bt.to_ascii_lowercase();
+            let matched: Vec<&'a str> = all.iter().copied().filter(|v| camel_words(v).last().is_some_and(|w| w == &bt_low)).collect();
+            return matched;
+        }
+        let debug: Vec<&'a str> = all.iter().copied().filter(|v| camel_words(v).last().is_some_and(|w| w == "debug")).collect();
+        if !debug.is_empty() { debug } else { all }
+    }
+
+    /// Whether `rel` belongs to a non-main, non-test variant source set of an Android module that
+    /// none of the module's active variants build (for example `src/release/…` during a debug run).
+    pub fn source_set_inactive_for_lint(&self, rel: &str, selected_variant: Option<&str>, selected_build_type: Option<&str>) -> bool {
+        let Some((m, sd)) = self.source_dir_for_file(rel) else { return false };
+        if sd.set == "main" || is_test_name(&sd.set) {
+            return false;
+        }
+        let active = self.active_variants(m, selected_variant, selected_build_type);
+        if active.is_empty() {
+            return false;
+        }
+        !active.iter().any(|v| variant_builds_set(v, &sd.set))
+    }
+}
+
+/// Whether a configuration or source set name is a test set (`test`, `testDebug`, `androidTest`,
+/// `debugUnitTest…`, `testFixtures`), by camelCase word boundary (so `latest` / `contest` are not).
+pub fn is_test_name(name: &str) -> bool {
+    camel_words(name).iter().any(|w| w == "test")
+}
+
+/// `freeStagingDebug` → `["free", "staging", "debug"]`.
+pub fn camel_words(s: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for c in s.chars() {
+        if c.is_ascii_uppercase() || out.is_empty() {
+            out.push(String::new());
+        }
+        out.last_mut().unwrap().push(c.to_ascii_lowercase());
+    }
+    out
+}
+
+/// Whether variant `variant` (e.g. `freeStagingDebug`) builds source set `set` (`main`, `debug`,
+/// `free`, `freeStaging`, `freeStagingDebug`).
+pub fn variant_builds_set(variant: &str, set: &str) -> bool {
+    if set == "main" {
+        return true;
+    }
+    let vw = camel_words(variant);
+    let sw = camel_words(set);
+    !sw.is_empty() && vw.windows(sw.len()).any(|w| w == sw.as_slice())
 }
 
 /// The platform level in an SDK path (`…/platforms/android-36.1/android.jar` → `(36, 1)`).

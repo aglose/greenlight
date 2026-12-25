@@ -1907,8 +1907,9 @@ pub fn render(found: &Found) -> String {
     }
     let supported: Vec<&str> = crate::rules::detekt_versions::DetektVersion::ALL.iter().map(|v| v.name()).collect();
     match &found.detekt_version {
-        Some((v, f)) if supported.contains(&v.as_str()) => {
-            s.push_str(&format!("# The build uses detekt {v} ({f}):\n# that release's rule sets and default-active rules.\nconfig-version = \"{v}\"\n"));
+        Some((v, f)) if crate::rules::detekt_versions::DetektVersion::parse(v).is_some() => {
+            let dv = crate::rules::detekt_versions::DetektVersion::parse(v).unwrap();
+            s.push_str(&format!("# The build uses detekt {v} ({f}):\n# that release's rule sets and default-active rules.\nconfig-version = \"{}\"\n", dv.name()));
         }
         Some((v, f)) => s.push_str(&format!(
             "# The build uses detekt {v} ({f}). greenlight follows detekt {}; it also reads configurations\n# written for {}. `check` warns about each rule the configuration places in a rule set it is not in.\n",

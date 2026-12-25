@@ -263,7 +263,7 @@ impl KtRule for Rule {
 
     fn configure(&mut self, cfg: &RuleConfig) {
         self.allowed_names = cfg.regex("allowedNames", "ignored|expected|serialVersionUID");
-        self.alpha5 = cfg.detekt_version == crate::rules::detekt_versions::DetektVersion::Alpha5;
+        self.alpha5 = cfg.detekt_version.is_pre_alpha7();
     }
 
     fn wants_sem_file(&self) -> bool {

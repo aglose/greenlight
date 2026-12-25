@@ -192,13 +192,13 @@ fn visit(cx: &mut Typed, call: u32, at: u32, out: &mut Sink) {
                 }
             }
         }
-        if out.is_enabled(&RETAIN_LEAKS_CONTEXT) && leaks(cx, &t, 0) == Some(true) {
+        if out.is_enabled(&RETAIN_LEAKS_CONTEXT) && leaks(cx, call, &t, 0) == Some(true) {
             if let Some(text) = canonical(cx, &t) {
                 out.report(&RETAIN_LEAKS_CONTEXT, call, at, &format!("Retaining {text} will leak a Context reference."));
             }
         }
         if out.is_enabled(&RETAINING_DO_NOT_RETAIN_TYPE) {
-            if let Some(Some(why)) = do_not_retain(cx, &t, 0) {
+            if let Some(Some(why)) = do_not_retain(cx, call, &t, 0) {
                 if let Some(text) = canonical(cx, &t) {
                     out.report(&RETAINING_DO_NOT_RETAIN_TYPE, call, at, &format!("{text} is annotated as `@DoNotRetain`{}", reason(&why)));
                 }
@@ -212,13 +212,13 @@ fn visit(cx: &mut Typed, call: u32, at: u32, out: &mut Sink) {
             continue;
         }
         let t = cx.sem.type_of(e);
-        if out.is_enabled(&RETAIN_LEAKS_CONTEXT) && leaks(cx, &t, 0) == Some(true) {
+        if out.is_enabled(&RETAIN_LEAKS_CONTEXT) && leaks(cx, call, &t, 0) == Some(true) {
             if let Some(text) = canonical(cx, &t) {
                 out.report(&RETAIN_LEAKS_CONTEXT, call, at, &format!("Retaining a key of type {text} will leak a Context reference."));
             }
         }
         if out.is_enabled(&RETAINING_DO_NOT_RETAIN_TYPE) {
-            if let Some(Some(why)) = do_not_retain(cx, &t, 0) {
+            if let Some(Some(why)) = do_not_retain(cx, call, &t, 0) {
                 if let Some(text) = canonical(cx, &t) {
                     out.report(&RETAINING_DO_NOT_RETAIN_TYPE, call, at, &format!("Key type {text} is annotated as `@DoNotRetain`{}", reason(&why)));
                 }
@@ -251,7 +251,29 @@ fn type_is_inferred(cx: &mut Typed, call: u32, depth: u32) -> bool {
             K::DotQualified | K::SafeQualified if tree.last_child(p) == Some(e) => e = p,
             // A branch: its value is the `if`'s, `when`'s or `try`'s.
             K::Then | K::Else | K::WhenEntry | K::Try | K::Catch | K::Finally | K::Body | K::If | K::When => e = p,
-            K::Return => return false,
+            K::Return => {
+                // Only inferred when returning from an enclosing function/getter whose declared
+                // return type is non-Unit (and not a labeled return to a lambda).
+                if f.text(p).starts_with(b"return@") {
+                    return false;
+                }
+                let mut cur = tree.parent_of(p);
+                while let Some(a) = cur {
+                    match tree.k(a) {
+                        K::Fun => {
+                            if f.name(a).is_none() {
+                                return false;
+                            }
+                            return psi::return_type(f, a).is_some_and(|t| !may_be_unit(cx, t));
+                        }
+                        K::PropertyAccessor => {
+                            return tree.parent_of(a).and_then(|prop| psi::declared_type(f, prop)).is_some_and(|t| !may_be_unit(cx, t));
+                        }
+                        _ => cur = tree.parent_of(a),
+                    }
+                }
+                return false;
+            }
             // `u = retain { … }`: the assigned variable's type is the expected one (measured: a
             // `Unit` one is not reported).
             K::Binary if f.op_kind(p) == T::Eq && tree.first_child(p) != Some(e) => {
@@ -394,12 +416,27 @@ fn inherits(cx: &mut Typed, fq: &str, bases: &[&str]) -> Option<bool> {
 }
 
 /// `isKnownContextLeakOrWrapper`; `None`: not known.
-fn leaks(cx: &mut Typed, t: &Ty, depth: u32) -> Option<bool> {
+fn leaks(cx: &mut Typed, at: u32, t: &Ty, depth: u32) -> Option<bool> {
+    if depth > 8 {
+        return None;
+    }
+    if let Ty::Param { name, .. } = t {
+        let bounds = cx.sem.type_param_bounds(at, name)?;
+        let mut known = true;
+        for b in &bounds {
+            match leaks(cx, at, b, depth + 1) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => known = false,
+            }
+        }
+        return known.then_some(false);
+    }
     let Ty::Class { fq, args, .. } = t else { return None };
     if trivial(fq) {
         return Some(false);
     }
-    if depth > 8 || !known_class(cx, fq) {
+    if !known_class(cx, fq) {
         return None;
     }
     if inherits(cx, fq, CONTEXT_LEAKS)? {
@@ -414,7 +451,7 @@ fn leaks(cx: &mut Typed, t: &Ty, depth: u32) -> Option<bool> {
         if a.variance == Variance::Star {
             continue;
         }
-        match leaks(cx, &a.ty, depth + 1) {
+        match leaks(cx, at, &a.ty, depth + 1) {
             Some(true) => return Some(true),
             Some(false) => {}
             None => known = false,
@@ -426,12 +463,24 @@ fn leaks(cx: &mut Typed, t: &Ty, depth: u32) -> Option<bool> {
 /// `findDoNotRetainAnnotation`: the explanation of the `@DoNotRetain` on the class, else on the
 /// first of its direct supertypes that has one, else on a known container's first type argument
 /// that has one. `Some(None)`: none; `None`: not known.
-fn do_not_retain(cx: &mut Typed, t: &Ty, depth: u32) -> Option<Option<String>> {
+fn do_not_retain(cx: &mut Typed, at: u32, t: &Ty, depth: u32) -> Option<Option<String>> {
+    if depth > 8 {
+        return None;
+    }
+    if let Ty::Param { name, .. } = t {
+        let bounds = cx.sem.type_param_bounds(at, name)?;
+        for b in &bounds {
+            if let Some(why) = do_not_retain(cx, at, b, depth + 1)? {
+                return Some(Some(why));
+            }
+        }
+        return Some(None);
+    }
     let Ty::Class { fq, args, .. } = t else { return None };
     if trivial(fq) {
         return Some(None);
     }
-    if depth > 8 || !known_class(cx, fq) {
+    if !known_class(cx, fq) {
         return None;
     }
     if let Some(why) = own_do_not_retain(cx, fq)? {
@@ -452,7 +501,7 @@ fn do_not_retain(cx: &mut Typed, t: &Ty, depth: u32) -> Option<Option<String>> {
         if a.variance == Variance::Star {
             continue;
         }
-        if let Some(why) = do_not_retain(cx, &a.ty, depth + 1)? {
+        if let Some(why) = do_not_retain(cx, at, &a.ty, depth + 1)? {
             return Some(Some(why));
         }
     }
@@ -545,6 +594,10 @@ fn canonical(cx: &mut Typed, t: &Ty) -> Option<String> {
 fn write_canonical(cx: &mut Typed, t: &Ty, out: &mut String, depth: u32) -> Option<()> {
     if depth > 8 {
         return None;
+    }
+    if let Ty::Param { name, .. } = t {
+        out.push_str(name);
+        return Some(());
     }
     let Ty::Class { fq, args, .. } = t else { return None };
     if matches!(&**fq, "kotlin.Unit" | "kotlin.Nothing") || is_function_type(fq) || (fq.starts_with("kotlin.") && fq.ends_with("Array")) {

@@ -173,6 +173,9 @@ pub struct Decl {
     pub children: Vec<u32>,
     /// The declaration's node in its file's tree (the same tree whenever the file is parsed).
     pub node: u32,
+    /// For `DeclKind::TypeAlias`: whether its right-hand side is annotated `@Composable`
+    /// (`androidx.compose.runtime.Composable`, written out or imported in its file).
+    pub composable_alias: bool,
 }
 
 pub const NONE: u32 = u32::MAX;
@@ -205,6 +208,10 @@ pub struct FileStub {
     /// [`source_set_of`]), empty when its path names none: which of a name's declarations the
     /// file sees when the project declares it more than once (`World::classifier_from`).
     pub set: Box<str>,
+    /// The source set name alone (`main`, `debug`, `release`, `test`, `androidMain`), empty if none.
+    pub source_set: Box<str>,
+    /// Whether this file belongs to a test source set (`test`, `androidTest`, `testFixtures`, ...).
+    pub is_test: bool,
     /// The `@Deprecated` of the declarations that have one (`flag::DEPRECATED`), by index into
     /// `decls`, in order: few declarations have one, so it is not a field of every `Decl`.
     pub deps: Vec<(u32, DepStub)>,
@@ -214,7 +221,7 @@ pub struct FileStub {
 
 impl Default for FileStub {
     fn default() -> Self {
-        Self { file: 0, module: NONE, package: Box::default(), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: false, set: Box::default(), deps: Vec::new(), consts: Vec::new() }
+        Self { file: 0, module: NONE, package: Box::default(), imports: Vec::new(), decls: Vec::new(), src: Vec::new(), script: false, set: Box::default(), source_set: Box::default(), is_test: false, deps: Vec::new(), consts: Vec::new() }
     }
 }
 
@@ -650,6 +657,7 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
         delegated: 0,
         children: Vec::new(),
         node: NONE,
+        composable_alias: false,
     };
     for c in f.tree.children(container) {
         match f.tree.k(c) {
@@ -804,7 +812,9 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
                 d.fq = qualify(&name).into();
                 d.flags = modifiers(f, c);
                 d.type_params = type_params(f, c);
-                d.ret = f.tree.child(c, K::TypeReference).map(|t| Hint::Text(text(f, t))).unwrap_or(Hint::None);
+                let rhs = f.tree.child(c, K::TypeReference);
+                d.composable_alias = rhs.is_some_and(|t| is_composable_type(f, t));
+                d.ret = rhs.map(|t| Hint::Text(text(f, t))).unwrap_or(Hint::None);
                 push(s, d);
             }
             _ => {}
@@ -847,6 +857,96 @@ pub struct World {
     /// Cross-worker L2 shared semantic caches (linearizations, library/project members, defaults),
     /// backed by sharded `RwLock`s so worker threads never recompute the same class/package data.
     pub(super) shared: super::SemShared,
+    /// Per-module visibility graph and active variants from `.greenlight/model` (multi-module
+    /// Gradle builds only; `None` in flat or single-module runs).
+    module_scope: Option<ModuleScope>,
+}
+
+/// Compact per-module visibility bitsets + active variant lists built from `.greenlight/model`.
+pub struct ModuleScope {
+    words: usize,
+    enforce_project_vis: bool,
+    /// `main_vis[m * words .. (m + 1) * words]`: bit `t` set iff module `m`'s main sources can see module `t`.
+    main_vis: Vec<u64>,
+    /// `test_vis[m * words .. (m + 1) * words]`: bit `t` set iff module `m`'s test sources can see module `t`.
+    test_vis: Vec<u64>,
+    /// Per module: active non-test Android variant names (empty for JVM modules or unknown).
+    active_variants: Vec<Vec<Box<str>>>,
+    /// Per module: optional archive mask for main sources (`None` = union classpath).
+    main_libs: Vec<Option<crate::classpath::ArchiveMask>>,
+    /// Per module: optional archive mask for test sources (`None` = union classpath).
+    test_libs: Vec<Option<crate::classpath::ArchiveMask>>,
+}
+
+impl ModuleScope {
+    pub fn new(num_modules: usize) -> Self {
+        let words = num_modules.div_ceil(64).max(1);
+        let mut main_vis = vec![0u64; num_modules * words];
+        let mut test_vis = vec![0u64; num_modules * words];
+        for m in 0..num_modules {
+            let bit = 1u64 << (m & 63);
+            main_vis[m * words + (m >> 6)] |= bit;
+            test_vis[m * words + (m >> 6)] |= bit;
+        }
+        Self {
+            words,
+            enforce_project_vis: true,
+            main_vis,
+            test_vis,
+            active_variants: vec![Vec::new(); num_modules],
+            main_libs: vec![None; num_modules],
+            test_libs: vec![None; num_modules],
+        }
+    }
+
+    pub fn set_enforce_project_vis(&mut self, enforce: bool) {
+        self.enforce_project_vis = enforce;
+    }
+
+    pub fn allow_main(&mut self, from: usize, target: usize) {
+        let bit = 1u64 << (target & 63);
+        self.main_vis[from * self.words + (target >> 6)] |= bit;
+        self.test_vis[from * self.words + (target >> 6)] |= bit;
+    }
+
+    pub fn allow_test(&mut self, from: usize, target: usize) {
+        let bit = 1u64 << (target & 63);
+        self.test_vis[from * self.words + (target >> 6)] |= bit;
+    }
+
+    pub fn set_active_variants(&mut self, m: usize, variants: Vec<Box<str>>) {
+        self.active_variants[m] = variants;
+    }
+
+    pub fn set_main_libs(&mut self, m: usize, mask: crate::classpath::ArchiveMask) {
+        if m < self.main_libs.len() {
+            self.main_libs[m] = Some(mask);
+        }
+    }
+
+    pub fn set_test_libs(&mut self, m: usize, mask: crate::classpath::ArchiveMask) {
+        if m < self.test_libs.len() {
+            self.test_libs[m] = Some(mask);
+        }
+    }
+
+    pub fn libs_for(&self, m: usize, is_test: bool) -> Option<&crate::classpath::ArchiveMask> {
+        if is_test {
+            self.test_libs.get(m).and_then(Option::as_ref).or_else(|| self.main_libs.get(m).and_then(Option::as_ref))
+        } else {
+            self.main_libs.get(m).and_then(Option::as_ref)
+        }
+    }
+
+    #[inline]
+    fn vis_bit(&self, from: usize, is_test: bool, target: usize) -> bool {
+        if !self.enforce_project_vis {
+            return true;
+        }
+        let table = if is_test { &self.test_vis } else { &self.main_vis };
+        let idx = from * self.words + (target >> 6);
+        table.get(idx).is_some_and(|w| (w & (1u64 << (target & 63))) != 0)
+    }
 }
 
 /// The names of the project's declarations whose type may be `Nothing` (or `Nothing?`), made
@@ -891,6 +991,7 @@ impl World {
             default_nothing: std::sync::OnceLock::new(),
             parsed: Vec::new(),
             shared: super::SemShared::default(),
+            module_scope: None,
         };
         for (fi, f) in w.files.iter().enumerate() {
             w.by_file.insert(f.file, fi as u32);
@@ -981,23 +1082,83 @@ impl World {
     /// declaration in `from` itself, else the only one in `from`'s source set directory, else the
     /// only one in a source set of the same name (`androidMain` of another module); none when
     /// that does not settle it, as without a file.
+    pub fn set_module_scope(&mut self, scope: ModuleScope) {
+        self.module_scope = Some(scope);
+    }
+
+    /// Per-module library archive mask for a file's `(module, is_test)`, if active.
+    #[inline]
+    pub fn archive_mask(&self, module: u32, is_test: bool) -> Option<&crate::classpath::ArchiveMask> {
+        self.module_scope.as_ref()?.libs_for(module as usize, is_test)
+    }
+
+    /// Whether file index `from` (into `self.files`) can see project declarations in `target`.
+    /// Always `true` when no multi-module model scope is active.
+    #[inline]
+    pub fn can_see(&self, from: u32, target: u32) -> bool {
+        if from == target {
+            return true;
+        }
+        let Some(scope) = &self.module_scope else { return true };
+        let f = &self.files[from as usize];
+        let t = &self.files[target as usize];
+        if f.module == NONE || t.module == NONE {
+            return true;
+        }
+        if t.is_test {
+            return f.is_test && f.module == t.module;
+        }
+        if !scope.vis_bit(f.module as usize, f.is_test, t.module as usize) {
+            return false;
+        }
+        if !t.source_set.is_empty() && &*t.source_set != "main" {
+            let tm = t.module as usize;
+            let active = &scope.active_variants[tm];
+            if !active.is_empty() {
+                if f.module == t.module && f.source_set == t.source_set {
+                    return true;
+                }
+                return active.iter().any(|v| crate::model::variant_builds_set(v, &t.source_set));
+            }
+        }
+        true
+    }
+
+    /// Like [`can_see`], taking `from`'s engine file number (`FileStub::file`).
+    #[inline]
+    pub fn can_see_file(&self, from_file: u32, target: u32) -> bool {
+        match self.by_file.get(&from_file) {
+            Some(&from_idx) => self.can_see(from_idx, target),
+            None => true,
+        }
+    }
+
     #[inline]
     pub fn classifier_from(&self, fq: &str, from: Option<u32>) -> Option<DeclId> {
         let id = *self.classifiers.get(fq)?;
         if id.0 != u32::MAX {
-            return Some(id);
+            return match from {
+                Some(f) if !self.can_see(f, id.0) => None,
+                _ => Some(id),
+            };
         }
         let all = &self.ambiguous_lists[id.1 as usize];
         let from = from?;
         if let Some(&id) = all.iter().find(|d| d.0 == from) {
             return Some(id);
         }
+        if self.module_scope.is_some() {
+            let mut vis = all.iter().filter(|d| self.can_see(from, d.0));
+            if let (Some(&only_vis), None) = (vis.next(), vis.next()) {
+                return Some(only_vis);
+            }
+        }
         let set = &*self.files[from as usize].set;
         if set.is_empty() {
             return None;
         }
         let only = |same: &dyn Fn(&str) -> bool| {
-            let mut hit = all.iter().filter(|d| same(&self.files[d.0 as usize].set));
+            let mut hit = all.iter().filter(|d| self.can_see(from, d.0) && same(&self.files[d.0 as usize].set));
             match (hit.next(), hit.next()) {
                 (Some(&id), None) => Some(id),
                 _ => None,

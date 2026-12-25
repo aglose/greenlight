@@ -94,4 +94,38 @@ mod tests {
             assert!(unmarked.is_empty(), "src/rules/{family}: the files of these rules do not have {mark:?}: {unmarked:?}");
         }
     }
+
+    /// Guard against documentation rule-count drift: `README.md`, `docs/OWN-RULES.md`, and
+    /// `docs/PLAN.md` must stay in sync with the live rule inventories.
+    #[test]
+    fn docs_rule_counts_match_live_inventory() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let lint_ported = lint::known().into_iter().filter(|(_, imp)| *imp).count();
+        let detekt_standalone = detekt::known().into_iter().filter(|(m, imp)| *imp && m.set != "ktlint").count();
+        let ktlint_ported = crate::rules::ktlint::known().into_iter().filter(|(_, imp)| *imp).count();
+        let own_rules = crate::rules::own::known();
+        let own_ported = own_rules.len();
+        let unported_total = lint::unported().len() + NOT_PORTED.len();
+        let total_ported = lint_ported + detekt_standalone + ktlint_ported + own_ported;
+
+        let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
+        let expected_own = format!("({own_ported} rules; the list is in [docs/OWN-RULES.md]");
+        assert!(readme.contains(&expected_own), "README.md own-rules count drifted; expected `{expected_own}`");
+
+        let plan = std::fs::read_to_string(root.join("docs/PLAN.md")).unwrap();
+        let expected_unported = format!("`greenlight rules --unported`, {unported_total} entries");
+        assert!(plan.contains(&expected_unported), "docs/PLAN.md unported count drifted; expected `{expected_unported}`");
+        let fmt_num = |n: usize| {
+            let s = n.to_string();
+            if s.len() > 3 { format!("{},{}", &s[..s.len() - 3], &s[s.len() - 3..]) } else { s }
+        };
+        let expected_ported = format!("{} rules are ported: {lint_ported} lint, {detekt_standalone} detekt, {ktlint_ported} ktlint, {own_ported} greenlight", fmt_num(total_ported));
+        assert!(plan.contains(&expected_ported), "docs/PLAN.md ported counts drifted; expected `{expected_ported}`");
+
+        let own_doc = std::fs::read_to_string(root.join("docs/OWN-RULES.md")).unwrap();
+        for (m, _) in &own_rules {
+            let needle = format!("`{}`", m.id);
+            assert!(own_doc.contains(&needle), "docs/OWN-RULES.md is missing own rule `{}`", m.id);
+        }
+    }
 }

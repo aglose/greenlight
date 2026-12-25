@@ -183,6 +183,43 @@ jobs:
           GREENLIGHT_TEST_LIMIT: 1200
         run: tools/ci/test.sh --together --part suite --part lint --part unit
 
+  # The tests on Windows, on main only (like linux-arm64): catches Windows path/CRLF/process
+  # regressions before a release is tagged.
+  windows:
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Configure git for Windows fixtures
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.protectNTFS false
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /*
+            !/tests/fixtures/detekt/InvalidPackageDeclaration/src/adv/a|b/
+          sparse-checkout-cone-mode: false
+      - name: Cache test libraries
+        uses: actions/cache@v6
+        with:
+          path: target/ci-libs
+          key: ci-libs-windows-temurin-21.0.6-${{ hashFiles('tools/ci/classpath.sha256', 'tools/ci/lint-classpath.sha256') }}
+      - name: JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21.0.6'
+      - name: Build and test
+        env:
+          GREENLIGHT_TEST_LIMIT: 1800
+        run: tools/ci/test.sh --part unit --part lint --part suite
+
   # The check with the oldest toolchain (Cargo.toml's `rust-version`), if `test` does not say that it
   # passed there: it failed, or that job did not get to it. The `if` has to say so itself: without
   # one this job would be skipped, a required check that passed, when `test` fails.

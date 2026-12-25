@@ -50,6 +50,8 @@ macro_rules! run_options {
                          with library types unknown ([types] require-model = true)
   --libraries DIR        Read the model's libraries from DIR, a bundle `greenlight model --bundle DIR`
                          made, and from nowhere else ([model] libraries)
+  --variant NAME         Active Android variant for source-set filtering ([model] variant)
+  --build-type NAME      Active Android build type for source-set filtering ([model] build-type)
   --stale-model POLICY   What a .greenlight/model older than the build files does ([model] stale):
                          hold (the default): when only some modules' own build files changed, keep
                            it, and do not judge the rules that need types or the model in those
@@ -548,6 +550,9 @@ struct Args {
     require_model: bool,
     /// `--libraries DIR`: the library bundle the model's libraries are read from.
     libraries: Option<PathBuf>,
+    /// `--variant NAME` / `--build-type NAME`: active Android variant / build type.
+    variant: Option<String>,
+    build_type: Option<String>,
     /// `--stale-model`: what an out-of-date `.greenlight/model` does.
     stale_model: Option<crate::config::StaleModel>,
     /// `baseline --prune`: drop only stale entries whose findings are gone, without adding new ones.
@@ -645,6 +650,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         detekt_type_resolution: None,
         require_model: false,
         libraries: None,
+        variant: None,
+        build_type: None,
         stale_model: None,
         prune: false,
         update: false,
@@ -760,6 +767,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 let p = PathBuf::from(value()?);
                 a.libraries = Some(if p.is_absolute() { p } else { std::env::current_dir().map(|d| d.join(&p)).unwrap_or(p) });
             }
+            "--variant" => a.variant = Some(value()?),
+            "--build-type" => a.build_type = Some(value()?),
             "--stale-model" => {
                 let v = value()?;
                 a.stale_model = Some(crate::config::StaleModel::parse(&v).ok_or_else(|| format!("--stale-model takes hold, drop or fail, not `{v}`"))?);
@@ -905,6 +914,12 @@ fn build_config(a: &Args, root: &Path) -> Result<Config, String> {
     }
     if let Some(dir) = &a.libraries {
         cfg.libraries = Some(dir.clone());
+    }
+    if let Some(v) = &a.variant {
+        cfg.variant = Some(v.clone());
+    }
+    if let Some(bt) = &a.build_type {
+        cfg.build_type = Some(bt.clone());
     }
     if let Some(policy) = a.stale_model {
         cfg.stale_model = policy;

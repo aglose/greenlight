@@ -1578,8 +1578,13 @@ impl Engine {
     /// that belongs to no project (a left-over `old/src/main/res`). `projects` caches, per
     /// directory, whether it is a project.
     fn lint_sees(&self, rel: &str, projects: &mut HashMap<String, bool>) -> bool {
-        if self.cfg.model.as_deref().is_some_and(|m| m.source_dir_for_file(rel).is_some()) {
-            return true;
+        if let Some(m) = self.cfg.model.as_deref() {
+            if m.source_dir_for_file(rel).is_some() {
+                if self.cfg.variant.is_some() || self.cfg.build_type.is_some() {
+                    return !m.source_set_inactive_for_lint(rel, self.cfg.variant.as_deref(), self.cfg.build_type.as_deref());
+                }
+                return true;
+            }
         }
         let Some(g) = &self.gradle else { return true };
         let Some((dir, _)) = rel.rsplit_once('/') else { return true };
@@ -1675,6 +1680,15 @@ impl Engine {
 
     fn wanted(&self, rel: &str) -> bool {
         if self.excluded(rel) {
+            return false;
+        }
+        if (self.cfg.variant.is_some() || self.cfg.build_type.is_some())
+            && self
+                .cfg
+                .model
+                .as_deref()
+                .is_some_and(|m| m.source_set_inactive_for_lint(rel, self.cfg.variant.as_deref(), self.cfg.build_type.as_deref()))
+        {
             return false;
         }
         let b = rel.as_bytes();
@@ -2014,12 +2028,27 @@ impl Engine {
     /// that what each file declares is known.
     fn sem_pass(&self, files: &[SourceFile], modules: &[String], mut stubs: Vec<crate::sem::stub::FileStub>, parsed: &mut Vec<Option<ParsedKt>>, findings: &mut Vec<Finding>, fact_bufs: &mut Vec<FactBuf>, stats: &mut Stats) {
         let t0 = std::time::Instant::now();
+        let model = self.cfg.model.as_deref();
         for s in &mut stubs {
             let rel = &files[s.file as usize].rel;
-            if !modules.is_empty() {
-                s.module = crate::project::module_of(modules, rel);
+            let mut mod_idx = if !modules.is_empty() { crate::project::module_of(modules, rel) } else { crate::sem::stub::NONE };
+            let mut src_set = String::new();
+            if let Some(m) = model {
+                if let Some((md, sd)) = m.source_dir_for_file(rel) {
+                    if let Ok(idx) = modules.binary_search_by(|d| d.as_str().cmp(&md.dir)) {
+                        mod_idx = idx as u32;
+                    }
+                    src_set = sd.set.clone();
+                }
             }
-            s.set = crate::sem::stub::source_set_of(rel).into();
+            s.module = mod_idx;
+            let set_dir = crate::sem::stub::source_set_of(rel);
+            s.set = set_dir.into();
+            if src_set.is_empty() && !set_dir.is_empty() {
+                src_set = set_dir.rsplit('/').next().unwrap_or("").to_string();
+            }
+            s.is_test = !src_set.is_empty() && crate::model::is_test_name(&src_set);
+            s.source_set = src_set.into();
         }
         let cp = crate::classpath::Classpath::open_cached(&self.cfg.classpath, self.cfg.lib_cache.as_deref());
         let t_open = t0.elapsed();
@@ -2027,6 +2056,70 @@ impl Engine {
             self.timings.lock().unwrap().classpath_open_us = t_open.as_micros() as u64;
         }
         let mut world = crate::sem::stub::World::build(stubs, cp, !self.cfg.classpath.is_empty());
+        if let Some(m) = model {
+            let has_dep_graph = m.modules.iter().any(|md| !md.project_deps.is_empty() || !md.classpath_projects.is_empty());
+            if modules.len() > 1 && m.modules.len() > 1 && has_dep_graph {
+                let mut scope = crate::sem::stub::ModuleScope::new(modules.len());
+                let dir_of_path: HashMap<&str, usize> = m
+                    .modules
+                    .iter()
+                    .filter_map(|md| modules.binary_search_by(|d| d.as_str().cmp(&md.dir)).ok().map(|idx| (md.path.as_str(), idx)))
+                    .collect();
+                for md in &m.modules {
+                    let Some(&mi) = dir_of_path.get(md.path.as_str()) else { continue };
+                    if self.cfg.variant.is_some() || self.cfg.build_type.is_some() {
+                        let active = m.active_variants(md, self.cfg.variant.as_deref(), self.cfg.build_type.as_deref());
+                        scope.set_active_variants(mi, active.iter().map(|&v| Box::<str>::from(v)).collect());
+                    }
+                    // Direct compile-classpath project dependencies recorded by Gradle.
+                    for (cfg_name, deps) in &md.classpath_projects {
+                        let is_test_cfg = crate::model::is_test_name(cfg_name);
+                        for dep_path in deps {
+                            if let Some(&ti) = dir_of_path.get(dep_path.as_str()) {
+                                if is_test_cfg {
+                                    scope.allow_test(mi, ti);
+                                } else {
+                                    scope.allow_main(mi, ti);
+                                }
+                            }
+                        }
+                    }
+                    // Transitive main project dependencies via BFS.
+                    let mut stack: Vec<&str> = md.project_deps.iter().map(String::as_str).collect();
+                    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+                    while let Some(dep_path) = stack.pop() {
+                        if !seen.insert(dep_path) {
+                            continue;
+                        }
+                        if let Some(&ti) = dir_of_path.get(dep_path) {
+                            scope.allow_main(mi, ti);
+                        }
+                        if let Some(dep_mod) = m.modules.iter().find(|x| x.path == dep_path) {
+                            for next in &dep_mod.project_deps {
+                                stack.push(next.as_str());
+                            }
+                        }
+                    }
+                    // Test project dependencies (plus transitive main deps of test targets).
+                    let mut tstack: Vec<&str> = md.test_project_deps.iter().map(String::as_str).collect();
+                    let mut tseen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+                    while let Some(dep_path) = tstack.pop() {
+                        if !tseen.insert(dep_path) {
+                            continue;
+                        }
+                        if let Some(&ti) = dir_of_path.get(dep_path) {
+                            scope.allow_test(mi, ti);
+                        }
+                        if let Some(dep_mod) = m.modules.iter().find(|x| x.path == dep_path) {
+                            for next in &dep_mod.project_deps {
+                                tstack.push(next.as_str());
+                            }
+                        }
+                    }
+                }
+                world.set_module_scope(scope);
+            }
+        }
         world.parsed = std::mem::take(parsed);
         stats.sem_world_us = t0.elapsed().as_micros() as u64;
         // `GREENLIGHT_TIMING=1`: where the time before the second pass went.

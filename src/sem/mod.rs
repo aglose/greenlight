@@ -2031,6 +2031,9 @@ impl<'a> Sem<'a> {
             if d.flags & flag::PRIVATE != 0 && self.w.files[id.0 as usize].file != fs.file {
                 continue;
             }
+            if !self.w.can_see_file(fs.file, id.0) {
+                continue;
+            }
             out.push(self.proj_sig(id));
         }
         out.extend(h.lib.iter().cloned());

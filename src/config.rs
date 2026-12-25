@@ -225,6 +225,10 @@ pub struct Config {
     /// `[model] libraries` or `--libraries DIR`: the library bundle `greenlight model --bundle`
     /// made, which the model's libraries are read from instead of this machine's caches.
     pub libraries: Option<PathBuf>,
+    /// `[model] variant` or `--variant NAME`: active Android variant for source-set filtering.
+    pub variant: Option<String>,
+    /// `[model] build-type` or `--build-type NAME`: active Android build type (default: debug).
+    pub build_type: Option<String>,
     /// Why the model read is incomplete (libraries not on disk or not in the bundle, something
     /// Gradle could not resolve when it was made), set by `model::read_for`: `require-model`
     /// fails the run on it.
@@ -328,6 +332,8 @@ impl Config {
             types_enabled: true,
             require_model: false,
             libraries: None,
+            variant: None,
+            build_type: None,
             model_incomplete: None,
             stale_model: StaleModel::default(),
             stale_modules: Vec::new(),
@@ -458,6 +464,8 @@ impl Config {
                 }
                 ("types", "enabled") => cfg.types_enabled = toml_bool(value).ok_or_else(|| format!("{}:{}: [types] enabled must be true or false", path.display(), n + 1))?,
                 ("model", "libraries") => cfg.libraries = Some(cfg.root.join(toml_str(value))),
+                ("model", "variant") => cfg.variant = Some(toml_str(value)),
+                ("model", "build-type") => cfg.build_type = Some(toml_str(value)),
                 ("types", "require-model") => cfg.require_model = toml_bool(value).ok_or_else(|| format!("{}:{}: [types] require-model must be true or false", path.display(), n + 1))?,
                 ("types", "stale-model") | ("model", "stale") => {
                     let v = toml_str(value);
@@ -600,6 +608,8 @@ impl Config {
         c.types_enabled = self.types_enabled;
         c.require_model = self.require_model;
         c.libraries = self.libraries.clone();
+        c.variant = self.variant.clone();
+        c.build_type = self.build_type.clone();
         c.stale_model = self.stale_model;
         c.stale_modules = self.stale_modules.clone();
         c.lib_cache = self.lib_cache.clone();

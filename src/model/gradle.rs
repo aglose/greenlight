@@ -9,11 +9,8 @@ use std::time::Instant;
 const INIT_SCRIPT: &str = include_str!("classpath.init.gradle");
 const TASK: &str = "greenlightModel";
 
-/// The arguments every run needs.
-const GRADLE_ARGS: &[&str] = &[
-    // The init script reaches into every project, which isolated projects forbid.
-    "-Dorg.gradle.unsafe.isolated-projects=false",
-    "-Dorg.gradle.isolated-projects=false",
+/// The arguments every run needs (isolated-projects flags are omitted with `--isolated-projects`).
+const GRADLE_COMMON_ARGS: &[&str] = &[
     // One module that fails does not keep the others out of the model.
     "--continue",
     // Each module's `greenlightModel` task only resolves its own classpaths, so they can run
@@ -22,6 +19,11 @@ const GRADLE_ARGS: &[&str] = &[
     "--parallel",
     "--quiet",
     "--console=plain",
+];
+
+const GRADLE_NO_IP_ARGS: &[&str] = &[
+    "-Dorg.gradle.unsafe.isolated-projects=false",
+    "-Dorg.gradle.isolated-projects=false",
 ];
 
 const USAGE: &str = "\
@@ -51,6 +53,12 @@ is written and the exit status is 1; the summary names the incomplete modules an
   --bundle DIR              Then copy every library file the model names into DIR, under its placeholder
                             (DIR/GRADLE_USER_HOME/…, DIR/ANDROID_HOME/…, DIR/JAVA_HOME/…), for a CI cache:
                             `check --libraries DIR` reads them there, wherever the runner's caches are
+  --print-init-script       Print a Gradle init script that piggybacks `greenlightModel` onto normal
+                            compilation/assembly/lint builds (`./gradlew assembleDebug -I FILE`), then exit 0
+  --ingest PATH             Assemble ROOT/.greenlight/model from TSV file(s) already emitted into PATH
+                            (directory or single file) without invoking Gradle
+  --merge                   With --ingest: merge the ingested modules into an existing ROOT/.greenlight/model
+  --isolated-projects       Keep Gradle Isolated Projects enabled instead of disabling it for the run
   --no-configuration-cache  Pass --no-configuration-cache to Gradle (default: use the build's own setting, with automatic fallback)
   --gradlew PATH            Path to the Gradle wrapper (`gradlew` / `gradlew.bat`), else searched in ROOT and ancestors
   --java-home DIR           JAVA_HOME for Gradle, if the build wants another JDK than the environment's
@@ -67,6 +75,10 @@ struct Args {
     no_manifests: bool,
     no_tests: bool,
     print_key: bool,
+    print_init_script: bool,
+    ingest: Option<PathBuf>,
+    merge: bool,
+    isolated_projects: bool,
     if_stale: bool,
     only_stale: bool,
     lint_jars: bool,
@@ -96,6 +108,10 @@ pub fn command(args: &[String]) -> Result<i32, String> {
         no_manifests: false,
         no_tests: false,
         print_key: false,
+        print_init_script: false,
+        ingest: None,
+        merge: false,
+        isolated_projects: false,
         if_stale: false,
         only_stale: false,
         lint_jars: false,
@@ -116,6 +132,10 @@ pub fn command(args: &[String]) -> Result<i32, String> {
             "--no-manifests" | "--detekt-only" => a.no_manifests = true,
             "--no-tests" => a.no_tests = true,
             "--print-key" => a.print_key = true,
+            "--print-init-script" => a.print_init_script = true,
+            "--ingest" => a.ingest = Some(PathBuf::from(it.next().ok_or("--ingest needs a path")?)),
+            "--merge" => a.merge = true,
+            "--isolated-projects" => a.isolated_projects = true,
             "--if-stale" => a.if_stale = true,
             "--only-stale" => a.only_stale = true,
             "--lint-jars" => a.lint_jars = true,
@@ -134,6 +154,16 @@ pub fn command(args: &[String]) -> Result<i32, String> {
             _ => return Err(format!("unexpected argument `{arg}`")),
         }
     }
+    if a.merge && a.ingest.is_none() {
+        return Err("--merge goes with `greenlight model --ingest PATH`".into());
+    }
+    if a.print_init_script {
+        if a.ingest.is_some() || a.bundle.is_some() || a.only_stale || a.if_stale {
+            return Err("--print-init-script cannot be combined with --ingest, --bundle, --only-stale or --if-stale".into());
+        }
+        print!("{}", render_piggyback_init_script(&a));
+        return Ok(0);
+    }
     if a.print_key {
         let root = crate::paths::plain(a.root.canonicalize().map_err(|e| format!("{}: {e}", a.root.display()))?);
         println!("{}", key::staleness_key(&root));
@@ -142,12 +172,113 @@ pub fn command(args: &[String]) -> Result<i32, String> {
     if a.lint_jars {
         return print_lint_jars(&a);
     }
-    let code = generate(&a)?;
+    let code = if a.ingest.is_some() { ingest(&a)? } else { generate(&a)? };
     if let Some(dir) = &a.bundle {
         let root = crate::paths::plain(a.root.canonicalize().map_err(|e| format!("{}: {e}", a.root.display()))?);
         bundle(&root, dir, a.quiet)?;
     }
     Ok(code)
+}
+
+/// Renders an init script for piggybacking `greenlightModel` onto a normal Gradle build
+/// (`./gradlew compileDebugKotlin -I greenlight-piggyback.init.gradle`).
+fn render_piggyback_init_script(a: &Args) -> String {
+    let mut header = String::from("// Generated by `greenlight model --print-init-script`.\n");
+    header.push_str("// Attach with `./gradlew <task> -I <this-file>`, then run:\n");
+    header.push_str("//   greenlight model --ingest .greenlight/model.out\n");
+    header.push_str("if (System.getProperty('greenlight.piggyback') == null) { System.setProperty('greenlight.piggyback', 'true') }\n");
+    if !a.build_types.is_empty() {
+        let v = a.build_types.join(",").replace('\'', "");
+        header.push_str(&format!("if (System.getProperty('greenlight.buildTypes') == null) {{ System.setProperty('greenlight.buildTypes', '{v}') }}\n"));
+    }
+    if !a.variants.is_empty() {
+        let v = a.variants.join(",").replace('\'', "");
+        header.push_str(&format!("if (System.getProperty('greenlight.variants') == null) {{ System.setProperty('greenlight.variants', '{v}') }}\n"));
+    }
+    if a.no_manifests {
+        header.push_str("if (System.getProperty('greenlight.noManifests') == null) { System.setProperty('greenlight.noManifests', 'true') }\n");
+    }
+    if a.no_tests {
+        header.push_str("if (System.getProperty('greenlight.noTests') == null) { System.setProperty('greenlight.noTests', 'true') }\n");
+    }
+    header.push('\n');
+    header.push_str(INIT_SCRIPT);
+    header
+}
+
+/// Assemble `ROOT/.greenlight/model` from TSV files already written to `a.ingest` without running
+/// Gradle. Leaves the input directory/file untouched so callers manage its lifecycle.
+fn ingest(a: &Args) -> Result<i32, String> {
+    let t = Instant::now();
+    let root = crate::paths::plain(a.root.canonicalize().map_err(|e| format!("{}: {e}", a.root.display()))?);
+    let src = a.ingest.as_ref().unwrap();
+    let src = if src.is_absolute() { src.clone() } else { std::env::current_dir().map(|d| d.join(src)).unwrap_or_else(|_| src.clone()) };
+    let raw = if src.is_dir() {
+        read_out_dir(&src)
+    } else if src.is_file() {
+        std::fs::read_to_string(&src).map_err(|e| format!("{}: {e}", src.display()))?
+    } else {
+        return Err(format!("{}: not a file or directory", src.display()));
+    };
+    let (mut model, java_home) = read_raw(&raw, &root);
+    if src.is_dir() {
+        note_missing(&mut model, &src);
+    }
+    if model.modules.is_empty() {
+        return Err(format!("{}: no module records found to ingest", src.display()));
+    }
+    let snapshot = key::Snapshot::of(&root);
+    let key = snapshot.key();
+    let mut old_jdk = None;
+    let redone = model.modules.len();
+    if a.merge {
+        let existing = root.join(MODEL_FILE);
+        if let Ok(text) = std::fs::read_to_string(&existing) {
+            let homes = super::portable::Homes::from_env().with_root(&root);
+            if let Ok(old) = Model::parse_with(&text, &homes) {
+                old_jdk = old.jdk.clone();
+                let paths: Vec<String> = model.modules.iter().map(|m| m.path.clone()).collect();
+                model = merge(old, model, &paths);
+            }
+        }
+    }
+    model.key = key;
+    model.key_files = snapshot.hashes;
+    let fallback_jdk = a.java_home.as_deref().and_then(java_base).or_else(|| std::env::var_os("JAVA_HOME").map(PathBuf::from).as_deref().and_then(java_base));
+    model.jdk = java_home.as_deref().and_then(java_base).or(old_jdk).or(fallback_jdk);
+    model.jdk_release = model.jdk.as_deref().and_then(super::portable::jdk_release);
+    if model.jdk.is_none() {
+        let at = java_home.map(|p| p.display().to_string()).unwrap_or_default();
+        model.failed.push(("java.base".into(), format!("no jmods/java.base.jmod or rt.jar in the JDK {at}")));
+    }
+
+    let meta_dir = root.join(".greenlight");
+    std::fs::create_dir_all(&meta_dir).map_err(|e| format!("{}: {e}", meta_dir.display()))?;
+    let ignore = meta_dir.join(".gitignore");
+    if !ignore.exists() {
+        std::fs::write(&ignore, "*\n").map_err(|e| format!("{}: {e}", ignore.display()))?;
+    }
+    let target = root.join(MODEL_FILE);
+    write_model(&target, &model, &root)?;
+
+    let complete = model.failed.is_empty();
+    if !a.quiet {
+        let android = model.modules.iter().filter(|m| !m.boot.is_empty()).count();
+        let merged_note = if a.merge { format!(", {redone} ingested") } else { String::new() };
+        eprintln!(
+            "greenlight: ingested {}: {} modules ({android} Android){merged_note}, {} compile classpaths, {} library files, in {:.1} ms",
+            target.display(),
+            model.modules.len(),
+            model.modules.iter().map(|m| m.classpaths.len()).sum::<usize>(),
+            model.artifacts.len(),
+            t.elapsed().as_secs_f64() * 1e3,
+        );
+    }
+    if !complete {
+        eprint!("{}", incomplete_summary_with_wrapper(&model, !a.no_manifests, super::default_wrapper()));
+        return Ok(1);
+    }
+    Ok(0)
 }
 
 /// Copies the library files ROOT's model names into `dir`, each under its placeholder as the
@@ -408,7 +539,10 @@ fn generate(a: &Args) -> Result<i32, String> {
         if let Some((_, paths)) = &update {
             args.push(format!("-Dgreenlight.only={}", paths.join(",")));
         }
-        args.extend(GRADLE_ARGS.iter().map(|s| s.to_string()));
+        if !a.isolated_projects {
+            args.extend(GRADLE_NO_IP_ARGS.iter().map(|s| s.to_string()));
+        }
+        args.extend(GRADLE_COMMON_ARGS.iter().map(|s| s.to_string()));
         if force_no_cc || a.no_configuration_cache {
             args.push("--no-configuration-cache".into());
         }
@@ -2106,5 +2240,96 @@ error\t:included:lib\tdebugRuntimeClasspath\tCould not resolve all dependencies 
             ),
             "{summary}"
         );
+    }
+
+    #[test]
+    fn print_init_script_and_ingest_round_trip() {
+        let dir = std::env::temp_dir().join(format!("greenlight-p12-ingest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("app")).unwrap();
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::create_dir_all(dir.join("out")).unwrap();
+        let dir = crate::paths::canonical(&dir).unwrap();
+        std::fs::write(dir.join("settings.gradle.kts"), "include(\":app\", \":lib\")\n").unwrap();
+
+        let args = Args {
+            root: dir.clone(),
+            gradlew: None,
+            java_home: None,
+            build_types: vec!["debug".into()],
+            variants: Vec::new(),
+            no_manifests: true,
+            no_tests: false,
+            print_key: false,
+            print_init_script: true,
+            ingest: None,
+            merge: false,
+            isolated_projects: false,
+            if_stale: false,
+            only_stale: false,
+            lint_jars: false,
+            no_configuration_cache: false,
+            bundle: None,
+            quiet: true,
+            gradle: Vec::new(),
+        };
+        let script = render_piggyback_init_script(&args);
+        assert!(script.contains("greenlight.piggyback"), "{script}");
+        assert!(script.contains("greenlight.buildTypes"), "{script}");
+        assert!(script.contains("greenlight.noManifests"), "{script}");
+        assert!(script.contains("lifecycle.beforeProject"), "{script}");
+        assert!(script.contains("task.finalizedBy(glTask)"), "{script}");
+
+        // Write a piggybacked single-module TSV and ingest it.
+        let app_tsv = format!(
+            "module\t:app\t{}\nkind\t:app\tapp\nconfig\t:app\tdebugCompileClasspath\nartifact\t:app\tdebugCompileClasspath\torg.example:a:1.0\t/c/a.jar\nsrc-dir\t:app\tmain\tkotlin\t{}\nsrc-dir\t:app\tdebug\tkotlin\t{}\nsrc-dir\t:app\trelease\tkotlin\t{}\n",
+            dir.join("app").display(),
+            dir.join("app/src/main/kotlin").display(),
+            dir.join("app/src/debug/kotlin").display(),
+            dir.join("app/src/release/kotlin").display(),
+        );
+        std::fs::write(dir.join("out/_app.tsv"), &app_tsv).unwrap();
+
+        let ing = command(&[
+            dir.to_string_lossy().into_owned(),
+            "--ingest".into(),
+            dir.join("out").to_string_lossy().into_owned(),
+            "--quiet".into(),
+        ]);
+        // May return 0 or 1 depending on JAVA_HOME availability; model file must be written either way.
+        assert!(ing.is_ok(), "{ing:?}");
+        assert!(dir.join("out/_app.tsv").exists(), "--ingest must not delete the caller's TSV directory");
+
+        let written = std::fs::read_to_string(dir.join(MODEL_FILE)).unwrap();
+        let homes = crate::model::portable::Homes::from_env().with_root(&dir);
+        let m = Model::parse_with(&written, &homes).expect("model parses");
+        assert_eq!(m.modules.len(), 1);
+        assert_eq!(m.modules[0].path, ":app");
+        // Variant source-set filtering: debug is active by default, release is inactive.
+        assert!(!m.source_set_inactive_for_lint("app/src/main/kotlin/A.kt", None, None));
+        assert!(!m.source_set_inactive_for_lint("app/src/debug/kotlin/D.kt", None, None));
+        assert!(m.source_set_inactive_for_lint("app/src/release/kotlin/R.kt", None, None));
+
+        // Partial piggyback merge adds `:lib` without dropping `:app`.
+        let lib_tsv = format!(
+            "module\t:lib\t{}\nkind\t:lib\tlib\nconfig\t:lib\tdebugCompileClasspath\nartifact\t:lib\tdebugCompileClasspath\torg.example:b:1.0\t/c/b.jar\n",
+            dir.join("lib").display(),
+        );
+        let single = dir.join("lib.tsv");
+        std::fs::write(&single, &lib_tsv).unwrap();
+        let merged = command(&[
+            dir.to_string_lossy().into_owned(),
+            "--ingest".into(),
+            single.to_string_lossy().into_owned(),
+            "--merge".into(),
+            "--quiet".into(),
+        ]);
+        assert!(merged.is_ok(), "{merged:?}");
+        let written2 = std::fs::read_to_string(dir.join(MODEL_FILE)).unwrap();
+        let m2 = Model::parse_with(&written2, &homes).expect("merged model parses");
+        let paths: Vec<&str> = m2.modules.iter().map(|md| md.path.as_str()).collect();
+        assert!(paths.contains(&":app") && paths.contains(&":lib"), "{paths:?}");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

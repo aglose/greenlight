@@ -6,16 +6,46 @@ title: Parity & Benchmarks
 
 # Parity & Benchmarks
 
-<p class="lead">Every number on this page is reproducible with <code>tools/ci/scorecard.sh</code> and the repository's oracle test suites — measuring exact precision, recall, wall time, peak RSS, formatter churn, and Isolated Projects piggyback overhead against upstream <code>detekt</code>, <code>ktlint</code>, and Android <code>lint</code>.</p>
-
-<div class="pills">
-<span class="pill">0 over-reports</span>
-<span class="pill">100.00% precision</span>
-<span class="pill">0.00% ktlint churn</span>
-<span class="pill">Gradle 9.9.3 IP verified</span>
-</div>
+<p class="lead">What fits between edits, and what belongs in CI? We measured local command time, full scans, and Gradle builds. Agent inference is outside these timings. For each upstream comparison, check both the timing and the findings.</p>
 
 </div>
+
+## Can a local agent check finish under 200 ms? { #agent-loop }
+
+**Yes, for the focused Kotlin check we measured.** All 50 runs finished under 200 ms.
+When we enabled Android lint checks that read the whole project, none did. Passing a
+single path limits the findings you see. Rules that depend on other files can still read them.
+
+| One Kotlin file per invocation | Median | p95 | Slowest | Under 200 ms |
+|---|---:|---:|---:|---:|
+| File-local detekt, compose-rules and ktlint | 23.7 ms | **24.4 ms** | 25.0 ms | 50/50 |
+| Same configuration with Android lint enabled | 470.2 ms | **501.8 ms** | 620.2 ms | 0/50 |
+
+Both commands used `--no-types --ktlint --format agent` on the same synthetic Android app
+with **400 modules and 11,087 main Kotlin files**. The focused configuration disabled
+Android lint. Each invocation launched a fresh greenlight v0.6.3 release binary on a 12-core
+Apple M4 Pro running macOS 26.1. Wall time includes startup, configuration, analysis and
+collecting the report. It excludes editing, applying fixes, building the app, MCP transport
+and any LLM request. Your hardware, repository and enabled rules will affect the result.
+
+We used the generator’s ten selected Kotlin files. For each, the benchmark creates a temporary
+sibling copy with a deliberate empty function and requires the corresponding diagnostic.
+After a warm-up round, it alternates command order across five measured rounds. The p95 is
+the 48th fastest of 50 runs. See the [agent setup](agents-and-editors.md#after-edit) to
+try the same approach on your app.
+
+### Reproduce the one-file benchmark
+
+With JDK 21, Android SDK platform 35 and the repository’s
+[benchmark prerequisites](https://github.com/aglose/greenlight/tree/main/bench/synth)
+available, run from the greenlight checkout with a fresh output directory.
+
+```bash
+cargo build --locked --release --bin greenlight
+tools/ci/lint-classpath.sh
+python3 bench/synth/gen.py --strict --out work/synth-400
+python3 bench/synth/agent.py --binary target/release/greenlight --project work/synth-400
+```
 
 ## Held-out OSS parity & speed (Apple M4 Pro, 12 cores)
 

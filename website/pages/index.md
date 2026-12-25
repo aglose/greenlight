@@ -5,17 +5,17 @@ version: '@VERSION@'
 ---
 
 <div class="stats wrap">
-  <a href="#benchmarks"><svg aria-hidden="true"><use href="./site-assets/icons.svg#bolt"></use></svg><span><strong>160–200 ms</strong>1,301 Kotlin files</span></a>
+  <a href="#workflow"><svg aria-hidden="true"><use href="./site-assets/icons.svg#bolt"></use></svg><span><strong>24.4 ms p95</strong>Focused Kotlin check</span></a>
   <a href="./rules-and-compose/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#stack"></use></svg><span><strong>1,169 rules</strong>Five rule families</span></a>
-  <a href="./installation/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#chip"></use></svg><span><strong>No JVM</strong>Native Rust binary</span></a>
-  <a href="./ci-and-model/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#shield"></use></svg><span><strong>One baseline</strong>Only new issues</span></a>
+  <a href="./agents-and-editors/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#chip"></use></svg><span><strong>Runs locally</strong>No LLM calls</span></a>
+  <a href="./ci-and-model/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#shield"></use></svg><span><strong>One baseline</strong>For the whole team</span></a>
 </div>
 
 <section class="wrap split" id="features">
   <div>
     <h2>Five rule families.<br>One fast check.</h2>
-    <p>Start with <a href="./rules-and-compose/">detekt, Android lint, compose-rules, and ktlint</a>. Turn on <a href="./own-rules/">49 additional checks</a> for leaks, wasted allocations, and Compose performance once you’ve loaded library types.</p>
-    <p>Preview safe fixes with <code>greenlight fix --all --dry-run</code>. Here’s how one of them avoids building a list just to see if it’s empty.</p>
+    <p>Run <a href="./rules-and-compose/">Android lint, detekt, compose-rules, and ktlint</a> in a single Rust binary. Reuse library types from your build to enable <a href="./own-rules/">49 additional checks</a> for leaks, wasted allocations, and unnecessary Compose recompositions.</p>
+    <p>This check spots an extra allocation in Kotlin. Preview the fix here or run <code>greenlight fix --all --dry-run</code> in your repo.</p>
     <a class="more" href="./cli-reference/">Explore the CLI <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
   </div>
   <div class="panel example">
@@ -30,9 +30,28 @@ version: '@VERSION@'
   </div>
 </section>
 
+<section class="wrap split" id="workflow">
+  <div>
+    <h2>Feedback before<br>the build finishes</h2>
+    <p>On a synthetic 400-module Android app, all 50 focused Kotlin checks finished in under 200 ms. We timed the CLI step an agent can run after an edit, from startup to report.</p>
+    <figure class="latency">
+      <figcaption>One file · 95th percentile on a 12-core M4 Pro</figcaption>
+      <div style="--ms: 24.4">detekt, compose-rules, ktlint <strong>24.4 ms</strong></div>
+      <div style="--ms: 501.8">With project-wide Android lint <strong>501.8 ms</strong></div>
+    </figure>
+    <p>Both runs skipped type checks and agent inference. Project-wide rules can still read the whole app when you request results for just one file.</p>
+    <a class="more" href="./benchmarks/#agent-loop">See how we timed it <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
+  </div>
+  <div class="links">
+    <a href="./agents-and-editors/#after-edit"><strong>After each edit</strong>Run a focused Kotlin check with <code>--format agent</code>. Return the line, snippet, and available fixes to the agent. Android Studio can show diagnostics over LSP.</a>
+    <a href="./ci-and-model/"><strong>On every pull request</strong>Run syntax checks while Gradle builds. Reuse the build’s library types for deeper checks and report new findings against one shared baseline.</a>
+    <a href="./custom-rules/"><strong>Across the enterprise</strong>Share YAML rules across modules or reuse supported custom detekt rules from Kotlin source. Run them locally and in CI without paying for model calls.</a>
+  </div>
+</section>
+
 <section class="wrap" id="benchmarks">
-  <h2>How fast is a full scan?</h2>
-  <p>We timed greenlight’s detekt and ktlint checks together on a 12-core Apple M4 Pro. We compared the findings with each tool’s own report, down to the line, column, and message.</p>
+  <h2>What changes at app scale?</h2>
+  <p>On HomeSafe, separate cold runs took 24.5–25.1 seconds for detekt and 9.8–10.9 seconds for ktlint. greenlight ran both sets of checks in 160–200 ms on the same 12-core Apple M4 Pro. Here’s how the combined scans compared with the upstream reports.</p>
   <table aria-label="Combined detekt and ktlint scans">
     <thead><tr><th>Project</th><th>Kotlin files</th><th>Scan time</th><th>Missed</th><th>Extra</th></tr></thead>
     <tbody>
@@ -41,7 +60,7 @@ version: '@VERSION@'
       <tr><th>Pocket Casts</th><td>2,566</td><td><span class="timing" style="--duration: 88%">880 ms</span></td><td>11</td><td>0</td></tr>
     </tbody>
   </table>
-  <p>All 18 misses came from ktlint. Android lint runs have a different scope. On HomeSafe’s app module, greenlight matched 163 of 169 findings in 478 ms, with no extra reports.</p>
+  <p>All 18 misses came from ktlint. In a separate Android lint comparison, greenlight matched 163 of 169 HomeSafe app findings in 478 ms. Gradle’s <code>lintDebug</code> took 160 seconds. <a href="./ci-and-model/">Keep upstream jobs for gaps</a> and import their reports into the same baseline.</p>
   <a class="more" href="./benchmarks/">See the full results and methodology <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
 </section>
 
@@ -68,23 +87,14 @@ greenlight check</code><button aria-label="Copy project commands" hidden><svg cl
   </div>
 </section>
 
-<section class="wrap split" id="workflow">
-  <h2>From your editor<br>to the pull request</h2>
-  <div class="links">
-    <a href="./ci-and-model/"><strong>Keep your baseline</strong>Import detekt, lint, and ktlint baselines. Run <code>greenlight check --changed-since origin/main</code> to focus on files your branch touched.</a>
-    <a href="./agents-and-editors/"><strong>Use the same rules in your tools</strong>Connect Android Studio or Neovim over LSP. Give coding agents checks, fixes, and rule explanations over MCP.</a>
-    <a href="./custom-rules/"><strong>Bring your own rules</strong>Write a YAML rule, load a Rust plugin, or run supported custom detekt rules directly from Kotlin source.</a>
-  </div>
-</section>
-
 <section class="wrap split" id="roadmap">
   <div>
     <h2>Roadmap</h2>
-    <p>These proposals share a performance goal. Disabled rules should add no work, and syntax checks should stay independent of Gradle and the JVM.</p>
+    <p>We want more checks that teams can afford to run on every edit. New rules should use local code and build data, require no LLM, and add no work when disabled. Our target for the focused agent check is a p95 under 200 ms.</p>
     <a class="more" href="./roadmap/">Read the plan and speed criteria <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
   </div>
   <div class="links">
-    <a href="./roadmap/#next"><strong>Next · Explain missing checks</strong>See which setting, exclusion, or missing library kept a rule from running on a file.</a>
+    <a href="./roadmap/#next"><strong>Next · One setup for edits and CI</strong>Run only file-local checks after an edit. Show which rules need the full build or more context.</a>
     <a href="./roadmap/#rules"><strong>Proposed rules · UI and modules</strong>Detect blocking calls on the main thread and dependencies that cross a team’s module boundaries.</a>
     <a href="./roadmap/#research"><strong>Research · Version catalogs</strong>Find unused aliases when every consumer is known.</a>
   </div>

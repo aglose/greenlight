@@ -103,7 +103,7 @@ nav a:hover, footer a:hover, .release:hover { color: var(--lime); }
 h1, h2 { margin: 0; text-wrap: balance; letter-spacing: -.016em; }
 h1 {
   margin: 19px 0 18px;
-  font-size: clamp(64px, 6.2vw, 104px);
+  font-size: clamp(50px, 5.35vw, 93px);
   line-height: .99;
   font-weight: 660;
   text-shadow: 0 4px #0a197344;
@@ -214,7 +214,23 @@ select { background: var(--ink); margin-left: 6px; padding: 6px; border-radius: 
 .links strong { display: block; margin-bottom: 4px; color: white; font-weight: 570; font-size: 22px; }
 .links strong::after { content: " ↗"; color: var(--lime); }
 .links a + a { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
-#workflow, #roadmap { align-items: start; }
+#roadmap { align-items: start; }
+.latency { margin: 24px 0; font-size: 16px; }
+.latency figcaption { color: var(--soft); }
+.latency div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.latency strong { font: 550 15px var(--mono); color: var(--lime); }
+.latency div::after {
+  content: "";
+  grid-column: 1 / -1;
+  height: 9px;
+  background: linear-gradient(to right, var(--lime) calc(var(--ms) / 600 * 100%), var(--line) 0);
+}
 footer { padding-block: 40px; gap: 24px; font-size: 16px; }
 footer .brand { font-size: 24px; }
 footer span { margin-right: auto; color: var(--soft); }
@@ -265,7 +281,7 @@ footer span { margin-right: auto; color: var(--soft); }
   .sky::after { display: none; }
   .hero { padding-top: 28px; }
   .release { font-size: 13px; }
-  h1 { font-size: clamp(43px, 12.5vw, 72px); margin: 20px 0 16px; }
+  h1 { font-size: clamp(36px, 11.3vw, 72px); margin: 20px 0 16px; }
   .hero p { font-size: 17px; }
   .actions { gap: 10px; margin-top: 24px; }
   .button { font-size: 15px; gap: 8px; padding: 12px 16px; }

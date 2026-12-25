@@ -4,10 +4,37 @@ title: Roadmap
 
 # Roadmap
 
-These are proposals for greenlight. The order reflects what we’d try first. For what you can
-run today, see the [rule catalog](rules-and-compose.md) and [CLI reference](cli-reference.md).
+Our goal is one local command for Android code quality, from a single edit to a release
+across hundreds of modules. Teams should be able to add a check once, share it across
+editors, coding agents and CI, and pay only for the local compute it uses. Built-in checks
+must run without an LLM, a hosted analysis service or a per-check API fee.
 
-## Next · Explain why a check didn’t run { #next }
+The items below are proposals in priority order. See the [rule catalog](rules-and-compose.md)
+and [CLI reference](cli-reference.md) for what ships today.
+
+## Decide when each rule runs
+
+- **After an edit**, aim for a p95 below **200 ms** for the local check on one Kotlin file
+  in the [400-module benchmark](benchmarks.md#agent-loop). Count startup and diagnostic
+  output. Track findings alongside elapsed time so a skipped check can’t look like a speedup.
+- **On a pull request**, reuse library types from the existing build for checks that need
+  them. Measure the time to first feedback separately from full-project completion.
+- **Across the whole app**, run checks that need every module or resource. Import findings
+  from the remaining upstream jobs into the same baseline. Compare reports before retiring
+  a CI task.
+
+## Next · One configuration for edits and CI { #next }
+
+Today, the [fast agent setup](agents-and-editors.md#after-edit) uses a separate configuration
+and disables Android lint. We want a single configuration with a mode that automatically
+selects rules that can decide from the edited file alone. That would bring eligible Android
+lint checks back into the loop and keep the team’s exclusions and severities in sync.
+
+Verify each selected rule against a full run on the same file. List deferred rules and their
+reasons in the report, leave their baseline entries untouched, and require the normal CI run
+before merging. Compare the added coverage with the 200 ms target on every change to this mode.
+
+### Explain why a check didn’t run
 
 Today, `greenlight explain FilterThenAnyNone` describes the rule. A proposed
 `--file app/src/main/kotlin/Response.kt` option would answer a more specific question.
@@ -27,7 +54,8 @@ full report on renames, deletions and multiline findings. Only read the diff whe
 
 ## Proposed rules { #rules }
 
-Both rules would start as opt-in checks with no automatic rewrite.
+Both rules would start as opt-in checks with no automatic rewrite. Each decision must be
+explainable from source or build facts, reproducible offline and covered by a regression test.
 
 ### BlockingCallOnMainDispatcher
 

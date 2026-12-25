@@ -6,7 +6,7 @@ title: AI Agents & Editors (MCP / LSP)
 
 # AI Agents & Editors
 
-<p class="lead">Because greenlight runs in ~60–150 ms with zero JVM startup, AI coding agents can lint and auto-fix on every edit via the built-in MCP server or <code>--format agent</code>, and editors get instant diagnostics via <code>greenlight lsp</code>.</p>
+<p class="lead">Check the file a developer or coding agent just edited. greenlight runs local rules and returns diagnostics through the CLI, MCP, or LSP. The checks need no LLM or hosted service. Your agent’s own model calls are separate.</p>
 
 <div class="pills">
 <span class="pill">Built-in MCP (stdio)</span>
@@ -16,6 +16,44 @@ title: AI Agents & Editors (MCP / LSP)
 </div>
 
 </div>
+
+## Check one Kotlin file after an edit { #after-edit }
+
+The local CLI step ran in **under 200 ms in all 50 trials** on our
+[400-module benchmark](benchmarks.md#agent-loop). Its p95 was 24.4 ms, compared with
+501.8 ms when project-wide Android lint was enabled. This measures the check alone.
+The analyzer sends no request to an LLM. An agent that reads its output may send that
+output to its own provider.
+
+For a focused Kotlin loop, save a separate `greenlight-agent.toml` alongside your normal
+configuration. Keep your detekt settings, including your Compose rules, and set
+`enabled = false` under `[lint]` **in the agent copy only**. The benchmark project uses
+this configuration. Adapt the paths and compose-rules version to your app.
+
+```toml
+[detekt]
+config = "config/detekt/detekt.yml"
+build-upon-default-config = true
+compose-rules-version = "0.6.10"
+include = ["**/src/**"]
+exclude = ["**/build/**", "**/generated/**", "**/gen/**"]
+
+[lint]
+enabled = false
+```
+
+```bash
+greenlight check "$FILE" --config greenlight-agent.toml --no-types --ktlint --format agent
+```
+
+Set `FILE` to the edited Kotlin path before running the command. Add `--stats` to see
+whether other files were analyzed. This profile skips Android lint and all type-dependent checks, including
+greenlight’s own performance rules. Use the normal project configuration for XML,
+branch checks and CI. Keep shared settings in sync when updating the agent copy.
+
+```bash
+greenlight check --changed-since origin/main --format agent
+```
 
 ## Built-in MCP server (`greenlight mcp`)
 
@@ -95,7 +133,7 @@ SUMMARY: 2 findings (2 errors, 0 warnings, 1 autofixable) across 1 files
 
 ### Drop-in `AGENTS.md` / `CLAUDE.md` snippet
 
-```markdown
+````markdown
 ## Static analysis & formatting (`greenlight`)
 
 After editing `.kt`, `.kts`, or Android XML files, run `greenlight` before finishing:
@@ -113,11 +151,11 @@ After editing `.kt`, `.kts`, or Android XML files, run `greenlight` before finis
    greenlight explain <RuleId>
    ```
 4. If MCP is configured, prefer calling `greenlight_fix` and `greenlight_check` directly.
-```
+````
 
 ### Claude Code `PostToolUse` hook
 
-Run sub-100 ms diagnostics automatically on every Kotlin or XML edit (`.claude/settings.json`):
+This hook uses the normal project configuration for Kotlin and XML. It can run project-wide checks even with `--no-types`. Add it to `.claude/settings.json`.
 
 ```json
 {

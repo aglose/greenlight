@@ -6,7 +6,7 @@ title: Quick Start
 
 # Quick Start
 
-<p class="lead">Go from zero to a working greenlight gate in an existing Kotlin or Android repository in under two minutes — keeping your existing <code>detekt.yml</code>, <code>lint.xml</code>, <code>.editorconfig</code>, and baselines.</p>
+<p class="lead">Start in one Android repository with your existing <code>detekt.yml</code>, <code>lint.xml</code>, <code>.editorconfig</code>, and baselines. Use local checks while you edit and compare results with your existing CI jobs before retiring any checks.</p>
 
 <div class="pills">
 <span class="pill">Reads existing configs</span>
@@ -84,6 +84,10 @@ greenlight check --changed-since origin/main
 # Syntax-only fast pass (no type rules, no libraries read)
 greenlight check --no-types --stats
 ```
+
+For feedback after every Kotlin edit, use the [focused agent setup](agents-and-editors.md#after-edit).
+Project-wide rules can still read other files when you pass a single path. Keep the full
+configuration for [CI](ci-and-model.md).
 
 ## 5. Enable typed rules & library `lint.jar`s (optional)
 

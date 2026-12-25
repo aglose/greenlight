@@ -1,0 +1,110 @@
+# The greenlight documentation site, built by Zensical with the Material theme.
+# Run via scripts/docs-site.py:
+#   scripts/docs-site.py             build into work/site/out
+#   scripts/docs-site.py --serve     live preview on http://localhost:8000
+#   scripts/docs-site.py --deploy    build and deploy to Firebase Hosting (project greenlight-lint)
+
+site_name: greenlight
+site_url: https://greenlight-lint.web.app/
+site_description: "One fast zero-dependency Rust binary for detekt, Android lint, compose-rules, ktlint, and greenlight's own Kotlin/Compose rules — with one shared baseline."
+repo_name: aglose/greenlight
+repo_url: https://github.com/aglose/greenlight
+docs_dir: docs
+site_dir: out
+
+copyright: 'greenlight is released under the Apache License 2.0.'
+
+theme:
+  name: 'material'
+  logo: site-assets/logo.svg
+  favicon: site-assets/logo.svg
+  palette:
+    - media: '(prefers-color-scheme)'
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: '(prefers-color-scheme: light)'
+      scheme: default
+      primary: 'white'
+      accent: 'teal'
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: '(prefers-color-scheme: dark)'
+      scheme: slate
+      primary: 'black'
+      accent: 'teal'
+      toggle:
+        icon: material/brightness-4
+        name: Switch to system preference
+  font:
+    text: 'Atkinson Hyperlegible Next'
+    code: 'JetBrains Mono'
+  features:
+    - content.code.copy
+    - content.code.select
+    - content.tabs.link
+    - navigation.tabs
+    - navigation.footer
+    - navigation.top
+    - navigation.instant
+    - search.highlight
+    - search.suggest
+
+plugins:
+  - search
+
+extra_css:
+  - site-assets/site.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/aglose/greenlight
+
+markdown_extensions:
+  - footnotes
+  - tables
+  - admonition
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.betterem:
+      smart_enable: all
+  - pymdownx.inlinehilite
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.magiclink
+  - pymdownx.superfences
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.tabbed:
+      alternate_style: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+
+nav:
+  - 'Home': index.md
+  - 'Getting Started':
+      - 'Quick Start': quickstart.md
+      - 'Installation': installation.md
+  - 'Rules & Coverage':
+      - 'detekt, Lint, compose-rules & ktlint': rules-and-compose.md
+      - "greenlight's Own Rules": own-rules.md
+      - 'Custom Rules & Plugins': custom-rules.md
+  - 'CI, Agents & Editors':
+      - 'CI, Model & Baselines': ci-and-model.md
+      - 'AI Agents & Editors (MCP / LSP)': agents-and-editors.md
+  - 'Benchmarks & Parity':
+      - 'Parity & Benchmarks': benchmarks.md
+  - 'Reference':
+      - 'Configuration (greenlight.toml)': configuration.md
+      - 'CLI Reference': cli-reference.md
+      - 'Releases ↗': https://github.com/aglose/greenlight/releases

@@ -106,12 +106,11 @@ Paste this into any Kotlin or Android repository's `AGENTS.md` or `CLAUDE.md`:
 
 After editing `.kt`, `.kts`, or Android XML files, run `greenlight` before finishing:
 
-1. Auto-fix safe formatting, lint, and Kotlin issues on your changed files:
+1. Auto-fix safe formatting, lint, and Kotlin issues on your changed files in one command:
    ```bash
-   greenlight fix --changed-since origin/main
-   greenlight fix --lint --changed-since origin/main
-   greenlight fix --greenlight --changed-since origin/main
+   greenlight fix --all --changed-since origin/main
    ```
+   (Or run `greenlight fix`, `greenlight fix --lint`, and `greenlight fix --greenlight` separately.)
 2. Verify zero new findings with compact agent output:
    ```bash
    greenlight check --changed-since origin/main --format agent

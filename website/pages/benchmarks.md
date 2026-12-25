@@ -1,0 +1,101 @@
+---
+title: Parity & Benchmarks
+---
+
+<div class="page-hero" markdown>
+
+# Parity & Benchmarks
+
+<p class="lead">Every number on this page is reproducible with <code>tools/ci/scorecard.sh</code> and the repository's oracle test suites — measuring exact precision, recall, wall time, peak RSS, formatter churn, and Isolated Projects piggyback overhead against upstream <code>detekt</code>, <code>ktlint</code>, and Android <code>lint</code>.</p>
+
+<div class="pills">
+<span class="pill">0 over-reports</span>
+<span class="pill">100.00% precision</span>
+<span class="pill">0.00% ktlint churn</span>
+<span class="pill">Gradle 9.9.3 IP verified</span>
+</div>
+
+</div>
+
+## Held-out OSS parity & speed (Apple M4 Pro, 12 cores)
+
+Upstream baselines: `detekt 2.0.0-alpha.7` (all rules, syntactic), `ktlint 1.8.0`, and AGP `lintDebug`.
+
+| Project | Scope | Tool | Matched | Missed | Extra | Precision | Recall | Wall | Peak RSS |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **Thunderbird Android** | 3,602 `.kt` | detekt | 17,177 | 0 | **0** | **100.00%** | **100.00%** | 640 ms | — |
+| **Thunderbird Android** | 3,602 `.kt` | ktlint | 26,714 | 7 | **0** | **100.00%** | 99.97% | *(combined)* | — |
+| **Pocket Casts** | 2,566 `.kt` | detekt | 36,427 | 0 | **0** | **100.00%** | **100.00%** | 880 ms | — |
+| **Pocket Casts** | 2,566 `.kt` | ktlint | 40,432 | 11 | **0** | **100.00%** | 99.97% | *(combined)* | — |
+| **Element X Android** | `:features:messages:impl` | lint (`lintDebug`) | 68 | 0 | **0** | **100.00%** | **100.00%** | 5.8 s *(debug bin)* | 591 MB |
+| **Element X Android** | `:libraries:designsystem` | lint (`lintDebug`) | 10 | 0 | **0** | **100.00%** | **100.00%** | 5.4 s *(debug bin)* | 593 MB |
+| **HomeSafe** | 1,301 `.kt` | detekt | 32,441 | 0 | **0** | **100.00%** | **100.00%** | 160–200 ms | ~50 MB |
+| **HomeSafe** | 1,301 `.kt` | ktlint | 110 | 0 | **0** | **100.00%** | **100.00%** | *(combined)* | ~50 MB |
+
+For comparison on HomeSafe (same machine, cold JVM CLIs): `ktlint 1.8.0` took **9.8–10.9 s** (~560 MB RSS), and `detekt 2.0.0-alpha.7` took **24.5–25.1 s** (0.8–1.1 GB RSS).
+
+---
+
+## `ktlint 1.8.0 -F` inter-formatter churn test
+
+Measured on all 1,301 `.kt` files of `homesafe-corpus` forced to `ktlint_code_style = ktlint_official` and `max_line_length = 120`:
+
+| Direction | Files Tested | Files Modified on Follow-Up | Churn |
+|---|---:|---:|---:|
+| `greenlight fix` → `ktlint 1.8.0 -F` | 1,301 | **0** | **0.00%** |
+| converged `ktlint 1.8.0 -F` → `greenlight fix` | 1,301 | **0** | **0.00%** |
+
+Both outputs are 100% `ktlint 1.8.0`-clean and neither formatter ever rewrites the other's output.
+
+---
+
+## Piggybacked model & Gradle Isolated Projects benchmark
+
+Measured on the 22-module `homesafe-corpus` build under **Gradle 9.9.3 with Isolated Projects enabled** (`org.gradle.unsafe.isolated-projects=true`):
+
+- Piggybacked compile + export (`./gradlew :fake-frigate:compileKotlin --init-script ... -Dgreenlight.piggyback=true`): **3.48 s** total wall time, **0 Isolated Projects violations**.
+- `greenlight model --ingest <outDir>`: **37.8 ms** (writes `greenlight-model v2` with JDK 21 `java.base.jmod` + 24 resolved artifacts).
+
+---
+
+## Oracle fixture corpora
+
+Measured against real AGP / Android lint `9.6` (Android SDK 35 + Compose/AndroidX) and `detekt 2.0.0-alpha.7` `expected.xml` reports:
+
+| Corpus / Rule | Fixtures | Matched | Missed (`missed.txt`) | Extra | Precision | Recall |
+|---|---:|---:|---:|---:|---:|---:|
+| `tests/fixtures/lint-types/` (all typed Android & Compose lint) | 549 | 22,315 | 4,346 | **0** | **100.00%** | 83.70% |
+| — `CompileTimeConstant` | 6 | 318 | 25 | **0** | **100.00%** | **92.71%** |
+| — `ThreadConstraint` / `StaticInitializerThreadConstraint` | 6 | 265 | 22 | **0** | **100.00%** | **92.33%** |
+| — Compose runtime checks (`compose_retain`, `mutableStateOf`, …) | 27+ | 1,459 | 79 | **0** | **100.00%** | **94.86%** |
+| `tests/fixtures/types/` (all typed detekt) | 102 | 5,160 | 453 | **0** | **100.00%** | 91.93% |
+| — `Deprecation` | 1 | 255 | 20 | **0** | **100.00%** | **92.73%** |
+| `tests/fixtures/lint/` (syntactic Android lint) | 1,179 | exact | 0 | **0** | **100.00%** | **100.00%** |
+| `tests/fixtures/detekt/` (syntactic detekt & compose-rules) | 552 | exact | 0 | **0** | **100.00%** | **100.00%** |
+| `tests/fixtures/ktlint/` (ktlint 1.8.0) | 219 | exact | 0 | **0** | **100.00%** | **100.00%** |
+
+---
+
+## Reproducing the scorecard on your own repo
+
+```bash
+greenlight parity . \
+  --detekt-report '**/build/reports/detekt/*.xml' \
+  --ktlint-report '**/build/reports/ktlint/**/*.xml' \
+  --lint-report '**/build/reports/lint-results-debug.xml' \
+  --baseline greenlight-baseline.txt \
+  --json --output parity-scorecard.json
+```
+
+Or run the bundled scorecard harness directly:
+
+```bash
+tools/ci/scorecard.sh \
+  --repo /path/to/android-project \
+  --target features/messages/impl \
+  --name "MyApp" \
+  --detekt-report 'build/reports/detekt/*.xml' \
+  --ktlint-report 'build/reports/ktlint/**/*.xml' \
+  --lint-report 'features/messages/impl/build/reports/lint-results-debug.xml' \
+  --json scorecard.json
+```

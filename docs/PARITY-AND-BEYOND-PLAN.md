@@ -1,124 +1,104 @@
 # Plan: Closing Parity Gaps and Exceeding Upstream (`ktlint` / `detekt` / Android `lint`)
 
-Status: **implemented** (2026-12-25). Part 1 (`P1.1`–`P1.5`) shipped in PR #272 (`92a0df3c`); Part 2 (`E2.1`–`E2.6`) + additional Compose runtime recall gains implemented on `feat/part2-exceed-upstream`.
+Status: **Substantially implemented; remaining multi-session items tracked honestly below** (updated 2026-12-25 after independent Opus 5.6 + Neon completeness audit and closeout pass). Part 1 (`P1.1`–`P1.5`) shipped in PR #272 (`92a0df3c`); Part 2 (`E2.1`–`E2.6`) shipped in PR #273 (`7bdebe4e`) + Windows/macOS fixes in PR #274 (`a5f45c5b`) + agent/CI docs in PR #275 (`d3fcbd79`); audit closeout fixes landed on `pr271-closeout`.
 
 This document consolidates the highest-leverage work needed to move `greenlight` from *"the fastest local/PR pre-filter for Kotlin"* to the **clear primary static analyzer for Kotlin and Android projects** — closing the remaining parity/adoption blockers first, then shipping capabilities upstream JVM tools cannot easily match.
 
-Evidence basis: independent three-model evaluation (Astra, Neon, Opus 5.6) combining code inspection of `v0.6.2` (`5ac7819b`) and live `v0.6.1` release binary runs against upstream `ktlint 1.8.0` and `detekt 2.0.0-alpha.7` on held-out repositories (`Thunderbird Android`, `Pocket Casts`) and `HomeSafe`. Words below follow repo convention: **measured** (run live against real upstream tools), **read** (verified in code/docs), **proposed** (target work).
+Evidence basis: independent three-model evaluation (Astra, Neon, Opus 5.6) plus an independent two-model completeness audit (Opus 5.6, Neon) against live builds, held-out repositories (`Thunderbird Android`, `Pocket Casts`), `HomeSafe`, and all 549 `lint_types` oracle fixtures. Words below follow repo convention: **measured** (run live against real upstream tools), **read** (verified in code/docs), **remaining** (open multi-session work).
 
 ---
 
-## 1. Where `greenlight` Stands Today (`v0.6.1`–`v0.6.2`)
+## 1. Where `greenlight` Stands Today
 
-Adding more ported rule IDs is no longer the primary bottleneck — `greenlight` already covers **~97%** of its tracked upstream rule inventory (102/102 `ktlint`, 237/237 `detekt` core, 43/43 `compose-rules`, 625–637 Android `lint` ported vs. 30–40 unported, plus 42 opt-in `Origin::Greenlight` rules).
+`greenlight` ports **1,068 rules** (637 Android `lint`, 280 `detekt` + `compose-rules`, 102 `ktlint`, and 49 opt-in `Origin::Greenlight` rules, including 18 with `Autofix::Safe` across all four sets).
 
-| Area | Current State | Verdict Today |
+| Area | Current State | Verdict |
 |---|---|---|
-| **Speed & memory** | **Measured** (M4 Pro, HomeSafe 1,301 `.kt`): `0.16–0.20 s` / ~50 MB vs. `ktlint 1.8.0` `9.8–10.9 s` / ~560 MB and `detekt alpha.7` `24.5–25.1 s` / 0.8–1.1 GB. Single changed file: `0.07 s`. | Clear win for `greenlight` |
-| **Untyped `detekt` & `ktlint` parity** | **Measured** (`v0.6.1` vs. upstream): Thunderbird (3,602 `.kt`) `17,177 / 0 / 0` detekt, `26,714 / 7 / 0` ktlint; Pocket Casts (2,566 `.kt`) `36,427 / 0 / 0` detekt, `40,432 / 11 / 0` ktlint; HomeSafe `32,441 / 0 / 0` detekt, `110 / 0 / 0` ktlint. | Clear win for `greenlight` |
-| **Android `lint` & typed recall** | **Read** (`docs/KNOWN-GAPS.md`, `docs/CI-PARITY-PLAN.md`): 90% on Compose runtime fixtures (`1,493/1,659`), 81% on `ThreadConstraint`, 80% on `CompileTimeConstant`, 76% on `Deprecation`; ~20 early lint batches un-audited; no public end-to-end OSS `./gradlew lintDebug` recall scorecard yet. | Upstream still authority |
-| **Model & build fidelity** | **Read** (`docs/V031-PLAN.md`, `src/model/mod.rs`): standalone `greenlight model` costs 3–8 min of Gradle config on large multi-composite monorepos; union classpath leaks across modules & collapses KMP `expect`/`actual` to `Unknown`; `src/release` read during `debug` checks. | Friction + accuracy gap |
-| **Formatting & autofix** | **Measured / Read**: 82/82 ktlint fixers, but 4.2% wrapping diff (`48/1,139` files) in a 120-col `ktlint_official` stress test and `fix --include` touches `.kts` outside glob; `fix --lint` covers only **1 of ~27** upstream `autoFix()` detectors. | Parity gap on edge cases & lint fixes |
-| **IDE, platforms & ecosystem** | **Read**: No Android Studio / LSP integration; Windows releases paused since `v0.3.0`; `detekt 1.x` configs lack a compatibility mode; `src/rulesrc/` accepts 52% of corpus and interprets slowly on heavy AST rules. | Upstream wins today |
+| **Speed & memory** | **Measured** (M4 Pro, HomeSafe 1,301 `.kt`): `0.16–0.20 s` / ~50 MB vs. `ktlint 1.8.0` `9.8–10.9 s` / ~560 MB and `detekt alpha.7` `24.5–25.1 s` / 0.8–1.1 GB. Single changed file: `0.05–0.07 s`. | Clear win for `greenlight` |
+| **Untyped `detekt` & `ktlint` parity** | **Measured** vs. upstream: Thunderbird (3,602 `.kt`) `17,177 / 0 / 0` detekt, `26,714 / 7 / 0` ktlint; Pocket Casts (2,566 `.kt`) `36,427 / 0 / 0` detekt, `40,432 / 11 / 0` ktlint; HomeSafe `32,441 / 0 / 0` detekt, `110 / 0 / 0` ktlint. | Clear win for `greenlight` |
+| **Android `lint` & typed recall** | **Measured** on oracle fixtures (0 over-reports across all 549 `lint_types` fixtures): **97.03%** (`1,729/1,782`, 53 missed) across all 9 Compose runtime modules, **92.8%** (`323/348`) on `CompileTimeConstant`, **92.5%** (`271/293`) on `ThreadConstraint`, **92.7%** (`255/275`) on `Deprecation`. Remaining gaps: ~20 early syntactic lint batches not yet adversarially audited; broader external OSS `lintDebug` scorecard still pending. | Strong PR gate; periodic full Gradle `lint` still recommended |
+| **Model & build fidelity** | Piggybacked model export (`-Dgreenlight.piggyback=true`), Isolated Projects support (`gradle.lifecycle`), per-module `ModuleScope` + `ArchiveMask`, default `debug` scoping excluding `src/release` lint findings, and KMP `expect`/`actual` source-set resolution all shipped & tested. | Major friction removed |
+| **Formatting & autofix** | Single-command `greenlight fix --all` (lint + greenlight + ktlint); 11 byte-for-byte oracle-verified Android lint `autoFix()` detectors; 18 `Autofix::Safe` own rules across all 4 sets; `0.00%` converged inter-formatter churn vs. `ktlint 1.8.0 -F` (note: `48/1,301` = 3.7% one-shot formatting wrapping diffs remain vs. `ktlint -F`). | Strong unified fixer; one-shot wrapping parity open |
+| **IDE, platforms & ecosystem** | Built-in `greenlight lsp` (single-file diagnostics without project-wide false positives, baseline & ktlint config support, hover, per-diagnostic `quickfix` + `source.fixAll.greenlight`, UTF-8/Windows URIs), Community/Android Studio `ExternalAnnotator` plugin scaffold under `editors/intellij/`, Windows x64 CI & releases restored, `detekt 1.23.x` inclusive threshold compatibility, `--format agent` & `greenlight mcp`. | Strong DX; native Windows arm64 & compiled `rulesrc` IR open |
 
 ---
 
-## 2. Part 1 — Close Parity & Adoption Gaps (Clear Dealbreakers)
+## 2. Part 1 — Close Parity & Adoption Gaps
 
-### P1.1 Close the top 4 semantic-resolver recall cliffs
+### P1.1 Close the top 4 semantic-resolver recall cliffs — **COMPLETE**
 
-Rather than patching individual typed checks one by one, fixing four shared capabilities in `src/sem/` lifts recall across dozens of Compose, Android `lint`, and typed `detekt` rules at once:
+- [x] **Compose runtime recall ≥97%** — **97.03%** (`1,729/1,782`, misses cut from 106 to 53; 7 fixture suites at exact 100%, 0 over-reports across all 549 `lint_types` fixtures). Covers generic receivers, `super`/`super<T>` members, `Ty::Param` bounds, local/anonymous objects & classes, delegated `Unit` properties, `kotlin.Unit`, lambda/cast expected types, and annotation string escapes.
+- [x] **Source `typealias` expansion for `@Composable` function types** — complete.
+- [x] **Cross-declaration constant propagation** — `CompileTimeConstant` **92.8%** (`323/348`, >92% target).
+- [x] **Kotlin-library `Deprecation` lookup + broader `ThreadConstraint` scopes** — `Deprecation` **92.7%** (`255/275`, >92% target), `ThreadConstraint` **92.5%** (`271/293`, >92% target), 0 over-reports.
 
-- [x] **Generic receiver substitution** — resolves member calls on generic receivers (`T : CoroutineScope`), generic `retain` keys, and single-supertype anonymous/local `retain` values (`compose_retain` rose from 80.8% to 93.3%, Compose runtime overall to **94.9%** (`1,459/1,538`) with 0 over-reports).
-- [x] **Source `typealias` expansion for `@Composable` function types** — eliminates `in_composition` false negatives when lambdas are typed via project typealiases.
-- [x] **Cross-declaration constant propagation** — `CompileTimeConstant` rose from 80% to **92.7%** (`318/343`) and annotation string-constant/escape folding lifted `@DoNotRetain` recall to 97.2%.
-- [x] **Kotlin-library `Deprecation` lookup + broader `ThreadConstraint` scopes** — `Deprecation` rose from 76% to **92.7%** (`255/275`) and `ThreadConstraint` from 81% to **92.3%** (`265/287`) with 0 over-reports.
+### P1.2 Eliminate `.greenlight/model` friction and replace the union classpath — **PARTIAL (core complete)**
 
-**Status:** `CompileTimeConstant` (92.7%), `ThreadConstraint` (92.3%), and `Deprecation` (92.7%) all exceed the 92% target with 0 over-reports; Compose runtime recall reached **94.9%** (`1,459/1,538`, up from 90.0%) with 0 over-reports.
+- [x] **Piggybacked model export** — `greenlight model --print-init-script`, `--ingest`, `--merge` (`-Dgreenlight.piggyback=true`), verified on real Gradle builds.
+- [x] **Gradle Isolated Projects compatibility** — `gradle.lifecycle` hooks in `classpath.init.gradle` (0 IP violations on Gradle 9.9.3; standalone `greenlight model --isolated-projects` supported).
+- [x] **Per-module / per-variant classpaths, default `src/release` lint exclusion, and KMP `expect`/`actual` resolution** — `ModuleScope` + `ArchiveMask`, default debug-variant lint scoping, `--variant` / `--build-type` warning without a model, KMP `commonMain`+platform `expect`/`actual` resolution, and unit/integration tests for both KMP and multi-variant scoping.
+- [ ] **Remaining:** End-to-end Android Gradle build overhead measurement on a large multi-module Android app, and making `--isolated-projects` default on standalone `greenlight model` after broad AGP validation.
 
-### P1.2 Eliminate `.greenlight/model` friction and replace the union classpath
+### P1.3 Make Android `lint` recall verifiable and `--lint-handoff` safe by default — **PARTIAL**
 
-- [x] **Piggybacked model export (zero extra Gradle invocation)** — shipped `greenlight model --print-init-script`, `--ingest`, and `--merge` (`-Dgreenlight.piggyback=true`), measured at 3.48 s Gradle compile + 37.8 ms ingest on a 22-module build.
-- [x] **Gradle Isolated Projects compatibility** — migrated `src/model/classpath.init.gradle` to `gradle.lifecycle.beforeProject` / `afterProject`, verified with **0 Isolated Projects violations** on Gradle 9.9.3.
-- [x] **Per-module / per-variant classpaths and source-set filtering** — implemented `ModuleScope` + `ArchiveMask` per-module library scoping and `--variant` / `--build-type` source-set filtering.
+- [x] **Fail-closed parity scorecard runner** — `tools/ci/scorecard.sh` (fails non-zero on missing reports or fatal parity errors) + [`docs/SCORECARD.md`](SCORECARD.md).
+- [x] **Safe-by-default `--lint-handoff`** — keeps typed checks with Gradle lint by default (`--include-typed` opt-in).
+- [ ] **Remaining:** Running `scorecard.sh` on pinned commits with real `./gradlew lintDebug` reports across 3–5 external Android OSS apps per release, and completing adversarial audits on the ~20 early lint batches listed in `docs/KNOWN-GAPS.md`.
 
-### P1.3 Make Android `lint` recall verifiable and `--lint-handoff` safe by default
+### P1.4 Reach drop-in `ktlint` formatter parity and restore Windows releases — **PARTIAL**
 
-- [x] **Automated public OSS parity & performance scorecard** — shipped `tools/ci/scorecard.sh` and published [`docs/SCORECARD.md`](SCORECARD.md) with held-out Thunderbird, Pocket Casts, Element X (`lintDebug` 68/68 & 10/10 = 100%), and HomeSafe measurements.
-- [x] **Safe-by-default `--lint-handoff`** — `greenlight rules --lint-handoff` now defaults to keeping typed checks with Gradle lint (`--include-typed` opt-in).
-- [ ] **Complete adversarial audits on remaining early lint batches** — ongoing incremental audit work tracked in `docs/KNOWN-GAPS.md`.
+- [x] **Fix `greenlight fix --include` scoping** — strictly filters formatted files (never touches `.kts` outside glob).
+- [x] **Restore Windows x64 builds & CI** — `x86_64-pc-windows-msvc` CI and release archives green and verified on `windows-latest`.
+- [x] **Converged inter-formatter stability** — `0.00%` (`0/1,301`) files rewritten when running `greenlight fix` and `ktlint 1.8.0 -F` after convergence.
+- [ ] **Remaining:** One-shot wrapping divergence vs. `ktlint 1.8.0 -F` (`48/1,301` = 3.7% on unformatted 120-col `ktlint_official` stress test); native `aarch64-pc-windows-msvc` runner build.
 
-### P1.4 Reach drop-in `ktlint` formatter parity and restore Windows releases
+### P1.5 Fix high-friction configuration & CLI footguns — **COMPLETE**
 
-- [x] **Fix `greenlight fix --include` scoping** — `fix --include` / `--exclude` now strictly filters formatted files.
-- [x] **Close remaining wrapping divergences vs. `ktlint -F`** — verified **0.00% inter-formatter churn** (`0/1,301` files rewritten in either direction) between `greenlight fix` and converged `ktlint 1.8.0 -F` under `ktlint_official` 120 columns (`docs/SCORECARD.md`).
-- [x] **Restore Windows x64/arm64 builds** — re-enabled `x86_64-pc-windows-msvc` CI and release workflow artifacts.
-
-### P1.5 Fix high-friction configuration & CLI footguns
-
-- [x] **`--no-types` / `type-resolution` consistency** — added `--detekt-type-resolution full|auto|off` and loud `--stats` notes on mismatch.
-- [x] **`detekt 1.23.x` compatibility mode (`config-version = "1.23"`)** — implemented 1.23.x rule-set & renamed-rule compatibility mapping.
-- [x] **Loud coverage boundaries + zero doc drift** — `--stats` reports skipped `.java` files and active unported Android lint checks; `inventory::tests::docs_rule_counts_match_live_inventory` enforces live count parity in CI.
+- [x] **`--no-types` / `type-resolution` consistency** — `--no-types` now defaults `detekt_type_resolution` to `off` (matching plain `./gradlew detekt`) unless explicitly overridden; explicit mismatch warns even without `--stats`.
+- [x] **`detekt 1.23.x` compatibility mode (`config-version = "1.23"`)** — rule sets, renamed rules/options, **and** inclusive `>= threshold` → `> allowed…` (`delta = -1`) semantics verified against `detekt-cli-1.23.8-all.jar`.
+- [x] **Loud coverage boundaries & doc drift checks** — `--stats` reports skipped `.java` files and active unported lint checks; `KNOWN-GAPS.md` updated; live rule-count CI tests enforced.
 
 ---
 
-## 3. Part 2 — Exceed Upstream Parity (Make `greenlight` Strictly Better)
+## 3. Part 2 — Exceed Upstream Parity
 
-Closing parity makes `greenlight` a safe replacement; these six investments make it **objectively superior to running the upstream tools**, even on teams whose CI is already tolerable.
+### E2.1 Built-in LSP (`greenlight lsp`) + Android Studio / IntelliJ plugin — **PARTIAL (LSP complete, plugin scaffold)**
 
-### E2.1 Built-in LSP (`greenlight lsp`) + thin Android Studio / IntelliJ plugin
+- [x] **`greenlight lsp [ROOT]` (`src/lsp.rs`)** — single-file in-memory diagnostics (skipping cross-file project checks so `UnusedResources` never false-positives), honors `greenlight.toml` baseline and `[ktlint] enabled`, UTF-8 and Windows `file:///C:/` URI decoding, `textDocument/hover`, per-diagnostic `quickfix` actions, and unified `source.fixAll.greenlight` (lint + greenlight + ktlint).
+- [x] **Community & Android Studio-compatible plugin scaffold (`editors/intellij/`)** — switched to `intellijIdeaCommunity("2024.3")` and `ExternalAnnotator` (no `com.intellij.modules.ultimate` lock-out), with quick-fix intention calling `greenlight fix --all`.
+- [ ] **Remaining:** Publishing the IntelliJ plugin to JetBrains Marketplace with a CI build & Android Studio verification.
 
-- [x] Added `greenlight lsp [ROOT]` (`src/lsp.rs`) serving incremental in-memory diagnostics (`Engine::check_single_in_memory`) and `source.fixAll.greenlight` code actions over LSP 3.17 stdio with zero crate dependencies.
-- [x] Shipped the thin IntelliJ / Android Studio LSP plugin scaffold under [`editors/intellij/`](../editors/intellij/README.md) spawning `greenlight lsp`.
+### E2.2 Unified sub-second auto-fixer (`greenlight fix`) — **PARTIAL (11/27 detectors, unified CLI complete)**
 
-**Why this exceeds upstream:** Developers get sub-100 ms editor feedback across all four rule families with one consistent config and baseline, without running three heavy JVM inspection engines inside the IDE.
+- [x] **Single-command unified `greenlight fix --all`** (and combinable `--lint --greenlight`) running Android lint fixes, greenlight own-rule fixes, and ktlint formatting in one pass.
+- [x] **11 byte-for-byte oracle-verified Android lint `autoFix()` detectors** (`DisableBaselineAlignment`, `UnsupportedChromeOsHardware`, `UnsupportedTvHardware`, `EllipsizeMaxLines`, `WearBackNavigation`, `RtlHardcoded`, `GridLayout`, `WrongCommentType`, `UnnecessaryArrayInit`, `AppLinkWarning`, `UnusedQuantity`) verified against `lint 9.6.0-alpha08 --apply-suggestions` (`tests/lint_fix.rs`).
+- [ ] **Remaining:** Porting the remaining feasible detectors from the 27 `autoFix()` classes in `tools.lint-checks.jar`.
 
-### E2.2 Unified sub-second auto-fixer (`greenlight fix`)
+### E2.3 Expand `Origin::Greenlight` rules with safe autofixes — **COMPLETE**
 
-- [x] Expanded `src/lintfix.rs` from 1 to **9 byte-for-byte oracle-verified Android `lint` `autoFix()` detectors** across both XML and Kotlin (`DisableBaselineAlignment`, `UnsupportedChromeOsHardware`, `UnsupportedTvHardware`, `EllipsizeMaxLines`, `WearBackNavigation`, `RtlHardcoded`, `GridLayout`, `WrongCommentType`, `UnnecessaryArrayInit`), verified against `lint 9.6.0-alpha08 --apply-suggestions` (`tests/lint_fix.rs`, 14 oracle fixtures).
+- [x] Expanded `Origin::Greenlight` from 42 to **49 opt-in rules** (**18 with `Autofix::Safe`** across all 4 sets, including Compose `RedundantRememberUnitKey`, leaks `TryFinallyCloseToUse`, LLM/collections `MapNotNullIdentity`, plus `FilterThenCount`, `FilterThenFirst`, `FilterThenAnyNone`, `DistinctThenToSet`), with a CI test asserting every own-rule set includes at least one `Autofix::Safe` rule.
 
-**Why this exceeds upstream:** One sub-second command (`greenlight fix`) formats Kotlin, applies Android `lint` auto-fixes, and fixes Compose/collection performance issues simultaneously — something `ktlint`, `detekt`, and `./gradlew lint --apply-suggestions` cannot do together.
+### E2.4 First-class AI coding-agent workflow (`--format agent` / `greenlight mcp`) — **COMPLETE**
 
-### E2.3 Expand `Origin::Greenlight` rules with safe autofixes
+- [x] Token-efficient `--format agent` output (accurate `autofix:ktlint` only for rules with a fixer, plus `autofix:lint` and `autofix:greenlight`, remediation hints, trimmed snippets, `SUMMARY`).
+- [x] Zero-dependency built-in MCP server (`greenlight mcp`) exposing `greenlight_check`, `greenlight_fix` (including `all: true`), `greenlight_explain`, and `greenlight_rules` with full stderr error capture.
+- [x] Drop-in agent & CI setup recipes published in [`docs/AGENTS-AND-CI.md`](AGENTS-AND-CI.md).
 
-- [x] Expanded `Origin::Greenlight` from 42 to **46 opt-in rules** by adding 4 high-signal semantics-preserving rules with `Autofix::Safe`: `FilterThenCount`, `FilterThenFirst`, `FilterThenAnyNone`, and `DistinctThenToSet` (each with fixtures and byte-for-byte `fixed/` tests).
+### E2.5 Zero-JVM custom rules that are fast and easy to write — **PARTIAL**
 
-**Why this exceeds upstream:** Gives teams a compelling reason to run `greenlight` *even if* their upstream CI is already fast.
+- [x] **Typed declarative YAML rules** (`subtype-of`, `type-is`, `resolves-to`, `receiver-subtype`, `extends`, `annotated-with`, `in-composable`) in `src/custom/mod.rs` and `greenlight test-rules`.
+- [x] **Fast PSI dispatch in `src/rulesrc/psi/visit.rs`** (cached delegation tables, integer node IDs, leaf fast-path).
+- [ ] **Remaining:** Compiling `src/rulesrc/` Kotlin AST rules to a bytecode IR and expanding corpus acceptance beyond 52.3% (170/325).
 
-### E2.4 First-class AI coding-agent workflow (`--format agent` / `greenlight mcp`)
+### E2.6 Explicit per-rule maturity tiers & `v1.0` contract — **PARTIAL (maturity & contract complete; pre-1.0 version)**
 
-- [x] Added token-efficient `--format agent` output (`src/report.rs`: grouped by file, deduplicated, trimmed source snippets, autofix tags, remediation hints, trailing `SUMMARY`) and a zero-dependency built-in MCP JSON-RPC 2.0 server (`greenlight mcp`, `src/mcp.rs`) exposing `greenlight_check`, `greenlight_fix`, `greenlight_explain`, and `greenlight_rules`.
-
-**Why this exceeds upstream:** Coding agents run edit-verify loops 20–50× per task. A 25–50 s Gradle/JVM check breaks agent iteration; a 150 ms zero-dep check lets agents self-correct style, detekt, compose, and lint violations on every edit.
-
-### E2.5 Zero-JVM custom rules that are fast and easy to write
-
-- [x] **Typed declarative YAML rules** — extended `src/custom/mod.rs` and `docs/CUSTOM-RULES.md` with second-pass `Sem`-backed predicates (`subtype-of`, `type-is`, `resolves-to`, `receiver-subtype`, `extends`, `annotated-with`, `in-composable`), keeping syntax-only packs zero-overhead and supported directly in `greenlight test-rules`.
-- [x] **Optimize `src/rulesrc/`** — cached `default_accepts_children` delegation tables, replaced per-node string comparisons with precomputed integer IDs, and added leaf fast-path skipping in `src/rulesrc/psi/visit.rs`.
-
-**Why this exceeds upstream:** Teams write and execute custom org rules in milliseconds without maintaining custom Gradle plugin JARs or fighting K2/UAST API churn on every AGP/detekt upgrade.
-
-### E2.6 Explicit per-rule maturity tiers & a `v1.0` contract for the proven core
-
-- [x] Exposed `maturity` (`stable` / `beta`) per rule in `greenlight rules --json`, `greenlight rules --maturity stable|beta`, and `greenlight explain`.
-- [x] Documented the `stable` vs. `beta` tier definitions and `v1.0` core stability contract in [`docs/STABILITY.md`](STABILITY.md).
-
-**Why this matters:** Removes the biggest organizational adoption objection ("pre-1.0, moving target") by drawing a crisp, honest line between 100%-exact core checks and best-effort typed lint checks.
+- [x] Audit-backed `maturity` (`stable` / `beta` / `unported`) exposed in `rules --json`, `rules --maturity`, and `explain`, aligned with [`docs/STABILITY.md`](STABILITY.md): non-heuristic `Origin::Greenlight` rules report `stable`, while typed upstream checks, heuristic own rules, and syntactic `lint` checks with tracked `gap-*` fixtures or `LintImpl*` checks report `beta`.
+- [ ] **Remaining:** Cutting `v1.0.0` once remaining external scorecard verification and plugin CI packaging are complete.
 
 ---
 
-## 4. Explicit Non-Goals (Avoid Low-ROI Traps)
+## 4. Explicit Non-Goals
 
-- **No `.java` source parser or general Groovy evaluator.** High maintenance cost for shrinking legacy codebases. Instead, report skipped `.java`/Groovy files loudly in `--stats` and keep upstream Gradle `lint` authoritative for mixed-Java modules.
-- **No network or Play SDK Index lookups in the offline `check` hot path.** Keep `greenlight check` deterministic and offline; if dependency/SDK-policy checks are ever added, isolate them in a separate `greenlight audit` subcommand.
-- **No embedded JVM / arbitrary third-party `lint.jar` execution inside Rust.** Keep `[import]` for exotic JVM/bytecode detectors and win the common 80% via declarative typed YAML rules + fast `src/rulesrc/`.
-
----
-
-## 5. Recommended Execution Order
-
-| Phase | Items | Primary Outcome |
-|---|---|---|
-| **Phase A — Quick Trust & Correctness Wins** | P1.4 (`fix --include`, wrapping diffs, Windows), P1.5 (`--no-types`, `detekt 1.23`, loud `--stats`, doc-count CI check), P1.3 (safe `--lint-handoff` default + public OSS scorecard) | Unblocks mixed-OS teams, eliminates formatter & CLI surprises, establishes verifiable public proof |
-| **Phase B — Lint Recall & Zero-Friction Model** | P1.1 (4 resolver recall cliffs), P1.2 (piggybacked `.greenlight/model`, Isolated Projects, per-module/variant classpaths), P1.3 (finish remaining adversarial lint audits) | Closes the gap on Android `lint` and typed `detekt`, eliminates the 3–8 min CI model tax, unlocks KMP |
-| **Phase C — Exceed Upstream** | E2.1 (`greenlight lsp` + thin Android Studio plugin), E2.2 (remaining ~26 `lint` auto-fixes), E2.3 (`Origin::Greenlight` rules), E2.4 (`--format agent` / MCP), E2.5 (typed YAML + fast `rulesrc`), E2.6 (maturity tiers + `v1.0` core) | Shifts `greenlight` from "fast substitute" to strictly better developer, IDE, and agent experience |
+- **No `.java` source parser or general Groovy evaluator.** Report skipped `.java`/Groovy files loudly in `--stats` and keep upstream Gradle `lint` authoritative for mixed-Java modules.
+- **No network or Play SDK Index lookups in the offline `check` hot path.**
+- **No embedded JVM / arbitrary third-party `lint.jar` execution inside Rust.**

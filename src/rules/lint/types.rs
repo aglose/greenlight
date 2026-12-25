@@ -665,7 +665,16 @@ fn literal_depth(f: &KtFile, e: u32, depth: u8) -> AnnValue {
             Some(s) if text.starts_with("\"\"\"") => AnnValue::Str(String::from_utf8_lossy(s).into()),
             Some(s) if !s.contains(&b'\\') => AnnValue::Str(String::from_utf8_lossy(s).into()),
             Some(s) => std::str::from_utf8(s).ok().and_then(unescape_kotlin_str).map_or_else(as_text, |u| AnnValue::Str(u.into())),
-            None => as_text(),
+            None => {
+                // Plain string with Kotlin escape sequences (`\"`, `\n`, `\uXXXX`, etc.) and no
+                // `$` interpolation entries: decode directly from the quoted source text.
+                let plain_or_escape = f.tree.children(e).all(|c| matches!(f.tree.k(c), K::LiteralStringEntry | K::EscapeStringEntry));
+                if plain_or_escape && text.starts_with('"') && !text.starts_with("\"\"\"") && text.ends_with('"') && text.len() >= 2 {
+                    unescape_kotlin_str(&text[1..text.len() - 1]).map_or_else(as_text, |u| AnnValue::Str(u.into()))
+                } else {
+                    as_text()
+                }
+            }
         },
         K::Binary if depth < 8 && f.op(e).is_some_and(|op| op.kind == crate::kotlin::T::Plus) => {
             let mut kids = f.tree.children(e).filter(|&c| f.tree.k(c) != K::OperationRef);

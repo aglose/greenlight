@@ -69,29 +69,57 @@ measure_tool() {
     cmd+=("${EXTRA_ARGS[@]}")
   fi
 
+  for r in "${reports[@]}"; do
+    # Verify non-glob report paths exist up front so missing reports fail loudly instead of 0/0/0.
+    if [[ "$r" != *"*"* && "$r" != *"?"* && ! -e "$r" ]]; then
+      echo "scorecard.sh: report not found: $r" >&2
+      return 2
+    fi
+  done
+
   local tmp_out tmp_time
   tmp_out=$(mktemp)
   tmp_time=$(mktemp)
 
-  local t0 t1 wall_ms rss_kb=0
+  local t0 t1 wall_ms rss_kb=0 rc=0
   t0=$(python3 -c 'import time; print(int(time.perf_counter()*1000))')
   if [ "$(uname -s)" = "Darwin" ]; then
-    /usr/bin/time -l "${cmd[@]}" >"$tmp_out" 2>"$tmp_time" || true
+    set +e
+    /usr/bin/time -l "${cmd[@]}" >"$tmp_out" 2>"$tmp_time"
+    rc=$?
+    set -e
     rss_kb=$(awk '/maximum resident set size/ { printf "%d", $1 / 1024 }' "$tmp_time" 2>/dev/null || echo 0)
   else
-    /usr/bin/time -v "${cmd[@]}" >"$tmp_out" 2>"$tmp_time" || true
+    set +e
+    /usr/bin/time -v "${cmd[@]}" >"$tmp_out" 2>"$tmp_time"
+    rc=$?
+    set -e
     rss_kb=$(awk -F: '/Maximum resident set size/ { gsub(/ /, "", $2); print $2 }' "$tmp_time" 2>/dev/null || echo 0)
   fi
   t1=$(python3 -c 'import time; print(int(time.perf_counter()*1000))')
   wall_ms=$((t1 - t0))
+
+  # `greenlight parity` exits 0 (exact parity) or 1 (parity diff); exit >= 2 is a fatal error.
+  if [ "$rc" -ge 2 ]; then
+    echo "scorecard.sh: greenlight parity ($tool) failed with exit code $rc:" >&2
+    cat "$tmp_time" >&2
+    rm -f "$tmp_out" "$tmp_time"
+    return "$rc"
+  fi
 
   python3 - "$NAME" "$tool" "$wall_ms" "$rss_kb" "$tmp_out" <<'PY'
 import json, sys
 
 name, tool, wall_ms, rss_kb, path = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 raw = open(path, "r", encoding="utf-8", errors="replace").read().strip()
-data = json.loads(raw) if raw.startswith("{") else {}
+if not raw.startswith("{"):
+    sys.stderr.write(f"scorecard.sh: parity ({tool}) did not produce JSON output\n")
+    sys.exit(2)
+data = json.loads(raw)
 s = data.get("summary", data)
+if "matched" not in s and "both" not in s:
+    sys.stderr.write(f"scorecard.sh: parity ({tool}) JSON missing summary counts\n")
+    sys.exit(2)
 matched = int(s.get("matched", s.get("both", 0)))
 missed = int(s.get("missed", 0))
 extra = int(s.get("extra", 0))
@@ -114,7 +142,9 @@ row = {
 print(f"| {name} | {tool} | {matched} | {missed} | {extra} | {precision:.2f}% | {recall:.2f}% | {wall_ms} ms | {rss_mb:.1f} MB |")
 print("JSON:" + json.dumps(row), file=sys.stderr)
 PY
+  local py_rc=$?
   rm -f "$tmp_out" "$tmp_time"
+  return "$py_rc"
 }
 
 echo "| Project | Tool | Matched | Missed | Extra | Precision | Recall | Wall | Peak RSS |"

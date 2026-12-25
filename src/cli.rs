@@ -283,27 +283,33 @@ Options:
 Usage: greenlight fix [ROOT|PATH...] [options]
        greenlight fix --lint [ROOT|PATH...] [options]
        greenlight fix --greenlight [ROOT|PATH...] [options]
+       greenlight fix --all [ROOT|PATH...] [options]
 
 Format the Kotlin files under ROOT (or the files and directories given, or those changed, staged
 or listed) with ktlint's standard fixers, as each file's .editorconfig says.
 
-With --lint, apply instead the safe quick fixes of the Android lint checks greenlight has them for,
+With --lint, apply the safe quick fixes of the Android lint checks greenlight has them for,
 writing what `lint --apply-suggestions --check` with the same issues writes, byte for byte:
 DisableBaselineAlignment, UnsupportedChromeOsHardware, UnsupportedTvHardware, EllipsizeMaxLines,
-WearBackNavigation, RtlHardcoded (redundant), GridLayout, WrongCommentType, and
-UnnecessaryArrayInit. Only the findings `greenlight check` would report are fixed (not those
-suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held by the
-baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
+WearBackNavigation, RtlHardcoded (redundant), GridLayout, WrongCommentType, UnnecessaryArrayInit,
+AppLinkWarning, and UnusedQuantity. Only the findings `greenlight check` would report are fixed
+(not those suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held
+by the baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
 
-With --greenlight, apply instead the fixes of greenlight's own rules whose fix is safe (`greenlight
-explain RULE` says `autofix: safe`): MappedNullFiltering. Only the rules greenlight.toml turns on
-run ([greenlight.<set>] enabled = true), and only the findings `check` would report are fixed. A
-finding's edits are made together or not at all; one that overlaps another's waits for the next
-run. Files with \r\n line ends are left alone (with a note). Run `fix` afterwards to reformat.
+With --greenlight, apply the safe fixes of greenlight's own rules (`greenlight explain RULE` says
+`autofix: safe`, across all four sets: algorithms, collections, compose-performance, and leaks).
+Only the rules greenlight.toml turns on run ([greenlight.<set>] enabled = true), and only the
+findings `check` would report are fixed. A finding's edits are made together or not at all; one
+that overlaps another's waits for the next run. Files with \r\n line ends are left alone (with a
+note).
+
+--lint and --greenlight may be combined; --all runs --lint, --greenlight, and ktlint formatting in
+one command (lint and own-rule rewrites first, ktlint formatting last).
 
 Options:
-  --lint                 Apply lint's safe quick fixes instead of ktlint's formatting
-  --greenlight           Apply the safe fixes of greenlight's own rules instead
+  --lint                 Apply Android lint's safe quick fixes
+  --greenlight           Apply the safe fixes of greenlight's own rules
+  --all                  Run --lint, --greenlight, and ktlint formatting together in one pass
   --dry-run              Change nothing; list the files that would change (exit 1 if any)
   --include GLOB         Format only files matching (may repeat)
   --exclude GLOB         Skip files matching (may repeat)
@@ -932,9 +938,15 @@ fn build_config(a: &Args, root: &Path) -> Result<Config, String> {
         // Over `[types] require-model = true` too: a quick local run of a strict project.
         cfg.types_enabled = false;
         cfg.require_model = false;
+        // Without an explicit `[detekt] type-resolution` or `--detekt-type-resolution`, match
+        // plain `./gradlew detekt` by skipping detekt's type-resolution-only rules too.
+        if a.detekt_type_resolution.is_none() && !cfg.detekt_type_resolution_set {
+            cfg.detekt_type_resolution = crate::config::DetektTypeResolution::Off;
+        }
     }
     if let Some(mode) = a.detekt_type_resolution {
         cfg.detekt_type_resolution = mode;
+        cfg.detekt_type_resolution_set = true;
     }
     if a.require_model {
         cfg.require_model = true;
@@ -986,6 +998,27 @@ fn build_config(a: &Args, root: &Path) -> Result<Config, String> {
 
 thread_local! {
     static CAPTURE_OUT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static CAPTURE_ERR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+fn capture_err(text: &str) -> bool {
+    CAPTURE_ERR.with(|cell| {
+        if let Some(buf) = cell.borrow_mut().as_mut() {
+            if !buf.is_empty() && !buf.ends_with('\n') {
+                buf.push('\n');
+            }
+            buf.push_str(text);
+            true
+        } else {
+            false
+        }
+    })
+}
+
+fn write_stderr_line(text: &str) {
+    if !capture_err(text) {
+        eprintln!("{text}");
+    }
 }
 
 fn write_stdout(text: &str) -> Result<(), String> {
@@ -1286,6 +1319,23 @@ fn cmd_check(a: &Args, write_baseline: bool) -> Result<i32, String> {
     if engine.cfg.require_model && engine.cfg.model.is_none() {
         // A model that is absent, unreadable or older than the build files is never attached.
         return Err(format!("--require-model: {}", crate::model::problem(&engine.cfg.root)));
+    }
+    if (engine.cfg.variant.is_some() || engine.cfg.build_type.is_some()) && engine.cfg.model.is_none() {
+        engine.cfg.warnings.push("--variant / --build-type has no effect without `.greenlight/model` (run `greenlight model` first)".into());
+    }
+    if !engine.cfg.types_enabled && engine.cfg.detekt_type_resolution == crate::config::DetektTypeResolution::Full && !a.quiet && !a.stats {
+        let extra: usize = engine
+            .metas
+            .iter()
+            .zip(&engine.states)
+            .filter(|(m, st)| st.active && m.origin == Origin::Detekt && engine.cfg.detekt_version.runs_only_with_types(m.id))
+            .count();
+        if extra > 0 {
+            engine.cfg.warnings.push(format!(
+                "{extra} detekt {} marked type-resolution-only still ran syntactically (pass --detekt-type-resolution off or set [detekt] type-resolution = \"off\" to match plain `./gradlew detekt`)",
+                if extra == 1 { "rule" } else { "rules" },
+            ));
+        }
     }
     if let (true, Some(why)) = (engine.cfg.require_model, &model_incomplete) {
         return Err(format!("--require-model: {why}"));
@@ -1643,18 +1693,65 @@ fn rule_infos(a: &Args) -> Result<Vec<RuleInfo>, String> {
         .collect())
 }
 
+/// Syntactic Android lint checks that have known `gap-*` fixtures or unreviewed `LintImpl*`
+/// heuristics, so they report `maturity: "beta"` rather than `stable` until gaps are closed.
+const LINT_KNOWN_GAP_IDS: &[&str] = &[
+    "BomWithoutPlatform",
+    "CoreLibDesugaringV1",
+    "DefaultLocale",
+    "ExpiredTargetSdkVersion",
+    "ExportedReceiver",
+    "ExportedService",
+    "FragmentGradleConfiguration",
+    "GradleDeprecatedConfiguration",
+    "GradleDynamicVersion",
+    "InstantAppDeprecation",
+    "KtxExtensionAvailable",
+    "LifecycleAnnotationProcessorWithJava8",
+    "LintError",
+    "LintImplTextFormat",
+    "MissingClass",
+    "MissingKeepAnnotationPlugin",
+    "ObsoleteSdkInt",
+    "OldTargetApi",
+    "PackagedPrivateKey",
+    "RecyclerView",
+    "RtlHardcoded",
+    "SimilarGradleDependency",
+    "StartActivityAndCollapseDeprecated",
+    "UseOfBundledGooglePlayServices",
+    "UseTomlInstead",
+    "ViewConstructor",
+    "WearWidgetDuplicateContainerType",
+    "WearWidgetMissingProviderConfigCategory",
+    "WearWidgetUnrecognizedContainerType",
+    "WearWidgetUnsupportedContainerType",
+    "WorldReadableFiles",
+    "WorldWriteableFiles",
+    "WrongSdkInt",
+];
+
 impl RuleInfo {
-    /// Maturity tier (`docs/STABILITY.md`): `stable` for deterministic syntax/formatting rules
-    /// and deterministic `Origin::Greenlight` rules; `beta` for typed/classpath-dependent rules
-    /// and heuristic `Origin::Greenlight` rules; `unported` when not implemented.
+    /// Maturity tier (`docs/STABILITY.md`):
+    /// - `unported` when not implemented;
+    /// - `Origin::Greenlight`: `stable` when non-heuristic, `beta` when heuristic;
+    /// - typed/classpath-dependent upstream rules: `beta`;
+    /// - syntactic `Origin::Lint` checks with known `gap-*` fixtures or `LintImpl*` checks: `beta`;
+    /// - all other deterministic syntax/formatting rules (`ktlint`, untyped `detekt`/`compose-rules`,
+    ///   and clean syntactic `lint` checks): `stable`.
     fn maturity(&self) -> &'static str {
         if !self.implemented {
             return "unported";
         }
+        if let Some(r) = crate::rules::own::remedy(self.meta) {
+            return if r.heuristic { "beta" } else { "stable" };
+        }
         if self.typed == Some(true) || self.classpath_only {
             return "beta";
         }
-        if crate::rules::own::remedy(self.meta).is_some_and(|r| r.heuristic) {
+        if self.meta.origin == Origin::Lint
+            && (LINT_KNOWN_GAP_IDS.contains(&self.meta.id) || self.meta.id.starts_with("LintImpl"))
+        {
             return "beta";
         }
         "stable"
@@ -2552,8 +2649,36 @@ fn collect_kt_files(skipped: &crate::skipped::Skipped, path: &Path, rel: &str, o
 }
 
 fn cmd_fix(a: &Args) -> Result<i32, String> {
-    if a.lint_fix && a.own_fix {
-        return Err("fix takes --lint or --greenlight, not both: run one, then the other".into());
+    if a.all || (a.lint_fix && a.own_fix) {
+        if !a.only.is_empty() {
+            return Err("--only cannot be combined with --all or both --lint and --greenlight: pass one fixer mode with --only".into());
+        }
+        let mut status = 0;
+        let run_lint = a.all || a.lint_fix;
+        let run_own = a.all || a.own_fix;
+        let run_ktlint = a.all;
+        if run_lint {
+            let c = cmd_fix_lint(a)?;
+            if c == 2 {
+                return Ok(2);
+            }
+            status = status.max(c);
+        }
+        if run_own {
+            let c = cmd_fix_own(a)?;
+            if c == 2 {
+                return Ok(2);
+            }
+            status = status.max(c);
+        }
+        if run_ktlint {
+            let c = cmd_fix_ktlint(a)?;
+            if c == 2 {
+                return Ok(2);
+            }
+            status = status.max(c);
+        }
+        return Ok(status);
     }
     if a.lint_fix {
         return cmd_fix_lint(a);
@@ -2561,6 +2686,10 @@ fn cmd_fix(a: &Args) -> Result<i32, String> {
     if a.own_fix {
         return cmd_fix_own(a);
     }
+    cmd_fix_ktlint(a)
+}
+
+fn cmd_fix_ktlint(a: &Args) -> Result<i32, String> {
     let t0 = Instant::now();
     let scope = crate::targets::resolve(a.explicit_root.as_deref(), &a.rest, &a.sources)?;
     let mut files = Vec::new();
@@ -3010,7 +3139,7 @@ fn cmd_init(a: &Args) -> Result<i32, String> {
 /// assert_eq!(greenlight::cli::run(args(&["greenlight", "--version"])), 0);
 /// assert_eq!(greenlight::cli::run(args(&["greenlight", "no-such-command"])), 2);
 /// ```
-/// Run a `greenlight` command in-process, capturing its standard output (used by `greenlight mcp`).
+/// Run a `greenlight` command in-process, capturing its standard output and error messages (used by `greenlight mcp`).
 pub(crate) fn run_capture(argv: Vec<String>) -> Result<(i32, String), String> {
     struct Guard;
     impl Drop for Guard {
@@ -3018,14 +3147,24 @@ pub(crate) fn run_capture(argv: Vec<String>) -> Result<(i32, String), String> {
             CAPTURE_OUT.with(|c| {
                 *c.borrow_mut() = None;
             });
+            CAPTURE_ERR.with(|c| {
+                *c.borrow_mut() = None;
+            });
         }
     }
     CAPTURE_OUT.with(|c| {
         *c.borrow_mut() = Some(String::new());
     });
+    CAPTURE_ERR.with(|c| {
+        *c.borrow_mut() = Some(String::new());
+    });
     let _guard = Guard;
     let code = run(argv);
     let out = CAPTURE_OUT.with(|c| c.borrow_mut().take().unwrap_or_default());
+    let err = CAPTURE_ERR.with(|c| c.borrow_mut().take().unwrap_or_default());
+    if code == 2 && out.is_empty() && !err.is_empty() {
+        return Ok((code, err));
+    }
     Ok((code, out))
 }
 
@@ -3072,18 +3211,18 @@ pub fn run(argv: Vec<String>) -> i32 {
         _ => {}
     }
     let Some(help) = command_help(&cmd) else {
-        eprintln!("greenlight: unknown command `{cmd}`; try `greenlight help`");
+        write_stderr_line(&format!("greenlight: unknown command `{cmd}`; try `greenlight help`"));
         return 2;
     };
     // `COMMAND --help` anywhere among the arguments (Gradle's go after `--` only for `model`).
     if args[1..].iter().any(|a| a == "--help" || a == "-h") {
-        print!("{help}");
+        let _ = write_stdout(help);
         return 0;
     }
     let parsed = match only_options_of(&cmd, &args[1..]).and_then(|()| parse_args(&args[1..])) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("greenlight: {e}; see `greenlight {cmd} --help`");
+            write_stderr_line(&format!("greenlight: {e}; see `greenlight {cmd} --help`"));
             return 2;
         }
     };
@@ -3111,7 +3250,7 @@ pub fn run(argv: Vec<String>) -> i32 {
         Ok(1) if parsed.exit_zero => 0,
         Ok(code) => code,
         Err(e) => {
-            eprintln!("greenlight: {e}");
+            write_stderr_line(&format!("greenlight: {e}"));
             2
         }
     }

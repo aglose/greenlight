@@ -122,6 +122,11 @@ fn rule_active(props: &Props, only: &[String], id: &str) -> bool {
 /// A rule's fixer: the edits that correct what the rule reports in a file.
 type Fixer = fn(&KtFile, &Props, &Suppressions, &mut Vec<Edit>);
 
+/// Whether ktlint rule `id` (with or without its `standard:` prefix) has an auto-fixer in greenlight.
+pub fn has_fixer(id: &str) -> bool {
+    FIXERS.iter().any(|(fid, _)| *fid == id || fid.strip_prefix("standard:") == Some(id))
+}
+
 /// Every fixer, by rule id (in the order of the ids).
 const FIXERS: &[(&str, Fixer)] = &[
     ("standard:annotation", |f, p, s, e| super::fix_wrapping::fix_annotation(f, p, s, e)),

@@ -27,6 +27,11 @@ pub enum Fix {
     /// `value` `None` is `fix().unset(...)`. The value is a constant without characters XML
     /// escapes in an attribute.
     SetAttribute { uri: Option<&'static [u8]>, name: &'static str, value: Option<&'static str> },
+    /// `SetAttribute` gated on the finding's message containing `needle` (`AppLinkWarning`).
+    SetAttributeIfMsgContains { needle: &'static str, uri: Option<&'static [u8]>, name: &'static str, value: Option<&'static str> },
+    /// Delete child `<item quantity="...">` elements of `<plurals>` whose quantities are listed in
+    /// the `UnusedQuantity` finding message.
+    DeleteUnusedPluralItems,
     /// Composite: set `(uri, name, value)` on the element owning the reported attribute, and unset
     /// the reported attribute (`EllipsizeMaxLines`).
     SetAndUnsetReported { uri: Option<&'static [u8]>, name: &'static str, value: &'static str },
@@ -68,6 +73,18 @@ pub static FIXES: &[(&str, Fix)] = &[
     ("WrongCommentType", Fix::KotlinBlockCommentToKdoc),
     // ArrayInitDetector: delete the unnecessary zero-init lambda.
     ("UnnecessaryArrayInit", Fix::KotlinDeleteInitLambda),
+    // AppLinksValidDetector: `fix().set(ANDROID_URI, "autoVerify", "true").autoFix()`.
+    (
+        "AppLinkWarning",
+        Fix::SetAttributeIfMsgContains {
+            needle: "missing the `autoVerify` attribute",
+            uri: Some(ANDROID_URI),
+            name: "autoVerify",
+            value: Some("true"),
+        },
+    ),
+    // PluralsDetector: `fix().name("Remove unused quantities").composite(deletions).autoFix()`.
+    ("UnusedQuantity", Fix::DeleteUnusedPluralItems),
 ];
 
 /// The fix lint applies to a finding of this issue, if greenlight has it.
@@ -141,6 +158,48 @@ fn fix_xml_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> 
                     continue;
                 }
             }
+            Fix::SetAttributeIfMsgContains { needle, uri, name, value } => {
+                if !msg.contains(needle) {
+                    continue;
+                }
+                let Some(e) = elem_at(&doc, off).or_else(|| elem_containing_attr(&doc, off)) else {
+                    continue;
+                };
+                if !set_attribute(&f, e, uri, name, value, &mut root_ns, &mut edits)? {
+                    continue;
+                }
+            }
+            Fix::DeleteUnusedPluralItems => {
+                let Some(e) = elem_at(&doc, off) else {
+                    continue;
+                };
+                // Message format: `... the following quantities are not relevant: \`one\`, \`two\``
+                let Some((_, tail)) = msg.split_once("not relevant:") else {
+                    continue;
+                };
+                let unused: Vec<&str> = tail.split('`').skip(1).step_by(2).collect();
+                if unused.is_empty() {
+                    continue;
+                }
+                for child in f.children(e) {
+                    if f.name(child) != b"item" {
+                        continue;
+                    }
+                    let Some(q) = f.attr(child, b"quantity") else {
+                        continue;
+                    };
+                    let qv = f.value(q);
+                    let Ok(q_str) = std::str::from_utf8(&qv) else {
+                        continue;
+                    };
+                    if !unused.contains(&q_str) {
+                        continue;
+                    }
+                    let el = doc.elems[child as usize];
+                    let (start, end) = delete_element_range(&buf, skip, el.start as usize, el.close_end as usize);
+                    edits.push(Edit { start, end, text: String::new() });
+                }
+            }
             Fix::SetAndUnsetReported { uri, name, value } => {
                 let Some((e, attr_local)) = attr_at(&f, off) else {
                     continue;
@@ -153,25 +212,7 @@ fn fix_xml_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> 
                     continue;
                 };
                 let el = doc.elems[e as usize];
-                let (mut start, mut end) = (el.start as usize, el.close_end as usize);
-                // If the element is alone on its line, remove the whole line (leading indent +
-                // trailing newline), matching `LintFixPerformer`'s blank-line cleanup.
-                let mut line_start = start;
-                while line_start > skip && matches!(buf[line_start - 1], b' ' | b'\t') {
-                    line_start -= 1;
-                }
-                let at_bol = line_start == skip || buf[line_start - 1] == b'\n';
-                let mut line_end = end;
-                while line_end < buf.len() && matches!(buf[line_end], b' ' | b'\t') {
-                    line_end += 1;
-                }
-                if at_bol && line_end < buf.len() && buf[line_end] == b'\r' && buf.get(line_end + 1) == Some(&b'\n') {
-                    start = line_start;
-                    end = line_end + 2;
-                } else if at_bol && line_end < buf.len() && buf[line_end] == b'\n' {
-                    start = line_start;
-                    end = line_end + 1;
-                }
+                let (start, end) = delete_element_range(&buf, skip, el.start as usize, el.close_end as usize);
                 edits.push(Edit { start, end, text: String::new() });
             }
             Fix::UnsetReportedIfMsgContains { needle } => {
@@ -208,6 +249,28 @@ fn fix_xml_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> 
         return None;
     }
     Some(Fixed { output: out, edits: edits.len() })
+}
+
+/// Compute the byte range to delete for an XML element, removing its whole line (leading indent +
+/// trailing newline) when alone on its line, matching `LintFixPerformer`'s blank-line cleanup.
+fn delete_element_range(buf: &[u8], skip: usize, mut start: usize, mut end: usize) -> (usize, usize) {
+    let mut line_start = start;
+    while line_start > skip && matches!(buf[line_start - 1], b' ' | b'\t') {
+        line_start -= 1;
+    }
+    let at_bol = line_start == skip || buf[line_start - 1] == b'\n';
+    let mut line_end = end;
+    while line_end < buf.len() && matches!(buf[line_end], b' ' | b'\t') {
+        line_end += 1;
+    }
+    if at_bol && line_end < buf.len() && buf[line_end] == b'\r' && buf.get(line_end + 1) == Some(&b'\n') {
+        start = line_start;
+        end = line_end + 2;
+    } else if at_bol && line_end < buf.len() && buf[line_end] == b'\n' {
+        start = line_start;
+        end = line_end + 1;
+    }
+    (start, end)
 }
 
 fn fix_kotlin_file(path: &str, buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> Option<Fixed> {

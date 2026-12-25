@@ -2124,14 +2124,37 @@ impl<'a> Sem<'a> {
     }
 
     /// The callables of a package's entry as seen from `fs`: another file's private
-    /// declarations are not.
+    /// declarations are not. For KMP `expect`/`actual` pairs across distinct KMP source sets
+    /// (`commonMain`/`commonTest` + platform `*Main`/`*Test`), keep the `expect` declaration so
+    /// sibling targets' `actual`s do not duplicate the signature and create ambiguity.
     fn hit_callables(&mut self, fs: &FileStub, h: &PkgHit, out: &mut Vec<Arc<Sig>>) {
+        let mut has_kmp_expect = false;
+        let mut all_kmp_actuals_valid = true;
         for &id in &h.proj {
             let d = self.w.decl(id);
             if d.flags & flag::PRIVATE != 0 && self.w.files[id.0 as usize].file != fs.file {
                 continue;
             }
             if !self.w.can_see_file(fs.file, id.0) {
+                continue;
+            }
+            let ss = &*self.w.files[id.0 as usize].source_set;
+            if d.flags & flag::EXPECT != 0 && ss.starts_with("common") {
+                has_kmp_expect = true;
+            } else if d.flags & flag::ACTUAL != 0 && (ss.is_empty() || ss.starts_with("common") || !(ss.ends_with("Main") || ss.ends_with("Test"))) {
+                all_kmp_actuals_valid = false;
+            }
+        }
+        let dedup_kmp = has_kmp_expect && all_kmp_actuals_valid;
+        for &id in &h.proj {
+            let d = self.w.decl(id);
+            if d.flags & flag::PRIVATE != 0 && self.w.files[id.0 as usize].file != fs.file {
+                continue;
+            }
+            if !self.w.can_see_file(fs.file, id.0) {
+                continue;
+            }
+            if dedup_kmp && d.flags & flag::ACTUAL != 0 {
                 continue;
             }
             out.push(self.proj_sig(id));

@@ -4,14 +4,18 @@
     <vendor url="https://github.com/aglose/greenlight">greenlight</vendor>
     <description><![CDATA[
         Fast, zero-JVM diagnostics and auto-fixes for Kotlin and Android projects via
-        <code>greenlight lsp</code> (detekt, compose-rules, ktlint, Android lint, and greenlight rules).
+        <code>greenlight</code> (detekt, compose-rules, ktlint, Android lint, and greenlight rules).
+        Works in Android Studio, IntelliJ IDEA Community, and IntelliJ IDEA Ultimate.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
-    <depends>com.intellij.modules.ultimate</depends>
 
     <extensions defaultExtensionNs="com.intellij">
-        <platform.lsp.serverSupportProvider
-            implementation="dev.greenlight.intellij.GreenlightLspServerSupportProvider"/>
+        <externalAnnotator
+            language="kotlin"
+            implementationClass="dev.greenlight.intellij.GreenlightExternalAnnotator"/>
+        <externalAnnotator
+            language="XML"
+            implementationClass="dev.greenlight.intellij.GreenlightExternalAnnotator"/>
     </extensions>
 </idea-plugin>

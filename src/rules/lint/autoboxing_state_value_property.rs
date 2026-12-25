@@ -142,6 +142,11 @@ fn property(cx: &mut Typed, n: u32, name: &[u8]) -> Option<Arc<Sig>> {
     let sig = match tree.k(parent) {
         K::DotQualified | K::SafeQualified if tree.last_child(parent) == Some(n) => {
             let recv = tree.first_child(parent).filter(|&r| r != n)?;
+            let name_str = std::str::from_utf8(name).ok()?;
+            // `super.value` or `super<MutableIntState>.value`.
+            if tree.k(recv) == K::Super {
+                return super_property(cx, recv, name_str);
+            }
             let t = match cx.sem.qualifier(recv) {
                 Qual::Value => cx.sem.type_of(recv),
                 // An object's name is the object; a class's, an interface's or an enum's, its
@@ -168,10 +173,21 @@ fn property(cx: &mut Typed, n: u32, name: &[u8]) -> Option<Arc<Sig>> {
                 }
                 _ => return None,
             };
+            // Type parameter receiver (`fun <T : IntState> f(t: T) { t.value }`): resolve via bounds.
+            if let Ty::Param { name: tp_name, .. } = &t {
+                let bounds = cx.sem.type_param_bounds(recv, tp_name)?;
+                return property_from_types(cx, &bounds, name_str);
+            }
+            // Local variable initialized to an anonymous `object : MutableIntState { ... }`.
+            if matches!(t, Ty::Unknown) && tree.k(recv) == K::NameRef {
+                if let Some(supers) = local_object_supers(cx, recv) {
+                    return property_from_types(cx, &supers, name_str);
+                }
+            }
             if !matches!(t, Ty::Class { .. }) || delegates(cx, &t) {
                 return None;
             }
-            let (mems, complete) = cx.sem.members(&t, std::str::from_utf8(name).ok()?);
+            let (mems, complete) = cx.sem.members(&t, name_str);
             if !complete {
                 return None;
             }
@@ -216,6 +232,89 @@ fn preferred(cx: &mut Typed, sig: &Sig, access: Access) -> Option<Box<str>> {
             Some(AnnValue::Str(v)) => Some(v.clone()),
             _ => None,
         };
+    }
+    None
+}
+
+/// Resolve `super.name` or `super<T>.name` against the enclosing class/object's direct supertypes.
+fn super_property(cx: &mut Typed, super_node: u32, name: &str) -> Option<Arc<Sig>> {
+    let f = cx.f;
+    let tree = f.tree;
+    // Explicit `super<SuperType>`: resolve that type reference directly.
+    if let Some(tr) = tree.child(super_node, K::TypeReference) {
+        let t = cx.sem.type_of_ref(tr);
+        return property_from_types(cx, &[t], name);
+    }
+    // Unqualified `super`: inspect the enclosing class or object declaration's supertypes.
+    let mut cur = tree.parent_of(super_node);
+    while let Some(a) = cur {
+        if matches!(tree.k(a), K::Class | K::ObjectDeclaration) {
+            // Skip delegated supertypes (consistent with `delegates`).
+            if tree.child(a, K::SuperTypeList).is_some_and(|l| tree.children(l).any(|e| tree.k(e) == K::DelegatedSuperTypeEntry)) {
+                return None;
+            }
+            let (supers, complete) = cx.sem.node_supers(a);
+            if !complete {
+                return None;
+            }
+            return property_from_types(cx, &supers, name);
+        }
+        cur = tree.parent_of(a);
+    }
+    None
+}
+
+/// Resolve a non-delegating property `name` across a list of candidate supertypes/bounds; returns
+/// `Some(sig)` when every type in `types` that declares `name` agrees on a valid property.
+fn property_from_types(cx: &mut Typed, types: &[Ty], name: &str) -> Option<Arc<Sig>> {
+    let mut found: Option<Arc<Sig>> = None;
+    for t in types {
+        if !matches!(t, Ty::Class { .. }) || delegates(cx, t) {
+            return None;
+        }
+        let (mems, complete) = cx.sem.members(t, name);
+        if !complete {
+            return None;
+        }
+        if let Some(m) = mems.into_iter().find(|m| m.sig.kind == SigKind::Prop && m.sig.recv.is_none() && m.sig.flags & flag::STATIC == 0) {
+            match &found {
+                None => found = Some(m.sig),
+                Some(prev) if prev.owner == m.sig.owner && prev.name == m.sig.name => {}
+                Some(_) => return None,
+            }
+        }
+    }
+    found
+}
+
+/// If `recv` names a local `val` initialized to an anonymous `object : Super { ... }` without
+/// delegation, return that anonymous object's declared supertypes.
+fn local_object_supers(cx: &mut Typed, recv: u32) -> Option<Vec<Ty>> {
+    let f = cx.f;
+    let tree = f.tree;
+    let name = f.text(recv);
+    let mut cur = tree.parent_of(recv);
+    while let Some(a) = cur {
+        if tree.k(a) == K::Block {
+            for s in statements(f, a) {
+                if s >= recv {
+                    break;
+                }
+                if tree.k(s) == K::Property && f.name(s) == Some(name) && declared_type(f, s).is_none() {
+                    let init = deparenthesize(f, initializer(f, s)?);
+                    if tree.k(init) != K::ObjectLiteral {
+                        return None;
+                    }
+                    let decl = tree.child(init, K::ObjectDeclaration)?;
+                    if tree.child(decl, K::SuperTypeList).is_some_and(|l| tree.children(l).any(|e| tree.k(e) == K::DelegatedSuperTypeEntry)) {
+                        return None;
+                    }
+                    let (supers, complete) = cx.sem.node_supers(decl);
+                    return (complete && !supers.is_empty()).then_some(supers);
+                }
+            }
+        }
+        cur = tree.parent_of(a);
     }
     None
 }

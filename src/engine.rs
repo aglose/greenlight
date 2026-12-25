@@ -1998,7 +1998,7 @@ impl Engine {
         }
         let mut stats = Stats::default();
         stats.add(&w.stats, w.sink.facts.facts.len());
-        self.conclude(vec![sf], Vec::new(), false, w.findings, stats, vec![w.sink.facts], w.stubs, w.hidden, parsed)
+        self.conclude_inner(vec![sf], Vec::new(), false, w.findings, stats, vec![w.sink.facts], w.stubs, w.hidden, parsed, false)
     }
 
     /// Check a given list of files (as `discover` returns it).
@@ -2311,7 +2311,12 @@ impl Engine {
     /// Run the project checks, and put the findings in order. `hidden` are the files lint's model
     /// does not have (`lint_sees`).
     #[allow(clippy::too_many_arguments)]
-    fn conclude(&self, files: Vec<SourceFile>, modules: Vec<String>, has_version_catalog: bool, mut findings: Vec<Finding>, mut stats: Stats, mut fact_bufs: Vec<FactBuf>, stubs: Vec<crate::sem::stub::FileStub>, hidden: Vec<u32>, mut parsed: Vec<Option<ParsedKt>>) -> Run {
+    fn conclude(&self, files: Vec<SourceFile>, modules: Vec<String>, has_version_catalog: bool, findings: Vec<Finding>, stats: Stats, fact_bufs: Vec<FactBuf>, stubs: Vec<crate::sem::stub::FileStub>, hidden: Vec<u32>, parsed: Vec<Option<ParsedKt>>) -> Run {
+        self.conclude_inner(files, modules, has_version_catalog, findings, stats, fact_bufs, stubs, hidden, parsed, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn conclude_inner(&self, files: Vec<SourceFile>, modules: Vec<String>, has_version_catalog: bool, mut findings: Vec<Finding>, mut stats: Stats, mut fact_bufs: Vec<FactBuf>, stubs: Vec<crate::sem::stub::FileStub>, hidden: Vec<u32>, mut parsed: Vec<Option<ParsedKt>>, run_project_checks: bool) -> Run {
         let (run_detekt_sem, run_lint_sem) = self.active_sem_passes();
         let has_sem_files = files.iter().any(|f| {
             f.kind == FileKind::Kotlin
@@ -2365,7 +2370,7 @@ impl Engine {
         // for this and for the project checks.
         let lint_on = self.metas.iter().zip(&self.states).any(|(m, s)| s.active && m.origin == Origin::Lint);
         let filter_modules = lint_on && !modules.is_empty();
-        if !self.project_checks.is_empty() || filter_modules {
+        if run_project_checks && (!self.project_checks.is_empty() || filter_modules) {
             let mut project = Project::build(view, &modules, has_version_catalog, self.cfg.min_sdk, fact_bufs);
             project.min_sdk_known = self.cfg.min_sdk_known;
             project.root = self.cfg.root.clone();
@@ -2415,6 +2420,14 @@ impl Engine {
             }
         }
         let metas = self.metas.clone();
+        // Exclude Android lint findings on inactive variant source sets (e.g. `src/release` during
+        // a default debug run) whenever a model is attached, matching `lintDebug`.
+        if let Some(m) = self.cfg.model.as_deref() {
+            findings.retain(|f| {
+                metas[f.rule as usize].origin != Origin::Lint
+                    || !m.source_set_inactive_for_lint(&files[f.file as usize].rel, self.cfg.variant.as_deref(), self.cfg.build_type.as_deref())
+            });
+        }
         findings.sort_by(|a, b| {
             (a.file, a.line, a.col, metas[a.rule as usize].id, &a.msg).cmp(&(b.file, b.line, b.col, metas[b.rule as usize].id, &b.msg))
         });

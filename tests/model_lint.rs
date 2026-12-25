@@ -5042,3 +5042,143 @@ fn the_contents_of_libraries_are_judged_as_agp_lint_does() {
     }
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn kmp_expect_actual_resolves_without_unknown_collapse() {
+    let dir = temp_dir("kmp-expect-actual");
+    write_file(&dir, "settings.gradle.kts", "include(\":shared\", \":app\")\n");
+    write_file(&dir, "shared/build.gradle.kts", "plugins { kotlin(\"multiplatform\") }\n");
+    write_file(&dir, "app/build.gradle.kts", "plugins { kotlin(\"jvm\") }\n");
+    // Minimal kotlin.Deprecated stub so the test runs with zero external jars.
+    write_file(
+        &dir,
+        "shared/src/commonMain/kotlin/kotlin/Deprecated.kt",
+        "package kotlin\n\nenum class DeprecationLevel { WARNING, ERROR, HIDDEN }\nannotation class Deprecated(val message: String, val level: DeprecationLevel = DeprecationLevel.WARNING)\n",
+    );
+    write_file(
+        &dir,
+        "shared/src/commonMain/kotlin/p/Platform.kt",
+        "package p\n\nclass OldResult {\n    @Deprecated(\"use newPing\")\n    fun ping() {}\n}\n\nexpect class Platform() {\n    fun result(): OldResult\n}\n\nexpect fun platformHelper(): Platform\n",
+    );
+    write_file(
+        &dir,
+        "shared/src/androidMain/kotlin/p/Platform.android.kt",
+        "package p\n\nactual class Platform actual constructor() {\n    actual fun result(): OldResult = OldResult()\n}\n\nactual fun platformHelper(): Platform = Platform()\n",
+    );
+    write_file(
+        &dir,
+        "shared/src/iosMain/kotlin/p/Platform.ios.kt",
+        "package p\n\nactual class Platform actual constructor() {\n    actual fun result(): OldResult = OldResult()\n}\n\nactual fun platformHelper(): Platform = Platform()\n",
+    );
+    write_file(
+        &dir,
+        "shared/src/commonMain/kotlin/p/CommonUse.kt",
+        "package p\n\nfun useInCommon() { platformHelper().result().ping() }\n",
+    );
+    write_file(
+        &dir,
+        "app/src/main/kotlin/a/AppUse.kt",
+        "package a\n\nimport p.platformHelper\n\nfun useInApp() { platformHelper().result().ping() }\n",
+    );
+
+    // Minimal empty zip archive on classpath so detekt's typed pass runs with zero external jars.
+    let dummy_jar = dir.join("dummy.jar");
+    let mut eocd = [0u8; 22];
+    eocd[..4].copy_from_slice(b"PK\x05\x06");
+    std::fs::write(&dummy_jar, eocd).unwrap();
+
+    let mut cfg = Config::new(dir.clone());
+    cfg.lint_enabled = false;
+    cfg.ktlint_enabled = false;
+    cfg.classpath.push(dummy_jar);
+    cfg.only = vec!["Deprecation".into()];
+    let run = Engine::new(cfg).run();
+    let hits: Vec<(&str, u32)> = run.findings.iter().map(|f| (run.files[f.file as usize].rel.as_str(), f.line)).collect();
+    // Both `commonMain` and cross-module `:app` resolve `Platform` and `platformHelper()` via
+    // KMP `expect`/`actual` instead of collapsing to `Unknown`.
+    assert!(hits.iter().any(|&(rel, _)| rel.ends_with("CommonUse.kt")), "expected Deprecation in CommonUse.kt, got {hits:?}");
+    assert!(hits.iter().any(|&(rel, _)| rel.ends_with("AppUse.kt")), "expected Deprecation in AppUse.kt, got {hits:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn multi_variant_scoping_defaults_to_debug_and_honors_selectors() {
+    let dir = temp_dir("multi-variant-scoping");
+    write_file(&dir, "settings.gradle.kts", "include(\":app\")\n");
+    write_file(&dir, "app/build.gradle.kts", "plugins { id(\"com.android.application\") }\n");
+    write_file(&dir, "app/src/main/AndroidManifest.xml", "<manifest package=\"com.example.app\" />\n");
+    let bad_layout = concat!(
+        "<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n",
+        "    android:layout_width=\"match_parent\"\n",
+        "    android:layout_height=\"wrap_content\"\n",
+        "    android:orientation=\"horizontal\">\n",
+        "    <LinearLayout\n",
+        "        android:layout_width=\"0dp\"\n",
+        "        android:layout_height=\"wrap_content\"\n",
+        "        android:layout_weight=\"1\" />\n",
+        "</LinearLayout>\n",
+    );
+    write_file(&dir, "app/src/main/res/layout/main.xml", bad_layout);
+    write_file(&dir, "app/src/debug/res/layout/dbg.xml", bad_layout);
+    write_file(&dir, "app/src/release/res/layout/rel.xml", bad_layout);
+    write_file(&dir, "app/src/free/res/layout/free.xml", bad_layout);
+    write_file(&dir, "app/src/paid/res/layout/paid.xml", bad_layout);
+
+    let model = Arc::new(Model {
+        key: key::staleness_key(&dir),
+        modules: vec![Module {
+            path: ":app".into(),
+            dir: "app".into(),
+            kind: Some("app".into()),
+            source_dirs: vec![
+                SourceDir { set: "main".into(), kind: "res".into(), path: "app/src/main/res".into() },
+                SourceDir { set: "debug".into(), kind: "res".into(), path: "app/src/debug/res".into() },
+                SourceDir { set: "release".into(), kind: "res".into(), path: "app/src/release/res".into() },
+                SourceDir { set: "free".into(), kind: "res".into(), path: "app/src/free/res".into() },
+                SourceDir { set: "paid".into(), kind: "res".into(), path: "app/src/paid/res".into() },
+            ],
+            classpaths: vec![
+                ("freeDebugCompileClasspath".into(), vec![]),
+                ("paidDebugCompileClasspath".into(), vec![]),
+                ("freeReleaseCompileClasspath".into(), vec![]),
+                ("paidReleaseCompileClasspath".into(), vec![]),
+            ],
+            ..Module::default()
+        }],
+        ..Model::default()
+    });
+
+    let run_with = |variant: Option<&str>, build_type: Option<&str>| -> Vec<String> {
+        let mut cfg = Config::new(dir.clone());
+        cfg.detekt_enabled = false;
+        cfg.ktlint_enabled = false;
+        cfg.only = vec!["DisableBaselineAlignment".into()];
+        cfg.model = Some(model.clone());
+        cfg.variant = variant.map(str::to_string);
+        cfg.build_type = build_type.map(str::to_string);
+        let run = Engine::new(cfg).run();
+        let mut files: Vec<String> = run.findings.iter().map(|f| run.files[f.file as usize].rel.clone()).collect();
+        files.sort();
+        files
+    };
+
+    // 1. Default run (no --variant / --build-type): checks debug variants, excludes `src/release`.
+    let def = run_with(None, None);
+    assert!(def.iter().any(|p| p.ends_with("main.xml")), "{def:?}");
+    assert!(def.iter().any(|p| p.ends_with("dbg.xml")), "{def:?}");
+    assert!(!def.iter().any(|p| p.ends_with("rel.xml")), "default debug run must exclude src/release: {def:?}");
+
+    // 2. Explicit `--variant freeDebug`: excludes `src/paid` and `src/release`.
+    let free_dbg = run_with(Some("freeDebug"), None);
+    assert!(free_dbg.iter().any(|p| p.ends_with("free.xml")), "{free_dbg:?}");
+    assert!(free_dbg.iter().any(|p| p.ends_with("dbg.xml")), "{free_dbg:?}");
+    assert!(!free_dbg.iter().any(|p| p.ends_with("paid.xml")), "{free_dbg:?}");
+    assert!(!free_dbg.iter().any(|p| p.ends_with("rel.xml")), "{free_dbg:?}");
+
+    // 3. Explicit `--build-type release`: includes `src/release`, excludes `src/debug`.
+    let rel = run_with(None, Some("release"));
+    assert!(rel.iter().any(|p| p.ends_with("rel.xml")), "{rel:?}");
+    assert!(!rel.iter().any(|p| p.ends_with("dbg.xml")), "{rel:?}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

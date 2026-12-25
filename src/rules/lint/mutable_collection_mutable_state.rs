@@ -183,6 +183,27 @@ fn outer(f: &KtFile, mut e: u32) -> u32 {
                 if matches!(f.tree.k(g), K::If | K::When) { g } else { return e }
             }
             K::Binary if f.op_kind(p) == T::Elvis && f.tree.last_child(p) == Some(e) => p,
+            K::Return => {
+                // `return@remember mutableStateOf(...)`: step out to the labeled enclosing call.
+                let Some(lbl) = f.tree.child(p, K::LabelQualifier) else { return e };
+                let label = f.text(lbl).strip_prefix(b"@").unwrap_or(f.text(lbl));
+                if !matches!(label, b"remember" | b"retain" | b"rememberSaveable" | b"lazy" | b"run" | b"let" | b"with" | b"apply" | b"also") {
+                    return e;
+                }
+                let mut cur = f.tree.parent_of(p);
+                let mut found = None;
+                while let Some(a) = cur {
+                    if f.tree.k(a) == K::Call && callee_name(f, a) == Some(label) {
+                        found = Some(a);
+                        break;
+                    }
+                    cur = f.tree.parent_of(a);
+                }
+                match found {
+                    Some(c) => c,
+                    None => return e,
+                }
+            }
             K::Block if f.tree.last_child(p) == Some(e) && f.tree.parent_of(p).is_some_and(|g| f.tree.k(g) == K::FunctionLiteral) => match lambda_result_of(f, p) {
                 Some(c) => c,
                 None => return e,
@@ -212,22 +233,187 @@ fn typed_delegate_ok(cx: &mut Typed, e: u32) -> bool {
     false
 }
 
-/// Whether `e` is the last expression of a lambda whose expected result is `Unit` (so no
-/// expected type constrains `T`), or a cast (`as State<...>`, `as? State<...>`).
+/// Whether `e` is the last expression of a lambda whose expected result does not narrow `T`
+/// (Unit, unconstrained untyped initializer, generic `lazy`/`map`/`run` lambda, or a function type
+/// returning an upper-bound/mutable-collection type), a cast (`as` / `as?`), or a call argument
+/// whose parameter does not narrow `T` (`Any`, `State<X>`, `MutableState<out X>`, or an
+/// unconstrained type parameter).
 fn unit_lambda_or_safe_cast(cx: &mut Typed, e: u32) -> bool {
     let f = cx.f;
     let tree = f.tree;
     let Some(p) = tree.parent_of(e) else { return false };
+    // In Kotlin, `expr as Type` / `expr as? Type` does not push an expected type into `expr`
+    // (only when `expr`'s own type arguments are concrete, not unresolved `mutableListOf()`).
     if tree.k(p) == K::BinaryWithType && tree.first_child(p) == Some(e) {
-        if let Some(tr) = tree.child(p, K::TypeReference) {
-            let ct = cx.sem.type_of_ref(tr);
-            return upper_bound_ty(cx, &ct);
+        if let Some(call) = (tree.k(e) == K::Call).then_some(e) {
+            if let Some(v) = value_arg(cx, call) {
+                let vt = cx.sem.type_of(v);
+                if matches!(&vt, Ty::Class { args, .. } if args.iter().all(|a| !matches!(a.ty, Ty::Unknown))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    // Direct argument to a call whose parameter does not narrow `MutableState<T>` to a read-only
+    // collection (e.g. `takesAny(mutableStateOf(...))`, `takeS(mutableStateOf(...))`).
+    if tree.k(p) == K::ValueArgument {
+        if let Some(call) = tree.parent_of(p).and_then(|al| tree.parent_of(al)).filter(|&c| tree.k(c) == K::Call) {
+            if let Ok(callees) = cx.callees(call) {
+                if !callees.is_empty()
+                    && callees.iter().all(|c| {
+                        let Some(args) = cx.arguments(call, c) else { return false };
+                        let Some(&(_, idx)) = args.iter().find(|&&(ae, _)| ae == e) else { return false };
+                        let Some(param) = c.sig.params.get(idx) else { return false };
+                        param_preserves_mutable_state(cx, &param.ty, &c.sig)
+                    })
+                {
+                    return true;
+                }
+            }
         }
     }
     if tree.k(p) == K::Block && tree.last_child(p) == Some(e) {
         if let Some(lit) = tree.parent_of(p).filter(|&g| tree.k(g) == K::FunctionLiteral) {
             if let Some(lam) = tree.parent_of(lit).filter(|&g| tree.k(g) == K::Lambda) {
-                return cx.lambda_result(lam) == Some(LambdaResult::Unit);
+                if cx.lambda_result(lam) == Some(LambdaResult::Unit) {
+                    return true;
+                }
+                return lambda_preserves_mutable_state(cx, lam);
+            }
+        }
+    }
+    false
+}
+
+/// Whether a parameter type `pt` does not narrow `MutableState<MutableList<...>>` to a read-only
+/// `MutableState<List<...>>`: `Any`, `State<X>`, `MutableState<out/star/MutableColl>`, or an
+/// unconstrained/upper-bound type parameter of `sig`.
+fn param_preserves_mutable_state(cx: &mut Typed, pt: &Ty, sig: &crate::sem::Sig) -> bool {
+    if upper_bound_ty(cx, pt) {
+        return true;
+    }
+    if let Ty::Class { fq, args, .. } = pt {
+        if &**fq == "androidx.compose.runtime.MutableState" {
+            if let [a] = args.as_slice() {
+                if let Some(q) = ty::fq_of(&a.ty) {
+                    let q = q.to_string();
+                    if is_mutable_collection(cx, &q) == Some(true) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    if let Ty::Param { name, .. } = pt {
+        if sig.tparams.iter().any(|tp| **tp == **name) {
+            let bounds: Vec<&Ty> = sig.bounds.iter().filter(|(n, _)| **n == **name).map(|(_, b)| b).collect();
+            return bounds.is_empty() || bounds.iter().all(|b| upper_bound_ty(cx, b));
+        }
+    }
+    false
+}
+
+/// Whether `lam`'s surrounding context leaves its return type unconstrained or bounded only by
+/// types that preserve `MutableState<MutableCollection>`.
+fn lambda_preserves_mutable_state(cx: &mut Typed, lam: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let mut cur = lam;
+    while let Some(p) = tree.parent_of(cur).filter(|&p| matches!(tree.k(p), K::Parenthesized | K::Annotated | K::Labeled)) {
+        cur = p;
+    }
+    let Some(p) = tree.parent_of(cur) else { return false };
+    match tree.k(p) {
+        K::Property => match declared_type(f, p) {
+            None => true,
+            Some(tr) => {
+                let dt = cx.sem.type_of_ref(tr);
+                fn_ret_preserves_mutable_state(cx, &dt)
+            }
+        },
+        K::Fun => match return_type(f, p) {
+            None => true,
+            Some(tr) => {
+                let dt = cx.sem.type_of_ref(tr);
+                fn_ret_preserves_mutable_state(cx, &dt)
+            }
+        },
+        K::LambdaArgument | K::ValueArgument => {
+            let call = if tree.k(p) == K::LambdaArgument {
+                tree.parent_of(p)
+            } else {
+                tree.parent_of(p).and_then(|al| tree.parent_of(al))
+            };
+            let Some(call) = call.filter(|&c| tree.k(c) == K::Call) else { return false };
+            // An explicit type argument on the enclosing call (e.g. `remember<MutableState<List<Int>>> { ... }`)
+            // binds the lambda's expected return type directly.
+            if tree.child(call, K::TypeArgumentList).is_some() {
+                return false;
+            }
+            let call_expr = call_expression(f, call);
+            let outer_e = outer(f, call_expr);
+            let Ok(callees) = cx.callees(call) else { return false };
+            if callees.is_empty() {
+                return false;
+            }
+            // Check whether every callee takes the lambda as a function returning its own type
+            // parameter `R` (e.g. `lazy { ... }`, `map { ... }`, `run { ... }`), and the outer call
+            // does not constrain `R` to a read-only `MutableState<List<...>>`.
+            let generic_ret = callees.iter().all(|c| {
+                let Some(args) = cx.arguments(call, c) else { return false };
+                let Some(&(_, idx)) = args.iter().find(|&&(ae, _)| ae == cur || ae == lam) else { return false };
+                let Some(Ty::Class { fq, args: fn_args, .. }) = c.sig.params.get(idx).map(|pr| &pr.ty) else { return false };
+                if !fq.starts_with("kotlin.Function") && !fq.starts_with("kotlin.coroutines.SuspendFunction") {
+                    return false;
+                }
+                match fn_args.last().map(|a| &a.ty) {
+                    Some(Ty::Param { name, .. }) if c.sig.tparams.iter().any(|tp| **tp == **name) => true,
+                    Some(rt) => param_preserves_mutable_state(cx, rt, &c.sig),
+                    None => false,
+                }
+            });
+            if !generic_ret {
+                return false;
+            }
+            if unconstrained(f, outer_e) || untyped_getter_body(f, outer_e) || upper_bound_only(cx, outer_e) {
+                return true;
+            }
+            // `val q: MutableState<MutableMap<Int, Int>> by lazy { mutableStateOf(mutableMapOf()) }`
+            // or `val b by lazy { mutableStateOf(...) }`:
+            if let Some(d) = tree.parent_of(outer_e).filter(|&d| tree.k(d) == K::PropertyDelegate) {
+                if let Some(prop) = tree.parent_of(d).filter(|&pr| tree.k(pr) == K::Property) {
+                    return match declared_type(f, prop) {
+                        None => true,
+                        Some(tr) => {
+                            let dt = cx.sem.type_of_ref(tr);
+                            upper_bound_ty(cx, &dt) || matches!(&dt, Ty::Class { fq, args, .. } if &**fq == "androidx.compose.runtime.MutableState" && args.first().and_then(|a| ty::fq_of(&a.ty)).is_some_and(|q| { let q = q.to_string(); is_mutable_collection(cx, &q) == Some(true) }))
+                        }
+                    };
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn fn_ret_preserves_mutable_state(cx: &mut Typed, t: &Ty) -> bool {
+    let Ty::Class { fq, args, .. } = t else { return false };
+    if !fq.starts_with("kotlin.Function") && !fq.starts_with("kotlin.coroutines.SuspendFunction") {
+        return false;
+    }
+    let Some(ret) = args.last().map(|a| &a.ty) else { return false };
+    if upper_bound_ty(cx, ret) {
+        return true;
+    }
+    if let Ty::Class { fq: rfq, args: rargs, .. } = ret {
+        if &**rfq == "androidx.compose.runtime.MutableState" {
+            if let [a] = rargs.as_slice() {
+                if let Some(q) = ty::fq_of(&a.ty) {
+                    let q = q.to_string();
+                    return is_mutable_collection(cx, &q) == Some(true);
+                }
             }
         }
     }

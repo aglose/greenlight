@@ -102,3 +102,11 @@ fn lookups_find_each_rule_by_its_meta_and_id() {
         assert!(std::ptr::eq(c.issues()[0], *m), "{}: registered in the order of the list", m.id);
     }
 }
+
+#[test]
+fn every_own_rule_set_has_at_least_one_safe_autofix() {
+    for &set in SETS {
+        let safe_count = rules().iter().filter(|(m, r)| m.set == set && r.autofix == Autofix::Safe).count();
+        assert!(safe_count >= 1, "greenlight own rule set `{set}` must include at least one Autofix::Safe rule");
+    }
+}

@@ -138,6 +138,7 @@ fn tool_schemas() -> Vec<Value> {
                         "properties",
                         obj([
                             ("path", obj([("type", Value::Str("string".into()))])),
+                            ("all", obj([("type", Value::Str("boolean".into())), ("description", Value::Str("Run --lint, --greenlight, and ktlint formatting in one pass".into()))])),
                             ("dry_run", obj([("type", Value::Str("boolean".into()))])),
                             ("lint", obj([("type", Value::Str("boolean".into()))])),
                             ("greenlight", obj([("type", Value::Str("boolean".into()))])),
@@ -261,6 +262,9 @@ fn tool_fix(args: Option<&Value>) -> Result<String, String> {
     let args = args.ok_or_else(|| "missing arguments".to_string())?;
     let root = args.get("path").and_then(Value::as_str).ok_or_else(|| "missing required `path`".to_string())?;
     let mut argv = vec!["greenlight".to_string(), "fix".to_string(), root.to_string()];
+    if args.get("all").and_then(Value::as_bool) == Some(true) {
+        argv.push("--all".into());
+    }
     if args.get("dry_run").and_then(Value::as_bool) == Some(true) {
         argv.push("--dry-run".into());
     }
@@ -357,5 +361,13 @@ mod tests {
         let explain = lines[2].get("result").and_then(|r| r.get("content")).and_then(Value::as_array).unwrap()[0].get("text").and_then(Value::as_str).unwrap();
         assert!(explain.contains("\"id\":\"MagicNumber\""), "{explain}");
         assert!(explain.contains("\"maturity\":\"stable\""), "{explain}");
+
+        // Error messages from stderr are surfaced in MCP error responses (never empty).
+        let err_req = json::parse("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"greenlight_explain\",\"arguments\":{\"rule\":\"DoesNotExistRule\"}}}").unwrap();
+        let err_resp = handle_request(&err_req).unwrap();
+        let res = err_resp.get("result").unwrap();
+        assert_eq!(res.get("isError").and_then(Value::as_bool), Some(true));
+        let err_text = res.get("content").and_then(Value::as_array).unwrap()[0].get("text").and_then(Value::as_str).unwrap();
+        assert!(!err_text.trim().is_empty(), "MCP error text must not be empty");
     }
 }

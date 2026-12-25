@@ -301,8 +301,6 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             kept_gradle.push(m.id);
         } else if OF_LIBRARIES.contains(&m.id) {
             kept_libraries.push(m.id);
-        } else if t && (opts.keep_typed || no_libraries) {
-            kept_typed += 1;
         } else if (t || model) && incomplete.is_some() {
             kept_incomplete += 1;
         } else if model && cfg.model.is_none() {
@@ -314,6 +312,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             kept_package_info += 1;
         } else if groovy && reads_scripts.get(i).copied().unwrap_or(false) {
             kept_groovy += 1;
+        } else if t && (opts.keep_typed || no_libraries) {
+            kept_typed += 1;
         } else if engine.stale_held_rule(i) {
             stale += 1;
         } else if min_sdk_unknown && MIN_SDK_CHECKS.contains(&m.id) {
@@ -331,10 +331,10 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
     let mut notes = Vec::new();
     if !cfg.types_enabled {
         notes.push("Types are off (--no-types or [types] enabled = false): the checks that need them stay with lint.".into());
-    } else if opts.keep_typed {
-        notes.push(format!("--keep-typed: the {kept_typed} active checks that need types stay with lint too."));
-    } else if kept_typed > 0 {
+    } else if no_libraries && kept_typed > 0 {
         notes.push(format!("No .greenlight/model and no --classpath: the {kept_typed} active checks that need the libraries' types find less without them, so they stay with lint. Run `greenlight model` to hand them off too."));
+    } else if opts.keep_typed && kept_typed > 0 {
+        notes.push(format!("The {kept_typed} active checks that need types stay with lint so its report fills the places greenlight is silent on Unknown (pass --include-typed to hand them off too)."));
     }
     if let Some(m) = incomplete {
         let modules = m.incomplete_modules();

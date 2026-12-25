@@ -1771,11 +1771,21 @@ impl<'a> Sem<'a> {
         }
         let mut params = Vec::new();
         for p in psi::value_params(f, n) {
-            let t = match f.tree.child(p, K::TypeReference) {
+            let tref = f.tree.child(p, K::TypeReference);
+            let t = match tref {
                 Some(t) => self.type_of_ref(t),
                 None => Ty::Unknown,
             };
-            params.push(SParam { name: f.name(p).map(name_str).unwrap_or("").into(), ty: t, has_default: f.own_token(p, T::Eq).is_some(), vararg: f.has_modifier(p, crate::kotlin::Soft::Vararg), flags: super::stub::param_flags(f, p) });
+            let mut flags = super::stub::param_flags(f, p);
+            if flags & crate::classpath::param_flags::COMPOSABLE == 0 {
+                if let Some(tr) = tref {
+                    let pctx = self.node_ctx(tr);
+                    if self.expands_to_composable_alias(f.text_str(tr), &pctx) {
+                        flags |= crate::classpath::param_flags::COMPOSABLE;
+                    }
+                }
+            }
+            params.push(SParam { name: f.name(p).map(name_str).unwrap_or("").into(), ty: t, has_default: f.own_token(p, T::Eq).is_some(), vararg: f.has_modifier(p, crate::kotlin::Soft::Vararg), flags });
         }
         let ret = match ret {
             Some(t) => self.type_of_ref(t),

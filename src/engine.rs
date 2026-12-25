@@ -83,6 +83,7 @@ pub struct Stats {
     pub kotlin_files: u32,
     pub xml_files: u32,
     pub gradle_files: u32,
+    pub java_files: u32,
     pub bytes: u64,
     pub lines: u64,
     pub syntax_errors: u32,
@@ -125,6 +126,7 @@ impl Stats {
         self.sem_stub_us += s.sem_stub_us;
         self.xml_files += s.xml_files;
         self.gradle_files += s.gradle_files;
+        self.java_files += s.java_files;
         self.bytes += s.bytes;
         self.lines += s.lines;
         self.syntax_errors += s.syntax_errors;
@@ -294,6 +296,7 @@ pub struct Discovery {
     /// Directories holding a Gradle build file, relative to the root, sorted.
     pub modules: Vec<String>,
     pub has_version_catalog: bool,
+    pub java_files: u32,
 }
 
 /// Compact kind -> rule-slot dispatch table stored in one contiguous buffer (no per-kind heap
@@ -1611,7 +1614,7 @@ impl Engine {
 
     /// Every file under the root that a rule could look at, sorted by path.
     pub fn discover(&self) -> Discovery {
-        let mut d = Discovery { files: Vec::new(), modules: Vec::new(), has_version_catalog: false };
+        let mut d = Discovery { files: Vec::new(), modules: Vec::new(), has_version_catalog: false, java_files: 0 };
         let mut rel = String::new();
         let want_assets = !self.project_checks.is_empty();
         self.walk(&self.cfg.root, &mut rel, &mut d, want_assets);
@@ -1645,6 +1648,9 @@ impl Engine {
                     d.modules.push(rel[..len].to_string());
                 }
                 if let Some(kind) = classify_for(rel, name, model) {
+                    if kind == FileKind::Java && !self.sources_unread && !self.excluded(rel) {
+                        d.java_files += 1;
+                    }
                     let take = match kind {
                         FileKind::Java => self.list_java && !self.sources_unread && !self.excluded(rel),
                         FileKind::Kotlin | FileKind::Script => !self.sources_unread && self.wanted(rel),
@@ -1764,7 +1770,7 @@ impl Engine {
                         while let Some(task) = queue.take() {
                             match task {
                                 Task::Dir(rel) => {
-                                    self.list(&rel, want_assets, next_id, &mut found, &mut modules, &mut pkg_infos);
+                                    self.list(&rel, want_assets, next_id, &mut found, &mut modules, &mut pkg_infos, &mut w.stats.java_files);
                                     queue.finish(&mut found);
                                 }
                                 Task::Files(batch) => {
@@ -1865,7 +1871,8 @@ impl Engine {
     }
 
     /// Read one directory: its sub-directories and its files, in runs of a few, become tasks.
-    fn list(&self, dir: &str, want_assets: bool, next_id: &AtomicU32, found: &mut Vec<Task>, modules: &mut Vec<String>, pkg_infos: &mut Vec<String>) {
+    #[allow(clippy::too_many_arguments)]
+    fn list(&self, dir: &str, want_assets: bool, next_id: &AtomicU32, found: &mut Vec<Task>, modules: &mut Vec<String>, pkg_infos: &mut Vec<String>, java_files: &mut u32) {
         const BATCH: usize = 32;
         let path = if dir.is_empty() { self.cfg.root.clone() } else { self.cfg.root.join(dir) };
         let Ok(rd) = std::fs::read_dir(&path) else { return };
@@ -1916,6 +1923,12 @@ impl Engine {
                 modules.push(dir.to_string());
             }
             if let Some(kind) = classify_for(&rel, name, model) {
+                let in_target = !self.narrow
+                    || (self.lint_on && matches!(kind, FileKind::Gradle))
+                    || self.cfg.targets.as_ref().is_none_or(|t| t.contains(&rel));
+                if kind == FileKind::Java && !self.sources_unread && !self.excluded(&rel) && in_target {
+                    *java_files += 1;
+                }
                 let take = match kind {
                     FileKind::Java => self.list_java && !self.sources_unread && !self.excluded(&rel),
                     FileKind::Kotlin | FileKind::Script => !self.sources_unread && self.wanted(&rel),
@@ -1926,9 +1939,7 @@ impl Engine {
                     // A narrowed run reads only the targeted files, except the build scripts while a
                     // lint check is on: lint takes each module's settings from them, and what they
                     // report themselves is dropped with every untargeted file's findings.
-                } && (!self.narrow
-                    || (self.lint_on && matches!(kind, FileKind::Gradle))
-                    || self.cfg.targets.as_ref().is_none_or(|t| t.contains(&rel)));
+                } && in_target;
                 if take {
                     batch.push((next_id.fetch_add(1, Ordering::Relaxed), SourceFile { rel, kind }));
                     if batch.len() == BATCH {
@@ -1944,12 +1955,12 @@ impl Engine {
 
     /// Check a given list of files (as `discover` returns it).
     pub fn run_files(&self, d: Discovery) -> Run {
-        let Discovery { files, modules, has_version_catalog } = d;
+        let Discovery { files, modules, has_version_catalog, java_files } = d;
         let threads = self.threads().min(files.len().max(1));
         let next = AtomicUsize::new(0);
         let retained_bytes = AtomicUsize::new(0);
         let mut findings = Vec::new();
-        let mut stats = Stats::default();
+        let mut stats = Stats { java_files, ..Stats::default() };
         let mut fact_bufs = Vec::new();
         let mut stubs = Vec::new();
         let mut hidden = Vec::new();

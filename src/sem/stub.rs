@@ -173,6 +173,9 @@ pub struct Decl {
     pub children: Vec<u32>,
     /// The declaration's node in its file's tree (the same tree whenever the file is parsed).
     pub node: u32,
+    /// For `DeclKind::TypeAlias`: whether its right-hand side is annotated `@Composable`
+    /// (`androidx.compose.runtime.Composable`, written out or imported in its file).
+    pub composable_alias: bool,
 }
 
 pub const NONE: u32 = u32::MAX;
@@ -650,6 +653,7 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
         delegated: 0,
         children: Vec::new(),
         node: NONE,
+        composable_alias: false,
     };
     for c in f.tree.children(container) {
         match f.tree.k(c) {
@@ -804,7 +808,9 @@ fn members(f: &KtFile, container: u32, parent: u32, s: &mut FileStub) {
                 d.fq = qualify(&name).into();
                 d.flags = modifiers(f, c);
                 d.type_params = type_params(f, c);
-                d.ret = f.tree.child(c, K::TypeReference).map(|t| Hint::Text(text(f, t))).unwrap_or(Hint::None);
+                let rhs = f.tree.child(c, K::TypeReference);
+                d.composable_alias = rhs.is_some_and(|t| is_composable_type(f, t));
+                d.ret = rhs.map(|t| Hint::Text(text(f, t))).unwrap_or(Hint::None);
                 push(s, d);
             }
             _ => {}

@@ -512,18 +512,21 @@ fn lint_handoff_lists_the_lint_issues_greenlight_runs() {
         v.dedup();
         v
     };
-    let all = handoff_ids(&dir, &[]);
+    // Default is safe (`--keep-typed`): typed checks stay with lint unless `--include-typed` is given.
+    assert_eq!(handoff_ids(&dir, &[]), expected(false, &[]));
+    assert_eq!(handoff_ids(&dir, &["--keep-typed"]), expected(false, &[]));
+    let all = handoff_ids(&dir, &["--include-typed"]);
     assert_eq!(all, expected(true, &[]));
     assert!(all.contains(&enabled) && !all.iter().any(|i| i == "DefaultLocale"));
-    assert!(all.iter().any(|i| i == "CommitPrefEdits"), "a check that needs types is handed off with the libraries");
+    assert!(all.iter().any(|i| i == "CommitPrefEdits"), "a check that needs types is handed off with --include-typed and the libraries");
     assert_eq!(handoff_ids(&dir, &["--no-types"]), expected(false, &[]));
-    assert_eq!(handoff_ids(&dir, &["--keep-typed"]), expected(false, &[]));
-    assert_eq!(handoff_ids(&dir, &["--keep", "HardcodedText, ContentDescription", "--keep", "NotAnIssue"]), expected(true, &["HardcodedText", "ContentDescription"]));
+    assert_eq!(handoff_ids(&dir, &["--include-typed", "--no-types"]), expected(false, &[]));
+    assert_eq!(handoff_ids(&dir, &["--include-typed", "--keep", "HardcodedText, ContentDescription", "--keep", "NotAnIssue"]), expected(true, &["HardcodedText", "ContentDescription"]));
     assert_eq!(handoff_ids(&dir, &["--no-types", "--keep", "HardcodedText"]), expected(false, &["HardcodedText"]));
     // `[types] enabled = false` is --no-types.
     let toml = std::fs::read_to_string(dir.join("greenlight.toml")).unwrap();
     std::fs::write(dir.join("greenlight.toml"), format!("{toml}[types]\nenabled = false\n")).unwrap();
-    assert_eq!(handoff_ids(&dir, &[]), expected(false, &[]));
+    assert_eq!(handoff_ids(&dir, &["--include-typed"]), expected(false, &[]));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -560,7 +563,7 @@ fn lint_handoff_formats_match_their_golden_files() {
     let cp = dir.join("classpath.txt");
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lint-handoff");
     for (format, file) in [("init-script", "greenlight-lint.init.gradle"), ("gradle-kts", "lint.gradle.kts"), ("ids", "ids.txt")] {
-        let o = run(&["rules", "--lint-handoff", s(&dir), "--format", format, "--classpath", s(&cp), "--only", "HardcodedText,CommitPrefEdits,DefaultLocale,TrulyRandom", "--keep", "DefaultLocale"]);
+        let o = run(&["rules", "--lint-handoff", "--include-typed", s(&dir), "--format", format, "--classpath", s(&cp), "--only", "HardcodedText,CommitPrefEdits,DefaultLocale,TrulyRandom", "--keep", "DefaultLocale"]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
         let got = versionless(&o);
         if std::env::var_os("GREENLIGHT_BLESS").is_some() {
@@ -570,7 +573,7 @@ fn lint_handoff_formats_match_their_golden_files() {
     }
     // The default is the init script; --output writes it to a file.
     let out = dir.join("out.gradle");
-    let o = run(&["rules", "--lint-handoff", s(&dir), "--classpath", s(&cp), "--only", "HardcodedText,CommitPrefEdits,DefaultLocale,TrulyRandom", "--keep", "DefaultLocale", "--output", s(&out)]);
+    let o = run(&["rules", "--lint-handoff", "--include-typed", s(&dir), "--classpath", s(&cp), "--only", "HardcodedText,CommitPrefEdits,DefaultLocale,TrulyRandom", "--keep", "DefaultLocale", "--output", s(&out)]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let written = std::fs::read_to_string(&out).unwrap().replace(&format!("greenlight {} lint hand-off", env!("CARGO_PKG_VERSION")), "greenlight VERSION lint hand-off");
     assert_eq!(written, std::fs::read_to_string(golden.join("greenlight-lint.init.gradle")).unwrap());
@@ -586,7 +589,7 @@ fn lint_handoff_lint_version_leaves_out_the_ids_that_lint_does_not_know() {
     let cp = dir.join("classpath.txt");
     let six = "CompileTimeConstant,MissingExplicitUriGrant,StaticInitializerThreadConstraint,SynchronizeOnValueBasedClass,ThreadPriorityConfusion,TilePreviews";
     let only = format!("{six},DefaultLocale,TextConcatSpace");
-    let base = ["rules", "--lint-handoff", s(&dir), "--classpath", s(&cp), "--only", &only];
+    let base = ["rules", "--lint-handoff", "--include-typed", s(&dir), "--classpath", s(&cp), "--only", &only];
     let o = run(&[&base[..], &["--format", "ids"]].concat());
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let mut want: Vec<&str> = six.split(',').chain(["DefaultLocale", "TextConcatSpace"]).collect();
@@ -636,10 +639,16 @@ fn lint_handoff_refuses_lint_xml_and_stray_flags() {
     let o = run(&["rules", "--keep-typed"]);
     assert_eq!(code(&o), 2);
     assert!(stderr(&o).contains("--lint-handoff"), "{}", stderr(&o));
+    let o = run(&["rules", "--include-typed"]);
+    assert_eq!(code(&o), 2);
+    assert!(stderr(&o).contains("--lint-handoff"), "{}", stderr(&o));
+    let o = run(&["rules", "--lint-handoff", "--keep-typed", "--include-typed"]);
+    assert_eq!(code(&o), 2);
+    assert!(stderr(&o).contains("contradict each other"), "{}", stderr(&o));
     let o = run(&["rules", "--format", "ids"]);
     assert_eq!(code(&o), 2);
     let o = run(&["rules", "--help"]);
-    assert!(stdout(&o).contains("--lint-handoff") && stdout(&o).contains("--keep-typed"), "{}", stdout(&o));
+    assert!(stdout(&o).contains("--lint-handoff") && stdout(&o).contains("--keep-typed") && stdout(&o).contains("--include-typed"), "{}", stdout(&o));
 }
 
 // ---- Review fixes -------------------------------------------------------------------------------
@@ -743,7 +752,7 @@ fn lint_handoff_keeps_the_checks_that_read_the_model_when_there_is_none() {
     let cp = dir.join("classpath.txt");
     let model = greenlight::lint_handoff::model_issue_ids();
     assert!(model.contains("MockLocation") && model.contains("WearableBindListener"), "{model:?}");
-    for extra in [&[][..], &["--classpath", s(&cp)][..]] {
+    for extra in [&[][..], &["--classpath", s(&cp), "--include-typed"][..]] {
         let (ids, err) = bare_handoff(&dir, extra);
         assert!(!ids.is_empty() && !ids.iter().any(|id| model.contains(id.as_str())), "{ids:?}");
         assert!(err.contains("No .greenlight/model: the ") && err.contains("find less or nothing without it"), "{err}");
@@ -753,8 +762,11 @@ fn lint_handoff_keeps_the_checks_that_read_the_model_when_there_is_none() {
         // Without libraries they stay as checks that need types; with them, for want of the model.
         assert!(extra.is_empty() || err.contains("MissingClass, Instantiatable, InnerclassSeparator stay with lint") && err.contains("there is no .greenlight/model"), "{err}");
     }
-    // Typed checks handed off with --classpath: the fast job needs it too.
-    let (ids, err) = bare_handoff(&dir, &["--classpath", s(&cp)]);
+    // By default with --classpath, typed checks still stay safely with lint; --include-typed hands them off.
+    let (safe_ids, safe_err) = bare_handoff(&dir, &["--classpath", s(&cp)]);
+    assert!(!safe_ids.iter().any(|i| i == "CommitPrefEdits"), "{safe_ids:?}");
+    assert!(safe_err.contains("pass --include-typed to hand them off too"), "{safe_err}");
+    let (ids, err) = bare_handoff(&dir, &["--classpath", s(&cp), "--include-typed"]);
     assert!(ids.iter().any(|i| i == "CommitPrefEdits"), "{ids:?}");
     assert!(err.contains("Made with --classpath: the ") && err.contains("The job that runs `greenlight check` needs it too"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -1093,10 +1105,13 @@ fn mixed_java_and_kotlin_new_api_and_set_text_i18n_handoff_and_import() {
     let deep_strict = run(&["check", s(&dir), "--require-model", "--only", "NewApi,SetTextI18n", "--imported-only", "--require-imports", "--import-lint", s(&report), "--baseline", s(&bl), "--strict"]);
     assert_eq!(code(&deep_strict), 0, "{}", stderr(&deep_strict));
 
-    // 6. Kotlin-only path: removing JavaProbe.java hands NewApi and SetTextI18n off to greenlight
-    //    and keeps Java analysis off the Kotlin-only path.
+    // 6. Kotlin-only path: removing JavaProbe.java keeps typed checks safely with lint by default,
+    //    and hands NewApi and SetTextI18n off to greenlight when --include-typed is passed.
     std::fs::remove_file(dir.join("app/src/main/java/sample/JavaProbe.java")).unwrap();
-    let (kt_only_ids, kt_only_err) = bare_handoff(&dir, &["--only", "NewApi,SetTextI18n,HardcodedText"]);
+    let (kt_safe_ids, kt_safe_err) = bare_handoff(&dir, &["--only", "NewApi,SetTextI18n,HardcodedText"]);
+    assert_eq!(kt_safe_ids, vec!["HardcodedText"], "{kt_safe_err}");
+    assert!(!kt_safe_err.contains(".java") && kt_safe_err.contains("pass --include-typed"), "{kt_safe_err}");
+    let (kt_only_ids, kt_only_err) = bare_handoff(&dir, &["--include-typed", "--only", "NewApi,SetTextI18n,HardcodedText"]);
     assert_eq!(kt_only_ids, vec!["HardcodedText", "NewApi", "SetTextI18n"], "{kt_only_err}");
     assert!(!kt_only_err.contains(".java"), "{kt_only_err}");
     let kt_only_check = run(&["check", s(&dir), "--require-model", "--no-baseline", "--only", "NewApi,SetTextI18n", "--format", "json"]);

@@ -705,6 +705,72 @@ fn fix_in_parallel_reports_in_path_order() {
 }
 
 #[test]
+fn fix_honors_include_and_exclude_globs() {
+    let dir = temp_dir("fix-include-exclude");
+    std::fs::create_dir_all(dir.join("app/src/main")).unwrap();
+    std::fs::create_dir_all(dir.join("app/src/generated")).unwrap();
+    std::fs::create_dir_all(dir.join("scripts")).unwrap();
+    let bad_kt = "package p\n\nfun f(a :Int): Unit {\n    val x = 1;  \n}\n";
+    let bad_kts = "val a :Int = 1;  \n";
+    let main_kt = dir.join("app/src/main/A.kt");
+    let gen_kt = dir.join("app/src/generated/Gen.kt");
+    let gradle_kts = dir.join("build.gradle.kts");
+    let script_kts = dir.join("scripts/Tool.kts");
+    std::fs::write(&main_kt, bad_kt).unwrap();
+    std::fs::write(&gen_kt, bad_kt).unwrap();
+    std::fs::write(&gradle_kts, bad_kts).unwrap();
+    std::fs::write(&script_kts, bad_kts).unwrap();
+
+    let o = run(&["fix", s(&dir), "--include", "**/src/**/*.kt", "--exclude", "**/generated/**"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(std::fs::read_to_string(&main_kt).unwrap(), "package p\n\nfun f(a: Int) {\n    val x = 1\n}\n");
+    assert_eq!(std::fs::read_to_string(&gen_kt).unwrap(), bad_kt, "--exclude must leave matching files alone");
+    assert_eq!(std::fs::read_to_string(&gradle_kts).unwrap(), bad_kts, "--include '**/src/**/*.kt' must not touch .kts files");
+    assert_eq!(std::fs::read_to_string(&script_kts).unwrap(), bad_kts, "--include '**/src/**/*.kt' must not touch scripts/*.kts");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn detekt_type_resolution_cli_flag_and_no_types_stats_note() {
+    let dir = temp_dir("detekt-tr-cli");
+    std::fs::create_dir_all(dir.join("src/main/kotlin")).unwrap();
+    std::fs::write(dir.join("src/main/kotlin/A.kt"), "package p\n\nfun f(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) {}\n").unwrap();
+    let with_no_types = run(&["check", s(&dir), "--only", "LongParameterList", "--no-baseline", "--no-types", "--stats"]);
+    assert_eq!(code(&with_no_types), 1, "{}", stderr(&with_no_types));
+    assert!(stderr(&with_no_types).contains("--detekt-type-resolution off"), "{}", stderr(&with_no_types));
+
+    let with_off = run(&["check", s(&dir), "--only", "LongParameterList", "--no-baseline", "--no-types", "--detekt-type-resolution", "off", "--stats"]);
+    assert_eq!(code(&with_off), 0, "{}", stderr(&with_off));
+    assert!(stdout(&with_off).is_empty(), "{}", stdout(&with_off));
+    assert!(!stderr(&with_off).contains("still ran syntactically"), "{}", stderr(&with_off));
+
+    let bad = run(&["check", s(&dir), "--detekt-type-resolution", "bogus"]);
+    assert_eq!(code(&bad), 2);
+    assert!(stderr(&bad).contains("--detekt-type-resolution takes full, auto or off"), "{}", stderr(&bad));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stats_reports_skipped_java_files() {
+    let dir = temp_dir("stats-skipped-java");
+    std::fs::create_dir_all(dir.join("src/main/kotlin/p")).unwrap();
+    std::fs::create_dir_all(dir.join("src/main/java/p")).unwrap();
+    std::fs::write(dir.join("src/main/kotlin/p/A.kt"), "package p\n\nclass A\n").unwrap();
+    std::fs::write(dir.join("src/main/java/p/B.java"), "package p;\nclass B {}\n").unwrap();
+    std::fs::write(dir.join("src/main/java/p/C.java"), "package p;\nclass C {}\n").unwrap();
+
+    let o = run(&["check", s(&dir), "--no-baseline", "--no-types", "--stats"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert!(stderr(&o).contains("greenlight: skipped 2 .java files (Java sources are not parsed)"), "{}", stderr(&o));
+
+    // Excluded Java files are not counted.
+    let o_ex = run(&["check", s(&dir), "--no-baseline", "--no-types", "--exclude", "**/*.java", "--stats"]);
+    assert_eq!(code(&o_ex), 0, "{}", stderr(&o_ex));
+    assert!(!stderr(&o_ex).contains("skipped "), "{}", stderr(&o_ex));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn rules_json_lists_every_rule() {
     let text = run(&["rules"]);
     let json = run(&["rules", "--json"]);
@@ -1552,7 +1618,7 @@ fn missing_class_with_a_model_only_is_reported_or_left_with_lint() {
     };
     let check = |dir: &Path| run(&["check", s(dir), "--only", ids, "--no-baseline", "--format", "text"]);
     let handed = |dir: &Path| {
-        let o = run(&["rules", "--lint-handoff", s(dir), "--format", "ids", "--only", ids]);
+        let o = run(&["rules", "--lint-handoff", "--include-typed", s(dir), "--format", "ids", "--only", ids]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
         let out = stdout(&o);
         let handed: Vec<&str> = ["MissingClass", "Instantiatable", "InnerclassSeparator"].into_iter().filter(|id| out.lines().any(|l| l == *id)).collect();

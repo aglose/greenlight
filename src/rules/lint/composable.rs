@@ -215,7 +215,13 @@ fn lambda_step(cx: &mut Typed, lambda: u32, annotated: bool) -> Option<Step> {
             if crate::rules::psi::initializer(f, parent) != Some(top) {
                 return Some(Step::Stop(false));
             }
-            let typed = tree.child(parent, K::TypeReference).and_then(|t| composable_entry_of_type(f, t)).is_some_and(|a| entry_is_composable(cx, a));
+            let typed = tree.child(parent, K::TypeReference).is_some_and(|t| {
+                composable_entry_of_type(f, t).is_some_and(|a| entry_is_composable(cx, a))
+                    || {
+                        let ctx = cx.sem.node_ctx(t);
+                        cx.sem.expands_to_composable_alias(f.text_str(t), &ctx)
+                    }
+            });
             Some(Step::Stop(annotated || typed))
         }
         K::LambdaArgument => call_step(cx, tree.parent_of(parent)?, top, wrapped),

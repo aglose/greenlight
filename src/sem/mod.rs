@@ -1363,6 +1363,35 @@ impl<'a> Sem<'a> {
 
     // --- signatures -----------------------------------------------------------------------
 
+    /// Whether a type reference text written in `ctx` expands through one or more project
+    /// `typealias`es to a `@Composable` function type (with Compose's own
+    /// `androidx.compose.runtime.Composable` on the classpath and unshadowed in the alias's file).
+    pub fn expands_to_composable_alias(&mut self, text: &str, ctx: &Ctx<'_>) -> bool {
+        self.expands_to_composable_alias_depth(text, ctx, 0)
+    }
+
+    fn expands_to_composable_alias_depth(&mut self, text: &str, ctx: &Ctx<'_>, depth: u8) -> bool {
+        const COMPOSABLE: &str = "androidx.compose.runtime.Composable";
+        if depth >= 8 {
+            return false;
+        }
+        let TExpr::User { segs, .. } = parse_type(text) else { return false };
+        let names: Vec<&str> = segs.iter().map(|s| s.as_str()).collect();
+        let TypeRes::AliasProj(id) = self.resolve_classifier(ctx, &names) else { return false };
+        let d = self.w.decl(id);
+        let actx = self.decl_ctx(id, false);
+        if d.composable_alias {
+            if self.class(COMPOSABLE).is_none() {
+                return false;
+            }
+            let t = self.resolve_text("Composable", &actx);
+            return !ty::fq_of(&t).is_some_and(|fq| fq != COMPOSABLE);
+        }
+        let Hint::Text(rhs) = &d.ret else { return false };
+        let rhs = rhs.clone();
+        self.expands_to_composable_alias_depth(&rhs, &actx, depth + 1)
+    }
+
     pub fn proj_sig(&mut self, id: DeclId) -> Arc<Sig> {
         // Kept for every worker: a declaration's signature does not depend on who asks.
         if !self.ignore_unresolved_supers {
@@ -1374,7 +1403,17 @@ impl<'a> Sem<'a> {
         let d: &Decl = &fsd.decls[id.1 as usize];
         let ctx = self.decl_ctx(id, false);
         let (owner, member): (Box<str>, bool) = if d.parent == NONE { (fsd.package.clone(), false) } else { (fsd.decls[d.parent as usize].fq.clone(), true) };
-        let params = d.params.iter().map(|p| SParam { name: p.name.clone(), ty: self.resolve_text(&p.ty, &ctx), has_default: p.has_default, vararg: p.vararg, flags: p.flags }).collect();
+        let params = d
+            .params
+            .iter()
+            .map(|p| {
+                let mut flags = p.flags;
+                if flags & cp::param_flags::COMPOSABLE == 0 && self.expands_to_composable_alias(&p.ty, &ctx) {
+                    flags |= cp::param_flags::COMPOSABLE;
+                }
+                SParam { name: p.name.clone(), ty: self.resolve_text(&p.ty, &ctx), has_default: p.has_default, vararg: p.vararg, flags }
+            })
+            .collect();
         let recv = d.receiver.as_ref().map(|r| self.resolve_text(r, &ctx));
         let (kind, ret, tparams) = match d.kind {
             DeclKind::Ctor => {

@@ -2058,8 +2058,10 @@ impl Engine {
         let mut world = crate::sem::stub::World::build(stubs, cp, !self.cfg.classpath.is_empty());
         if let Some(m) = model {
             let has_dep_graph = m.modules.iter().any(|md| !md.project_deps.is_empty() || !md.classpath_projects.is_empty());
-            if modules.len() > 1 && m.modules.len() > 1 && has_dep_graph {
+            let has_distinct_libs = m.modules.len() > 1 && m.modules.iter().any(|md| !md.classpaths.is_empty() || !md.boot.is_empty());
+            if modules.len() > 1 && m.modules.len() > 1 && (has_dep_graph || has_distinct_libs) {
                 let mut scope = crate::sem::stub::ModuleScope::new(modules.len());
+                scope.set_enforce_project_vis(has_dep_graph);
                 let dir_of_path: HashMap<&str, usize> = m
                     .modules
                     .iter()
@@ -2070,6 +2072,41 @@ impl Engine {
                     if self.cfg.variant.is_some() || self.cfg.build_type.is_some() {
                         let active = m.active_variants(md, self.cfg.variant.as_deref(), self.cfg.build_type.as_deref());
                         scope.set_active_variants(mi, active.iter().map(|&v| Box::<str>::from(v)).collect());
+                    }
+                    // Per-module compile classpath library archive masks (main & test).
+                    if has_distinct_libs && !self.cfg.classpath.is_empty() {
+                        let mut main_paths: Vec<std::path::PathBuf> = md.boot.clone();
+                        let mut test_paths: Vec<std::path::PathBuf> = md.boot.clone();
+                        let mut saw_main = !md.boot.is_empty();
+                        let mut saw_test = false;
+                        for (cfg_name, idxs) in &md.classpaths {
+                            let is_test_cfg = crate::model::is_test_name(cfg_name);
+                            for &ai in idxs {
+                                if let Some(art) = m.artifacts.get(ai) {
+                                    let p = art.path.clone();
+                                    if is_test_cfg {
+                                        saw_test = true;
+                                        test_paths.push(p);
+                                    } else {
+                                        saw_main = true;
+                                        main_paths.push(p.clone());
+                                        test_paths.push(p);
+                                    }
+                                }
+                            }
+                        }
+                        if saw_main {
+                            let mask = world.cp.mask_for(&main_paths);
+                            if mask.has_matches() {
+                                scope.set_main_libs(mi, mask);
+                            }
+                        }
+                        if saw_test {
+                            let mask = world.cp.mask_for(&test_paths);
+                            if mask.has_matches() {
+                                scope.set_test_libs(mi, mask);
+                            }
+                        }
                     }
                     // Direct compile-classpath project dependencies recorded by Gradle.
                     for (cfg_name, deps) in &md.classpath_projects {

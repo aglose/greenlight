@@ -562,6 +562,15 @@ impl<'a> Sem<'a> {
         if !self.w.has_cp {
             return None;
         }
+        if let Some(mask) = self.w.archive_mask(self.fs.module, self.fs.is_test) {
+            let key = format!("{}:{}\u{0}{fq}", self.fs.module, u8::from(self.fs.is_test));
+            if let Some(c) = self.c.lib_classes.get(key.as_str()) {
+                return c.clone();
+            }
+            let c = self.w.cp.class_in(fq, Some(mask));
+            self.c.lib_classes.insert(key.into(), c.clone());
+            return c;
+        }
         if let Some(c) = self.c.lib_classes.get(fq) {
             return c.clone();
         }
@@ -1677,6 +1686,23 @@ impl<'a> Sem<'a> {
 
     /// A library package's top-level functions and properties of one name.
     fn lib_top(&mut self, package: &str, name: &str) -> Arc<Vec<Arc<Sig>>> {
+        if let Some(mask) = self.w.archive_mask(self.fs.module, self.fs.is_test) {
+            let pkey = format!("{}:{}\u{0}{package}", self.fs.module, u8::from(self.fs.is_test));
+            if let Some(v) = self.c.lib_tops.get(pkey.as_str()).and_then(|p| p.get(name)) {
+                return v.clone();
+            }
+            let v: Vec<Arc<Sig>> = if self.w.has_cp {
+                self.w.cp.callables_in(package, name, Some(mask)).iter().map(|c| Arc::new(Self::lib_sig(c, package, false))).collect()
+            } else {
+                Vec::new()
+            };
+            let v = if v.is_empty() { self.c.empty.clone() } else { Arc::new(v) };
+            if !self.c.lib_tops.contains_key(pkey.as_str()) {
+                self.c.lib_tops.insert(pkey.clone().into(), FxMap::default());
+            }
+            self.c.lib_tops.get_mut(pkey.as_str()).unwrap().insert(name.into(), v.clone());
+            return v;
+        }
         if let Some(v) = self.c.lib_tops.get(package).and_then(|p| p.get(name)) {
             return v.clone();
         }

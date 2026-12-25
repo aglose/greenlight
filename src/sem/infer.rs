@@ -127,7 +127,7 @@ struct Arg {
 type Sam = (Option<Ty>, Vec<Ty>, Ty);
 
 /// Whether the type parameter `p` is in `t`.
-fn names_param(t: &Ty, p: &str) -> bool {
+pub(super) fn names_param(t: &Ty, p: &str) -> bool {
     match t {
         Ty::Param { name, .. } => **name == *p,
         Ty::Class { args, .. } => args.iter().any(|a| names_param(&a.ty, p)),
@@ -3310,7 +3310,7 @@ impl<'a> Sem<'a> {
                 r => r.clone(),
             };
             let env = if c.sig.tparams.is_empty() || !super::solve::mentions_param(&ret) { c.env.clone() } else { self.infer_env(call, c, true) };
-            let t = ty::erase_params(&subst(&ret, &env));
+            let t = ty::subst_erase_unbound(&ret, &env);
             match &out {
                 None => out = Some(t),
                 Some(o) if *o == t => {}

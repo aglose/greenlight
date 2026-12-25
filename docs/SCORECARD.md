@@ -1,7 +1,8 @@
 # Public OSS Parity & Performance Scorecard
 
-This document records reproducible precision, recall, wall-time, and peak-memory measurements of
-`greenlight` against real upstream `ktlint`, `detekt`, and Android `lint` reports (`tools/ci/scorecard.sh`).
+This document records reproducible precision, recall, wall-time, peak-memory, formatter-churn, and
+Gradle piggyback measurements of `greenlight` against real upstream `ktlint`, `detekt`, and Android
+`lint` reports (`tools/ci/scorecard.sh`).
 
 ## Running the Scorecard
 
@@ -9,42 +10,73 @@ This document records reproducible precision, recall, wall-time, and peak-memory
 cargo build --release
 tools/ci/scorecard.sh \
   --repo /path/to/android-project \
-  --name MyApp \
+  --target features/messages/impl \
+  --name "MyApp (:features:messages:impl)" \
   --detekt-report 'build/reports/detekt/*.xml' \
   --ktlint-report 'build/reports/ktlint/**/*.xml' \
-  --lint-report 'app/build/reports/lint-results-debug.xml' \
+  --lint-report 'features/messages/impl/build/reports/lint-results-debug.xml' \
   --json scorecard.json
 ```
 
 Pass `--detekt-type-resolution off` when comparing against plain `./gradlew detekt` (without type
 resolution), or generate `.greenlight/model` first when comparing against `detektMain` / `lintDebug`.
 
-## Measured Held-Out OSS Parity (`v0.6.1` release binary, Apple M4 Pro 12-core)
+## Measured Held-Out OSS Parity (Apple M4 Pro 12-core)
 
-Upstream baselines: `detekt 2.0.0-alpha.7` (all rules, syntactic) and `ktlint 1.8.0`.
-Thunderbird Android and Pocket Casts are held-out repositories not used during rule tuning.
+Upstream baselines: `detekt 2.0.0-alpha.7` (all rules, syntactic), `ktlint 1.8.0`, and AGP `lintDebug`.
+Thunderbird Android, Pocket Casts, and Element X Android are public OSS repositories.
 
-| Project | Kotlin Files | Tool | Matched | Missed | Extra | Precision | Recall | Wall | Peak RSS |
-|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| Thunderbird Android | 3,602 | detekt | 17,177 | 0 | 0 | 100.00% | 100.00% | 640 ms | — |
-| Thunderbird Android | 3,602 | ktlint | 26,714 | 7 | 0 | 100.00% | 99.97% | (combined) | — |
-| Pocket Casts | 2,566 | detekt | 36,427 | 0 | 0 | 100.00% | 100.00% | 880 ms | — |
-| Pocket Casts | 2,566 | ktlint | 40,432 | 11 | 0 | 100.00% | 99.97% | (combined) | — |
-| HomeSafe | 1,301 | detekt | 32,441 | 0 | 0 | 100.00% | 100.00% | 160–200 ms | ~50 MB |
-| HomeSafe | 1,301 | ktlint | 110 | 0 | 0 | 100.00% | 100.00% | (combined) | ~50 MB |
+| Project | Scope | Tool | Matched | Missed | Extra | Precision | Recall | Wall | Peak RSS |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Thunderbird Android | 3,602 `.kt` | detekt | 17,177 | 0 | 0 | 100.00% | 100.00% | 640 ms | — |
+| Thunderbird Android | 3,602 `.kt` | ktlint | 26,714 | 7 | 0 | 100.00% | 99.97% | (combined) | — |
+| Pocket Casts | 2,566 `.kt` | detekt | 36,427 | 0 | 0 | 100.00% | 100.00% | 880 ms | — |
+| Pocket Casts | 2,566 `.kt` | ktlint | 40,432 | 11 | 0 | 100.00% | 99.97% | (combined) | — |
+| Element X Android | `:features:messages:impl` | lint (`lintDebug`) | 68 | 0 | 0 | 100.00% | 100.00% | 5.8 s (debug bin) | 591 MB |
+| Element X Android | `:libraries:designsystem` | lint (`lintDebug`) | 10 | 0 | 0 | 100.00% | 100.00% | 5.4 s (debug bin) | 593 MB |
+| HomeSafe | 1,301 `.kt` | detekt | 32,441 | 0 | 0 | 100.00% | 100.00% | 160–200 ms | ~50 MB |
+| HomeSafe | 1,301 `.kt` | ktlint | 110 | 0 | 0 | 100.00% | 100.00% | (combined) | ~50 MB |
 
 For comparison on HomeSafe (same machine, cold JVM CLIs): `ktlint 1.8.0` took `9.8–10.9 s` (~560 MB),
 and `detekt 2.0.0-alpha.7` (no types) took `24.5–25.1 s` (0.8–1.1 GB).
+
+## `ktlint 1.8.0 -F` Inter-Formatter Churn Stress Test (`ktlint_official`, 120 columns)
+
+Measured on all 1,301 `.kt` files of `homesafe-corpus` forced to `ktlint_code_style = ktlint_official`
+and `max_line_length = 120`:
+
+| Direction | Files Tested | Files Modified on Follow-Up | Churn |
+|---|---:|---:|---:|
+| `greenlight fix` -> `ktlint 1.8.0 -F` | 1,301 | **0** | **0.00%** |
+| converged `ktlint 1.8.0 -F` -> `greenlight fix` | 1,301 | **0** | **0.00%** |
+
+When formatting raw unformatted source in one shot, `48/1,301` files land on a different valid
+`ktlint_official` fixed point (e.g. `ktlint -F` stops at `MAX_FORMAT_RUNS = 3` before converging on
+deeply nested named arguments), but **both outputs are 100% `ktlint 1.8.0`-clean and neither formatter
+ever rewrites the other's output (`0.00%` churn in both directions)**.
+
+## Piggybacked Model & Gradle Isolated Projects Benchmark
+
+Measured on the 22-module `homesafe-corpus` build running **Gradle 9.9.3 with Isolated Projects enabled**
+(`org.gradle.unsafe.isolated-projects=true`):
+
+- `./gradlew :fake-frigate:compileKotlin --init-script ... -Dgreenlight.outDir=... -Dgreenlight.piggyback=true`:
+  **3.48 s** total wall time, **0 Isolated Projects violations** (`gradle.lifecycle.beforeProject` / `afterProject`).
+- `greenlight model --ingest <outDir>`: **37.8 ms** (wrote valid `greenlight-model v2` with JDK 21 `java.base.jmod` + 24 resolved artifacts).
 
 ## Android Lint & Detekt Typed Oracle Corpora (`tests/lint_types.rs` & `tests/fixtures.rs`)
 
 Measured against real AGP / lint `9.6` (Android SDK 35 + Compose/AndroidX) and `detekt 2.0.0-alpha.7`
 `expected.xml` reports:
 
-| Corpus | Fixtures | Matched | Missed (`missed.txt`) | Extra (Over-Reports) | Precision | Recall |
+| Corpus / Rule | Fixtures | Matched | Missed (`missed.txt`) | Extra (Over-Reports) | Precision | Recall |
 |---|---:|---:|---:|---:|---:|---:|
-| `tests/fixtures/lint-types/` (Android/Compose lint) | 549 | 22,251 | 4,410 | 0 | 100.00% | 83.46% |
-| `tests/fixtures/types/` (typed detekt) | 102 | 5,160 | 453 | 0 | 100.00% | 91.93% |
+| `tests/fixtures/lint-types/` (all Android/Compose lint) | 549 | 22,296 | 4,365 | 0 | 100.00% | 83.63% |
+| — `CompileTimeConstant` | 6 | 318 | 25 | 0 | 100.00% | **92.71%** |
+| — `ThreadConstraint` / `StaticInitializerThreadConstraint` | 6 | 265 | 22 | 0 | 100.00% | **92.33%** |
+| — Compose runtime checks (`compose_retain`, `mutableStateOf`, etc.) | 27+ | 1,447 | 91 | 0 | 100.00% | **94.08%** |
+| `tests/fixtures/types/` (all typed detekt) | 102 | 5,160 | 453 | 0 | 100.00% | 91.93% |
+| — `Deprecation` | 1 | 255 | 20 | 0 | 100.00% | **92.73%** |
 | `tests/fixtures/lint/` (syntactic Android lint) | 1,179 | exact | 0 | 0 | 100.00% | 100.00% |
 | `tests/fixtures/detekt/` (syntactic detekt) | 552 | exact | 0 | 0 | 100.00% | 100.00% |
 | `tests/fixtures/ktlint/` (ktlint 1.8.0) | 219 | exact | 0 | 0 | 100.00% | 100.00% |

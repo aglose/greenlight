@@ -39,7 +39,8 @@
 //!   is written) where the resolver cannot tell.
 
 use super::compose_runtime::{call_expression, lambda_result_of, unconstrained};
-use super::types::Typed;
+use super::types::{LambdaResult, Typed};
+use crate::classpath::Variance;
 use crate::rules::prelude::*;
 use crate::sem::ty::{self, Ty};
 
@@ -177,6 +178,11 @@ fn outer(f: &KtFile, mut e: u32) -> u32 {
         e = match f.tree.k(p) {
             K::Parenthesized => p,
             K::Postfix if f.op_kind(p) == T::ExclExcl => p,
+            K::Then | K::Else | K::WhenEntry => {
+                let Some(g) = f.tree.parent_of(p) else { return e };
+                if matches!(f.tree.k(g), K::If | K::When) { g } else { return e }
+            }
+            K::Binary if f.op_kind(p) == T::Elvis && f.tree.last_child(p) == Some(e) => p,
             K::Block if f.tree.last_child(p) == Some(e) && f.tree.parent_of(p).is_some_and(|g| f.tree.k(g) == K::FunctionLiteral) => match lambda_result_of(f, p) {
                 Some(c) => c,
                 None => return e,
@@ -186,11 +192,68 @@ fn outer(f: &KtFile, mut e: u32) -> u32 {
     }
 }
 
-/// Whether the call's expression is the delegate of a `val` whose type is written.
-fn typed_val_delegate(f: &KtFile, e: u32) -> bool {
+/// Whether the call's expression is the delegate of a `val` whose type is written, or a `var`
+/// whose declared type is itself a mutable collection.
+fn typed_delegate_ok(cx: &mut Typed, e: u32) -> bool {
+    let f = cx.f;
     let Some(d) = f.tree.parent_of(e).filter(|&d| f.tree.k(d) == K::PropertyDelegate) else { return false };
     let Some(prop) = f.tree.parent_of(d).filter(|&p| f.tree.k(p) == K::Property) else { return false };
-    f.own_token(prop, T::Val).is_some() && declared_type(f, prop).is_some()
+    let Some(tr) = declared_type(f, prop) else { return false };
+    if f.own_token(prop, T::Val).is_some() {
+        return true;
+    }
+    if f.own_token(prop, T::Var).is_some() {
+        let dt = cx.sem.type_of_ref(tr);
+        if let Some(fq) = ty::fq_of(&dt) {
+            let fq = fq.to_string();
+            return is_mutable_collection(cx, &fq) == Some(true);
+        }
+    }
+    false
+}
+
+/// Whether `e` is the last expression of a lambda whose expected result is `Unit` (so no
+/// expected type constrains `T`), or a cast (`as State<...>`, `as? State<...>`).
+fn unit_lambda_or_safe_cast(cx: &mut Typed, e: u32) -> bool {
+    let f = cx.f;
+    let tree = f.tree;
+    let Some(p) = tree.parent_of(e) else { return false };
+    if tree.k(p) == K::BinaryWithType && tree.first_child(p) == Some(e) {
+        if let Some(tr) = tree.child(p, K::TypeReference) {
+            let ct = cx.sem.type_of_ref(tr);
+            return upper_bound_ty(cx, &ct);
+        }
+    }
+    if tree.k(p) == K::Block && tree.last_child(p) == Some(e) {
+        if let Some(lit) = tree.parent_of(p).filter(|&g| tree.k(g) == K::FunctionLiteral) {
+            if let Some(lam) = tree.parent_of(lit).filter(|&g| tree.k(g) == K::Lambda) {
+                return cx.lambda_result(lam) == Some(LambdaResult::Unit);
+            }
+        }
+    }
+    false
+}
+
+/// Whether a target type `t` only bounds `MutableState<T>` from above (leaving `T` to the value
+/// argument): `Any`, `Serializable`, `State<X>`, `MutableState<*>`, `MutableState<out X>`, or
+/// `MutableState<in M>` where `M` is already a mutable collection.
+fn upper_bound_ty(cx: &mut Typed, t: &Ty) -> bool {
+    let Ty::Class { fq, args, .. } = t else { return false };
+    match &**fq {
+        "kotlin.Any" | "java.io.Serializable" | "androidx.compose.runtime.State" => true,
+        "androidx.compose.runtime.MutableState" => match args.as_slice() {
+            [a] => match a.variance {
+                Variance::Star | Variance::Out => true,
+                Variance::In => ty::fq_of(&a.ty).is_some_and(|q| {
+                    let q = q.to_string();
+                    is_mutable_collection(cx, &q) == Some(true)
+                }),
+                Variance::Inv => false,
+            },
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// Whether the call's expression is the expression body of a getter, neither it nor its
@@ -216,10 +279,35 @@ fn getter_body_of(f: &KtFile, e: u32) -> Option<u32> {
     f.tree.parent_of(acc).filter(|&p| f.tree.k(p) == K::Property)
 }
 
-/// Whether a type written where the call stands leaves `T` to the value: `Any` and
-/// `State<X>` (`out`) bound it from above only, and the compiler picks the value's type.
+/// Whether a type written where the call stands leaves `T` to the value: `Any`, `Serializable`,
+/// `State<X>`, `MutableState<out X>`, or `MutableState<*>` (including assignment targets and
+/// explicit `return` inside a function/getter).
 fn upper_bound_only(cx: &mut Typed, e: u32) -> bool {
     let f = cx.f;
+    let tree = f.tree;
+    if let Some(p) = tree.parent_of(e) {
+        // `as1 = mutableStateOf(...)` where `as1: State<List<Int>>`.
+        if tree.k(p) == K::Binary && f.op_kind(p) == T::Eq && tree.first_child(p) != Some(e) {
+            if let Some(lhs) = tree.first_child(p) {
+                let lt = cx.sem.type_of(lhs);
+                return upper_bound_ty(cx, &lt);
+            }
+        }
+        // `return mutableStateOf(...)` inside a getter or function with upper-bound return type.
+        if tree.k(p) == K::Return && tree.child(p, K::LabelQualifier).is_none() {
+            if let Some(owner) = tree.ancestor(p, &[K::Fun, K::PropertyAccessor]) {
+                let tr = match tree.k(owner) {
+                    K::Fun => return_type(f, owner),
+                    K::PropertyAccessor => tree.parent_of(owner).and_then(|prop| declared_type(f, prop)),
+                    _ => None,
+                };
+                if let Some(tr) = tr {
+                    let rt = cx.sem.type_of_ref(tr);
+                    return upper_bound_ty(cx, &rt);
+                }
+            }
+        }
+    }
     let t = match getter_body_of(f, e).and_then(|p| declared_type(f, p)) {
         // A getter's body: its property's type.
         Some(tr) => cx.sem.type_of_ref(tr),
@@ -228,7 +316,7 @@ fn upper_bound_only(cx: &mut Typed, e: u32) -> bool {
             _ => return false,
         },
     };
-    matches!(ty::fq_of(&t), Some("kotlin.Any" | "androidx.compose.runtime.State"))
+    upper_bound_ty(cx, &t)
 }
 
 impl LintCheck for Check {
@@ -272,7 +360,7 @@ impl LintCheck for Check {
                     return;
                 }
                 let e = outer(f, call_expression(f, call));
-                if !(unconstrained(f, e) || typed_val_delegate(f, e) || untyped_getter_body(f, e) || upper_bound_only(cx, e)) {
+                if !(unconstrained(f, e) || typed_delegate_ok(cx, e) || untyped_getter_body(f, e) || upper_bound_only(cx, e) || unit_lambda_or_safe_cast(cx, e)) {
                     return;
                 }
                 let Some(v) = value_arg(cx, call) else { return };

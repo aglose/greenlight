@@ -865,12 +865,17 @@ pub struct World {
 /// Compact per-module visibility bitsets + active variant lists built from `.greenlight/model`.
 pub struct ModuleScope {
     words: usize,
+    enforce_project_vis: bool,
     /// `main_vis[m * words .. (m + 1) * words]`: bit `t` set iff module `m`'s main sources can see module `t`.
     main_vis: Vec<u64>,
     /// `test_vis[m * words .. (m + 1) * words]`: bit `t` set iff module `m`'s test sources can see module `t`.
     test_vis: Vec<u64>,
     /// Per module: active non-test Android variant names (empty for JVM modules or unknown).
     active_variants: Vec<Vec<Box<str>>>,
+    /// Per module: optional archive mask for main sources (`None` = union classpath).
+    main_libs: Vec<Option<crate::classpath::ArchiveMask>>,
+    /// Per module: optional archive mask for test sources (`None` = union classpath).
+    test_libs: Vec<Option<crate::classpath::ArchiveMask>>,
 }
 
 impl ModuleScope {
@@ -883,7 +888,19 @@ impl ModuleScope {
             main_vis[m * words + (m >> 6)] |= bit;
             test_vis[m * words + (m >> 6)] |= bit;
         }
-        Self { words, main_vis, test_vis, active_variants: vec![Vec::new(); num_modules] }
+        Self {
+            words,
+            enforce_project_vis: true,
+            main_vis,
+            test_vis,
+            active_variants: vec![Vec::new(); num_modules],
+            main_libs: vec![None; num_modules],
+            test_libs: vec![None; num_modules],
+        }
+    }
+
+    pub fn set_enforce_project_vis(&mut self, enforce: bool) {
+        self.enforce_project_vis = enforce;
     }
 
     pub fn allow_main(&mut self, from: usize, target: usize) {
@@ -901,8 +918,31 @@ impl ModuleScope {
         self.active_variants[m] = variants;
     }
 
+    pub fn set_main_libs(&mut self, m: usize, mask: crate::classpath::ArchiveMask) {
+        if m < self.main_libs.len() {
+            self.main_libs[m] = Some(mask);
+        }
+    }
+
+    pub fn set_test_libs(&mut self, m: usize, mask: crate::classpath::ArchiveMask) {
+        if m < self.test_libs.len() {
+            self.test_libs[m] = Some(mask);
+        }
+    }
+
+    pub fn libs_for(&self, m: usize, is_test: bool) -> Option<&crate::classpath::ArchiveMask> {
+        if is_test {
+            self.test_libs.get(m).and_then(Option::as_ref).or_else(|| self.main_libs.get(m).and_then(Option::as_ref))
+        } else {
+            self.main_libs.get(m).and_then(Option::as_ref)
+        }
+    }
+
     #[inline]
     fn vis_bit(&self, from: usize, is_test: bool, target: usize) -> bool {
+        if !self.enforce_project_vis {
+            return true;
+        }
         let table = if is_test { &self.test_vis } else { &self.main_vis };
         let idx = from * self.words + (target >> 6);
         table.get(idx).is_some_and(|w| (w & (1u64 << (target & 63))) != 0)
@@ -1044,6 +1084,12 @@ impl World {
     /// that does not settle it, as without a file.
     pub fn set_module_scope(&mut self, scope: ModuleScope) {
         self.module_scope = Some(scope);
+    }
+
+    /// Per-module library archive mask for a file's `(module, is_test)`, if active.
+    #[inline]
+    pub fn archive_mask(&self, module: u32, is_test: bool) -> Option<&crate::classpath::ArchiveMask> {
+        self.module_scope.as_ref()?.libs_for(module as usize, is_test)
     }
 
     /// Whether file index `from` (into `self.files`) can see project declarations in `target`.

@@ -1181,3 +1181,29 @@ fn kept_answers_on_many_threads() {
     assert!(!warm.opened() && !warm.save());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn archive_mask_isolates_per_module_jars() {
+    let (Some(stdlib), Some(coro)) = (stdlib(), coroutines_jar()) else {
+        return;
+    };
+    let mut entries = vec![stdlib.clone(), coro.clone()];
+    if let Some(android) = android_jar() {
+        entries.push(android);
+    }
+    let cp = Classpath::open(&entries);
+    let mask_only_stdlib = cp.mask_for(&[stdlib.clone()]);
+    let mask_with_coro = cp.mask_for(&[stdlib, coro]);
+    assert!(mask_only_stdlib.has_matches());
+    assert!(mask_with_coro.has_matches());
+
+    // Coroutines classes & top-level callables must NOT leak into a module whose classpath omits coroutines.
+    assert!(cp.class_in("kotlinx.coroutines.CoroutineScope", Some(&mask_with_coro)).is_some());
+    assert!(cp.class_in("kotlinx.coroutines.CoroutineScope", Some(&mask_only_stdlib)).is_none());
+    assert!(!cp.callables_in("kotlinx.coroutines", "launch", Some(&mask_with_coro)).is_empty());
+    assert!(cp.callables_in("kotlinx.coroutines", "launch", Some(&mask_only_stdlib)).is_empty());
+
+    // Stdlib classes remain visible in both modules.
+    assert!(cp.class_in("kotlin.Pair", Some(&mask_only_stdlib)).is_some());
+    assert!(cp.class_in("kotlin.Pair", Some(&mask_with_coro)).is_some());
+}

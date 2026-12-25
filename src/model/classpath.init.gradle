@@ -578,17 +578,20 @@ def greenlightRegisterProject = { p ->
     }
 }
 
-if (gradle.hasProperty("lifecycle") && (greenlightPiggyback || greenlightIpActive)) {
+def greenlightUseLifecycle = gradle.hasProperty("lifecycle") && (greenlightPiggyback || greenlightIpActive)
+if (greenlightUseLifecycle) {
     gradle.lifecycle.beforeProject { p -> greenlightRegisterProject(p) }
 } else {
     allprojects { p -> greenlightRegisterProject(p) }
 }
 
-gradle.projectsEvaluated { g ->
+def greenlightConfigureBuildOrProject = { Object target, boolean isolated ->
     def hookStartMs = System.currentTimeMillis()
+    def g = isolated ? target.gradle : target
     def sysProp = { String name ->
         try {
-            return g.rootProject.providers.systemProperty(name).getOrNull()
+            def host = isolated ? target : g.rootProject
+            return host.providers.systemProperty(name).getOrNull()
         } catch (Throwable ignored) {
             return System.getProperty(name)
         }
@@ -705,7 +708,7 @@ gradle.projectsEvaluated { g ->
         buildHasFileDeps = true
     }
     if (!buildHasFileDeps) {
-        g.allprojects { proj ->
+        def scanFileDeps = { proj ->
             if (buildHasFileDeps) { return }
             try {
                 for (def cfg : proj.configurations) {
@@ -721,6 +724,11 @@ gradle.projectsEvaluated { g ->
             } catch (Throwable ignored) {
                 buildHasFileDeps = true
             }
+        }
+        if (isolated) {
+            scanFileDeps(target)
+        } else {
+            g.allprojects { proj -> scanFileDeps(proj) }
         }
     }
     // Reuse AGP's bootClasspath across modules sharing the same compileSdk when they request no
@@ -749,7 +757,7 @@ gradle.projectsEvaluated { g ->
         return true
     }
 
-    g.allprojects { p ->
+    def configureProject = { p ->
         def projHookStart = System.currentTimeMillis()
         def task = p.tasks.findByName("greenlightModel")
         if (!(task instanceof GreenlightModelTask)) { return }
@@ -1434,21 +1442,35 @@ gradle.projectsEvaluated { g ->
         hookTimingLines.add(GreenlightUtil.line("project-hook", projPath, projHookDur, wanted.size(), runtimeWanted.size(), skippedConfigs))
     }
 
+    if (isolated) {
+        configureProject(target)
+    } else {
+        g.allprojects { p -> configureProject(p) }
+    }
+
     if (outDir != null) {
         try {
             outDir.mkdirs()
             synchronized (GreenlightModelTask.class) {
                 def timingSb = new StringBuilder()
-                timingSb.append(GreenlightUtil.line("init", greenlightInitMs)).append('\n')
-                timingSb.append(GreenlightUtil.line("hook", hookStartMs, System.currentTimeMillis())).append('\n')
+                if (!isolated || target.path == ":") {
+                    timingSb.append(GreenlightUtil.line("init", greenlightInitMs)).append('\n')
+                    timingSb.append(GreenlightUtil.line("hook", hookStartMs, System.currentTimeMillis())).append('\n')
+                }
                 for (String hl : hookTimingLines) {
                     timingSb.append(hl).append('\n')
                 }
                 new File(outDir, "_timing.txt").append(timingSb.toString(), "UTF-8")
-                if (!greenlightPiggyback) {
+                if (!greenlightPiggyback && !expected.isEmpty()) {
                     new File(outDir, "_projects.txt").append(expected.collect { GreenlightUtil.clean(it) + "\n" }.join(""), "UTF-8")
                 }
             }
         } catch (Throwable ignored) {}
     }
+}
+
+if (greenlightUseLifecycle) {
+    gradle.lifecycle.afterProject { p -> greenlightConfigureBuildOrProject(p, true) }
+} else {
+    gradle.projectsEvaluated { g -> greenlightConfigureBuildOrProject(g, false) }
 }

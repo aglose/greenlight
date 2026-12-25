@@ -6,13 +6,14 @@
 #
 # Usage:
 #   tools/ci/scorecard.sh --repo DIR --name LABEL \
-#     [--bin PATH] \
+#     [--target SUBDIR] [--bin PATH] \
 #     [--detekt-report GLOB] [--ktlint-report GLOB] [--lint-report GLOB] \
 #     [--classpath FILE] [--no-types] [--detekt-type-resolution off|auto|full] \
 #     [--json OUT.json]
 set -euo pipefail
 
 REPO=""
+TARGET=""
 NAME=""
 BIN="${GREENLIGHT_BIN:-target/release/greenlight}"
 DETEKT_REPORTS=()
@@ -24,6 +25,7 @@ JSON_OUT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo) REPO=$2; shift 2 ;;
+    --target) TARGET=$2; shift 2 ;;
     --name) NAME=$2; shift 2 ;;
     --bin) BIN=$2; shift 2 ;;
     --detekt-report) DETEKT_REPORTS+=("$2"); shift 2 ;;
@@ -53,7 +55,13 @@ measure_tool() {
   local reports=("$@")
   [ ${#reports[@]} -gt 0 ] || return 0
 
-  local cmd=("$BIN" parity "$REPO" --json)
+  local cmd=("$BIN" parity)
+  if [ -n "$TARGET" ]; then
+    cmd+=("$REPO/$TARGET" --root "$REPO")
+  else
+    cmd+=("$REPO")
+  fi
+  cmd+=(--json)
   for r in "${reports[@]}"; do
     cmd+=("$flag" "$r")
   done

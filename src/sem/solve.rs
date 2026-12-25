@@ -466,10 +466,105 @@ impl<'a> Sem<'a> {
                     let Some(tr) = super::stub::receiver_and_type(f, fun).1 else { return Err(()) };
                     return self.known_expected(tr);
                 }
+                K::Block if f.tree.last_child(p) == Some(e) => {
+                    let Some(lit) = f.tree.parent_of(p).filter(|&g| f.tree.k(g) == K::FunctionLiteral) else {
+                        return Err(());
+                    };
+                    let Some(lam) = f.tree.parent_of(lit).filter(|&g| f.tree.k(g) == K::Lambda) else {
+                        return Err(());
+                    };
+                    let Some(outer_call) = self.lambda_passthrough_call(lam) else {
+                        return Err(());
+                    };
+                    let outer_expr = match f.tree.parent_of(outer_call) {
+                        Some(q) if matches!(f.tree.k(q), K::DotQualified | K::SafeQualified) && f.tree.first_child(q) != Some(outer_call) => q,
+                        _ => outer_call,
+                    };
+                    if !self.may_expect(outer_expr) {
+                        return Ok(None);
+                    }
+                    e = outer_expr;
+                }
                 K::ValueArgument => return self.argument_expected(p),
                 _ => return Err(()),
             }
         }
+    }
+
+    /// If `lam` is passed to an outer `K::Call` whose parameter is `(...) -> T` where `T` is
+    /// the outer call's own return type parameter (unconstrained by other parameters, receiver,
+    /// or explicit type arguments), return that outer `K::Call` so expected-type queries pass
+    /// through it (`retain { mutableListOf(v) }`, `remember { ... }`, `run { ... }`).
+    fn lambda_passthrough_call(&mut self, lam: u32) -> Option<u32> {
+        let f = self.f;
+        let mut cur = lam;
+        let mut p = f.tree.parent_of(cur)?;
+        while matches!(f.tree.k(p), K::Parenthesized | K::Labeled | K::Annotated) {
+            cur = p;
+            p = f.tree.parent_of(cur)?;
+        }
+        let (call, pos) = match f.tree.k(p) {
+            K::LambdaArgument => {
+                let call = f.tree.parent_of(p).filter(|&c| f.tree.k(c) == K::Call)?;
+                (call, ArgPos::Trailing)
+            }
+            K::ValueArgument => {
+                if f.own_token(p, T::Mul).is_some() {
+                    return None;
+                }
+                let list = f.tree.parent_of(p)?;
+                let call = f.tree.parent_of(list).filter(|&c| f.tree.k(c) == K::Call)?;
+                let pos = match f.tree.child(p, K::ValueArgumentName) {
+                    Some(n) => ArgPos::Named(name_str(f.text(n)).into()),
+                    None => {
+                        let mut i = 0;
+                        for a in f.tree.children(list) {
+                            if a == p {
+                                break;
+                            }
+                            if f.tree.k(a) != K::ValueArgument {
+                                continue;
+                            }
+                            if f.tree.child(a, K::ValueArgumentName).is_some() || f.own_token(a, T::Mul).is_some() {
+                                return None;
+                            }
+                            i += 1;
+                        }
+                        ArgPos::Index(i)
+                    }
+                };
+                (call, pos)
+            }
+            _ => return None,
+        };
+        if f.tree.child(call, K::TypeArgumentList).is_some() {
+            return None;
+        }
+        let cands = self.call_cands(call).ok()?;
+        if cands.is_empty() {
+            return None;
+        }
+        for c in &cands {
+            let param = Self::param_at(&c.sig, &pos)?;
+            let (_, _, lam_ret) = ty::fn_parts(&param.ty)?;
+            let Ty::Param { name, null } = lam_ret else { return None };
+            if *null != Null::NotNull || !c.sig.tparams.iter().any(|tp| **tp == **name) {
+                return None;
+            }
+            let Ty::Param { name: rname, null: rnull } = &c.sig.ret else { return None };
+            if rname != name || *rnull != Null::NotNull {
+                return None;
+            }
+            if c.sig.bounds.iter().any(|(b, _)| **b == **name) {
+                return None;
+            }
+            let mentions_elsewhere = c.sig.recv.iter().any(|t| super::infer::names_param(t, name))
+                || c.sig.params.iter().filter(|q| !std::ptr::eq(*q, param)).any(|q| super::infer::names_param(&q.ty, name));
+            if mentions_elsewhere {
+                return None;
+            }
+        }
+        Some(call)
     }
 
     fn known_expected(&mut self, tr: u32) -> Result<Option<Ty>, ()> {

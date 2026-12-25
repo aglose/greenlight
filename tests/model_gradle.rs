@@ -216,3 +216,70 @@ fn run_model(root: &Path, gradle: &Path, flag: Option<&str>) -> std::process::Ou
     }
     cmd.output().unwrap()
 }
+
+/// Piggybacked model export (`-Dgreenlight.piggyback=true`) captures plain `compileJava` modules
+/// (including Java-only library dependencies), works cleanly under Gradle Isolated Projects, and
+/// ingests into a valid `.greenlight/model` via `greenlight model --ingest`.
+#[test]
+fn piggyback_export_captures_compile_java_and_isolated_projects() {
+    let Some(gradle) = gradle() else { return };
+    let root = std::env::temp_dir().join(format!("greenlight-model-gradle-piggyback-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    write(&root, "settings.gradle.kts", "rootProject.name = \"piggyback\"\ninclude(\":app\", \":lib\")\n");
+    write(&root, "lib/build.gradle.kts", "plugins { `java-library` }\n");
+    write(&root, "lib/src/main/java/com/example/Lib.java", "package com.example;\npublic class Lib {}\n");
+    write(&root, "app/build.gradle.kts", "plugins { java }\ndependencies { implementation(project(\":lib\")) }\n");
+    write(&root, "app/src/main/java/com/example/App.java", "package com.example;\npublic class App { Lib l; }\n");
+    write(
+        &root,
+        "gradle.properties",
+        &format!("org.gradle.jvmargs={JVM}\norg.gradle.configuration-cache=true\norg.gradle.unsafe.isolated-projects=true\n"),
+    );
+
+    // 1. Export the embedded init script via `greenlight model --print-init-script`.
+    let init_out = Command::new(BIN).args(["model", "--print-init-script"]).output().unwrap();
+    assert!(init_out.status.success(), "{}", String::from_utf8_lossy(&init_out.stderr));
+    let init_path = root.join("greenlight.init.gradle");
+    std::fs::write(&init_path, &init_out.stdout).unwrap();
+
+    // 2. Run a normal `:app:compileJava` build with piggyback + Isolated Projects enabled.
+    let build = Command::new(&gradle)
+        .current_dir(&root)
+        .env("GRADLE_OPTS", JVM)
+        .args([
+            "-I",
+            init_path.to_str().unwrap(),
+            "-Dgreenlight.piggyback=true",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+            ":app:compileJava",
+        ])
+        .output()
+        .unwrap();
+    let b_out = String::from_utf8_lossy(&build.stdout);
+    let b_err = String::from_utf8_lossy(&build.stderr);
+    assert!(build.status.success(), "piggyback build failed:\n{b_out}\n{b_err}");
+    assert!(!b_out.contains("Isolated Projects problem") && !b_err.contains("Isolated Projects problem"), "IP violation:\n{b_out}\n{b_err}");
+
+    // 3. Ingest `.greenlight/model.out` into `.greenlight/model`.
+    let ingest = Command::new(BIN)
+        .args(["model", "--ingest", root.join(".greenlight/model.out").to_str().unwrap(), root.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(ingest.status.success(), "ingest failed: {}", String::from_utf8_lossy(&ingest.stderr));
+
+    let (modules, failed) = modules_and_failed(&root);
+    assert_eq!(modules, [":app", ":lib"], "both :app and Java-only :lib must be exported via piggyback");
+    let failed: Vec<&String> = failed.iter().filter(|f| !f.starts_with("failed\tjava.base\t")).collect();
+    assert!(failed.is_empty(), "unexpected failures: {failed:?}");
+    let text = std::fs::read_to_string(root.join(".greenlight/model")).unwrap();
+    assert!(text.contains("project-deps\t:lib"), "expected :app -> :lib dependency:\n{text}");
+
+    // 4. Standalone `greenlight model --isolated-projects` also succeeds with Isolated Projects on.
+    let ip_model = run_model(&root, &gradle, Some("--isolated-projects"));
+    let ip_err = String::from_utf8_lossy(&ip_model.stderr);
+    assert!(ip_model.status.success() || ip_err.contains("java.base"), "standalone --isolated-projects failed:\n{ip_err}");
+    let (ip_mods, _) = modules_and_failed(&root);
+    assert_eq!(ip_mods, [":app", ":lib"]);
+
+    let _ = std::fs::remove_dir_all(&root);
+}

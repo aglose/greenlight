@@ -16,11 +16,9 @@ client API), connect directly to `greenlight lsp` over stdio — see
 
 ## Building
 
-Requires Gradle 8.10+ on your `PATH` (or run `gradle wrapper` once to generate `./gradlew`):
-
 ```bash
 cd editors/intellij
-gradle buildPlugin
+./gradlew buildPlugin
 ```
 
 Install the resulting ZIP from `build/distributions/` via **Settings → Plugins → Install Plugin from Disk…**.

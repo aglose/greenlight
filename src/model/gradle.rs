@@ -539,7 +539,9 @@ fn generate(a: &Args) -> Result<i32, String> {
         if let Some((_, paths)) = &update {
             args.push(format!("-Dgreenlight.only={}", paths.join(",")));
         }
-        if !a.isolated_projects {
+        if a.isolated_projects {
+            args.push("-Dgreenlight.isolatedProjects=true".into());
+        } else {
             args.extend(GRADLE_NO_IP_ARGS.iter().map(|s| s.to_string()));
         }
         args.extend(GRADLE_COMMON_ARGS.iter().map(|s| s.to_string()));
@@ -585,7 +587,9 @@ fn generate(a: &Args) -> Result<i32, String> {
     // If Gradle failed before writing any module (or exited non-zero after every expected module
     // wrote cleanly, e.g. a configuration-cache problem reported at the end of the build) and
     // configuration cache wasn't explicitly disabled, retry once with `--no-configuration-cache`.
-    let explicit_no_cc = a.no_configuration_cache || a.gradle.iter().any(|g| g == "--no-configuration-cache");
+    let explicit_no_cc = a.no_configuration_cache
+        || a.isolated_projects
+        || a.gradle.iter().any(|g| g == "--no-configuration-cache");
     let mut cc_retry_ms: Option<u64> = None;
     let should_retry_no_cc = if !status.success() && !explicit_no_cc {
         model.modules.is_empty() || (model.failed.is_empty() && !has_missing(&model, &out_dir))

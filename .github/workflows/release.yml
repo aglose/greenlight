@@ -48,6 +48,7 @@
 # metadata and the Homebrew cask download them by these names:
 #   greenlight-<target>.tar.gz              the bare `greenlight` at the archive's root
 #   greenlight-x86_64-pc-windows-msvc.zip   `greenlight.exe` at the archive's root
+#   greenlight-aarch64-pc-windows-msvc.zip  `greenlight.exe` (native Windows Arm64) at the root
 #   checksums.txt                          `sha256sum` of every archive
 #   install.sh, install.ps1                the installers, defaulting to this release
 #
@@ -178,6 +179,7 @@ jobs:
           - { os: macos-latest, target: aarch64-apple-darwin }
           - { os: macos-26-intel, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -327,6 +329,7 @@ jobs:
             test -s "greenlight-$t.tar.gz"
           done
           test -s "greenlight-x86_64-pc-windows-msvc.zip"
+          test -s "greenlight-aarch64-pc-windows-msvc.zip"
           sha256sum greenlight-*.tar.gz greenlight-*.zip install.sh install.ps1 > checksums.txt
           cat checksums.txt
       - name: Build provenance

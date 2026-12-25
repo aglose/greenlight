@@ -19,6 +19,10 @@ bin-dir = "{ bin }{ binary-ext }"
 pkg-url = "{ repo }/releases/download/v{ version }/greenlight-{ target }.zip"
 pkg-fmt = "zip"
 
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/greenlight-{ target }.zip"
+pkg-fmt = "zip"
+
 [lib]
 name = "greenlight"
 path = "src/lib.rs"

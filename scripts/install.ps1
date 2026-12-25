@@ -1,12 +1,12 @@
-# Installs the prebuilt greenlight.exe from a GitHub release on Windows (x64, and Arm64 through
-# emulation); no Rust toolchain needed. The PowerShell twin of install.sh:
+# Installs the prebuilt greenlight.exe from a GitHub release on Windows (native x64 and Arm64);
+# no Rust toolchain needed. The PowerShell twin of install.sh:
 #
 #   irm https://github.com/aglose/greenlight/releases/latest/download/install.ps1 | iex
 #
 # Each release carries this script as its `install.ps1` asset, with that release as its default
 # version: .../releases/download/v1.2.3/install.ps1 installs exactly 1.2.3.
 #
-# It downloads greenlight-x86_64-pc-windows-msvc.zip with the release's checksums.txt, checks its
+# It downloads greenlight-<arch>-pc-windows-msvc.zip with the release's checksums.txt, checks its
 # SHA-256 and only then installs greenlight.exe, and adds the folder to the user's PATH.
 #
 # Environment:
@@ -32,7 +32,11 @@ function Say($msg) { [Console]::Error.WriteLine("greenlight install: $msg") }
     # Windows PowerShell 5.1 does not offer TLS 1.2 by default.
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $asset = 'greenlight-x86_64-pc-windows-msvc.zip'
+    $isArm64 = ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') -or ($env:PROCESSOR_ARCHITEW6432 -eq 'ARM64')
+    try {
+        if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { $isArm64 = $true }
+    } catch {}
+    $asset = if ($isArm64) { 'greenlight-aarch64-pc-windows-msvc.zip' } else { 'greenlight-x86_64-pc-windows-msvc.zip' }
     $version = if ($env:GREENLIGHT_VERSION) { $env:GREENLIGHT_VERSION } else { $DefaultVersion }
     if ($env:GREENLIGHT_DOWNLOAD_URL) {
         $base = $env:GREENLIGHT_DOWNLOAD_URL.TrimEnd('/')

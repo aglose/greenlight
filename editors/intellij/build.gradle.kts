@@ -18,10 +18,17 @@ dependencies {
         // Target IntelliJ Platform Community so the plugin installs on Android Studio,
         // IntelliJ IDEA Community, and IntelliJ IDEA Ultimate without requiring Ultimate's LSP API.
         intellijIdeaCommunity("2024.3")
-        instrumentationTools()
     }
 }
 
 kotlin {
     jvmToolchain(21)
+}
+
+intellijPlatform {
+    pluginConfiguration {
+        ideaVersion {
+            sinceBuild = "243"
+        }
+    }
 }

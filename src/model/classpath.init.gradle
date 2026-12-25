@@ -521,7 +521,21 @@ def greenlightTreeBuilds = { gr ->
 def greenlightVariants = new java.util.concurrent.ConcurrentHashMap<File, List>()
 def greenlightRootDir = null
 def greenlightPiggyback = Boolean.parseBoolean(System.getProperty("greenlight.piggyback") ?: "false")
-def greenlightIpActive = Boolean.parseBoolean(System.getProperty("org.gradle.unsafe.isolated-projects") ?: System.getProperty("org.gradle.isolated-projects") ?: "false")
+def greenlightIpProp = System.getProperty("greenlight.isolatedProjects")
+    ?: System.getProperty("org.gradle.unsafe.isolated-projects")
+    ?: System.getProperty("org.gradle.isolated-projects")
+def greenlightIpActive = false
+if (greenlightIpProp != null) {
+    greenlightIpActive = Boolean.parseBoolean(greenlightIpProp)
+} else {
+    try {
+        def ipOpt = gradle.startParameter.isolatedProjects
+        if (ipOpt != null) {
+            def v = ipOpt.metaClass.respondsTo(ipOpt, "get") ? ipOpt.get() : ipOpt
+            greenlightIpActive = Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v))
+        }
+    } catch (Throwable ignored) {}
+}
 
 gradle.settingsEvaluated { s ->
     if (greenlightRootDir == null) {
@@ -566,7 +580,7 @@ def greenlightRegisterProject = { p ->
         p.tasks.configureEach { task ->
             def n = task.name
             if (n == "greenlightModel") { return }
-            if ((n.startsWith("compile") && (n.endsWith("Kotlin") || n.contains("Kotlin") || n.endsWith("JavaWithJavac")))
+            if ((n.startsWith("compile") && (n.endsWith("Kotlin") || n.contains("Kotlin") || n.endsWith("JavaWithJavac") || n.endsWith("Java")))
                 || n.startsWith("assemble")
                 || n.startsWith("bundle")
                 || n.startsWith("lint")

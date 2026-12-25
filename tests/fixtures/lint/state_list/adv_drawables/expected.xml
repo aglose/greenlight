@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="InvalidVectorPath"
+        severity="Error"
+        message="Avoid scientific notation (`1e-3`) in vector paths because it can lead to crashes on some devices. Use `0.001` instead."
+        category="Correctness"
+        priority="5"
+        summary="Invalid vector paths"
+        explanation="This check ensures that vector paths are valid. For example, it makes sure that the numbers are not using scientific notation (such as 1.0e3) which can lead to runtime crashes on older devices. As another example, it flags numbers like `.5` which should be written as `0.5` instead to avoid crashes on some pre-Marshmallow devices."
+        url="https://issuetracker.google.com/37008268"
+        urls="https://issuetracker.google.com/37008268"
+        errorLine1="        android:pathData=&quot;M.5,-.2 L1e-3,2E+2 Z&quot; />"
+        errorLine2="                                   ~~~~">
+        <location
+            file="res/drawable/vec_bad.xml"
+            line="9"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="InvalidVectorPath"
+        severity="Error"
+        message="Avoid scientific notation (`2E+2`) in vector paths because it can lead to crashes on some devices. Use `200` instead."
+        category="Correctness"
+        priority="5"
+        summary="Invalid vector paths"
+        explanation="This check ensures that vector paths are valid. For example, it makes sure that the numbers are not using scientific notation (such as 1.0e3) which can lead to runtime crashes on older devices. As another example, it flags numbers like `.5` which should be written as `0.5` instead to avoid crashes on some pre-Marshmallow devices."
+        url="https://issuetracker.google.com/37008268"
+        urls="https://issuetracker.google.com/37008268"
+        errorLine1="        android:pathData=&quot;M.5,-.2 L1e-3,2E+2 Z&quot; />"
+        errorLine2="                                        ~~~~">
+        <location
+            file="res/drawable/vec_bad.xml"
+            line="9"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="InvalidVectorPath"
+        severity="Error"
+        message="Use -0.2 instead of -.2 to avoid crashes on some devices"
+        category="Correctness"
+        priority="5"
+        summary="Invalid vector paths"
+        explanation="This check ensures that vector paths are valid. For example, it makes sure that the numbers are not using scientific notation (such as 1.0e3) which can lead to runtime crashes on older devices. As another example, it flags numbers like `.5` which should be written as `0.5` instead to avoid crashes on some pre-Marshmallow devices."
+        url="https://issuetracker.google.com/37008268"
+        urls="https://issuetracker.google.com/37008268"
+        errorLine1="        android:pathData=&quot;M.5,-.2 L1e-3,2E+2 Z&quot; />"
+        errorLine2="                              ~~~">
+        <location
+            file="res/drawable/vec_bad.xml"
+            line="9"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="InvalidVectorPath"
+        severity="Error"
+        message="Use 0.5 instead of .5 to avoid crashes on some devices"
+        category="Correctness"
+        priority="5"
+        summary="Invalid vector paths"
+        explanation="This check ensures that vector paths are valid. For example, it makes sure that the numbers are not using scientific notation (such as 1.0e3) which can lead to runtime crashes on older devices. As another example, it flags numbers like `.5` which should be written as `0.5` instead to avoid crashes on some pre-Marshmallow devices."
+        url="https://issuetracker.google.com/37008268"
+        urls="https://issuetracker.google.com/37008268"
+        errorLine1="        android:pathData=&quot;M.5,-.2 L1e-3,2E+2 Z&quot; />"
+        errorLine2="                           ~~">
+        <location
+            file="res/drawable/vec_bad.xml"
+            line="9"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="StateListReachable"
+        severity="Warning"
+        message="This item is unreachable because a previous item (item #1) is a more general match than this one"
+        category="Correctness"
+        priority="5"
+        summary="Unreachable state in a `&lt;selector>`"
+        explanation="In a selector, only the last child in the state list should omit a state qualifier. If not, all subsequent items in the list will be ignored since the given item will match all."
+        errorLine1="    &lt;item android:state_custom=&quot;true&quot; android:state_pressed=&quot;true&quot; android:drawable=&quot;@android:color/black&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/drawable/sel_custom.xml"
+            line="5"
+            column="5"/>
+        <location
+            file="res/drawable/sel_custom.xml"
+            line="4"
+            column="5"
+            message="Earlier item which masks item"/>
+    </issue>
+
+    <issue
+        id="StateListReachable"
+        severity="Warning"
+        message="This item is unreachable because a previous item (item #1) is a more general match than this one"
+        category="Correctness"
+        priority="5"
+        summary="Unreachable state in a `&lt;selector>`"
+        explanation="In a selector, only the last child in the state list should omit a state qualifier. If not, all subsequent items in the list will be ignored since the given item will match all."
+        errorLine1="    &lt;item android:state_pressed=&quot;true&quot; android:drawable=&quot;@android:color/black&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/drawable/sel_unreachable.xml"
+            line="5"
+            column="5"/>
+        <location
+            file="res/drawable/sel_unreachable.xml"
+            line="4"
+            column="5"
+            message="Earlier item which masks item"/>
+    </issue>
+
+    <issue
+        id="InOrMmUsage"
+        severity="Warning"
+        message="Avoid using &quot;`mm`&quot; as units (it does not work accurately on all devices); use &quot;`dp`&quot; instead"
+        category="Correctness"
+        priority="4"
+        summary="Using `mm` or `in` dimensions"
+        explanation="Avoid using `mm` (millimeters) or `in` (inches) as the unit for dimensions.&#xA;&#xA;While it should work in principle, unfortunately many devices do not report the correct true physical density, which means that the dimension calculations won&apos;t work correctly. You are better off using `dp` (and for font sizes, `sp`)."
+        errorLine1="    android:paddingTop=&quot;1mm&quot;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_px.xml"
+            line="8"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="InOrMmUsage"
+        severity="Warning"
+        message="Avoid using &quot;`in`&quot; as units (it does not work accurately on all devices); use &quot;`dp`&quot; instead"
+        category="Correctness"
+        priority="4"
+        summary="Using `mm` or `in` dimensions"
+        explanation="Avoid using `mm` (millimeters) or `in` (inches) as the unit for dimensions.&#xA;&#xA;While it should work in principle, unfortunately many devices do not report the correct true physical density, which means that the dimension calculations won&apos;t work correctly. You are better off using `dp` (and for font sizes, `sp`)."
+        errorLine1="    android:minWidth=&quot;2in&quot;>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_px.xml"
+            line="10"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="SpUsage"
+        severity="Warning"
+        message="Should use &quot;`sp`&quot; instead of &quot;`dp`&quot; for text sizes"
+        category="Correctness"
+        priority="3"
+        summary="Using `dp` instead of `sp` for text sizes"
+        explanation="When setting text sizes, you should normally use `sp`, or &quot;scale-independent pixels&quot;. This is like the `dp` unit, but it is also scaled by the user&apos;s font size preference. It is recommend you use this unit when specifying font sizes, so they will be adjusted for both the screen density and the user&apos;s preference.&#xA;&#xA;There **are** cases where you might need to use `dp`; typically this happens when the text is in a container with a specific dp-size. This will prevent the text from spilling outside the container. Note however that this means that the user&apos;s font size settings are not respected, so consider adjusting the layout itself to be more flexible."
+        url="https://developer.android.com/training/multiscreen/screendensities.html"
+        urls="https://developer.android.com/training/multiscreen/screendensities.html"
+        errorLine1="        android:textSize=&quot;14dp&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_px.xml"
+            line="14"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="SpUsage"
+        severity="Warning"
+        message="Should use &quot;`sp`&quot; instead of &quot;`dp`&quot; for text sizes (`@dimen/dp_text` is defined as `14dp` in `values/dimens.xml`"
+        category="Correctness"
+        priority="3"
+        summary="Using `dp` instead of `sp` for text sizes"
+        explanation="When setting text sizes, you should normally use `sp`, or &quot;scale-independent pixels&quot;. This is like the `dp` unit, but it is also scaled by the user&apos;s font size preference. It is recommend you use this unit when specifying font sizes, so they will be adjusted for both the screen density and the user&apos;s preference.&#xA;&#xA;There **are** cases where you might need to use `dp`; typically this happens when the text is in a container with a specific dp-size. This will prevent the text from spilling outside the container. Note however that this means that the user&apos;s font size settings are not respected, so consider adjusting the layout itself to be more flexible."
+        url="https://developer.android.com/training/multiscreen/screendensities.html"
+        urls="https://developer.android.com/training/multiscreen/screendensities.html"
+        errorLine1="        android:textSize=&quot;@dimen/dp_text&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_px.xml"
+            line="26"
+            column="9"/>
+        <location
+            file="res/values/dimens.xml"
+            line="3"
+            column="27"
+            message="This dp dimension is used as a text size"/>
+    </issue>
+
+    <issue
+        id="SpUsage"
+        severity="Warning"
+        message="Should use &quot;`sp`&quot; instead of &quot;`dp`&quot; for text sizes"
+        category="Correctness"
+        priority="3"
+        summary="Using `dp` instead of `sp` for text sizes"
+        explanation="When setting text sizes, you should normally use `sp`, or &quot;scale-independent pixels&quot;. This is like the `dp` unit, but it is also scaled by the user&apos;s font size preference. It is recommend you use this unit when specifying font sizes, so they will be adjusted for both the screen density and the user&apos;s preference.&#xA;&#xA;There **are** cases where you might need to use `dp`; typically this happens when the text is in a container with a specific dp-size. This will prevent the text from spilling outside the container. Note however that this means that the user&apos;s font size settings are not respected, so consider adjusting the layout itself to be more flexible."
+        url="https://developer.android.com/training/multiscreen/screendensities.html"
+        urls="https://developer.android.com/training/multiscreen/screendensities.html"
+        errorLine1="        &lt;item name=&quot;android:textSize&quot;>12dp&lt;/item>"
+        errorLine2="                                      ~~~~">
+        <location
+            file="res/values/dimens.xml"
+            line="6"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="PxUsage"
+        severity="Warning"
+        message="Avoid using &quot;`px`&quot; as units; use &quot;`dp`&quot; instead"
+        category="Correctness"
+        priority="2"
+        summary="Using &apos;px&apos; dimension"
+        explanation="For performance reasons and to keep the code simpler, the Android system uses pixels as the standard unit for expressing dimension or coordinate values. That means that the dimensions of a view are always expressed in the code using pixels, but always based on the current screen density. For instance, if `myView.getWidth()` returns 10, the view is 10 pixels wide on the current screen, but on a device with a higher density screen, the value returned might be 15. If you use pixel values in your application code to work with bitmaps that are not pre-scaled for the current screen density, you might need to scale the pixel values that you use in your code to match the un-scaled bitmap source."
+        url="https://developer.android.com/guide/practices/screens_support.html#screen-independence"
+        urls="https://developer.android.com/guide/practices/screens_support.html#screen-independence"
+        errorLine1="    android:padding=&quot;2px&quot;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_px.xml"
+            line="5"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="PxUsage"
+        severity="Warning"
+        message="Avoid using `&quot;px&quot;` as units; use `&quot;dp&quot;` instead"
+        category="Correctness"
+        priority="2"
+        summary="Using &apos;px&apos; dimension"
+        explanation="For performance reasons and to keep the code simpler, the Android system uses pixels as the standard unit for expressing dimension or coordinate values. That means that the dimensions of a view are always expressed in the code using pixels, but always based on the current screen density. For instance, if `myView.getWidth()` returns 10, the view is 10 pixels wide on the current screen, but on a device with a higher density screen, the value returned might be 15. If you use pixel values in your application code to work with bitmaps that are not pre-scaled for the current screen density, you might need to scale the pixel values that you use in your code to match the un-scaled bitmap source."
+        url="https://developer.android.com/guide/practices/screens_support.html#screen-independence"
+        urls="https://developer.android.com/guide/practices/screens_support.html#screen-independence"
+        errorLine1="    &lt;dimen name=&quot;px_bad&quot;>4px&lt;/dimen>"
+        errorLine2="                         ~~~">
+        <location
+            file="res/values/dimens.xml"
+            line="4"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="SmallSp"
+        severity="Warning"
+        message="Avoid using sizes smaller than `11sp`: `10sp`"
+        category="Usability"
+        priority="4"
+        summary="Text size is too small"
+        explanation="Avoid using sizes smaller than 11sp."
+        errorLine1="        android:textSize=&quot;10sp&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_px.xml"
+            line="18"
+            column="9"/>
+    </issue>
+
+</issues>

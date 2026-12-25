@@ -54,7 +54,7 @@ impl LintCheck for Check {
             XmlKind::Animator,
             XmlKind::Transition,
             XmlKind::Font,
-            XmlKind::Other,
+            XmlKind::Interpolator,
         ]
     }
 
@@ -67,12 +67,7 @@ impl LintCheck for Check {
         let ty = if f.kind == XmlKind::Manifest {
             "manifest"
         } else {
-            let ty = split_folder(f.folder()).0;
-            // Of the folders greenlight has no kind for, `interpolator` is the one lint knows.
-            if f.kind == XmlKind::Other && ty != "interpolator" {
-                return;
-            }
-            ty
+            split_folder(f.folder()).0
         };
         let mut st = State { ty, warned: false, buf: Vec::new() };
         visit(f, root, &mut st, out);

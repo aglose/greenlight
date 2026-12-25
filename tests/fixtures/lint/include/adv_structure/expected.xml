@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="AdapterViewChildren"
+        severity="Warning"
+        message="A list/grid should have no children declared in XML"
+        category="Correctness"
+        priority="10"
+        summary="`AdapterView` cannot have children in XML"
+        explanation="An `AdapterView` such as a `ListView`s must be configured with data from Java code, such as a `ListAdapter`."
+        url="https://developer.android.com/reference/android/widget/AdapterView.html"
+        urls="https://developer.android.com/reference/android/widget/AdapterView.html"
+        errorLine1="    &lt;ListView"
+        errorLine2="     ~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="30"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="ChildInNonViewGroup"
+        severity="Error"
+        message="A TextView should have no children declared in XML"
+        category="Correctness"
+        priority="8"
+        summary="Only view groups can have children"
+        explanation="Only classes inheriting from `ViewGroup` can have children."
+        errorLine1="        &lt;View"
+        errorLine2="         ~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="70"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ChildInNonViewGroup"
+        severity="Error"
+        message="A com.example.ImageView should have no children declared in XML"
+        category="Correctness"
+        priority="8"
+        summary="Only view groups can have children"
+        explanation="Only classes inheriting from `ViewGroup` can have children."
+        errorLine1="        &lt;TextView"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="77"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ScrollViewCount"
+        severity="Warning"
+        message="A scroll view can have only one child"
+        category="Correctness"
+        priority="8"
+        summary="`ScrollView` can have only one child"
+        explanation="A `ScrollView` can only have one child widget. If you want more children, wrap them in a container layout."
+        errorLine1="    &lt;androidx.core.widget.NestedScrollView"
+        errorLine2="     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="44"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="DuplicateIds"
+        severity="Fatal"
+        message="Duplicate id `@+id/dup_id`, already defined earlier in this layout"
+        category="Correctness"
+        priority="7"
+        summary="Duplicate ids within a single layout"
+        explanation="Within a layout, id&apos;s should be unique since otherwise `findViewById()` can return an unexpected view."
+        errorLine1="        android:id=&quot;@+id/dup_id&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="65"
+            column="9"/>
+        <location
+            file="res/layout/adv_structure.xml"
+            line="31"
+            column="9"
+            message="Duplicate id `@+id/dup_id` originally defined here"/>
+    </issue>
+
+    <issue
+        id="IncludeLayoutParam"
+        severity="Error"
+        message="Layout parameter `layout_margin` ignored unless both `layout_width` and `layout_height` are also specified on `&lt;include>` tag"
+        category="Correctness"
+        priority="5"
+        summary="Ignored layout params on include"
+        explanation="Layout parameters specified on an `&lt;include>` tag will only be used if you also override `layout_width` and `layout_height` on the `&lt;include>` tag; otherwise they will be ignored."
+        url="https://stackoverflow.com/questions/2631614/does-android-xml-layouts-include-tag-really-work"
+        urls="https://stackoverflow.com/questions/2631614/does-android-xml-layouts-include-tag-really-work"
+        errorLine1="        android:layout_margin=&quot;8dp&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="12"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="IncludeLayoutParam"
+        severity="Error"
+        message="Layout parameter `layout_width` ignored unless `layout_height` is also specified on `&lt;include>` tag"
+        category="Correctness"
+        priority="5"
+        summary="Ignored layout params on include"
+        explanation="Layout parameters specified on an `&lt;include>` tag will only be used if you also override `layout_width` and `layout_height` on the `&lt;include>` tag; otherwise they will be ignored."
+        url="https://stackoverflow.com/questions/2631614/does-android-xml-layouts-include-tag-really-work"
+        urls="https://stackoverflow.com/questions/2631614/does-android-xml-layouts-include-tag-really-work"
+        errorLine1="        android:layout_width=&quot;wrap_content&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="15"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="IncludeLayoutParam"
+        severity="Error"
+        message="Layout parameter `layout_margin` ignored unless `layout_height` is also specified on `&lt;include>` tag"
+        category="Correctness"
+        priority="5"
+        summary="Ignored layout params on include"
+        explanation="Layout parameters specified on an `&lt;include>` tag will only be used if you also override `layout_width` and `layout_height` on the `&lt;include>` tag; otherwise they will be ignored."
+        url="https://stackoverflow.com/questions/2631614/does-android-xml-layouts-include-tag-really-work"
+        urls="https://stackoverflow.com/questions/2631614/does-android-xml-layouts-include-tag-really-work"
+        errorLine1="        android:layout_margin=&quot;8dp&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="19"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseCompoundDrawables"
+        severity="Warning"
+        message="This tag and its children can be replaced by one `&lt;TextView/>` and a compound drawable"
+        category="Performance"
+        priority="6"
+        summary="Node can be replaced by a `TextView` with compound drawables"
+        explanation="A `LinearLayout` which contains an `ImageView` and a `TextView` can be more efficiently handled as a compound drawable (a single TextView, using the `drawableTop`, `drawableLeft`, `drawableRight` and/or `drawableBottom` attributes to draw one or more images adjacent to the text).&#xA;&#xA;If the two widgets are offset from each other with margins, this can be replaced with a `drawablePadding` attribute.&#xA;&#xA;There&apos;s a lint quickfix to perform this conversion in the Eclipse plugin."
+        errorLine1="    &lt;LinearLayout"
+        errorLine2="     ~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="95"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="NegativeMargin"
+        severity="Warning"
+        message="Margin values should not be negative"
+        category="Usability"
+        priority="4"
+        summary="Negative Margins"
+        explanation="Margin values should be positive. Negative values are generally a sign that you are making assumptions about views surrounding the current one, or may be tempted to turn off child clipping to allow a view to escape its parent. Turning off child clipping to do this not only leads to poor graphical performance, it also results in wrong touch event handling since touch events are based strictly on a chain of parent-rect hit tests. Finally, making assumptions about the size of strings can lead to localization problems."
+        errorLine1="        android:layout_marginTop=&quot;-4dp&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="68"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NegativeMargin"
+        severity="Warning"
+        message="Margin values should not be negative"
+        category="Usability"
+        priority="4"
+        summary="Negative Margins"
+        explanation="Margin values should be positive. Negative values are generally a sign that you are making assumptions about views surrounding the current one, or may be tempted to turn off child clipping to allow a view to escape its parent. Turning off child clipping to do this not only leads to poor graphical performance, it also results in wrong touch event handling since touch events are based strictly on a chain of parent-rect hit tests. Finally, making assumptions about the size of strings can lead to localization problems."
+        errorLine1="        android:layout_marginStart=&quot;-0dp&quot;>"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/adv_structure.xml"
+            line="69"
+            column="9"/>
+    </issue>
+
+</issues>

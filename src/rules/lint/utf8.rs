@@ -57,7 +57,7 @@ impl LintCheck for Check {
             XmlKind::Animator,
             XmlKind::Transition,
             XmlKind::Font,
-            XmlKind::Other,
+            XmlKind::Interpolator,
         ]
     }
 
@@ -79,11 +79,7 @@ impl LintCheck for Check {
             i += 1;
         }
         let Some(from) = src[..line_end].windows(8).rposition(|w| w == b"encoding") else { return };
-        // Of the folders greenlight has no kind for, `interpolator` is the one lint knows; and lint
-        // does not check a file it finds no root element in.
-        if f.kind == XmlKind::Other && split_folder(f.folder()).0 != "interpolator" {
-            return;
-        }
+        // lint does not check a file it finds no root element in.
         let Some(root) = f.root() else { return };
         // lint reads the file in the encoding its declaration names. If that is one in which
         // these bytes are not this text (the file is not in the encoding it says: UTF-16, say,

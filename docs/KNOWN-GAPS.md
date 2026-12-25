@@ -1694,19 +1694,19 @@ imported ones are another run's.
 
 ## Rule sources (`[detekt] rule-sources`)
 
-- **What runs** (v0.3.0): a rule admitted whole over its call graph, every row it reaches
-  verified. Of the 325 rules of the 46-repository corpus, 170 are admitted (52.3%,
-  `tools/rulesrc/CORPUS-PARTITION.md`); the others (155) are listed with their first blocker by
-  `rules --sources` and handed to detekt (`--not-running --format detekt-yml`). The refusals, each
-  rule counted once by its first blocker: type resolution (56 rules), members not yet proven
-  against the compiler or not known (66: `alias`, `path`, `chars`, `isOverride`, `renderName`, ...),
-  comment navigation (8), a provider that does something a source rule cannot reproduce
-  (concurrency, I/O: 5), I/O or the environment in a rule (3), nested visitors (3), PSI mutation /
-  autocorrect (3), syntax outside the subset (spread argument, inner class: 3), reflection (2),
-  `try`/`catch` (2), a visitor hook outside the delegation table (2), hash order (1), regex
-  captures (1). The `Regex(...)` refusals of the first v0.3.0 partition (26 rules) are
-  gone: `Regex` runs on greenlight's port of `java.util.regex`, without capture groups (`groupValues`,
-  `groups`, `destructured` refuse). Helpers in a module not listed in `rule-sources` are named as unknown, not assumed.
+- **What runs** (v0.3.0+): a rule admitted whole over its call graph, every row it reaches
+  verified. Of the 325 rules of the 46-repository corpus, 194 are admitted (59.7%,
+  `tools/rulesrc/CORPUS-PARTITION.md`, up from 170 / 52.3%); the others (131) are listed with their
+  first blocker by `rules --sources` and handed to detekt (`--not-running --format detekt-yml`). The
+  refusals, each rule counted once by its first blocker: type resolution (58 rules), nested visitors
+  (29), members not yet proven against the compiler or not known (12), comment navigation (8), a
+  provider that does something a source rule cannot reproduce (concurrency, I/O: 5), I/O or the
+  environment in a rule (3), PSI mutation / autocorrect (3), syntax outside the subset (spread
+  argument, inner class: 3), `try`/`catch` (3), reflection (2), a visitor hook outside the
+  delegation table (2), hash order (1), regex captures (1), static dispatch (1). The `Regex(...)`
+  refusals of the first v0.3.0 partition (26 rules) are gone: `Regex` runs on greenlight's port of
+  `java.util.regex`, without capture groups (`groupValues`, `groups`, `destructured` refuse).
+  Helpers in a module not listed in `rule-sources` are named as unknown, not assumed.
 - Differential gate (`tools/rulesrc/DIFFERENTIAL.md`, `DIFFERENTIAL-1X.md`), measured on the table
   of the first partition (93 admitted rules; the 77 admitted after it are covered by the end-to-end
   cases and the probes, but the large differential runs were not repeated for them): over 124788

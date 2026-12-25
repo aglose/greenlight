@@ -126,8 +126,12 @@ pub enum HostClass {
     /// `IElementType`, `KtToken`, `KtModifierKeywordToken`, `KtSingleValueToken`.
     ElementType,
     TokenSet,
-    /// `ASTNode` (only `elementType`, `text`, `psi`).
+    /// `ASTNode` (only `elementType`, `text`, `chars`, `psi`).
     AstNode,
+    /// `com.intellij.openapi.vfs.VirtualFile` (`path`, `name`).
+    VirtualFile,
+    /// `org.jetbrains.kotlin.descriptors.annotations.AnnotationUseSiteTarget` (`renderName`).
+    AnnotationUseSiteTarget,
     /// Holders of static members.
     KtTokens,
     KtNodeTypes,

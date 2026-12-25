@@ -592,10 +592,12 @@ fn containing_class_id(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
 fn class_package(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     let this = a.this();
     let Some(id) = host_as::<ClassIdVal>(&this) else { return Err(bad(h, "packageFqName")) };
-    Ok(Value::Host(Rc::new(NameValue { fq: true, s: id.pkg.clone() })))
+    let fq = if a.data == 0 { id.pkg.clone() } else { id.dotted() };
+    Ok(Value::Host(Rc::new(NameValue { fq: true, s: fq })))
 }
 
-/// `CallableId.packageName` (0), `className` (1), `callableName` (2), `classId` (3).
+/// `CallableId.packageName` (0), `className` (1), `callableName` (2), `classId` (3),
+/// `asSingleFqName()` (4).
 fn callable_id_member(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
     let this = a.this();
     let Some(c) = host_as::<CallableIdVal>(&this) else { return Err(bad(h, "a CallableId member")) };
@@ -606,10 +608,23 @@ fn callable_id_member(h: &mut dyn Host, a: Args<'_>) -> Result<Value, Unwind> {
             None => Value::Null,
         },
         2 => Value::Host(Rc::new(NameValue { fq: false, s: c.callable_name.clone() })),
-        _ => match &c.class_name {
+        3 => match &c.class_name {
             Some(rel) => Value::Host(Rc::new(ClassIdVal { pkg: c.pkg.clone(), rel: rel.clone() })),
             None => Value::Null,
         },
+        _ => {
+            let mut s = String::new();
+            if !c.pkg.is_empty() {
+                s.push_str(&c.pkg);
+                s.push('.');
+            }
+            if let Some(cn) = &c.class_name {
+                s.push_str(cn);
+                s.push('.');
+            }
+            s.push_str(&c.callable_name);
+            Value::Host(Rc::new(NameValue { fq: true, s }))
+        }
     })
 }
 
@@ -809,10 +824,12 @@ pub fn register(t: &mut Table) {
     t.add(row(host(HostClass::KaFunctionSymbol), "callableId", Property, 0, callable_id, 0, "the called function's CallableId (null for a constructor or local function; unknown where candidates disagree or the package is not certain)"));
     t.add(row(host(HostClass::KaConstructorSymbol), "containingClassId", Property, 0, containing_class_id, 0, "the class declaring the resolved constructor"));
     t.add(row(host(HostClass::ClassId), "packageFqName", Property, 0, class_package, 0, "the class package as an FqName"));
+    t.add(row(host(HostClass::ClassId), "asSingleFqName", Method, 0, class_package, 1, "the class dotted FqName"));
     t.add(row(host(HostClass::CallableId), "packageName", Property, 0, callable_id_member, 0, "the callable's package FqName (empty for the root package)"));
     t.add(row(host(HostClass::CallableId), "className", Property, 0, callable_id_member, 1, "the enclosing class's relative FqName, or null for a top-level callable"));
     t.add(row(host(HostClass::CallableId), "callableName", Property, 0, callable_id_member, 2, "the callable's Name"));
     t.add(row(host(HostClass::CallableId), "classId", Property, 0, callable_id_member, 3, "the enclosing class's ClassId, or null for a top-level callable"));
+    t.add(row(host(HostClass::CallableId), "asSingleFqName", Method, 0, callable_id_member, 4, "the callable's dotted FqName"));
     t.add(row(host(HostClass::KaVariableSignature), "name", Property, 0, signature_member, 0, "the parameter's name, as declared"));
     t.add(row(host(HostClass::KaVariableSignature), "symbol", Property, 0, signature_member, 1, "the parameter's symbol, as valueParameters gives it"));
     let docs = [

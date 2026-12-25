@@ -169,7 +169,7 @@ fn g_virtual_file_path(cx: &FileCx<'_>, _n: PsiId) -> V {
 /// detekt's is the input path made absolute without resolving symbolic links, so the two differ
 /// when the root was reached through a link (`docs/KNOWN-GAPS.md`). A virtual file's path
 /// always separates with `/`, on Windows too (`C:/work/A.kt`).
-fn absolute(cx: &FileCx<'_>) -> String {
+pub(super) fn absolute(cx: &FileCx<'_>) -> String {
     let root = cx.f.root.trim_end_matches(['/', '\\']);
     let path = if root.is_empty() { cx.f.path.to_string() } else { format!("{root}/{}", cx.f.path) };
     if cfg!(windows) {
@@ -262,6 +262,32 @@ fn g_visibility_modifier_type(cx: &FileCx<'_>, n: PsiId) -> V {
         None => V::Null,
     }
 }
+fn g_visibility_modifier_type_or_default(cx: &FileCx<'_>, n: PsiId) -> V {
+    match g_visibility_modifier_type(cx, n) {
+        V::Null => V::ElementType(super::tokens::kt("PUBLIC_KEYWORD")),
+        v => v,
+    }
+}
+fn g_val_or_var_keyword(cx: &FileCx<'_>, n: PsiId) -> V {
+    let q = q(cx);
+    node(q.child_ty(n, "val").or_else(|| q.child_ty(n, "var")))
+}
+fn g_subject_variable(cx: &FileCx<'_>, n: PsiId) -> V {
+    node(q(cx).child_ty(n, "PROPERTY"))
+}
+fn g_accessor_property(cx: &FileCx<'_>, n: PsiId) -> V {
+    let q = q(cx);
+    node(q.parent(n).filter(|&p| q.is(p, "KtProperty")))
+}
+fn g_visibility_modifier(cx: &FileCx<'_>, n: PsiId) -> V {
+    let q = q(cx);
+    let Some(l) = q.modifier_list(n) else { return V::Null };
+    node(q.kids(l).into_iter().find(|&k| matches!(q.ty(k), "public" | "private" | "protected" | "internal")))
+}
+fn g_containing_non_local_declaration(cx: &FileCx<'_>, n: PsiId) -> V {
+    let q = q(cx);
+    node(q.parents(n).into_iter().find(|&p| q.is(p, "KtDeclaration") && !is_local(q, p)))
+}
 fn g_containing_class_or_object(cx: &FileCx<'_>, n: PsiId) -> V {
     node(containing_class_or_object(q(cx), n))
 }
@@ -279,6 +305,9 @@ pub(super) fn containing_class_or_object(q: Q<'_>, n: PsiId) -> Option<PsiId> {
 }
 fn g_name(cx: &FileCx<'_>, n: PsiId) -> V {
     opt_str(decl_name(q(cx), n))
+}
+fn g_name_as_safe_name(cx: &FileCx<'_>, n: PsiId) -> V {
+    V::Name(decl_name(q(cx), n).unwrap_or_else(|| "<no name provided>".to_string()))
 }
 /// `getName()`: the identifier unquoted; a function literal's is `<anonymous>`, a script's its
 /// file's (`NameUtils.getScriptNameForFile`).
@@ -683,6 +712,51 @@ fn g_value_argument_list(cx: &FileCx<'_>, n: PsiId) -> V {
 fn g_value_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).call_value_arguments(n))
 }
+fn g_value_arguments_in_parens(cx: &FileCx<'_>, n: PsiId) -> V {
+    let q = q(cx);
+    nodes(q.child_ty(n, "VALUE_ARGUMENT_LIST").map(|l| q.kids_is(l, "KtValueArgument")).unwrap_or_default())
+}
+fn g_argument_list_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
+    nodes(q(cx).kids_is(n, "KtValueArgument"))
+}
+fn g_type_argument_list(cx: &FileCx<'_>, n: PsiId) -> V {
+    node(q(cx).child_ty(n, "TYPE_ARGUMENT_LIST"))
+}
+fn g_loop_body(cx: &FileCx<'_>, n: PsiId) -> V {
+    node(q(cx).container_expr(n, "BODY"))
+}
+fn g_import_alias(cx: &FileCx<'_>, n: PsiId) -> V {
+    node(q(cx).child_ty(n, "IMPORT_ALIAS"))
+}
+fn g_use_site_target(cx: &FileCx<'_>, n: PsiId) -> V {
+    node(q(cx).child_ty(n, "ANNOTATION_TARGET"))
+}
+fn g_fn_type_return(cx: &FileCx<'_>, n: PsiId) -> V {
+    node(q(cx).after(n, "ARROW", "KtTypeReference"))
+}
+fn g_fn_type_receiver(cx: &FileCx<'_>, n: PsiId) -> V {
+    let q = q(cx);
+    node(q.child_ty(n, "FUNCTION_TYPE_RECEIVER").and_then(|r| q.child_is(r, "KtTypeReference")))
+}
+fn g_identifier_name(cx: &FileCx<'_>, n: PsiId) -> V {
+    V::Str(decl_name(q(cx), n).unwrap_or_else(|| "<no name provided>".to_string()))
+}
+fn g_unescaped_value(cx: &FileCx<'_>, n: PsiId) -> V {
+    let raw = q(cx).text(n);
+    let out = match raw.as_str() {
+        "\\t" => "\t".to_string(),
+        "\\b" => "\x08".to_string(),
+        "\\n" => "\n".to_string(),
+        "\\r" => "\r".to_string(),
+        "\\'" => "'".to_string(),
+        "\\\"" => "\"".to_string(),
+        "\\\\" => "\\".to_string(),
+        "\\$" => "$".to_string(),
+        s if s.starts_with("\\u") && s.len() == 6 => u32::from_str_radix(&s[2..], 16).ok().and_then(char::from_u32).map_or_else(|| s.to_string(), |c| c.to_string()),
+        s => s.to_string(),
+    };
+    V::Str(out)
+}
 fn g_lambda_arguments(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtLambdaArgument"))
 }
@@ -919,6 +993,9 @@ fn g_all_constructors(cx: &FileCx<'_>, n: PsiId) -> V {
 fn g_properties(cx: &FileCx<'_>, n: PsiId) -> V {
     nodes(q(cx).kids_is(n, "KtProperty"))
 }
+fn g_functions(cx: &FileCx<'_>, n: PsiId) -> V {
+    nodes(q(cx).kids_is(n, "KtNamedFunction"))
+}
 // KtParameter: the parameter list's owner when it is a declaration with a body.
 pub(super) fn owner_function(q: Q<'_>, n: PsiId) -> Option<PsiId> {
     let list = q.parent(n).filter(|&l| q.is(l, "KtParameterList"))?;
@@ -1137,7 +1214,7 @@ pub static MEMBERS: &[PsiMember] = &[
     m("KtPropertyAccessor", "parameter", P, true, g_accessor_parameter),
     m("KtModifierListOwner", "modifierList", P, true, g_modifier_list),
     m("KtPackageDirective", "qualifiedName", P, true, g_qualified_name),
-    m("KtReturnExpression", "getLabelName", M, true, g_label_name),
+    m("KtExpressionWithLabel", "getLabelName", M, true, g_label_name),
     m("KtValueArgument", "getArgumentName", M, true, g_argument_name_element),
     m("KtValueArgumentName", "asName", P, true, g_as_name),
     m("KtValueArgumentName", "referenceExpression", P, true, g_name_reference_expression),
@@ -1164,6 +1241,23 @@ pub static MEMBERS: &[PsiMember] = &[
     m("KtWhenEntry", "arrow", P, true, g_arrow),
     m("KtWhenEntry", "elseKeyword", P, true, g_else_keyword),
     m("KtIfExpression", "else", P, true, g_else),
+    // Wave 4 corpus-expansion rows.
+    m("KtNullableType", "annotationEntries", P, true, g_annotation_entries),
+    m("KtNamedDeclaration", "nameAsSafeName", P, true, g_name_as_safe_name),
+    m("KtCallElement", "typeArgumentList", P, true, g_type_argument_list),
+    m("KtCallElement", "getValueArgumentsInParentheses", M, true, g_value_arguments_in_parens),
+    m("KtValueArgumentList", "arguments", P, true, g_argument_list_arguments),
+    m("KtLoopExpression", "body", P, true, g_loop_body),
+    m("KtWhenConditionWithExpression", "expression", P, true, g_expression),
+    m("KtClassBody", "functions", P, true, g_functions),
+    m("KtImportDirective", "alias", P, true, g_import_alias),
+    m("KtEscapeStringTemplateEntry", "unescapedValue", P, true, g_unescaped_value),
+    m("KtAnnotationEntry", "useSiteTarget", P, true, g_use_site_target),
+    m("KtFunctionType", "returnTypeReference", P, true, g_fn_type_return),
+    m("KtFunctionType", "receiverTypeReference", P, true, g_fn_type_receiver),
+    m("KtParameter", "valOrVarKeyword", P, true, g_val_or_var_keyword),
+    m("KtWhenExpression", "subjectVariable", P, true, g_subject_variable),
+    m("KtPropertyAccessor", "property", P, true, g_accessor_property),
 ];
 
 const P: MemberKind = MemberKind::Property;
@@ -1188,6 +1282,9 @@ pub static PSI_UTIL: &[PsiMember] = &[
     m("KtModifierListOwner", "isProtected", M, true, g_is_protected),
     m("KtModifierListOwner", "isPublic", P, true, g_is_public),
     m("KtModifierListOwner", "visibilityModifierType", M, true, g_visibility_modifier_type),
+    m("KtModifierListOwner", "visibilityModifierTypeOrDefault", M, true, g_visibility_modifier_type_or_default),
+    m("KtModifierListOwner", "visibilityModifier", M, true, g_visibility_modifier),
+    m("KtElement", "containingNonLocalDeclaration", M, true, g_containing_non_local_declaration),
     m("PsiElement", "startOffset", P, true, g_start_offset),
     m("PsiElement", "endOffset", P, true, g_end_offset),
     m("KtCallableDeclaration", "isExtensionDeclaration", M, true, g_is_extension),
@@ -1197,6 +1294,8 @@ pub static PSI_UTIL: &[PsiMember] = &[
     m("KtExpression", "referenceExpression", M, true, g_reference_expression_call),
     m("KtExpression", "isInImportDirective", M, true, g_is_in_import_directive),
     mi("KtElement", "getCalleeExpressionIfAny", M, true, g_callee_if_any, "org.jetbrains.kotlin.resolve.calls.util"),
+    mi("KtNamedDeclaration", "identifierName", M, true, g_identifier_name, "io.gitlab.arturbosch.detekt.rules"),
+    mi("KtNamedDeclaration", "identifierName", M, true, g_identifier_name, "dev.detekt.psi"),
 ];
 
 // --- The dump -------------------------------------------------------------------------------

@@ -38,70 +38,57 @@ then restore this header. Run on 2026-12-11 (v0.3.0, after E4: run-time safety g
 
 ## With the table as it stands on this branch
 
-46 repos, 50 modules, 325 rules: **170 admitted (52.3%)**, 155 refused.
+46 repos, 50 modules, 325 rules: **194 admitted (59.7%)**, 131 refused.
 
 Refusals by kind (each rule counted once, by its first blocking construct):
 
 | kind | rules | example |
 |---|---:|---|
-| unknown-member | 66 | DataDog__dd-sdk-android: `asSingleFqName` (unknown-member:asSingleFqName) at tools/detekt/src/main/kotlin/com/datadog/tools/detekt/rules/sdk/CheckInternal.kt:30:60 |
-| typed | 56 | AChep__keyguard-app: `KaSession.resolveToCall(…)` (typed) at detektRules/src/main/kotlin/com/artemchep/keyguard/detekt/AndroidIncompatibleListOperation.kt:70:35 via visitCallExpression > checkOperation |
+| typed | 58 | AChep__keyguard-app: `KaCallInfo.successfulFunctionCallOrNull(…)` (typed) at detektRules/src/main/kotlin/com/artemchep/keyguard/detekt/AndroidIncompatibleListOperation.kt:70:52 via visitCallExpression > checkOperation |
+| nested-visitor | 29 | appKODE__detekt-rules-compose: `object : visitor` (nested-visitor) at shared/src/main/kotlin/ru/kode/detekt/rule/compose/shared/analyzer/ConditionCouldBeLiftedAnalyzer.kt:71:7 via visitNamedFunction > analyze |
+| unknown-member | 12 | Faire__faire-detekt-rules: `empty` (unknown-member:empty) at src/main/kotlin/com/faire/detekt/rules/DoNotUseDirectReceiverReferenceInsideWith.kt:15:75 |
 | comment-navigation | 8 | DataDog__dd-sdk-android: `override fun visitComment` (comment-navigation) at tools/detekt/src/main/kotlin/com/datadog/tools/detekt/rules/sdk/TodoWithoutTask.kt:50:18 |
 | provider | 5 | SkyHanniStudios__SkyHanni: `ConcurrentHashMap (concurrency)` (provider) at detekt/src/main/kotlin/repo/RepoPatternContext.kt:9:25 via RepoRuleSetProvider > instance > RepoPatternContext() |
 | io-env | 3 | DataDog__dd-sdk-android: `File` (io-env) at tools/detekt/src/main/kotlin/com/datadog/tools/detekt/rules/pyramid/ApiSurface.kt:37:9 |
-| nested-visitor | 3 | santimattius__structured-coroutines: `object : visitor` (nested-visitor) at detekt-rules/src/main/kotlin/io/github/santimattius/structured/detekt/rules/LoopWithoutYieldRule.kt:167:26 via visitForExpression > checkLoop > checksIsActive |
 | psi-mutation | 3 | oss-review-toolkit__ort: `AutoCorrectable` (psi-mutation) at detekt-rules/src/main/kotlin/OrtImportOrder.kt:46:79 |
 | syntax | 3 | ProtonVPN__android-app: `*INJECT_SCOPE_ANNOTATIONS` (syntax:spread argument) at detekt-custom-rules/src/main/java/com/protonvpn/detektcustomrules/MissingInjectScope.kt:49:44 |
+| try-catch | 3 | Ivy-Apps__detekt-explicit: `try { … }` (try-catch) at src/main/kotlin/com/github/ivy/explicit/util/Message.kt:17:26 via visitClass > failureMessage > functionSignature |
 | reflection | 2 | airbnb__viaduct: `member::class` (reflection) at build-logic/common/src/main/kotlin/detekt/ApiAnnotationConflictRule.kt:41:67 via visitClassOrObject > reportConflict |
-| try-catch | 2 | Ivy-Apps__detekt-explicit: `try { … }` (try-catch) at src/main/kotlin/com/github/ivy/explicit/util/Message.kt:17:26 via visitNamedFunction > failureMessage > functionSignature |
 | unknown-hook | 2 | DataDog__dd-sdk-android: `override fun visitResolvedFunctionCall` (unknown-hook:visitResolvedFunctionCall) at tools/detekt/src/main/kotlin/com/datadog/tools/detekt/rules/sdk/UnsafeThirdPartyFunctionCall.kt:86:18 |
 | hash-order | 1 | garfiec__Librechat-Mobile: `HashMap` (hash-order) at detekt-rules/src/main/kotlin/com/garfiec/librechat/detekt/AccountScopedDaoRule.kt:166:33 |
 | regex-captures | 1 | torlando-tech__columba: `MatchResult.groupValues` (regex-captures) at detekt-rules/src/main/kotlin/network/columba/app/detekt/rules/FabClearanceRule.kt:107:17 via visitCallExpression > hasClearance |
+| static-dispatch | 1 | hbmartin__hbmartin-detekt-rules: `children` (static-dispatch) at src/main/kotlin/me/haroldmartin/detektrules/NoCallbacksInFunctions.kt:85:34 via visitNamedFunction > get functionTypeParameters > get functionTypeParameters |
 
 Top refusal reasons (kind with its detail):
 
 | reason | rules |
 |---|---:|
-| `typed` | 56 |
-| `unknown-member:annotationEntries` | 26 |
+| `typed` | 58 |
+| `nested-visitor` | 29 |
 | `comment-navigation` | 8 |
 | `provider` | 5 |
 | `io-env` | 3 |
-| `nested-visitor` | 3 |
 | `psi-mutation` | 3 |
-| `unknown-member:path` | 3 |
+| `try-catch` | 3 |
 | `reflection` | 2 |
 | `syntax:inner class` | 2 |
-| `try-catch` | 2 |
 | `unknown-hook:visitResolvedFunctionCall` | 2 |
-| `unknown-member:alias` | 2 |
-| `unknown-member:asSingleFqName` | 2 |
-| `unknown-member:body` | 2 |
-| `unknown-member:chars` | 2 |
-| `unknown-member:isOverride` | 2 |
-| `unknown-member:nameAsSafeName` | 2 |
-| `unknown-member:renderName` | 2 |
 | `hash-order` | 1 |
 | `regex-captures` | 1 |
+| `static-dispatch` | 1 |
 | `syntax:spread argument` | 1 |
 | `unknown-member:Entity.Companion` | 1 |
 | `unknown-member:KtPsiSourceFileLinesMapping` | 1 |
-| `unknown-member:Name.isSpecial` | 1 |
-| `unknown-member:PsiElement.getChildrenOfType` | 1 |
-| `unknown-member:PsiTreeUtil.findChildOfType` | 1 |
+| `unknown-member:KtTokens.PUBLIC_KEYWORD` | 1 |
 | `unknown-member:ThresholdedCodeSmell()` | 1 |
 | `unknown-member:absolutePath` | 1 |
 | `unknown-member:append` | 1 |
 | `unknown-member:argumentIndex` | 1 |
-| `unknown-member:arguments` | 1 |
-| `unknown-member:config` | 1 |
-| `unknown-member:containingNonLocalDeclaration` | 1 |
 | `unknown-member:empty` | 1 |
-| `unknown-member:expression` | 1 |
-| `unknown-member:functions` | 1 |
 | `unknown-member:getOwner` | 1 |
-| `unknown-member:getValueArgumentsInParentheses` | 1 |
-| `unknown-member:identifierName` | 1 |
+| `unknown-member:isTestMethod` | 1 |
+| `unknown-member:shiftLeft` | 1 |
+| `unknown-member:startsWith` | 1 |
 
 By repo:
 
@@ -109,24 +96,24 @@ By repo:
 |---|---:|---:|---:|
 | AChep__keyguard-app | 1 | 5 | 2 |
 | Certora__CertoraProver | 1 | 7 | 0 |
-| DataDog__dd-sdk-android | 1 | 11 | 0 |
+| DataDog__dd-sdk-android | 1 | 11 | 2 |
 | DavidVentura__offline-translator | 1 | 1 | 1 |
-| Faire__faire-detekt-rules | 1 | 36 | 24 |
-| Ivy-Apps__detekt-explicit | 1 | 5 | 1 |
-| MartinStyk__apk-analyzer | 1 | 20 | 16 |
+| Faire__faire-detekt-rules | 1 | 36 | 27 |
+| Ivy-Apps__detekt-explicit | 1 | 5 | 3 |
+| MartinStyk__apk-analyzer | 1 | 20 | 18 |
 | MateriiApps__Gloom | 1 | 1 | 0 |
 | PrimalHQ__primal-android-app | 1 | 2 | 2 |
 | ProtonMail__android-mail | 1 | 1 | 1 |
 | ProtonVPN__android-app | 1 | 1 | 0 |
 | RBusarow__Dispatch | 1 | 2 | 0 |
 | RevenueCat__purchases-android | 1 | 3 | 3 |
-| SkyHanniStudios__SkyHanni | 1 | 19 | 7 |
+| SkyHanniStudios__SkyHanni | 1 | 19 | 9 |
 | UnitTestBot__usvm | 1 | 2 | 2 |
 | VKCOM__vkid-android-sdk | 1 | 3 | 1 |
 | VKCOM__vkompose | 1 | 2 | 0 |
 | airbnb__viaduct | 1 | 4 | 1 |
 | airwallex__airwallex-payment-android | 1 | 1 | 1 |
-| anthropics__anthropic-sdk-java | 1 | 20 | 11 |
+| anthropics__anthropic-sdk-java | 1 | 20 | 13 |
 | appKODE__detekt-rules-compose | 3 | 34 | 0 |
 | aws__aws-toolkit-jetbrains | 1 | 4 | 3 |
 | bitwarden__android | 1 | 1 | 1 |
@@ -136,22 +123,22 @@ By repo:
 | divkit__divkit | 2 | 2 | 1 |
 | element-hq__element-x-android | 1 | 2 | 2 |
 | garfiec__Librechat-Mobile | 1 | 4 | 3 |
-| getknit__knit | 1 | 2 | 1 |
+| getknit__knit | 1 | 2 | 2 |
 | greenart7c3__Amber | 1 | 1 | 0 |
-| hbmartin__hbmartin-detekt-rules | 1 | 15 | 5 |
+| hbmartin__hbmartin-detekt-rules | 1 | 15 | 7 |
 | inovait__kotlinova | 1 | 1 | 0 |
 | jonapoul__aktual | 1 | 5 | 3 |
-| kakao__prevue | 1 | 12 | 2 |
+| kakao__prevue | 1 | 12 | 4 |
 | livekit__client-sdk-android | 1 | 1 | 1 |
 | mapbox__mapbox-search-android | 1 | 1 | 1 |
-| mozilla-firefox__firefox | 2 | 13 | 10 |
+| mozilla-firefox__firefox | 2 | 13 | 12 |
 | oss-review-toolkit__ort | 1 | 4 | 0 |
 | proto-at-block__bitkey | 1 | 6 | 6 |
 | santimattius__structured-coroutines | 1 | 41 | 38 |
 | tangem__tangem-app-android | 1 | 1 | 1 |
-| torlando-tech__columba | 1 | 12 | 7 |
+| torlando-tech__columba | 1 | 12 | 10 |
 | typesafegithub__github-workflows-kt | 1 | 1 | 1 |
-| woocommerce__woocommerce-android | 1 | 11 | 9 |
+| woocommerce__woocommerce-android | 1 | 11 | 10 |
 | xebia-functional__xef | 1 | 2 | 0 |
 
 ## Language only: every PSI, stdlib and detekt row assumed present and verified

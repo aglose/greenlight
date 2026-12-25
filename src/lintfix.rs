@@ -50,6 +50,38 @@ pub enum Fix {
     /// In a Kotlin file, delete the reported unnecessary array-initialization lambda (and leading
     /// horizontal whitespace before it, matching `ArrayInitDetector`'s `autoFix()`).
     KotlinDeleteInitLambda,
+    /// In an XML attribute reported by `RelativeClassResolution`, replace the relative class name
+    /// with the fully qualified name named in the finding message.
+    XmlReplaceAttrValueFromMsg,
+    /// In an XML vector `android:pathData` attribute reported by `InvalidVectorPath`, replace the
+    /// invalid number token at the finding offset with the replacement named in the message.
+    XmlReplaceVectorPathNumber,
+    /// In an XML attribute reported by `InnerclassSeparator`, replace the `.`-separated inner
+    /// class name with the `$`-separated name named in the message.
+    XmlReplaceInnerclassSeparator,
+    /// In a Kotlin file, remove the redundant lambda from `trim { ... }` / `trim({ ... })`
+    /// (`TrimDetector`'s `autoFix()`).
+    KotlinRemoveTrimLambda,
+    /// In a Kotlin file, replace an `@IntDef(..., flag = true)` constant literal with `1 shl N`
+    /// (`AnnotationDetector`'s `ShiftFlags` `autoFix()`).
+    KotlinReplaceShiftFlag,
+    /// In a Kotlin file, replace `@TargetApi` with `@androidx.annotation.RequiresApi`
+    /// (`AnnotationDetector`'s `UseRequiresApi` `autoFix()`).
+    KotlinTargetApiToRequiresApi,
+    /// In a Kotlin file, annotate `Parcelable` `CREATOR` with `@JvmField`
+    /// (`ParcelDetector`'s `ParcelCreator` `autoFix()`).
+    KotlinAnnotateJvmField,
+    /// In a `.kts` Gradle build script, apply `GradleDetector`'s `GradleDeprecated` `autoFix()`
+    /// (`packageName` -> `applicationId`, `packageNameSuffix` -> `applicationIdSuffix`,
+    /// deprecated `android`/`android-library` plugin IDs).
+    KotlinGradleDeprecated,
+    /// In a `.kts` Gradle build script, apply `GradleDetector`'s single-target
+    /// `GradleDeprecatedConfiguration` `autoFix()` (e.g. `provided` -> `compileOnly`,
+    /// `testCompile` -> `testImplementation`).
+    KotlinGradleDeprecatedConfig,
+    /// In a Kotlin file, replace a platform widget superclass with its AppCompat delegate
+    /// (`AppCompatCustomViewDetector`'s `autoFix()`).
+    KotlinAppCompatCustomView,
 }
 
 /// The issues whose findings greenlight fixes, with the fix each one's detector reports with
@@ -85,6 +117,26 @@ pub static FIXES: &[(&str, Fix)] = &[
     ),
     // PluralsDetector: `fix().name("Remove unused quantities").composite(deletions).autoFix()`.
     ("UnusedQuantity", Fix::DeleteUnusedPluralItems),
+    // RelativeClassAttributeDetector: `fix().replace().text(old).with(fqcn).autoFix()`.
+    ("RelativeClassResolution", Fix::XmlReplaceAttrValueFromMsg),
+    // VectorPathDetector: `fix().replace().text(old).with(new).range(loc).autoFix()`.
+    ("InvalidVectorPath", Fix::XmlReplaceVectorPathNumber),
+    // MissingClassDetector: `fix().replace().text(raw).with(fixed).autoFix()`.
+    ("InnerclassSeparator", Fix::XmlReplaceInnerclassSeparator),
+    // TrimDetector: `fix().replace().pattern(\s*<lambda>).with("()" or "").autoFix()`.
+    ("TrimLambda", Fix::KotlinRemoveTrimLambda),
+    // AnnotationDetector: `fix().replace().with("1 shl N").autoFix()`.
+    ("ShiftFlags", Fix::KotlinReplaceShiftFlag),
+    // AnnotationDetector: `fix().replace().pattern(...).with("androidx.annotation.RequiresApi").autoFix()`.
+    ("UseRequiresApi", Fix::KotlinTargetApiToRequiresApi),
+    // ParcelDetector: `fix().annotate("kotlin.jvm.JvmField", ...).autoFix()`.
+    ("ParcelCreator", Fix::KotlinAnnotateJvmField),
+    // GradleDetector: `packageName` -> `applicationId`, `packageNameSuffix` -> `applicationIdSuffix`, deprecated plugin IDs.
+    ("GradleDeprecated", Fix::KotlinGradleDeprecated),
+    // GradleDetector: single-target deprecated dependency configurations (`provided` -> `compileOnly`, etc.).
+    ("GradleDeprecatedConfiguration", Fix::KotlinGradleDeprecatedConfig),
+    // AppCompatCustomViewDetector: `fix().replace().all().with(delegate).autoFix()`.
+    ("AppCompatCustomView", Fix::KotlinAppCompatCustomView),
 ];
 
 /// The fix lint applies to a finding of this issue, if greenlight has it.
@@ -231,7 +283,63 @@ fn fix_xml_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> 
                 set_attribute(&f, e, Some(uri), &attr_local, Some(&attr_val), &mut root_ns, &mut edits)?;
                 set_attribute(&f, e, Some(ANDROID_URI), &attr_local, None, &mut root_ns, &mut edits)?;
             }
-            Fix::KotlinBlockCommentToKdoc | Fix::KotlinDeleteInitLambda => {}
+            Fix::XmlReplaceAttrValueFromMsg => {
+                // `Relative class name (`{old}`) ... Use the fully qualified name instead: `{new}``
+                let Some(old) = msg.strip_prefix("Relative class name (`").and_then(|s| s.split('`').next()) else {
+                    continue;
+                };
+                let Some(new) = msg.split_once("instead: `").and_then(|(_, s)| s.split('`').next()) else {
+                    continue;
+                };
+                if let Some((vs, ve)) = attr_value_span_at(&f, off) {
+                    if let Some(pos) = find_bytes(&buf[vs..ve], old.as_bytes()) {
+                        edits.push(Edit { start: vs + pos, end: vs + pos + old.len(), text: new.to_string() });
+                    }
+                }
+            }
+            Fix::XmlReplaceVectorPathNumber => {
+                let pair = if let Some(rest) = msg.strip_prefix("Use ").and_then(|s| s.strip_suffix(" to avoid crashes on some devices")) {
+                    rest.split_once(" instead of ").map(|(new, old)| (old, new))
+                } else if let Some(rest) = msg.strip_prefix("Avoid scientific notation (`") {
+                    let old = rest.split('`').next();
+                    let new = rest.split_once(". Use `").and_then(|(_, s)| s.split('`').next());
+                    old.zip(new)
+                } else {
+                    None
+                };
+                if let Some((old, new)) = pair {
+                    let s = off as usize;
+                    if buf.get(s..s + old.len()) == Some(old.as_bytes()) {
+                        edits.push(Edit { start: s, end: s + old.len(), text: new.to_string() });
+                    }
+                }
+            }
+            Fix::XmlReplaceInnerclassSeparator => {
+                // `Use '$' instead of '.' for inner classes; replace "{old}" with "{new}"`
+                let Some((_, tail)) = msg.split_once("replace \"") else {
+                    continue;
+                };
+                let Some((old, rest)) = tail.split_once("\" with \"") else {
+                    continue;
+                };
+                let Some(new) = rest.strip_suffix('"') else {
+                    continue;
+                };
+                if let Some((vs, ve)) = attr_value_span_at(&f, off) {
+                    if let Some(pos) = find_bytes(&buf[vs..ve], old.as_bytes()) {
+                        edits.push(Edit { start: vs + pos, end: vs + pos + old.len(), text: new.to_string() });
+                    }
+                }
+            }
+            Fix::KotlinBlockCommentToKdoc
+            | Fix::KotlinDeleteInitLambda
+            | Fix::KotlinRemoveTrimLambda
+            | Fix::KotlinReplaceShiftFlag
+            | Fix::KotlinTargetApiToRequiresApi
+            | Fix::KotlinAnnotateJvmField
+            | Fix::KotlinGradleDeprecated
+            | Fix::KotlinGradleDeprecatedConfig
+            | Fix::KotlinAppCompatCustomView => {}
         }
     }
     if edits.is_empty() {
@@ -293,7 +401,7 @@ fn fix_kotlin_file(path: &str, buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> O
     }
     let kf = KtFile::new(path, &norm, &ws.lexed, &ws.tree);
     let mut edits: Vec<Edit> = Vec::new();
-    for &(line, col, _, fix) in at {
+    for &(line, col, msg, fix) in at {
         let Some(off) = kt_offset_at(&norm, &ws.lexed.line_starts, line, col) else {
             continue;
         };
@@ -328,6 +436,148 @@ fn fix_kotlin_file(path: &str, buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> O
                         start -= 1;
                     }
                     edits.push(Edit { start: skip + start, end: skip + end, text: String::new() });
+                }
+            }
+            Fix::KotlinRemoveTrimLambda => {
+                // Find the `K::Lambda` starting at `off` and its enclosing `K::Call`.
+                let lambda_node = (0..ws.tree.kind.len()).find(|&i| ws.tree.kind[i] == K::Lambda && kf.span(i as u32).0 == off);
+                if let Some(li) = lambda_node {
+                    let (ls, le) = kf.span(li as u32);
+                    let mut cur = ws.tree.parent_of(li as u32);
+                    let mut call_node = None;
+                    while let Some(p) = cur {
+                        if ws.tree.kind[p as usize] == K::Call {
+                            call_node = Some(p);
+                            break;
+                        }
+                        cur = ws.tree.parent_of(p);
+                    }
+                    if let Some(call) = call_node {
+                        let call_start = kf.span(call).0 as usize;
+                        let has_parens = ws.tree.child(call, K::ValueArgumentList).is_some();
+                        let mut start = ls as usize;
+                        while start > call_start && matches!(norm[start - 1], b' ' | b'\t' | b'\r' | b'\n') {
+                            start -= 1;
+                        }
+                        let replacement = if has_parens { String::new() } else { "()".to_string() };
+                        edits.push(Edit { start: skip + start, end: skip + le as usize, text: replacement });
+                    }
+                }
+            }
+            Fix::KotlinReplaceShiftFlag => {
+                // `Consider declaring this constant using 1 shl N instead`
+                if let Some(rep) = msg.split_once("using ").and_then(|(_, s)| s.strip_suffix(" instead")) {
+                    if let Some(tok) = ws.lexed.toks.iter().find(|t| t.start == off) {
+                        edits.push(Edit {
+                            start: skip + tok.start as usize,
+                            end: skip + tok.end as usize,
+                            text: rep.to_string(),
+                        });
+                    }
+                }
+            }
+            Fix::KotlinTargetApiToRequiresApi => {
+                // Find the `K::AnnotationEntry` at `off`, replace `TargetApi` or
+                // `android.annotation.TargetApi` with `androidx.annotation.RequiresApi`.
+                let entry = (0..ws.tree.kind.len()).find(|&i| ws.tree.kind[i] == K::AnnotationEntry && kf.span(i as u32).0 == off);
+                if let Some(ei) = entry {
+                    if let Some(tr) = ws.tree.child(ei as u32, K::TypeReference) {
+                        let (ts, te) = kf.span(tr);
+                        let raw = &norm[ts as usize..te as usize];
+                        if raw == b"TargetApi" || raw == b"android.annotation.TargetApi" {
+                            edits.push(Edit {
+                                start: skip + ts as usize,
+                                end: skip + te as usize,
+                                text: "androidx.annotation.RequiresApi".to_string(),
+                            });
+                        }
+                    }
+                }
+            }
+            Fix::KotlinAnnotateJvmField => {
+                if !msg.contains("@JvmField") {
+                    continue;
+                }
+                // Find the `K::Property` enclosing `off` (finding is reported at the property's name).
+                let prop = (0..ws.tree.kind.len()).find(|&i| {
+                    if ws.tree.kind[i] != K::Property {
+                        return false;
+                    }
+                    let (ps, pe) = kf.span(i as u32);
+                    ps <= off && off < pe
+                });
+                if let Some(pi) = prop {
+                    let ps = kf.span(pi as u32).0 as usize;
+                    let mut line_start = ps;
+                    while line_start > 0 && norm[line_start - 1] != b'\n' {
+                        line_start -= 1;
+                    }
+                    let prefix = &norm[line_start..ps];
+                    let text = if prefix.iter().all(|&b| b == b' ' || b == b'\t') {
+                        let indent = std::str::from_utf8(prefix).unwrap_or("");
+                        format!("@JvmField\n{indent}")
+                    } else {
+                        "@JvmField ".to_string()
+                    };
+                    edits.push(Edit { start: skip + ps, end: skip + ps, text });
+                }
+            }
+            Fix::KotlinGradleDeprecated => {
+                let s = off as usize;
+                if msg == "Deprecated: Replace 'packageName' with 'applicationId'" {
+                    if norm.get(s..s + "packageName".len()) == Some(b"packageName") {
+                        edits.push(Edit { start: skip + s, end: skip + s + "packageName".len(), text: "applicationId".to_string() });
+                    }
+                } else if msg == "Deprecated: Replace 'packageNameSuffix' with 'applicationIdSuffix'" {
+                    if norm.get(s..s + "packageNameSuffix".len()) == Some(b"packageNameSuffix") {
+                        edits.push(Edit { start: skip + s, end: skip + s + "packageNameSuffix".len(), text: "applicationIdSuffix".to_string() });
+                    }
+                } else if let Some(rest) = msg.strip_prefix('\'') {
+                    if let Some((old, tail)) = rest.split_once("' is deprecated; use '") {
+                        if let Some(new) = tail.strip_suffix("' instead") {
+                            // `off` points at the string literal (e.g. `"android-library"`).
+                            let end = norm[s..].iter().position(|&b| b == b'\n').map_or(norm.len(), |p| s + p);
+                            if let Some(pos) = find_bytes(&norm[s..end], old.as_bytes()) {
+                                edits.push(Edit {
+                                    start: skip + s + pos,
+                                    end: skip + s + pos + old.len(),
+                                    text: new.to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            Fix::KotlinGradleDeprecatedConfig => {
+                // `` `{old}` is deprecated; replace with `{new}` ``
+                // (Multi-choice `compile` uses `replace with either ...` and is skipped.)
+                if let Some(rest) = msg.strip_prefix('`') {
+                    if let Some((old, tail)) = rest.split_once("` is deprecated; replace with `") {
+                        if let Some(new) = tail.strip_suffix('`') {
+                            let s = off as usize;
+                            if norm.get(s..s + old.len()) == Some(old.as_bytes()) {
+                                edits.push(Edit {
+                                    start: skip + s,
+                                    end: skip + s + old.len(),
+                                    text: new.to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            Fix::KotlinAppCompatCustomView => {
+                // `This custom view should extend `{delegate}` instead`
+                if let Some(delegate) = msg.split_once('`').and_then(|(_, s)| s.split('`').next()) {
+                    let tr = (0..ws.tree.kind.len()).find(|&i| ws.tree.kind[i] == K::TypeReference && kf.span(i as u32).0 == off);
+                    if let Some(ti) = tr {
+                        let (ts, te) = kf.span(ti as u32);
+                        edits.push(Edit {
+                            start: skip + ts as usize,
+                            end: skip + te as usize,
+                            text: delegate.to_string(),
+                        });
+                    }
                 }
             }
             _ => {}
@@ -399,6 +649,24 @@ fn attr_with_value_at(f: &XmlFile, off: u32) -> Option<(u32, String, String)> {
         }
     }
     None
+}
+
+/// Find the raw byte span `(value_start, value_end)` of the XML attribute covering `off`.
+fn attr_value_span_at(f: &XmlFile, off: u32) -> Option<(usize, usize)> {
+    let e = elem_containing_attr(f.doc, off)?;
+    for a in f.attrs(e) {
+        if off >= a.name_start && off <= a.value_end {
+            return Some((a.value_start as usize, a.value_end as usize));
+        }
+    }
+    None
+}
+
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 /// The edits in lint's order (`edit_order`, a stable sort), each kept once. Equal edits sort next
@@ -899,6 +1167,50 @@ mod tests {
         assert!(compare_attribute_names("android", "baselineAligned", "app", "x") < 0);
         assert!(compare_attribute_names("a", "baselineAligned", "app", "x") > 0);
         assert!(compare_attribute_names("xmlns", "android", "xmlns", "tools") < 0);
+    }
+
+    #[test]
+    fn innerclass_gradle_and_appcompat_fixes() {
+        let xml = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><activity android:name=\"com.example.Outer.Inner\"/></manifest>";
+        let col = (xml.find("android:name").unwrap() + 1) as u32;
+        let fixed_xml = fix_file(
+            "AndroidManifest.xml",
+            xml.as_bytes().to_vec(),
+            &[(1, col, "Use '$' instead of '.' for inner classes; replace \"com.example.Outer.Inner\" with \"com.example.Outer$Inner\"", fix_for("InnerclassSeparator").unwrap())],
+        )
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(fixed_xml.output).unwrap(),
+            "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><activity android:name=\"com.example.Outer$Inner\"/></manifest>"
+        );
+
+        let kts = "plugins {\n    id(\"android-library\")\n}\nandroid {\n    defaultConfig {\n        packageName = \"com.example\"\n    }\n}\ndependencies {\n    provided(\"a:b:1\")\n    compile(\"c:d:1\")\n}\n";
+        let fixed_kts = fix_file(
+            "build.gradle.kts",
+            kts.as_bytes().to_vec(),
+            &[
+                (2, 8, "'android-library' is deprecated; use 'com.android.library' instead", fix_for("GradleDeprecated").unwrap()),
+                (6, 9, "Deprecated: Replace 'packageName' with 'applicationId'", fix_for("GradleDeprecated").unwrap()),
+                (10, 5, "`provided` is deprecated; replace with `compileOnly`", fix_for("GradleDeprecatedConfiguration").unwrap()),
+                (11, 5, "`compile` is deprecated; replace with either `api` to maintain current behavior, or `implementation` to improve build performance by not sharing this dependency transitively.", fix_for("GradleDeprecatedConfiguration").unwrap()),
+            ],
+        )
+        .unwrap();
+        let out_kts = String::from_utf8(fixed_kts.output).unwrap();
+        assert!(out_kts.contains("id(\"com.android.library\")"), "{out_kts}");
+        assert!(out_kts.contains("applicationId = \"com.example\""), "{out_kts}");
+        assert!(out_kts.contains("compileOnly(\"a:b:1\")"), "{out_kts}");
+        // Multi-choice `compile` is intentionally untouched.
+        assert!(out_kts.contains("compile(\"c:d:1\")"), "{out_kts}");
+
+        let kt = "class MyBtn : Button(ctx)\n";
+        let fixed_kt = fix_file(
+            "MyBtn.kt",
+            kt.as_bytes().to_vec(),
+            &[(1, 15, "This custom view should extend `androidx.appcompat.widget.AppCompatButton` instead", fix_for("AppCompatCustomView").unwrap())],
+        )
+        .unwrap();
+        assert_eq!(String::from_utf8(fixed_kt.output).unwrap(), "class MyBtn : androidx.appcompat.widget.AppCompatButton(ctx)\n");
     }
 }
 

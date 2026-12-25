@@ -278,14 +278,34 @@ struct Where {
     kinds: Vec<K>,
     /// The name stands for this declaration, going by the file's imports and package.
     refers_to: Vec<String>,
+    /// Typed predicates (resolved via `Sem` when any is set):
+    subtype_of: Vec<String>,
+    type_is: Vec<String>,
+    resolves_to: Vec<String>,
+    annotated_with: Vec<String>,
     cond: Option<Cond>,
 }
 
 impl Where {
+    fn is_typed(&self) -> bool {
+        !self.subtype_of.is_empty() || !self.type_is.is_empty() || !self.resolves_to.is_empty() || !self.annotated_with.is_empty()
+    }
+
     fn parse(name: &str, v: &Yaml) -> Result<Where, String> {
         if let Some(s) = v.as_str() {
             // `X: "^[a-z]"` is shorthand for a regex.
-            return Ok(Where { name: name.into(), regex: Some(Regex::new(s)?), not_regex: None, kinds: Vec::new(), refers_to: Vec::new(), cond: None });
+            return Ok(Where {
+                name: name.into(),
+                regex: Some(Regex::new(s)?),
+                not_regex: None,
+                kinds: Vec::new(),
+                refers_to: Vec::new(),
+                subtype_of: Vec::new(),
+                type_is: Vec::new(),
+                resolves_to: Vec::new(),
+                annotated_with: Vec::new(),
+                cond: None,
+            });
         }
         let cond = match v.get("matches") {
             Some(c) => Some(Cond::parse(c)?),
@@ -297,11 +317,15 @@ impl Where {
             not_regex: regex_opt(v.get("not-regex"), "not-regex")?,
             kinds: kinds(v.get("kind"))?,
             refers_to: v.get("refers-to").map(|v| v.as_str_list()).unwrap_or_default(),
+            subtype_of: v.get("subtype-of").map(|v| v.as_str_list()).unwrap_or_default(),
+            type_is: v.get("type-is").map(|v| v.as_str_list()).unwrap_or_default(),
+            resolves_to: v.get("resolves-to").map(|v| v.as_str_list()).unwrap_or_default(),
+            annotated_with: v.get("annotated-with").map(|v| v.as_str_list().into_iter().map(|s| s.trim_start_matches('@').to_string()).collect()).unwrap_or_default(),
             cond,
         })
     }
 
-    fn holds(&self, f: &KtFile, b: &Bindings) -> bool {
+    fn holds(&self, f: &KtFile, b: &Bindings, types: Option<&mut crate::api::Types<'_>>) -> bool {
         let Some((first, last)) = b.get(&self.name) else { return false };
         let text = b.text(f, &self.name).unwrap_or("");
         if let Some(r) = &self.regex {
@@ -315,7 +339,7 @@ impl Where {
             }
         }
         if first == u32::MAX {
-            return self.kinds.is_empty() && self.refers_to.is_empty() && self.cond.is_none();
+            return self.kinds.is_empty() && self.refers_to.is_empty() && !self.is_typed() && self.cond.is_none();
         }
         if !self.kinds.is_empty() && !(first == last && self.kinds.contains(&f.tree.k(first))) {
             return false;
@@ -332,6 +356,47 @@ impl Where {
         if let Some(c) = &self.cond {
             if !(first == last && c.holds(f, first)) {
                 return false;
+            }
+        }
+        if self.is_typed() {
+            let Some(types) = types else { return false };
+            if first != last {
+                return false;
+            }
+            if !self.subtype_of.is_empty() {
+                let ok = if matches!(f.tree.k(first), K::Class | K::ObjectDeclaration) {
+                    self.subtype_of.iter().any(|fq| types.is_subtype_of(first, fq) == Some(true))
+                } else if let Some(ty) = types.type_of_expr(first) {
+                    self.subtype_of.iter().any(|fq| ty.fq == *fq || types.class_is_subtype_of(&ty.fq, fq) == Some(true))
+                } else {
+                    false
+                };
+                if !ok {
+                    return false;
+                }
+            }
+            if !self.type_is.is_empty() {
+                let Some(ty) = types.type_of_expr(first) else { return false };
+                if !self.type_is.iter().any(|fq| ty.fq == *fq) {
+                    return false;
+                }
+            }
+            if !self.resolves_to.is_empty() {
+                let call = if f.tree.k(first) == K::Call {
+                    first
+                } else if matches!(f.tree.k(first), K::DotQualified | K::SafeQualified) {
+                    f.tree.last_child(first).unwrap_or(first)
+                } else {
+                    first
+                };
+                if !self.resolves_to.iter().any(|fq| types.resolves_to(call, fq) == Some(true)) {
+                    return false;
+                }
+            }
+            if !self.annotated_with.is_empty() {
+                if !self.annotated_with.iter().any(|fq| types.has_annotation(f, first, fq) == Some(true)) {
+                    return false;
+                }
             }
         }
         true
@@ -355,6 +420,13 @@ struct KtPatternRule {
     not_inside: Option<Cond>,
     has: Option<Cond>,
     not_has: Option<Cond>,
+    /// Rule-level typed predicates (run in the second pass via `Sem` when any is set).
+    receiver_subtype: Vec<String>,
+    resolves_to: Vec<String>,
+    extends: Vec<String>,
+    annotated_with: Vec<String>,
+    in_composable: Option<bool>,
+    typed: bool,
     report: Option<String>,
     message: String,
     scope: Scope,
@@ -427,6 +499,17 @@ impl KtPatternRule {
                 return Err(format!("`${missing}` is not a hole of pattern `{}`", p.text));
             }
         }
+        let receiver_subtype = r.get("receiver-subtype").map(|v| v.as_str_list()).unwrap_or_default();
+        let resolves_to = r.get("resolves-to").map(|v| v.as_str_list()).unwrap_or_default();
+        let extends = r.get("extends").map(|v| v.as_str_list()).unwrap_or_default();
+        let annotated_with: Vec<String> = r.get("annotated-with").map(|v| v.as_str_list().into_iter().map(|s| s.trim_start_matches('@').to_string()).collect()).unwrap_or_default();
+        let in_composable = r.get("in-composable").and_then(|v| v.as_bool());
+        let typed = !receiver_subtype.is_empty()
+            || !resolves_to.is_empty()
+            || !extends.is_empty()
+            || !annotated_with.is_empty()
+            || in_composable.is_some()
+            || wheres.iter().any(Where::is_typed);
         Ok(KtPatternRule {
             meta,
             kinds: Box::leak(ks.into_boxed_slice()),
@@ -437,25 +520,19 @@ impl KtPatternRule {
             not_inside: cond("not-inside")?,
             has: cond("has")?,
             not_has: cond("not-has")?,
+            receiver_subtype,
+            resolves_to,
+            extends,
+            annotated_with,
+            in_composable,
+            typed,
             report,
             message,
             scope,
         })
     }
-}
 
-impl KtRule for KtPatternRule {
-    fn meta(&self) -> &'static RuleMeta {
-        self.meta
-    }
-
-    fn configure(&mut self, _cfg: &RuleConfig) {}
-
-    fn kinds(&self) -> &'static [K] {
-        self.kinds
-    }
-
-    fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
+    fn eval_node(&self, f: &KtFile, n: u32, mut types: Option<&mut crate::api::Types<'_>>, out: &mut Sink) {
         let k = f.tree.k(n);
         for root in &self.roots {
             let (b, first) = match root {
@@ -478,7 +555,7 @@ impl KtRule for KtPatternRule {
             if !self.scope.wants(f.path) {
                 return;
             }
-            if !self.wheres.iter().all(|w| w.holds(f, &b)) || self.not.iter().any(|c| c.holds(f, n)) {
+            if !self.wheres.iter().all(|w| w.holds(f, &b, types.as_deref_mut())) || self.not.iter().any(|c| c.holds(f, n)) {
                 continue;
             }
             if self.inside.as_ref().is_some_and(|c| !c.any_ancestor(f, n)) || self.not_inside.as_ref().is_some_and(|c| c.any_ancestor(f, n)) {
@@ -486,6 +563,12 @@ impl KtRule for KtPatternRule {
             }
             if self.has.as_ref().is_some_and(|c| !c.any_descendant(f, n)) || self.not_has.as_ref().is_some_and(|c| c.any_descendant(f, n)) {
                 continue;
+            }
+            if self.typed {
+                let Some(t) = types.as_deref_mut() else { continue };
+                if !self.check_rule_types(f, n, t) {
+                    continue;
+                }
             }
             let at = match &self.report {
                 Some(name) => match b.get(name) {
@@ -498,6 +581,80 @@ impl KtRule for KtPatternRule {
             out.at(n, f.span(at).0, msg);
             // One finding per node, whichever pattern matched first.
             return;
+        }
+    }
+
+    fn check_rule_types(&self, f: &KtFile, n: u32, types: &mut crate::api::Types<'_>) -> bool {
+        let call_node = if f.tree.k(n) == K::Call {
+            Some(n)
+        } else if matches!(f.tree.k(n), K::DotQualified | K::SafeQualified) {
+            f.tree.last_child(n).filter(|&c| f.tree.k(c) == K::Call)
+        } else {
+            None
+        };
+        if !self.receiver_subtype.is_empty() {
+            let recv_ty = call_node.and_then(|c| types.receiver_type(c)).or_else(|| {
+                matches!(f.tree.k(n), K::DotQualified | K::SafeQualified)
+                    .then(|| f.tree.first_child(n).and_then(|r| types.type_of_expr(r)))
+                    .flatten()
+            });
+            let Some(ty) = recv_ty else { return false };
+            if !self.receiver_subtype.iter().any(|fq| ty.fq == *fq || types.class_is_subtype_of(&ty.fq, fq) == Some(true)) {
+                return false;
+            }
+        }
+        if !self.resolves_to.is_empty() {
+            let Some(c) = call_node else { return false };
+            if !self.resolves_to.iter().any(|fq| types.resolves_to(c, fq) == Some(true)) {
+                return false;
+            }
+        }
+        if !self.extends.is_empty() {
+            if !self.extends.iter().any(|fq| types.is_subtype_of(n, fq) == Some(true)) {
+                return false;
+            }
+        }
+        if !self.annotated_with.is_empty() {
+            if !self.annotated_with.iter().any(|fq| types.has_annotation(f, n, fq) == Some(true)) {
+                return false;
+            }
+        }
+        if let Some(want) = self.in_composable {
+            if types.is_in_composable(n) != Some(want) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+impl KtRule for KtPatternRule {
+    fn meta(&self) -> &'static RuleMeta {
+        self.meta
+    }
+
+    fn configure(&mut self, _cfg: &RuleConfig) {}
+
+    fn kinds(&self) -> &'static [K] {
+        if self.typed { &[] } else { self.kinds }
+    }
+
+    fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
+        if !self.typed {
+            self.eval_node(f, n, None, out);
+        }
+    }
+
+    fn sem_kinds(&self) -> &'static [K] {
+        if self.typed { self.kinds } else { &[] }
+    }
+
+    fn sem_node(&self, cx: &mut crate::sem::Sem, n: u32, out: &mut Sink) {
+        if self.typed {
+            let f = cx.f;
+            let mut r = crate::api::SemResolver { sem: cx };
+            let mut types = crate::api::Types { r: &mut r };
+            self.eval_node(f, n, Some(&mut types), out);
         }
     }
 }
@@ -652,6 +809,24 @@ fn count(rule: &dyn KtRule, code: &str) -> usize {
             rule.node(&f, n, &mut sink);
         }
     }
+    let sem_kinds = rule.sem_kinds();
+    if !sem_kinds.is_empty() || rule.wants_sem_file() {
+        let stub = crate::sem::stub::extract(&f, 0);
+        let cp = crate::classpath::Classpath::open(&[]);
+        let world = crate::sem::stub::World::build(vec![stub], cp, false);
+        if let Some(fs) = world.file_stub(0) {
+            let mut cache = crate::sem::Cache::default();
+            let mut cx = crate::sem::Sem::new(&f, &world, fs, &mut cache);
+            if rule.wants_sem_file() {
+                rule.sem_file(&mut cx, &mut sink);
+            }
+            for n in 0..ws.tree.len() {
+                if sem_kinds.contains(&ws.tree.k(n)) {
+                    rule.sem_node(&mut cx, n, &mut sink);
+                }
+            }
+        }
+    }
     sink.raw.len()
 }
 
@@ -787,5 +962,48 @@ rules:
         let failures = run_tests(&pack);
         let _ = std::fs::remove_dir_all(&dir);
         assert!(failures.is_empty(), "unexpected pack test failures: {}", failures.join("\n"));
+    }
+
+    #[test]
+    fn typed_declarative_yaml_predicates_work() {
+        let p = pack(
+            r#"
+pack: typed_team
+rules:
+  - id: NoDirectDbCall
+    message: "Do not call `$R.exec()` on a Database subtype."
+    pattern: "$R.exec($$$)"
+    where:
+      R:
+        subtype-of: ["app.Database"]
+    tests:
+      match:
+        - "package app\nopen class Database { fun exec(q: String) {} }\nclass AppDb : Database()\nfun f(db: AppDb) { db.exec(\"SELECT 1\") }"
+      no-match:
+        - "package app\nclass Helper { fun exec(q: String) {} }\nfun f(h: Helper) { h.exec(\"SELECT 1\") }"
+  - id: ViewModelMustBeNamed
+    message: "ViewModel subclass `$C` must end with ViewModel."
+    kind: [Class]
+    extends: ["app.BaseViewModel"]
+    not:
+      name: ".*ViewModel$"
+    tests:
+      match:
+        - "package app\nopen class BaseViewModel\nclass HomeController : BaseViewModel()"
+      no-match:
+        - "package app\nopen class BaseViewModel\nclass HomeViewModel : BaseViewModel()"
+  - id: ForbiddenHelperCall
+    message: "Do not call legacy helper."
+    pattern: "legacyCall($$$)"
+    resolves-to: ["legacy.legacyCall"]
+    tests:
+      match:
+        - "package legacy\nfun legacyCall() {}\nfun f() { legacyCall() }"
+      no-match:
+        - "package modern\nfun legacyCall() {}\nfun f() { legacyCall() }"
+"#,
+        );
+        let failures = run_tests(&p);
+        assert!(failures.is_empty(), "typed YAML rule failures:\n{}", failures.join("\n"));
     }
 }

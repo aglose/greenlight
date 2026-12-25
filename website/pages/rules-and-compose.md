@@ -22,7 +22,7 @@ title: detekt, Lint, compose-rules & ktlint
 
 | Family | Implemented | Unported | Maturity | Autofix |
 |---|---:|---:|---|---|
-| **Android lint** (`9.6`) | **637** | 30 *(network / Play SDK / Groovy / Java / jar-only)* | 350 `stable`, 287 `beta` | `fix --lint` (**21** issues / 19 detectors) |
+| **Android lint** (`9.6`) | **637** | 30 *(network / Play SDK / Groovy / Java / jar-only)* | 350 `stable`, 287 `beta` | `fix --lint` (**22** issues / 20 detectors) |
 | **detekt** (`1.23` / `2.0.0-alpha.5` / `alpha.7`) | **338** *(237 core + 101 ktlint wrapper)* | **0** | 240 `stable`, 98 `beta` | via `fix` (`ktlint` rules) |
 | **compose-rules** (`0.6.0–0.6.10`, detekt) | **43** *(34 syntactic + 9 typed)* | **0** | 34 `stable`, 9 `beta` | — |
 | **ktlint** (`1.8.0`) | **102** | **0** | 102 `stable` | `fix` (**82 / 101** standard rules, 0.00% churn) |

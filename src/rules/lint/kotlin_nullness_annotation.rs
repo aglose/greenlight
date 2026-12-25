@@ -7,10 +7,9 @@
 //! An annotation `@Nullable`, `@NonNull`, `@NotNull` or `@Nonnull` (any package; the name lint
 //! prints is the last segment of the qualified name, so an import alias prints the original name)
 //! on a Kotlin declaration, compared with the nullness UAST gives the declaration's type. lint
-//! reports a contradiction as an error and a redundant annotation as a *warning*
-//! (`Incident.overrideSeverity`). greenlight ports the contradictions only: a finding cannot carry its
-//! own severity in greenlight, and reporting the redundant ones as errors would fail builds lint
-//! passes (see known gaps).
+//! reports a contradiction as an error and a redundant non-`javax.annotation` annotation as a
+//! warning (`Incident.overrideSeverity(Severity.WARNING)`). greenlight reports both with matching
+//! per-finding severity (`out.report_with`).
 //!
 //! What greenlight decides from the written type (nullable when the type reference ends with `?`):
 //! - a property (member or top-level; target none or `@get:`) without a custom getter, with a
@@ -62,7 +61,7 @@ impl LintCheck for Check {
 
     fn node(&self, f: &KtFile, entry: u32, out: &mut Sink) {
         let simple = f.annotation_name(entry);
-        let Some(name) = annotation_name(f, entry, simple) else { return };
+        let Some((name, is_javax)) = annotation_name(f, entry, simple) else { return };
         let Some(list) = f.tree.parent_of(entry).filter(|&l| f.tree.k(l) == K::ModifierList) else { return };
         let Some(decl) = f.tree.parent_of(list) else { return };
         let target = use_site_target(f, entry);
@@ -77,7 +76,7 @@ impl LintCheck for Check {
                 }
                 let Some(t) = declared_type(f, decl) else { return };
                 if let Some(nullable) = nullness(f, t, decl) {
-                    report(f, out, entry, f.span(entry).0, name, declared_nullable, nullable, Some(t));
+                    report(f, out, entry, f.span(entry).0, name, is_javax, declared_nullable, nullable, Some(t));
                 }
             }
             K::Fun => {
@@ -86,7 +85,7 @@ impl LintCheck for Check {
                 }
                 let Some(t) = return_type(f, decl) else { return };
                 if let Some(nullable) = function_nullness(f, t, decl) {
-                    report(f, out, entry, f.span(entry).0, name, declared_nullable, nullable, Some(t));
+                    report(f, out, entry, f.span(entry).0, name, is_javax, declared_nullable, nullable, Some(t));
                 }
             }
             K::ValueParameter => {
@@ -98,7 +97,7 @@ impl LintCheck for Check {
                     K::Fun => {
                         let Some(t) = declared_type(f, decl) else { return };
                         if let Some(nullable) = nullness(f, t, decl) {
-                            report(f, out, entry, f.span(entry).0, name, declared_nullable, nullable, Some(t));
+                            report(f, out, entry, f.span(entry).0, name, is_javax, declared_nullable, nullable, Some(t));
                         }
                         // The second visit, against the method's return type, at the parameter
                         // (a local function is no UAST method: no second visit).
@@ -107,14 +106,14 @@ impl LintCheck for Check {
                         }
                         if let Some(rt) = return_type(f, owner) {
                             if let Some(nullable) = function_nullness(f, rt, owner) {
-                                report(f, out, entry, f.span(decl).0, name, declared_nullable, nullable, Some(rt));
+                                report(f, out, entry, f.span(decl).0, name, is_javax, declared_nullable, nullable, Some(rt));
                             }
                         }
                     }
                     K::PrimaryConstructor | K::SecondaryConstructor => {
                         let Some(t) = declared_type(f, decl) else { return };
                         if let Some(nullable) = nullness(f, t, decl) {
-                            report(f, out, entry, f.span(entry).0, name, declared_nullable, nullable, Some(t));
+                            report(f, out, entry, f.span(entry).0, name, is_javax, declared_nullable, nullable, Some(t));
                         }
                     }
                     K::PropertyAccessor => {
@@ -126,7 +125,7 @@ impl LintCheck for Check {
                         let Some(pt) = declared_type(f, prop) else { return };
                         let own = declared_type(f, decl);
                         if let Some(nullable) = nullness(f, pt, prop) {
-                            report(f, out, entry, f.span(entry).0, name, declared_nullable, nullable, own);
+                            report(f, out, entry, f.span(entry).0, name, is_javax, declared_nullable, nullable, own);
                         }
                     }
                     _ => {}
@@ -137,9 +136,9 @@ impl LintCheck for Check {
     }
 }
 
-/// The annotation's simple name as lint prints it (the qualified name's last segment), if it is
-/// one of the four.
-fn annotation_name<'a>(f: &KtFile<'a>, entry: u32, simple: &'a [u8]) -> Option<&'a [u8]> {
+/// The annotation's simple name as lint prints it (the qualified name's last segment) and whether
+/// it belongs to (or may come from) `javax.annotation`, if it is one of the four.
+fn annotation_name<'a>(f: &KtFile<'a>, entry: u32, simple: &'a [u8]) -> Option<(&'a [u8], bool)> {
     let ty = f.tree.child(entry, K::TypeReference)?;
     let text = f.text(ty);
     let (name, qualified) = if text.contains(&b'.') {
@@ -153,6 +152,10 @@ fn annotation_name<'a>(f: &KtFile<'a>, entry: u32, simple: &'a [u8]) -> Option<&
     if !NAMES.contains(&name) {
         return None;
     }
+    let is_javax = match qualified {
+        Some(q) => q.starts_with(b"javax.annotation."),
+        None => imports(f).any(|i| i.star && i.path == b"javax.annotation") || package_name(f) == b"javax.annotation",
+    };
     // A JetBrains annotation is also what UAST uses to express the Kotlin type's nullness, and
     // lint may find the annotation itself (a function's) as that: left out, as is one whose
     // package greenlight cannot see (`NotNull`/`Nullable` not imported by name).
@@ -162,10 +165,10 @@ fn annotation_name<'a>(f: &KtFile<'a>, entry: u32, simple: &'a [u8]) -> Option<&
             if imports(f).any(|i| i.star && i.path == b"org.jetbrains.annotations") || package_name(f) == b"org.jetbrains.annotations" {
                 None
             } else {
-                Some(name)
+                Some((name, is_javax))
             }
         }
-        _ => Some(name),
+        _ => Some((name, is_javax)),
     }
 }
 
@@ -268,23 +271,35 @@ fn is_type_parameter(f: &KtFile, at: u32, name: &[u8]) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn report(f: &KtFile, out: &mut Sink, entry: u32, off: u32, name: &[u8], declared_nullable: bool, nullable: bool, type_ref: Option<u32>) {
-    // Only contradictions (see the module comment).
-    if declared_nullable == nullable {
+fn report(f: &KtFile, out: &mut Sink, entry: u32, off: u32, name: &[u8], is_javax: bool, declared_nullable: bool, nullable: bool, type_ref: Option<u32>) {
+    let contradiction = declared_nullable != nullable;
+    if !contradiction && is_javax {
         return;
     }
     let name = String::from_utf8_lossy(name);
-    let mut msg = format!("Do not use `@{name}` in Kotlin; the nullability is determined by the Kotlin type ");
+    let mut msg = if contradiction {
+        format!("Do not use `@{name}` in Kotlin; the nullability is determined by the Kotlin type ")
+    } else {
+        format!("Do not use `@{name}` in Kotlin; the nullability is already implied by the Kotlin type ")
+    };
     if let Some(t) = type_ref {
         msg.push('`');
         msg.push_str(&String::from_utf8_lossy(f.text(t).trim_ascii()));
         msg.push_str("` ");
     }
-    if nullable {
-        msg.push_str("ending with `?` which declares it nullable");
+    if contradiction {
+        if nullable {
+            msg.push_str("ending with `?` which declares it nullable, contradicting the annotation");
+        } else {
+            msg.push_str("**not** ending with `?` which declares it not nullable, contradicting the annotation");
+        }
+        out.report(&KOTLIN_NULLNESS_ANNOTATION, entry, off, msg);
     } else {
-        msg.push_str("**not** ending with `?` which declares it not nullable");
+        if nullable {
+            msg.push_str("ending with `?`");
+        } else {
+            msg.push_str("**not** ending with `?`");
+        }
+        out.report_with(&KOTLIN_NULLNESS_ANNOTATION, entry, off, Some(Severity::Warning), msg);
     }
-    msg.push_str(", contradicting the annotation");
-    out.report(&KOTLIN_NULLNESS_ANNOTATION, entry, off, msg);
 }

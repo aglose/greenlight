@@ -1,0 +1,339 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;adv_kt_batch&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="adv_kt_batch"/>
+    </issue>
+
+    <issue
+        id="WrongCommentType"
+        severity="Warning"
+        message="This block comment looks like it was intended to be a KDoc comment"
+        category="Correctness"
+        priority="9"
+        summary="Wrong Comment Type"
+        explanation="This check flags any block comments which look like they had been intended to be KDoc or javadoc comments instead.&#xA;&#xA;If you really want to use Javadoc-like constructs in a block comment, there&apos;s a convention you can use: include `(non-Javadoc)` somewhere in the comment, e.g.&#xA;```&#xA;  /* (non-Javadoc)&#xA;   * @see org.xml.sax.helpers.DefaultHandler#setDocumentLocator(org.xml.sax.Locator)&#xA;   */&#xA;  @Override&#xA;  public void setDocumentLocator(Locator locator) {&#xA;```&#xA;(see https://stackoverflow.com/questions/5172841/non-javadoc-meaning)"
+        errorLine1="/* @param ctx the context */"
+        errorLine2="   ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="12"
+            column="4"/>
+    </issue>
+
+    <issue
+        id="SdCardPath"
+        severity="Warning"
+        message="Do not hardcode &quot;/sdcard/&quot;; use `Environment.getExternalStorageDirectory().getPath()` instead"
+        category="Correctness"
+        priority="6"
+        summary="Hardcoded reference to `/sdcard`"
+        explanation="Your code should not reference the `/sdcard` path directly; instead use `Environment.getExternalStorageDirectory().getPath()`.&#xA;&#xA;Similarly, do not reference the `/data/data/` path directly; it can vary in multi-user scenarios. Instead, use `Context.getFilesDir().getPath()`."
+        url="https://developer.android.com/training/data-storage#filesExternal"
+        urls="https://developer.android.com/training/data-storage#filesExternal"
+        errorLine1="    val p1 = &quot;/sdcard/downloads&quot;"
+        errorLine2="              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="32"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="SdCardPath"
+        severity="Warning"
+        message="Do not hardcode &quot;`/data/`&quot;; use `Context.getFilesDir().getPath()` instead"
+        category="Correctness"
+        priority="6"
+        summary="Hardcoded reference to `/sdcard`"
+        explanation="Your code should not reference the `/sdcard` path directly; instead use `Environment.getExternalStorageDirectory().getPath()`.&#xA;&#xA;Similarly, do not reference the `/data/data/` path directly; it can vary in multi-user scenarios. Instead, use `Context.getFilesDir().getPath()`."
+        url="https://developer.android.com/training/data-storage#filesExternal"
+        urls="https://developer.android.com/training/data-storage#filesExternal"
+        errorLine1="    val p2 = &quot;/data/data/test.pkg/files&quot;"
+        errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="33"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="SdCardPath"
+        severity="Warning"
+        message="Do not hardcode &quot;/sdcard/&quot;; use `Environment.getExternalStorageDirectory().getPath()` instead"
+        category="Correctness"
+        priority="6"
+        summary="Hardcoded reference to `/sdcard`"
+        explanation="Your code should not reference the `/sdcard` path directly; instead use `Environment.getExternalStorageDirectory().getPath()`.&#xA;&#xA;Similarly, do not reference the `/data/data/` path directly; it can vary in multi-user scenarios. Instead, use `Context.getFilesDir().getPath()`."
+        url="https://developer.android.com/training/data-storage#filesExternal"
+        urls="https://developer.android.com/training/data-storage#filesExternal"
+        errorLine1="    val p3 = &quot;$prefix/sdcard/nested&quot;"
+        errorLine2="                     ~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="34"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="ShowToast"
+        severity="Warning"
+        message="Expected duration `Toast.LENGTH_SHORT` or `Toast.LENGTH_LONG`, a custom duration value is not supported"
+        category="Correctness"
+        priority="6"
+        summary="Toast created but not shown"
+        explanation="`Toast.makeText()` creates a `Toast` but does **not** show it. You must call `show()` on the resulting object to actually make the `Toast` appear."
+        errorLine1="    Toast.makeText(ctx, &quot;hi&quot;, 5000)"
+        errorLine2="                              ~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="15"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="ShowToast"
+        severity="Warning"
+        message="Toast created but not shown: did you forget to call `show()`?"
+        category="Correctness"
+        priority="6"
+        summary="Toast created but not shown"
+        explanation="`Toast.makeText()` creates a `Toast` but does **not** show it. You must call `show()` on the resulting object to actually make the `Toast` appear."
+        errorLine1="    Toast.makeText(ctx, &quot;hi&quot;, 5000)"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="15"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ShowToast"
+        severity="Warning"
+        message="Toast created but not shown: did you forget to call `show()`?"
+        category="Correctness"
+        priority="6"
+        summary="Toast created but not shown"
+        explanation="`Toast.makeText()` creates a `Toast` but does **not** show it. You must call `show()` on the resulting object to actually make the `Toast` appear."
+        errorLine1="    val forgotten = Toast.makeText(ctx, &quot;bye&quot;, Toast.LENGTH_SHORT)"
+        errorLine2="                    ~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="16"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="SimpleDateFormat"
+        severity="Warning"
+        message="To get local formatting use `getDateInstance()`, `getDateTimeInstance()`, or `getTimeInstance()`, or use `new SimpleDateFormat(String template, Locale locale)` with for example `Locale.US` for ASCII dates."
+        category="Correctness"
+        priority="6"
+        summary="Implied locale in date format"
+        explanation="Almost all callers should use `getDateInstance()`, `getDateTimeInstance()`, or `getTimeInstance()` to get a ready-made instance of SimpleDateFormat suitable for the user&apos;s locale. The main reason you&apos;d create an instance this class directly is because you need to format/parse a specific machine-readable format, in which case you almost certainly want to explicitly ask for US to ensure that you get ASCII digits (rather than, say, Arabic digits).&#xA;&#xA;Therefore, you should either use the form of the SimpleDateFormat constructor where you pass in an explicit locale, such as Locale.US, or use one of the get instance methods, or suppress this error if really know what you are doing."
+        url="https://developer.android.com/reference/java/text/SimpleDateFormat.html"
+        urls="https://developer.android.com/reference/java/text/SimpleDateFormat.html"
+        errorLine1="    SimpleDateFormat(&quot;YYYY-MM-dd&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="20"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="SimpleDateFormat"
+        severity="Warning"
+        message="To get local formatting use `getDateInstance()`, `getDateTimeInstance()`, or `getTimeInstance()`, or use `new SimpleDateFormat(String template, Locale locale)` with for example `Locale.US` for ASCII dates."
+        category="Correctness"
+        priority="6"
+        summary="Implied locale in date format"
+        explanation="Almost all callers should use `getDateInstance()`, `getDateTimeInstance()`, or `getTimeInstance()` to get a ready-made instance of SimpleDateFormat suitable for the user&apos;s locale. The main reason you&apos;d create an instance this class directly is because you need to format/parse a specific machine-readable format, in which case you almost certainly want to explicitly ask for US to ensure that you get ASCII digits (rather than, say, Arabic digits).&#xA;&#xA;Therefore, you should either use the form of the SimpleDateFormat constructor where you pass in an explicit locale, such as Locale.US, or use one of the get instance methods, or suppress this error if really know what you are doing."
+        url="https://developer.android.com/reference/java/text/SimpleDateFormat.html"
+        urls="https://developer.android.com/reference/java/text/SimpleDateFormat.html"
+        errorLine1="    SimpleDateFormat(&quot;YYYY-MM-dd&quot;, DateFormatSymbols())"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="22"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="SuspiciousIndentation"
+        severity="Error"
+        message="Suspicious indentation: This is indented but is not nested under the previous expression (`if (cond)         pr`...)"
+        category="Correctness"
+        priority="6"
+        summary="Suspicious indentation"
+        explanation="This check looks for cases where the indentation suggests a grouping that isn&apos;t actually there in the code. A common example of this would be something like&#xA;```kotlin&#xA;if (column > width)&#xA;    line++&#xA;    column = 0&#xA;```&#xA;Here, the `column = 0` line will be executed every single time, not just if the condition is true."
+        errorLine1="        println(p2 + p3 + p4)"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="46"
+            column="9"/>
+        <location
+            file="src/AdvKt.kt"
+            line="44"
+            column="5"
+            message="Previous statement here"/>
+    </issue>
+
+    <issue
+        id="LogTagMismatch"
+        severity="Error"
+        message="Mismatched logging levels: when checking `isLoggable` level `DEBUG`, the corresponding log call should be `Log.d`, not `Log.v`"
+        category="Correctness"
+        priority="5"
+        summary="Mismatched Log Tags"
+        explanation="When guarding a `Log.v(tag, ...)` call with `Log.isLoggable(tag)`, the tag passed to both calls should be the same. Similarly, the level passed in to `Log.isLoggable` should typically match the type of `Log` call, e.g. if checking level `Log.DEBUG`, the corresponding `Log` call should be `Log.d`, not `Log.i`."
+        errorLine1="        Log.v(&quot;SHORT&quot;, &quot;wrong level&quot;)"
+        errorLine2="            ~">
+        <location
+            file="src/AdvKt.kt"
+            line="40"
+            column="13"/>
+        <location
+            file="src/AdvKt.kt"
+            line="39"
+            column="33"
+            message="Conflicting tag"/>
+    </issue>
+
+    <issue
+        id="LogTagMismatch"
+        severity="Error"
+        message="Mismatched tags: the `v()` and `isLoggable()` calls typically should pass the same tag: `&quot;SHORT&quot;` versus `&quot;SHORT&quot;`"
+        category="Correctness"
+        priority="5"
+        summary="Mismatched Log Tags"
+        explanation="When guarding a `Log.v(tag, ...)` call with `Log.isLoggable(tag)`, the tag passed to both calls should be the same. Similarly, the level passed in to `Log.isLoggable` should typically match the type of `Log` call, e.g. if checking level `Log.DEBUG`, the corresponding `Log` call should be `Log.d`, not `Log.i`."
+        errorLine1="        Log.v(&quot;SHORT&quot;, &quot;wrong level&quot;)"
+        errorLine2="              ~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="40"
+            column="15"/>
+        <location
+            file="src/AdvKt.kt"
+            line="39"
+            column="24"
+            message="Conflicting tag"/>
+    </issue>
+
+    <issue
+        id="LongLogTag"
+        severity="Error"
+        message="The logging tag can be at most 23 characters, was 38 (ThisLogTagIsDefinitelyExceeding23Chars)"
+        category="Correctness"
+        priority="5"
+        summary="Too Long Log Tags"
+        explanation="Log tags are only allowed to be at most 23 tag characters long."
+        errorLine1="    Log.d(&quot;ThisLogTagIsDefinitelyExceeding23Chars&quot;, &quot;hello&quot;)"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="38"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="DeprecatedProvider"
+        severity="Warning"
+        message="The `BC` provider is deprecated and as of Android P this method will throw a `NoSuchAlgorithmException`. To fix this you should stop specifying a provider and use the default implementation"
+        category="Security"
+        priority="9"
+        summary="Using BC Provider"
+        explanation="The `BC` provider has been deprecated and will not be provided when `targetSdkVersion` is P or higher."
+        url="https://android-developers.googleblog.com/2018/03/cryptography-changes-in-android-p.html"
+        urls="https://android-developers.googleblog.com/2018/03/cryptography-changes-in-android-p.html,https://goo.gle/DeprecatedProvider"
+        errorLine1="    Cipher.getInstance(&quot;AES/GCM/NoPadding&quot;, &quot;BC&quot;)"
+        errorLine2="                                            ~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="29"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="GetInstance"
+        severity="Warning"
+        message="`Cipher.getInstance` should not be called without setting the encryption mode and padding"
+        category="Security"
+        priority="9"
+        summary="Cipher.getInstance with ECB"
+        explanation="`Cipher#getInstance` should not be called with ECB as the cipher mode or without setting the cipher mode because the default mode on android is ECB, which is insecure."
+        url="https://goo.gle/GetInstance"
+        urls="https://goo.gle/GetInstance"
+        errorLine1="    Cipher.getInstance(&quot;AES&quot;)"
+        errorLine2="                       ~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="26"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="GetInstance"
+        severity="Warning"
+        message="ECB encryption mode should not be used (was &quot;AES/ECB/PKCS5Padding&quot;)"
+        category="Security"
+        priority="9"
+        summary="Cipher.getInstance with ECB"
+        explanation="`Cipher#getInstance` should not be called with ECB as the cipher mode or without setting the cipher mode because the default mode on android is ECB, which is insecure."
+        url="https://goo.gle/GetInstance"
+        urls="https://goo.gle/GetInstance"
+        errorLine1="    Cipher.getInstance(&quot;AES/ECB/PKCS5Padding&quot;)"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="27"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="WeekBasedYear"
+        severity="Warning"
+        message="`DateFormat` character &apos;Y&apos; in YYYY is the week-era-year; did you mean &apos;y&apos;?"
+        category="Internationalization"
+        priority="6"
+        summary="Week Based Year"
+        explanation="The `DateTimeFormatter` pattern `YYYY` returns the *week* based year, not the era-based year. This means that 12/29/2019 will format to 2019, but 12/30/2019 will format to 2020!&#xA;&#xA;If you expected this to format as 2019, you should use the pattern `yyyy` instead."
+        url="https://stackoverflow.com/questions/46847245/using-datetimeformatter-on-january-first-cause-an-invalid-year-value"
+        urls="https://stackoverflow.com/questions/46847245/using-datetimeformatter-on-january-first-cause-an-invalid-year-value"
+        errorLine1="    SimpleDateFormat(&quot;YYYY-MM-dd&quot;)"
+        errorLine2="                      ~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="20"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="WeekBasedYear"
+        severity="Warning"
+        message="`DateFormat` character &apos;Y&apos; in YYYY is the week-era-year; did you mean &apos;y&apos;?"
+        category="Internationalization"
+        priority="6"
+        summary="Week Based Year"
+        explanation="The `DateTimeFormatter` pattern `YYYY` returns the *week* based year, not the era-based year. This means that 12/29/2019 will format to 2019, but 12/30/2019 will format to 2020!&#xA;&#xA;If you expected this to format as 2019, you should use the pattern `yyyy` instead."
+        url="https://stackoverflow.com/questions/46847245/using-datetimeformatter-on-january-first-cause-an-invalid-year-value"
+        urls="https://stackoverflow.com/questions/46847245/using-datetimeformatter-on-january-first-cause-an-invalid-year-value"
+        errorLine1="    SimpleDateFormat(&quot;YYYY-MM-dd&quot;, DateFormatSymbols())"
+        errorLine2="                      ~~~~">
+        <location
+            file="src/AdvKt.kt"
+            line="22"
+            column="23"/>
+    </issue>
+
+</issues>

@@ -1545,7 +1545,7 @@ pub fn undecidable(model: &Model, m: &Module, scope: &RunScope) -> Option<String
             let Some(dep) = model.modules.iter().find(|d| &d.path == path) else {
                 return Some(format!("{path}, on the classpath of {}, is not a module of the model", m.path));
             };
-            if std::path::Path::new(&dep.dir).is_absolute() || dep.dir.starts_with("..") {
+            if is_abs_path(&dep.dir) || dep.dir.starts_with("..") {
                 return Some(format!("{path}, on the classpath of {}, is outside the project", m.path));
             }
             if let Some(why) = generates(dep).or_else(|| unread_dirs(model, dep, scope)) {
@@ -1583,6 +1583,12 @@ pub fn undecidable(model: &Model, m: &Module, scope: &RunScope) -> Option<String
 /// hidden one), or named by another module too; a Java or Kotlin one (not a test one) with such
 /// a directory in it, at any depth; or `m`'s directory has no build script greenlight reads (its
 /// files would be taken for another module's).
+/// Cross-platform absolute-path check: treats leading `/` as absolute on Windows too so Unix-style
+/// model paths like `/elsewhere/lib` are still recognised as outside the project root.
+fn is_abs_path(p: &str) -> bool {
+    std::path::Path::new(p).is_absolute() || p.starts_with('/')
+}
+
 fn unread_dirs(model: &Model, m: &Module, scope: &RunScope) -> Option<String> {
     let root = scope.root;
     let dir = if m.dir == "." { root.to_path_buf() } else { root.join(&m.dir) };
@@ -1591,7 +1597,7 @@ fn unread_dirs(model: &Model, m: &Module, scope: &RunScope) -> Option<String> {
     }
     for sd in m.source_dirs.iter().chain(&m.jvm_source_dirs) {
         let path = sd.path.as_str();
-        if std::path::Path::new(path).is_absolute() || path.starts_with('$') || path.split('/').any(|c| c == "..") {
+        if is_abs_path(path) || path.starts_with('$') || path.split('/').any(|c| c == "..") {
             return Some(format!("{} has a source directory outside the project ({path})", m.path));
         }
         if let Some(skipped) = scope.walk.first_in(root, path, true) {
@@ -1625,7 +1631,7 @@ fn sources_unread(p: &Project, model: Option<&Model>, scope: &RunScope) -> bool 
     if let Some(model) = model {
         return model.modules.iter().flat_map(java_dirs).any(|sd| {
             let path = sd.path.as_str();
-            !(std::path::Path::new(path).is_absolute() || path.starts_with('$') || path.split('/').any(|c| c == "..")) && scope.skipped_in(path).is_some()
+            !(is_abs_path(path) || path.starts_with('$') || path.split('/').any(|c| c == "..")) && scope.skipped_in(path).is_some()
         });
     }
     p.modules.iter().any(|dir| {

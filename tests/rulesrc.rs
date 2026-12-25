@@ -830,12 +830,13 @@ fn check_probe(version: &str) -> Vec<String> {
         let name = format!("_probe {label} ({version})");
         let root = probe_project(version, label, rules, src, config, upon, all);
         let mut expected = oracle::read_detekt(&expected_xml, &root).unwrap();
-        // `ProbeStateful` prints the shape of `virtualFilePath` (`abs:` when it starts with `/`),
-        // recorded on a Unix host; on Windows the path starts with a drive letter, so only the
-        // rest of the message is compared there.
+        // `ProbeStateful` prints the shape of `virtualFilePath` (and `KtFile.name` in 1.23.8:
+        // `abs:` when it starts with `/`), recorded on a Unix host; on Windows the path starts
+        // with a drive letter, so only the rest of the message is compared there.
         let host_neutral = |m: &mut String| {
             if cfg!(windows) {
-                if let Some(i) = m.find(" vfPath=") {
+                let cut = if one { m.find(" name=").filter(|_| m.contains(" vfPath=")) } else { None }.or_else(|| m.find(" vfPath="));
+                if let Some(i) = cut {
                     m.truncate(i);
                 }
             }

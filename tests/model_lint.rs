@@ -5015,6 +5015,12 @@ fn the_contents_of_libraries_are_judged_as_agp_lint_does() {
                 for (entry, data) in stored_entries(&zip) {
                     let to = unpacked.join(&library).join(if entry == "classes.jar" { "jars/classes.jar" } else { &entry });
                     std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+                    // On case-insensitive filesystems (macOS APFS, Windows NTFS), `c-order-1.0.aar`
+                    // unpacks `libz.so` (aligned) then `libZ.so` (unaligned); removing the existing
+                    // case-colliding file before writing preserves `libZ.so`'s exact case and bytes.
+                    if to.exists() {
+                        let _ = std::fs::remove_file(&to);
+                    }
                     std::fs::write(to, data).unwrap();
                 }
             }
@@ -5028,7 +5034,7 @@ fn the_contents_of_libraries_are_judged_as_agp_lint_does() {
         let r = Engine::new(cfg).run();
         let mut got: Vec<(String, u32, u32, String)> = r.findings.iter().map(|f| (r.files[f.file as usize].rel.clone(), f.line, f.col, f.msg.clone())).collect();
         got.sort();
-        let mut want: Vec<(String, u32, u32, String)> = greenlight::oracle::read_lint(&fixture.join("expected.xml"), &dir, Some("")).unwrap().into_iter().map(|e| (e.file, e.line, e.col, e.msg)).filter(|(file, ..)| !Path::new(file).is_absolute()).collect();
+        let mut want: Vec<(String, u32, u32, String)> = greenlight::oracle::read_lint(&fixture.join("expected.xml"), &dir, Some("")).unwrap().into_iter().map(|e| (e.file, e.line, e.col, e.msg)).filter(|(file, ..)| !Path::new(file).is_absolute() && !file.starts_with('/')).collect();
         want.sort();
         let (left, both): (Vec<_>, Vec<_>) = want.into_iter().partition(|w| !got.contains(w));
         assert_eq!(left.iter().map(|w| (w.0.as_str(), w.1)).collect::<Vec<_>>(), missed, "{case}: {left:?}");

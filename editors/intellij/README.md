@@ -18,7 +18,12 @@ client API), connect directly to `greenlight lsp` over stdio — see
 
 ```bash
 cd editors/intellij
-./gradlew buildPlugin
+./gradlew verifyPluginConfiguration buildPlugin
 ```
 
 Install the resulting ZIP from `build/distributions/` via **Settings → Plugins → Install Plugin from Disk…**.
+
+## Publishing to JetBrains Marketplace
+
+1. **First-time listing (required once by JetBrains Marketplace):** upload `build/distributions/greenlight-intellij-<version>.zip` manually at <https://plugins.jetbrains.com/plugin/add> to create the plugin ID and accept the JetBrains Marketplace Developer Agreement.
+2. **Subsequent automated releases:** create a permanent token in **JetBrains Marketplace → Profile → My Tokens**, save it as the repository secret `JETBRAINS_MARKETPLACE_TOKEN`, and either push a `v*` release tag or run `./gradlew publishPlugin` with `JETBRAINS_MARKETPLACE_TOKEN` exported.

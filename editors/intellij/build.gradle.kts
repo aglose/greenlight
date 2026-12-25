@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "dev.greenlight"
-version = "0.2.0"
+version = "0.6.3"
 
 repositories {
     mavenCentral()
@@ -29,6 +29,17 @@ intellijPlatform {
     pluginConfiguration {
         ideaVersion {
             sinceBuild = "243"
+            untilBuild = provider { null }
         }
+        changeNotes = """
+            <ul>
+                <li>0.6.3: Initial JetBrains Marketplace-ready release for Android Studio, IntelliJ IDEA Community, and IntelliJ IDEA Ultimate.</li>
+                <li>Runs <code>greenlight check</code> on active Kotlin and XML files with unified <code>greenlight fix --all</code> quick fixes.</li>
+            </ul>
+        """.trimIndent()
+    }
+
+    publishing {
+        token = providers.environmentVariable("JETBRAINS_MARKETPLACE_TOKEN")
     }
 }

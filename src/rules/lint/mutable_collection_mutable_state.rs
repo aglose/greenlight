@@ -279,9 +279,22 @@ impl LintCheck for Check {
                 cx.sem.type_of(v)
             }
         };
-        let Some(fq) = ty::fq_of(&t) else { return };
-        let fq = fq.to_string();
-        if is_mutable_collection(cx, &fq) != Some(true) {
+        let mutable = match &t {
+            Ty::Param { name, .. } => cx.sem.type_param_bounds(call, name).is_some_and(|bounds| {
+                bounds.iter().any(|b| {
+                    ty::fq_of(b).is_some_and(|fq| {
+                        let fq = fq.to_string();
+                        is_mutable_collection(cx, &fq) == Some(true)
+                    })
+                })
+            }),
+            _ => {
+                let Some(fq) = ty::fq_of(&t) else { return };
+                let fq = fq.to_string();
+                is_mutable_collection(cx, &fq) == Some(true)
+            }
+        };
+        if !mutable {
             return;
         }
         let at = f.tree.first_child(call).map_or_else(|| f.span(call).0, |c| f.span(c).0);

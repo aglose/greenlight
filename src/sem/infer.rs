@@ -709,6 +709,34 @@ impl<'a> Sem<'a> {
     fn range_infix_type(&mut self, e: u32) -> Ty {
         let f = self.f;
         let name = f.op_text(e);
+        if name == b"to" {
+            let (exts, known) = self.exts(name);
+            if !known || exts.iter().any(|s| s.decl.is_some() || (s.owner.as_ref() != "kotlin" && !s.owner.starts_with("kotlin."))) {
+                return Ty::Unknown;
+            }
+            let mut kids = f.tree.children(e).filter(|&c| f.tree.k(c) != K::OperationRef);
+            let (Some(l), Some(r), None) = (kids.next(), kids.next(), kids.next()) else { return Ty::Unknown };
+            let lt = self.type_of(l);
+            let rt = self.type_of(r);
+            if matches!(lt, Ty::Unknown) || matches!(rt, Ty::Unknown) {
+                return Ty::Unknown;
+            }
+            let (mems, complete) = self.members(&lt, "to");
+            if !complete || !mems.is_empty() {
+                return Ty::Unknown;
+            }
+            return Ty::Class {
+                fq: "kotlin.Pair".into(),
+                args: vec![
+                    super::TyArg { variance: super::Variance::Inv, ty: lt },
+                    super::TyArg { variance: super::Variance::Inv, ty: rt },
+                ],
+                null: Null::NotNull,
+                ext_fn: false,
+                suspend_fn: false,
+                flex_mut: false,
+            };
+        }
         if !matches!(name, b"downTo" | b"until" | b"step") {
             return Ty::Unknown;
         }
@@ -1916,6 +1944,13 @@ impl<'a> Sem<'a> {
                     }
                     Qual::Value => match self.type_of(recv) {
                         Ty::Unknown => return Err(self.why(Why::Receiver)),
+                        Ty::Param { name: tp_name, null } => match self.type_param_bounds(call, &tp_name) {
+                            Some(bounds) if bounds.len() == 1 => {
+                                let b = bounds.into_iter().next().unwrap();
+                                Some(if null == Null::Nullable { ty::with_null(b, Null::Nullable) } else { b })
+                            }
+                            _ => Some(Ty::Param { name: tp_name, null }),
+                        },
                         t => Some(t),
                     },
                 };

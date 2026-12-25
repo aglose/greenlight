@@ -1043,6 +1043,23 @@ fn print_stats(run: &Run, engine: &Engine, setup: std::time::Duration, total: st
             if s.java_files == 1 { "file" } else { "files" },
         );
     }
+    if engine.cfg.lint_enabled {
+        let mut unported: usize = crate::rules::lint::unported().len() + crate::rules::inventory::NOT_PORTED.len();
+        if !engine.cfg.only.is_empty() {
+            unported = crate::rules::lint::unported()
+                .into_iter()
+                .map(|(id, _)| id)
+                .chain(crate::rules::inventory::NOT_PORTED.iter().map(|(_, id, _, _, _)| *id))
+                .filter(|id| engine.cfg.only.iter().any(|o| o == id))
+                .count();
+        }
+        if unported > 0 {
+            eprintln!(
+                "greenlight: note: {unported} unported Android lint {} not checked (run `greenlight rules --unported` to list)",
+                if unported == 1 { "check is" } else { "checks are" },
+            );
+        }
+    }
     if s.syntax_errors > 0 {
         eprintln!("greenlight: {} syntax errors in {} files (they are checked as far as they parse)", s.syntax_errors, s.files_with_syntax_errors);
     }

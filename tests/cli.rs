@@ -762,6 +762,7 @@ fn stats_reports_skipped_java_files() {
     let o = run(&["check", s(&dir), "--no-baseline", "--no-types", "--stats"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(stderr(&o).contains("greenlight: skipped 2 .java files (Java sources are not parsed)"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("unported Android lint checks are not checked"), "{}", stderr(&o));
 
     // Excluded Java files are not counted.
     let o_ex = run(&["check", s(&dir), "--no-baseline", "--no-types", "--exclude", "**/*.java", "--stats"]);

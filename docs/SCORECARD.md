@@ -36,12 +36,15 @@ Thunderbird Android and Pocket Casts are held-out repositories not used during r
 For comparison on HomeSafe (same machine, cold JVM CLIs): `ktlint 1.8.0` took `9.8–10.9 s` (~560 MB),
 and `detekt 2.0.0-alpha.7` (no types) took `24.5–25.1 s` (0.8–1.1 GB).
 
-## Android Lint Typed Oracle Corpus (`tests/lint_types.rs`, Android SDK 35 + Compose/AndroidX)
+## Android Lint & Detekt Typed Oracle Corpora (`tests/lint_types.rs` & `tests/fixtures.rs`)
 
-Measured by `cargo test --test lint_types` against real AGP / lint `9.6` `expected.xml` reports:
+Measured against real AGP / lint `9.6` (Android SDK 35 + Compose/AndroidX) and `detekt 2.0.0-alpha.7`
+`expected.xml` reports:
 
 | Corpus | Fixtures | Matched | Missed (`missed.txt`) | Extra (Over-Reports) | Precision | Recall |
 |---|---:|---:|---:|---:|---:|---:|
-| `tests/fixtures/lint-types/` | 549 | 22,137 | 4,524 | 0 | 100.00% | 83.03% |
-
-*(Counts updated automatically as `P1.1` resolver recall improvements land.)*
+| `tests/fixtures/lint-types/` (Android/Compose lint) | 549 | 22,251 | 4,410 | 0 | 100.00% | 83.46% |
+| `tests/fixtures/types/` (typed detekt) | 102 | 5,160 | 453 | 0 | 100.00% | 91.93% |
+| `tests/fixtures/lint/` (syntactic Android lint) | 1,179 | exact | 0 | 0 | 100.00% | 100.00% |
+| `tests/fixtures/detekt/` (syntactic detekt) | 552 | exact | 0 | 0 | 100.00% | 100.00% |
+| `tests/fixtures/ktlint/` (ktlint 1.8.0) | 219 | exact | 0 | 0 | 100.00% | 100.00% |

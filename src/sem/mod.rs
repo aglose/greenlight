@@ -598,6 +598,27 @@ impl<'a> Sem<'a> {
         self.lib_class(fq).map(Cls::Lib)
     }
 
+    /// Direct constructors of class `fq`, if the class is known.
+    pub fn constructors(&mut self, fq: &str) -> Vec<Arc<Sig>> {
+        let Some(c) = self.class(fq) else { return Vec::new() };
+        self.own_members(&c, "<init>").iter().filter(|s| s.kind == SigKind::Ctor).cloned().collect()
+    }
+
+    /// Type of expression `e`, falling back to its classifier type when `e` names a class/object
+    /// (e.g., `Base::f` or `OldClass.Companion`).
+    pub fn sem_type_or_companion(&mut self, e: u32) -> Ty {
+        let t = self.type_of(e);
+        if !matches!(t, Ty::Unknown) {
+            return t;
+        }
+        if self.f.tree.k(e) == K::NameRef {
+            if let crate::sem::infer::Val::Classifier(fq) = self.resolve_value(e, self.f.text(e)) {
+                return Ty::Class { fq: fq.into_string().into(), args: Vec::new(), null: crate::classpath::Null::NotNull, ext_fn: false, suspend_fn: false, flex_mut: false };
+            }
+        }
+        Ty::Unknown
+    }
+
     fn classifier_exists(&mut self, fq: &str) -> bool {
         self.classifier(fq).is_some() || self.w.is_ambiguous(fq) || self.lib_class(fq).is_some() || (self.w.has_cp && self.w.cp.typealias(fq).is_some())
     }
@@ -653,6 +674,59 @@ impl<'a> Sem<'a> {
             p = pd.parent;
         }
         Ctx { fs, classes, tparams }
+    }
+
+    /// Resolves the explicit upper bounds of an enclosing type parameter `name` visible at `at`
+    /// (inline `T : Bound` and `where T : Bound`), stopping at the innermost declaration declaring
+    /// `name`. Returns `None` if `name` is not found or any bound fails to resolve to a concrete
+    /// `Ty::Class`. Unbounded `T` yields `kotlin.Any?`.
+    pub fn type_param_bounds(&mut self, at: u32, name: &str) -> Option<Vec<Ty>> {
+        let f = self.f;
+        let mut p = Some(at);
+        while let Some(a) = p {
+            if matches!(f.tree.k(a), K::Fun | K::Class | K::Property | K::TypeAlias | K::ObjectDeclaration) {
+                if let Some(list) = f.tree.child(a, K::TypeParameterList) {
+                    if let Some(tp) = f.tree.children(list).find(|&c| f.tree.k(c) == K::TypeParameter && f.name(c).is_some_and(|nm| name_str(nm) == name)) {
+                        let mut bounds = Vec::new();
+                        if let Some(tr) = f.tree.child(tp, K::TypeReference) {
+                            let bt = self.type_of_ref(tr);
+                            if !matches!(bt, Ty::Class { .. }) {
+                                return None;
+                            }
+                            bounds.push(bt);
+                        }
+                        if let Some(cl) = f.tree.child(a, K::TypeConstraintList) {
+                            for tc in f.tree.children(cl) {
+                                if f.tree.k(tc) != K::TypeConstraint {
+                                    continue;
+                                }
+                                let matches_tp = f.tree.first_child(tc).is_some_and(|c| f.tree.k(c) == K::NameRef && name_str(f.text(c)) == name);
+                                if !matches_tp {
+                                    continue;
+                                }
+                                if let Some(tr) = f.tree.child(tc, K::TypeReference) {
+                                    let bt = self.type_of_ref(tr);
+                                    if !matches!(bt, Ty::Class { .. }) {
+                                        return None;
+                                    }
+                                    bounds.push(bt);
+                                }
+                            }
+                        }
+                        if bounds.is_empty() {
+                            bounds.push(ty::with_null(cls("kotlin.Any"), Null::Nullable));
+                        }
+                        return Some(bounds);
+                    }
+                }
+                // A non-inner nested class does not inherit outer type parameters.
+                if matches!(f.tree.k(a), K::Class | K::ObjectDeclaration) && !f.has_modifier(a, crate::kotlin::Soft::Inner) {
+                    return None;
+                }
+            }
+            p = f.tree.parent_of(a);
+        }
+        None
     }
 
     /// The context of a place in the file being checked.

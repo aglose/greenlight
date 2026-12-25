@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="RelativeClassResolution"
+        severity="Warning"
+        message="Relative class name (`.ui.CustomLayoutManager`) is fragile. If the `applicationId` changes via build flavors or refactoring, this will crash at runtime. Use the fully qualified name instead: `com.example.app.ui.CustomLayoutManager`"
+        category="Correctness"
+        priority="8"
+        summary="Relative class names resolve to applicationId, not namespace"
+        explanation="When using relative class names (starting with a dot) in attributes like `app:layout_behavior` or `app:layoutManager`, the Android framework resolves them using the `applicationId` at runtime, not the codebase `namespace`.&#xA;&#xA;In library modules, or in app modules where `applicationId` and `namespace` differ, this will cause a `ClassNotFoundException` and crash the app. Even if they currently match, using a relative name is a refactoring risk. Use a fully qualified class name instead."
+        errorLine1="        app:layoutManager=&quot;.ui.CustomLayoutManager&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/main.xml"
+            line="9"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="RelativeClassResolution"
+        severity="Warning"
+        message="Relative class name (`.ui.ScrollBehavior`) is fragile. If the `applicationId` changes via build flavors or refactoring, this will crash at runtime. Use the fully qualified name instead: `com.example.app.ui.ScrollBehavior`"
+        category="Correctness"
+        priority="8"
+        summary="Relative class names resolve to applicationId, not namespace"
+        explanation="When using relative class names (starting with a dot) in attributes like `app:layout_behavior` or `app:layoutManager`, the Android framework resolves them using the `applicationId` at runtime, not the codebase `namespace`.&#xA;&#xA;In library modules, or in app modules where `applicationId` and `namespace` differ, this will cause a `ClassNotFoundException` and crash the app. Even if they currently match, using a relative name is a refactoring risk. Use a fully qualified class name instead."
+        errorLine1="        app:layout_behavior=&quot;.ui.ScrollBehavior&quot; />"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/layout/main.xml"
+            line="10"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="InvalidVectorPath"
+        severity="Error"
+        message="Avoid scientific notation (`1e-3`) in vector paths because it can lead to crashes on some devices. Use `0.001` instead."
+        category="Correctness"
+        priority="5"
+        summary="Invalid vector paths"
+        explanation="This check ensures that vector paths are valid. For example, it makes sure that the numbers are not using scientific notation (such as 1.0e3) which can lead to runtime crashes on older devices. As another example, it flags numbers like `.5` which should be written as `0.5` instead to avoid crashes on some pre-Marshmallow devices."
+        url="https://issuetracker.google.com/37008268"
+        urls="https://issuetracker.google.com/37008268"
+        errorLine1="        android:pathData=&quot;M.5,-.25 L1e-3,2.5 Z&quot; />"
+        errorLine2="                                    ~~~~">
+        <location
+            file="res/drawable/ic_sample.xml"
+            line="9"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="InvalidVectorPath"
+        severity="Error"
+        message="Use -0.25 instead of -.25 to avoid crashes on some devices"
+        category="Correctness"
+        priority="5"
+        summary="Invalid vector paths"
+        explanation="This check ensures that vector paths are valid. For example, it makes sure that the numbers are not using scientific notation (such as 1.0e3) which can lead to runtime crashes on older devices. As another example, it flags numbers like `.5` which should be written as `0.5` instead to avoid crashes on some pre-Marshmallow devices."
+        url="https://issuetracker.google.com/37008268"
+        urls="https://issuetracker.google.com/37008268"
+        errorLine1="        android:pathData=&quot;M.5,-.25 L1e-3,2.5 Z&quot; />"
+        errorLine2="                              ~~~~">
+        <location
+            file="res/drawable/ic_sample.xml"
+            line="9"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="InvalidVectorPath"
+        severity="Error"
+        message="Use 0.5 instead of .5 to avoid crashes on some devices"
+        category="Correctness"
+        priority="5"
+        summary="Invalid vector paths"
+        explanation="This check ensures that vector paths are valid. For example, it makes sure that the numbers are not using scientific notation (such as 1.0e3) which can lead to runtime crashes on older devices. As another example, it flags numbers like `.5` which should be written as `0.5` instead to avoid crashes on some pre-Marshmallow devices."
+        url="https://issuetracker.google.com/37008268"
+        urls="https://issuetracker.google.com/37008268"
+        errorLine1="        android:pathData=&quot;M.5,-.25 L1e-3,2.5 Z&quot; />"
+        errorLine2="                           ~~">
+        <location
+            file="res/drawable/ic_sample.xml"
+            line="9"
+            column="28"/>
+    </issue>
+
+</issues>

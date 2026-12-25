@@ -292,7 +292,9 @@ With --lint, apply the safe quick fixes of the Android lint checks greenlight ha
 writing what `lint --apply-suggestions --check` with the same issues writes, byte for byte:
 DisableBaselineAlignment, UnsupportedChromeOsHardware, UnsupportedTvHardware, EllipsizeMaxLines,
 WearBackNavigation, RtlHardcoded (redundant), GridLayout, WrongCommentType, UnnecessaryArrayInit,
-AppLinkWarning, and UnusedQuantity. Only the findings `greenlight check` would report are fixed
+AppLinkWarning, UnusedQuantity, RelativeClassResolution, InvalidVectorPath, InnerclassSeparator,
+TrimLambda, ShiftFlags, UseRequiresApi, ParcelCreator, GradleDeprecated,
+GradleDeprecatedConfiguration, and AppCompatCustomView. Only the findings `greenlight check` would report are fixed
 (not those suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held
 by the baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
 

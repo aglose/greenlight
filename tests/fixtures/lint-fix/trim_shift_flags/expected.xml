@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="TrimLambda"
+        severity="Hint"
+        message="The lambda argument (`{ it &lt;= &apos; &apos; }`) is unnecessary"
+        category="Correctness"
+        priority="6"
+        summary="Unnecessary lambda with `trim()`"
+        explanation="The Kotlin standard library `trim()` call takes an optional lambda to specify which characters are considered whitespace.&#xA;&#xA;When converting Java code to Kotlin code, the converter will convert calls for Java&apos;s `s.trim()` into `s.trim() { it &lt;= &apos; &apos; }`. This preserves the exact semantics of the Java code, but is likely not what you want: the default in Kotlin uses a better definition of what constitutes a whitespace character (`Char::isWhitespace`) and also results in less bytecode at the call-site."
+        errorLine1="    s.trim { it &lt;= &apos; &apos; },"
+        errorLine2="           ~~~~~~~~~~~~~">
+        <location
+            file="src/TrimAndFlags.kt"
+            line="6"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="TrimLambda"
+        severity="Hint"
+        message="The lambda argument (`{ it &lt;= &apos; &apos; }`) is unnecessary"
+        category="Correctness"
+        priority="6"
+        summary="Unnecessary lambda with `trim()`"
+        explanation="The Kotlin standard library `trim()` call takes an optional lambda to specify which characters are considered whitespace.&#xA;&#xA;When converting Java code to Kotlin code, the converter will convert calls for Java&apos;s `s.trim()` into `s.trim() { it &lt;= &apos; &apos; }`. This preserves the exact semantics of the Java code, but is likely not what you want: the default in Kotlin uses a better definition of what constitutes a whitespace character (`Char::isWhitespace`) and also results in less bytecode at the call-site."
+        errorLine1="    s.trim({ it &lt;= &apos; &apos; }),"
+        errorLine2="           ~~~~~~~~~~~~~">
+        <location
+            file="src/TrimAndFlags.kt"
+            line="7"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="TrimLambda"
+        severity="Hint"
+        message="The lambda argument (`{ it.isWhitespace() }`) is unnecessary"
+        category="Correctness"
+        priority="6"
+        summary="Unnecessary lambda with `trim()`"
+        explanation="The Kotlin standard library `trim()` call takes an optional lambda to specify which characters are considered whitespace.&#xA;&#xA;When converting Java code to Kotlin code, the converter will convert calls for Java&apos;s `s.trim()` into `s.trim() { it &lt;= &apos; &apos; }`. This preserves the exact semantics of the Java code, but is likely not what you want: the default in Kotlin uses a better definition of what constitutes a whitespace character (`Char::isWhitespace`) and also results in less bytecode at the call-site."
+        errorLine1="    s.trim { it.isWhitespace() },"
+        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/TrimAndFlags.kt"
+            line="8"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="TrimLambda"
+        severity="Hint"
+        message="The lambda argument (`{ c -> c &lt;= &apos; &apos; }`) is unnecessary"
+        category="Correctness"
+        priority="6"
+        summary="Unnecessary lambda with `trim()`"
+        explanation="The Kotlin standard library `trim()` call takes an optional lambda to specify which characters are considered whitespace.&#xA;&#xA;When converting Java code to Kotlin code, the converter will convert calls for Java&apos;s `s.trim()` into `s.trim() { it &lt;= &apos; &apos; }`. This preserves the exact semantics of the Java code, but is likely not what you want: the default in Kotlin uses a better definition of what constitutes a whitespace character (`Char::isWhitespace`) and also results in less bytecode at the call-site."
+        errorLine1="    s.trim { c -> c &lt;= &apos; &apos; },"
+        errorLine2="           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/TrimAndFlags.kt"
+            line="9"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="ShiftFlags"
+        severity="Warning"
+        message="Consider declaring this constant using 1 shl 1 instead"
+        category="Correctness"
+        priority="3"
+        summary="Dangerous Flag Constant Declaration"
+        explanation="When defining multiple constants for use in flags, the recommended style is to use the form `1 &lt;&lt; 2`, `1 &lt;&lt; 3`, `1 &lt;&lt; 4` and so on to ensure that the constants are unique and non-overlapping."
+        errorLine1="const val FLAG_B = 2"
+        errorLine2="                   ~">
+        <location
+            file="src/TrimAndFlags.kt"
+            line="13"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="ShiftFlags"
+        severity="Warning"
+        message="Consider declaring this constant using 1 shl 2 instead"
+        category="Correctness"
+        priority="3"
+        summary="Dangerous Flag Constant Declaration"
+        explanation="When defining multiple constants for use in flags, the recommended style is to use the form `1 &lt;&lt; 2`, `1 &lt;&lt; 3`, `1 &lt;&lt; 4` and so on to ensure that the constants are unique and non-overlapping."
+        errorLine1="const val FLAG_C = 4"
+        errorLine2="                   ~">
+        <location
+            file="src/TrimAndFlags.kt"
+            line="14"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="ShiftFlags"
+        severity="Warning"
+        message="Consider declaring this constant using 1 shl 3 instead"
+        category="Correctness"
+        priority="3"
+        summary="Dangerous Flag Constant Declaration"
+        explanation="When defining multiple constants for use in flags, the recommended style is to use the form `1 &lt;&lt; 2`, `1 &lt;&lt; 3`, `1 &lt;&lt; 4` and so on to ensure that the constants are unique and non-overlapping."
+        errorLine1="const val FLAG_D = 8"
+        errorLine2="                   ~">
+        <location
+            file="src/TrimAndFlags.kt"
+            line="15"
+            column="20"/>
+    </issue>
+
+</issues>

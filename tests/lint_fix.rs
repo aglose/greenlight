@@ -337,3 +337,51 @@ fn lint_fix_stops_writing_at_the_first_error() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn lint_fix_rewrites_deprecated_gradle_kts_declarations() {
+    let dir = scratch("gradle-kts-fix");
+    std::fs::create_dir_all(dir.join("src/main")).unwrap();
+    std::fs::write(dir.join("src/main/AndroidManifest.xml"), "<manifest/>\n").unwrap();
+    let app_before = concat!(
+        "plugins {\n",
+        "    id(\"com.android.application\")\n",
+        "}\n",
+        "android {\n",
+        "    defaultConfig {\n",
+        "        packageName = \"com.example.old\"\n",
+        "    }\n",
+        "    buildTypes {\n",
+        "        debug {\n",
+        "            packageNameSuffix = \".debug\"\n",
+        "        }\n",
+        "    }\n",
+        "}\n",
+        "dependencies {\n",
+        "    provided(\"com.example:foo:1.0\")\n",
+        "    testCompile(\"junit:junit:4.13.2\")\n",
+        "}\n",
+    );
+    let app_build = dir.join("build.gradle.kts");
+    std::fs::write(&app_build, app_before).unwrap();
+    assert_eq!(fix(&dir, &["--no-baseline", "--only", "GradleDeprecated,GradleDeprecatedConfiguration"]), 0);
+    let app_after = std::fs::read_to_string(&app_build).unwrap();
+    assert!(app_after.contains("applicationId = \"com.example.old\""), "{app_after}");
+    assert!(app_after.contains("applicationIdSuffix = \".debug\""), "{app_after}");
+    assert!(app_after.contains("compileOnly(\"com.example:foo:1.0\")"), "{app_after}");
+    assert!(app_after.contains("testImplementation(\"junit:junit:4.13.2\")"), "{app_after}");
+    // Second run is a no-op.
+    assert_eq!(fix(&dir, &["--no-baseline", "--only", "GradleDeprecated,GradleDeprecatedConfiguration", "--dry-run"]), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let legacy_dir = scratch("gradle-kts-legacy-plugin");
+    std::fs::create_dir_all(legacy_dir.join("src/main")).unwrap();
+    std::fs::write(legacy_dir.join("src/main/AndroidManifest.xml"), "<manifest/>\n").unwrap();
+    let legacy_build = legacy_dir.join("build.gradle.kts");
+    std::fs::write(&legacy_build, "plugins {\n    id(\"android-library\")\n}\nandroid {\n    compileSdk = 35\n}\n").unwrap();
+    assert_eq!(fix(&legacy_dir, &["--no-baseline", "--only", "GradleDeprecated"]), 0);
+    let legacy_after = std::fs::read_to_string(&legacy_build).unwrap();
+    assert!(legacy_after.contains("id(\"com.android.library\")"), "{legacy_after}");
+    assert_eq!(fix(&legacy_dir, &["--no-baseline", "--only", "GradleDeprecated", "--dry-run"]), 0);
+    let _ = std::fs::remove_dir_all(&legacy_dir);
+}

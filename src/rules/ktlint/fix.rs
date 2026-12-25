@@ -245,7 +245,7 @@ const RUN_AFTER: &[(&str, &[&str])] = &[
 /// The rules whose fixer corrects in more than one application what ktlint's rule corrects in
 /// one visit of a node (a signature joined, then its super types or body wrapped): each runs
 /// until it has nothing left to do before the next rule's turn.
-const MULTI_STEP: &[&str] = &["standard:class-signature", "standard:function-signature"];
+const MULTI_STEP: &[&str] = &["standard:class-signature", "standard:function-signature", "standard:wrapping"];
 
 /// The fixers of the rules that are on, in ktlint's execution order (`RuleProviderSorter`): by
 /// id, the rules that run as late as possible after the others; among each of the two groups,

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="UnsupportedTvHardware"
+        severity="Error"
+        message="Expecting `android:required=&quot;false&quot;` for this hardware feature that may not be supported by all Android TVs"
+        category="Correctness"
+        priority="6"
+        summary="Unsupported TV Hardware Feature"
+        explanation="The `&lt;uses-feature>` element should not require this unsupported TV hardware feature. Any uses-feature not explicitly marked with `required=&quot;false&quot;` is necessary on the device to be installed on. Ensure that any features that might prevent it from being installed on a TV device are reviewed and marked as not required in the manifest."
+        url="https://developer.android.com/training/tv/start/hardware.html#unsupported-features"
+        urls="https://developer.android.com/training/tv/start/hardware.html#unsupported-features"
+        errorLine1="    &lt;uses-feature android:name=&quot;android.hardware.touchscreen&quot; />"
+        errorLine2="     ~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="6"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="UnsupportedTvHardware"
+        severity="Error"
+        message="Expecting `android:required=&quot;false&quot;` for this hardware feature that may not be supported by all Android TVs"
+        category="Correctness"
+        priority="6"
+        summary="Unsupported TV Hardware Feature"
+        explanation="The `&lt;uses-feature>` element should not require this unsupported TV hardware feature. Any uses-feature not explicitly marked with `required=&quot;false&quot;` is necessary on the device to be installed on. Ensure that any features that might prevent it from being installed on a TV device are reviewed and marked as not required in the manifest."
+        url="https://developer.android.com/training/tv/start/hardware.html#unsupported-features"
+        urls="https://developer.android.com/training/tv/start/hardware.html#unsupported-features"
+        errorLine1="    &lt;uses-feature android:name=&quot;android.hardware.camera&quot; />"
+        errorLine2="     ~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="7"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="UnsupportedChromeOsHardware"
+        severity="Error"
+        message="Expecting `android:required=&quot;false&quot;` for this hardware feature that may not be supported by all Chrome OS devices"
+        category="Correctness:Chrome OS"
+        priority="6"
+        summary="Unsupported Chrome OS Hardware Feature"
+        explanation="The `&lt;uses-feature>` element should not require this unsupported large screen hardware feature. Any &lt;uses-feature> not explicitly marked with `required=&quot;false&quot;` is necessary on the device to be installed on. Ensure that any features that might prevent it from being installed on a ChromeOS, large screen, or foldable device are reviewed and marked as not required in the manifest."
+        url="https://developer.android.com/topic/arc/manifest.html#incompat-entries"
+        urls="https://developer.android.com/topic/arc/manifest.html#incompat-entries"
+        errorLine1="    &lt;uses-feature android:name=&quot;android.hardware.touchscreen&quot; />"
+        errorLine2="     ~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="6"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="UnsupportedChromeOsHardware"
+        severity="Error"
+        message="Expecting `android:required=&quot;false&quot;` for this hardware feature that may not be supported by all Chrome OS devices"
+        category="Correctness:Chrome OS"
+        priority="6"
+        summary="Unsupported Chrome OS Hardware Feature"
+        explanation="The `&lt;uses-feature>` element should not require this unsupported large screen hardware feature. Any &lt;uses-feature> not explicitly marked with `required=&quot;false&quot;` is necessary on the device to be installed on. Ensure that any features that might prevent it from being installed on a ChromeOS, large screen, or foldable device are reviewed and marked as not required in the manifest."
+        url="https://developer.android.com/topic/arc/manifest.html#incompat-entries"
+        urls="https://developer.android.com/topic/arc/manifest.html#incompat-entries"
+        errorLine1="    &lt;uses-feature android:name=&quot;android.hardware.camera&quot; />"
+        errorLine2="     ~~~~~~~~~~~~">
+        <location
+            file="AndroidManifest.xml"
+            line="7"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="WearBackNavigation"
+        severity="Warning"
+        message="Disabling swipe-to-dismiss is generally not recommended for Wear applications"
+        category="Usability"
+        priority="5"
+        summary="Wear: Disabling Back navigation"
+        explanation="Disabling swipe-to-dismiss is generally not recommended for Wear applications because the user expects to dismiss any screen with a swipe. If your activity does not require swipe-to-dismiss to be disabled, the recommendation is to remove the `android:windowSwipeToDismiss` attribute from your theme declaration."
+        url="https://developer.android.com/training/wearables/views/exit#disabling-swipe-to-dismiss"
+        urls="https://developer.android.com/training/wearables/views/exit#disabling-swipe-to-dismiss"
+        errorLine1="        &lt;item name=&quot;android:windowSwipeToDismiss&quot;>false&lt;/item>"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/styles.xml"
+            line="4"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="WearBackNavigation"
+        severity="Warning"
+        message="Disabling swipe-to-dismiss is generally not recommended for Wear applications"
+        category="Usability"
+        priority="5"
+        summary="Wear: Disabling Back navigation"
+        explanation="Disabling swipe-to-dismiss is generally not recommended for Wear applications because the user expects to dismiss any screen with a swipe. If your activity does not require swipe-to-dismiss to be disabled, the recommendation is to remove the `android:windowSwipeToDismiss` attribute from your theme declaration."
+        url="https://developer.android.com/training/wearables/views/exit#disabling-swipe-to-dismiss"
+        urls="https://developer.android.com/training/wearables/views/exit#disabling-swipe-to-dismiss"
+        errorLine1="    &lt;style name=&quot;InlineTheme&quot;>&lt;item name=&quot;android:windowSwipeToDismiss&quot;>false&lt;/item>&lt;/style>"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="res/values/styles.xml"
+            line="7"
+            column="31"/>
+    </issue>
+
+</issues>

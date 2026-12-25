@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="WrongCommentType"
+        severity="Warning"
+        message="This block comment looks like it was intended to be a KDoc comment"
+        category="Correctness"
+        priority="9"
+        summary="Wrong Comment Type"
+        explanation="This check flags any block comments which look like they had been intended to be KDoc or javadoc comments instead.&#xA;&#xA;If you really want to use Javadoc-like constructs in a block comment, there&apos;s a convention you can use: include `(non-Javadoc)` somewhere in the comment, e.g.&#xA;```&#xA;  /* (non-Javadoc)&#xA;   * @see org.xml.sax.helpers.DefaultHandler#setDocumentLocator(org.xml.sax.Locator)&#xA;   */&#xA;  @Override&#xA;  public void setDocumentLocator(Locator locator) {&#xA;```&#xA;(see https://stackoverflow.com/questions/5172841/non-javadoc-meaning)"
+        errorLine1=" * @param x a value"
+        errorLine2="   ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/p/Fixes.kt"
+            line="4"
+            column="4"/>
+    </issue>
+
+    <issue
+        id="UnnecessaryArrayInit"
+        severity="Hint"
+        message="This initialization lambda (`{ 0 }`) is unnecessary and is less efficient"
+        category="Performance"
+        priority="6"
+        summary="Unnecessary array initialization"
+        explanation="When constructing an array in Kotlin, you don&apos;t need to pass a lambda to set the initial value if it&apos;s identical to the default or if you&apos;re going to overwrite all the values without reading them anyway."
+        errorLine1="fun mk(n: Int): IntArray = IntArray(n) { 0 }"
+        errorLine2="                                       ~~~~~">
+        <location
+            file="src/p/Fixes.kt"
+            line="8"
+            column="40"/>
+    </issue>
+
+</issues>

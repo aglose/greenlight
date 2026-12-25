@@ -289,7 +289,9 @@ or listed) with ktlint's standard fixers, as each file's .editorconfig says.
 
 With --lint, apply instead the safe quick fixes of the Android lint checks greenlight has them for,
 writing what `lint --apply-suggestions --check` with the same issues writes, byte for byte:
-DisableBaselineAlignment. Only the findings `greenlight check` would report are fixed (not those
+DisableBaselineAlignment, UnsupportedChromeOsHardware, UnsupportedTvHardware, EllipsizeMaxLines,
+WearBackNavigation, RtlHardcoded (redundant), GridLayout, WrongCommentType, and
+UnnecessaryArrayInit. Only the findings `greenlight check` would report are fixed (not those
 suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held by the
 baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
 
@@ -2752,8 +2754,8 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
         }
         _ => (0..run.findings.len()).collect(),
     };
-    // Per file, in path order: where each finding is, and its fix.
-    let mut by_file: std::collections::BTreeMap<&str, Vec<(u32, u32, &crate::lintfix::Fix)>> = std::collections::BTreeMap::new();
+    // Per file, in path order: where each finding is, its message, and its fix.
+    let mut by_file: std::collections::BTreeMap<&str, Vec<(u32, u32, &str, &crate::lintfix::Fix)>> = std::collections::BTreeMap::new();
     for i in fresh {
         let f = &run.findings[i];
         let meta = run.metas[f.rule as usize];
@@ -2761,10 +2763,10 @@ fn cmd_fix_lint(a: &Args) -> Result<i32, String> {
             continue;
         }
         let Some(fix) = crate::lintfix::fix_for(meta.id) else { continue };
-        by_file.entry(run.files[f.file as usize].rel.as_str()).or_default().push((f.line, f.col, fix));
+        by_file.entry(run.files[f.file as usize].rel.as_str()).or_default().push((f.line, f.col, f.msg.as_str(), fix));
     }
     // Prepare edits in parallel, then write in path order so errors leave later files untouched.
-    let by_file: Vec<(&str, Vec<(u32, u32, &crate::lintfix::Fix)>)> = by_file.into_iter().collect();
+    let by_file: Vec<(&str, Vec<(u32, u32, &str, &crate::lintfix::Fix)>)> = by_file.into_iter().collect();
     let threads = engine.cfg.threads;
     let threads = if threads > 0 { threads } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) };
     let fixed: Vec<Result<Option<crate::lintfix::Fixed>, String>> = parallel_map(&by_file, threads, |(rel, at)| {

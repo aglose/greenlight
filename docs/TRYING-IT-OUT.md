@@ -59,11 +59,12 @@ Do not start until all of these hold on greenlight's `main`:
 
 ## 3. Install and configure greenlight
 
-- [ ] Get the binary, once a release is published (none is yet; the first will be `v0.1.0`):
+- [ ] Get the release binary (e.g. `v0.6.2` or `latest`):
       `brew tap aglose/tap && brew trust aglose/tap && brew install --cask greenlight` (macOS),
-      `scripts/install.sh` (Linux and macOS, see the README's Install), or
-      `gh release download vX.Y.Z --repo aglose/greenlight --pattern 'greenlight-<target>.tar.gz'`.
-      Until then, build it: `cargo install --git https://github.com/aglose/greenlight` (or
+      `curl -fsSL https://github.com/aglose/greenlight/releases/latest/download/install.sh | sh` (Linux and macOS),
+      `irm https://github.com/aglose/greenlight/releases/latest/download/install.ps1 | iex` (Windows), or
+      `gh release download v0.6.2 --repo aglose/greenlight --pattern 'greenlight-<target>.tar.gz'`.
+      Or build from source: `cargo install --git https://github.com/aglose/greenlight` (or
       `cargo build --release` in a clone of greenlight).
 - [ ] `greenlight init` at the repository root writes a first `greenlight.toml` from what the
       repository has (its detekt YAML and detekt version, a `lint.xml` greenlight would not

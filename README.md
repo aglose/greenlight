@@ -35,7 +35,7 @@ greenlight check --changed-since origin/main    # only the files this branch cha
 ```yaml
 repos:
   - repo: https://github.com/aglose/greenlight
-    rev: v0.1.0
+    rev: v0.6.2
     hooks:
       - id: greenlight-check
 ```
@@ -44,12 +44,20 @@ repos:
 
 ```yaml
       - uses: actions/checkout@v4
-      - uses: aglose/greenlight@v0    # runs the newest v0.x release; pin @v0.2.1 to stay on one
+      - uses: aglose/greenlight@v0    # runs the newest v0.x release; pin @v0.6.2 to stay on one
+```
+
+**With AI coding agents** (Claude Code, Cursor, Codex, T3 Code — see [docs/AGENTS-AND-CI.md](docs/AGENTS-AND-CI.md)):
+
+```bash
+greenlight mcp                                  # built-in MCP server (check, fix, explain, rules)
+greenlight check --staged --format agent        # compact, token-efficient output with snippets & autofix tags
+greenlight lsp                                  # built-in LSP server for Android Studio / IntelliJ / Neovim
 ```
 
 The rest of this README: [Install](#install), [Use](#use) (`greenlight.toml`, targeted runs, exit
-status, JSON), [Library types](#library-types), [Taking over existing
-baselines](#taking-over-existing-baselines), [GitHub Action](#github-action),
+status, JSON, `--format agent`), [AI Agents & Editors](#ai-agents-and-editors), [Library types](#library-types),
+[Taking over existing baselines](#taking-over-existing-baselines), [GitHub Action](#github-action),
 [Tests](#tests) and [Docs](#docs).
 
 ## What it is
@@ -92,7 +100,7 @@ macOS and Linux, or PowerShell on Windows:
 # macOS or Linux, x86_64 or arm64: installs to ~/.local/bin
 curl -fsSL https://github.com/aglose/greenlight/releases/latest/download/install.sh | sh
 # one release, for reproducible CI: that release's own copy of the installer
-curl -fsSL https://github.com/aglose/greenlight/releases/download/v0.2.1/install.sh | sh
+curl -fsSL https://github.com/aglose/greenlight/releases/download/v0.6.2/install.sh | sh
 # another directory: ... | GREENLIGHT_INSTALL_DIR=/usr/local/bin sh
 ```
 
@@ -123,15 +131,19 @@ cargo build --release
 ./target/release/greenlight check PROJECT_DIR                 # findings not in the baseline; exit 1 if any
 ./target/release/greenlight baseline PROJECT_DIR --baseline greenlight-baseline.txt
 ./target/release/greenlight rules                             # every rule, and whether it is implemented
-./target/release/greenlight rules --json                      # the same as JSON (origin, set, default, needs types)
+./target/release/greenlight rules --json                      # the same as JSON (origin, set, default, maturity, needs types)
+./target/release/greenlight rules --maturity stable           # filter by maturity tier: stable or beta (docs/STABILITY.md)
 ./target/release/greenlight rules --sources                   # your own detekt rules, from source: which run, which do not, and why
 ./target/release/greenlight rules --sources --not-running --format detekt-yml   # the detekt run for the rest
-./target/release/greenlight explain NewApi                    # one rule: origin, rule set, default, needs types
+./target/release/greenlight explain NewApi                    # one rule: origin, rule set, maturity, default, needs types
 ./target/release/greenlight check PROJECT_DIR --no-types      # syntax only: no type rules, no libraries read
-./target/release/greenlight fix PROJECT_DIR --dry-run         # files ktlint's fixers would change; exit 1 if any
-./target/release/greenlight fix --lint PROJECT_DIR            # lint's safe quick fixes, as lint --apply-suggestions writes them
-./target/release/greenlight fix --greenlight PROJECT_DIR      # the safe fixes of greenlight's own rules (when on)
-./target/release/greenlight --version                         # greenlight 0.1.0 (<commit> <target>)
+./target/release/greenlight check PROJECT_DIR --format agent  # compact, token-efficient output for AI coding agents
+./target/release/greenlight fix PROJECT_DIR --dry-run         # files ktlint's fixers would change (--include/--exclude supported)
+./target/release/greenlight fix --lint PROJECT_DIR            # 9 oracle-verified Android lint safe quick fixes (XML & Kotlin)
+./target/release/greenlight fix --greenlight PROJECT_DIR      # 15 safe fixes of greenlight's own rules (when on)
+./target/release/greenlight mcp                               # built-in MCP JSON-RPC 2.0 server over stdio
+./target/release/greenlight lsp [PROJECT_DIR]                 # built-in LSP 3.17 server over stdio
+./target/release/greenlight --version                         # greenlight 0.6.2 (<commit> <target>)
 ```
 
 Every command takes `--help` (`greenlight check --help`, or `greenlight help check`).
@@ -177,9 +189,10 @@ rules = ["greenlight/rules.yml"]          # custom rule packs
 config = "config/detekt/detekt.yml"   # the project's existing detekt configuration, read as is
 # config = ["../detekt.yml", "detekt.yml"]   # or several, merged in order: later files win
 build-upon-default-config = true
-config-version = "2.0.0-alpha.7"      # or "2.0.0-alpha.5": the detekt release the config is for
+config-version = "2.0.0-alpha.7"      # "2.0.0-alpha.7", "2.0.0-alpha.5", or "1.23" (detekt 1.23.x compat)
 type-resolution = "off"               # as `./gradlew detekt`: no rule detekt runs only with type resolution
-                                      # (default "full": as detektMain; "auto": only with a model or classpath)
+                                      # (default "full": as detektMain; "auto": only with a model or classpath;
+                                      # also --detekt-type-resolution full|auto|off)
 rule-sources = ["tests/detekt-rules"] # the project's own detekt rule modules, read from source and run
                                       # when greenlight can match them exactly (docs/CUSTOM-RULES.md,
                                       # "[detekt] rule-sources")
@@ -286,7 +299,7 @@ install it with Homebrew or `scripts/install.sh`):
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/aglose/greenlight
-    rev: v0.1.0
+    rev: v0.6.2
     hooks:
       - id: greenlight-check   # greenlight check on the files being committed
       - id: greenlight-fix     # greenlight fix on the Kotlin files being committed
@@ -334,8 +347,23 @@ see [docs/OWN-RULES.md](docs/OWN-RULES.md).
 Fields may be added; none is renamed or removed without a note here. `rules --json` and
 `explain RULE --json` describe rules the same way: `id`, `origin`, `set`, `implemented`,
 `default_active`, `severity`, `requires_types` (`null` for a rule not implemented), `aliases` (other
-names `@Suppress` accepts) and `default_excludes` (the paths it skips by default). The rules'
+names `@Suppress` accepts), `default_excludes` (the paths it skips by default), and `maturity`
+(`stable` or `beta`; see [docs/STABILITY.md](docs/STABILITY.md)). The rules'
 options are not listed yet.
+
+### AI Agents and Editors
+
+- **Built-in MCP server (`greenlight mcp`)**: exposes `greenlight_check`, `greenlight_fix`,
+  `greenlight_explain`, and `greenlight_rules` over JSON-RPC 2.0 stdio with zero JVM startup.
+  Configure in Claude Code with `claude mcp add greenlight -- greenlight mcp`, or see copy-pasteable
+  configs for Cursor, Codex, T3 Code, Claude Code `PostToolUse` hooks, `AGENTS.md` snippets, and CI
+  workflows in [docs/AGENTS-AND-CI.md](docs/AGENTS-AND-CI.md).
+- **Compact agent output (`--format agent`)**: groups findings by file, deduplicates repeats, prints
+  trimmed source snippets, tags autofixable findings (`autofix:ktlint`, `autofix:lint`,
+  `autofix:greenlight`), includes 1-line remediation, and finishes with a parseable `SUMMARY:` line.
+- **Built-in LSP (`greenlight lsp [ROOT]`)**: serves incremental in-memory diagnostics and
+  `source.fixAll.greenlight` code actions over LSP 3.17 stdio, with a thin IntelliJ / Android Studio
+  plugin under [editors/intellij/](editors/intellij/README.md).
 
 ### greenlight's own rules
 
@@ -478,7 +506,13 @@ A few rules need to know what the project's libraries declare. Gradle says which
 ./target/release/greenlight model PROJECT_DIR                 # runs ./gradlew; writes .greenlight/model
 ```
 
-`check` then reads that file, without Gradle or a JVM. Run `model` again when the build files change,
+`check` then reads that file, without Gradle or a JVM. To avoid running a separate Gradle
+invocation in CI, piggyback model export onto your existing `./gradlew compileDebugKotlin` /
+`assembleDebug` build using `greenlight model --print-init-script` (`-Dgreenlight.piggyback=true`,
+**Gradle Isolated Projects compatible**) and ingest the exported records in milliseconds via
+`greenlight model --ingest DIR` (or `--merge` across CI shards; see
+[docs/AGENTS-AND-CI.md](docs/AGENTS-AND-CI.md#recipe-b-piggybacked-greenlightmodel--typed-pr-gate-zero-extra-gradle-pass)).
+Run `model` again when the build files change,
 or `model --only-stale`, which resolves again only the modules a change to their own build files
 concerns (that module, the modules under it and those that depend on it) and merges them into the
 model on disk. When a file every module depends on changed, the model is older than per-file hashes,
@@ -596,8 +630,9 @@ A module that builds Gradle plugins (`java-gradle-plugin`, `kotlin-dsl`) brings 
 libraries (AGP, KGP, …): where the other modules have one of them too, the rules see it at the
 other modules' versions only, not at the plugin build's.
 
-Not in the model yet: the classpath of `buildSrc`, each module's classpath on its own (the rules
-see their union), merged manifests and compiler plugins.
+Module-scoped library classpaths (`ModuleScope` + `ArchiveMask`) and active variant / build-type
+filtering (`--variant`, `--build-type`) are enforced when the model records per-module classpaths.
+Not in the model yet: the classpath of `buildSrc`, merged manifests and compiler plugins.
 
 ### Taking over existing baselines
 
@@ -662,11 +697,11 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - uses: aglose/greenlight@v0      # or a release, @v0.2.1, to stay on it
+      - uses: aglose/greenlight@v0      # or a release, @v0.6.2, to stay on it
 ```
 
 The action is on [GitHub Marketplace](https://github.com/marketplace?type=actions&query=greenlight).
-It runs the release it is pinned to: `@v0.2.1` runs v0.2.1, `@v0` the newest v0.x release (the
+It runs the release it is pinned to: `@v0.6.2` runs v0.6.2, `@v0` the newest v0.x release (the
 `v0` tag moves with each release), and any other ref (a branch, a commit) the latest release, unless
 `version` says otherwise.
 
@@ -680,7 +715,7 @@ path in `args`: annotation paths are corrected for the first only).
 
 | Input | Default | |
 |---|---|---|
-| `version` | the action's tag | A release tag (`v0.1.0`; `0.1.0` is read as that), or `latest`, resolved through the API on every run. Empty: the release the action is pinned to (`@v0.1.0`; `@v0` is the newest v0.x), else `latest`. |
+| `version` | the action's tag | A release tag (`v0.6.2`; `0.6.2` is read as that), or `latest`, resolved through the API on every run. Empty: the release the action is pinned to (`@v0.6.2`; `@v0` is the newest v0.x), else `latest`. |
 | `args` | `check` | `greenlight`'s arguments, split as the shell splits them. Empty: only install it. |
 | `working-directory` | `.` | The project root, relative to the workspace. |
 | `token` | `github.token` | The token releases are read with. The default reads this public repository; pass another for a fork's private releases or a separate rate limit. |
@@ -772,8 +807,8 @@ parts; `--part` picks one: `unit` (the library's unit tests), `lint` (`tests/lin
 (the rest of `tests/`). Two more run only when picked: `docs` (the API docs, broken links as errors)
 and `msrv` (everything compiles with the oldest Rust the crate supports). With `--together`, as in
 CI, the parts run side by side. All but `unit`, `docs` and `msrv` build with
-`opt-level = 1`. CI runs all six on x86_64 Linux; `unit`, `lint` and `suite` also run on arm64 Linux,
-on `main` only. The type
+`opt-level = 1`. CI runs all six on x86_64 Linux; `unit`, `lint` and `suite` also run on arm64 Linux and x86_64
+Windows on `main`. The type
 fixtures (`tests/fixtures/types/`) read three libraries they were recorded with: kotlin-stdlib,
 kotlinx-coroutines and the JDK's `java.base.jmod`. `tools/ci/classpath.sh` fetches the two jars from
 Maven Central, checks them against the SHA-256 sums in `tools/ci/classpath.sha256` (a mismatch stops
@@ -784,8 +819,13 @@ them and prints why. Tests that need an Android SDK or a Gradle cache skip the s
 
 ## Docs
 
-- [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md): your own rules (YAML rule packs, Rust rule crates, plugins, your detekt rules read from their Kotlin source: 170 of the 325 rules of a 46-repository corpus run), scaffolding a lint detector port from its Kotlin source (`cargo run --example lint_scaffold`), and keeping detekt and lint jars
-- [docs/OWN-RULES.md](docs/OWN-RULES.md): greenlight's own rules: configuration, fixes, the JSON for agents, and writing one
+- [docs/AGENTS-AND-CI.md](docs/AGENTS-AND-CI.md): setting up `greenlight` with AI coding agents (MCP configs for Claude Code, Cursor, Codex, T3 Code; `AGENTS.md` snippet; Claude Code `PostToolUse` hook; LSP) and copy-pasteable CI recipes (fast PR gate, piggybacked Gradle model, safe two-tier lint handoff, agent autofix bot, shadow parity, GitLab CI)
+- [docs/STABILITY.md](docs/STABILITY.md): per-rule maturity tiers (`stable` vs. `beta`) and the `v1.0` stability contract for the proven core
+- [docs/SCORECARD.md](docs/SCORECARD.md): reproducible OSS parity, speed, peak-RSS, formatter-churn, and Isolated Projects benchmark scorecard (`tools/ci/scorecard.sh`)
+- [docs/CUSTOM-RULES.md](docs/CUSTOM-RULES.md): your own rules (syntax & typed declarative YAML rule packs, Rust rule crates, plugins, your detekt rules read from their Kotlin source: 170 of the 325 rules of a 46-repository corpus run), scaffolding a lint detector port from its Kotlin source (`cargo run --example lint_scaffold`), and keeping detekt and lint jars
+- [docs/OWN-RULES.md](docs/OWN-RULES.md): greenlight's own rules (46 rules, 15 with `Autofix::Safe`): configuration, fixes, the JSON for agents, and writing one
+- [editors/intellij/README.md](editors/intellij/README.md): thin Android Studio / IntelliJ IDEA LSP plugin powered by `greenlight lsp`
 - [docs/PORTING.md](docs/PORTING.md): the Kotlin tree, and porting a detekt rule
 - [docs/PORTING-LINT.md](docs/PORTING-LINT.md): porting an Android lint detector
 - [docs/TRYING-IT-OUT.md](docs/TRYING-IT-OUT.md): checklist for trying greenlight on another repository
+- [docs/PARITY-AND-BEYOND-PLAN.md](docs/PARITY-AND-BEYOND-PLAN.md): parity and exceed-upstream implementation roadmap and status

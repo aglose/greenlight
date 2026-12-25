@@ -1,11 +1,15 @@
 <idea-plugin>
     <id>dev.greenlight.intellij</id>
     <name>greenlight</name>
-    <vendor url="https://github.com/aglose/greenlight">greenlight</vendor>
+    <vendor email="aglose@users.noreply.github.com" url="https://github.com/aglose/greenlight">greenlight</vendor>
     <description><![CDATA[
-        Fast, zero-JVM diagnostics and auto-fixes for Kotlin and Android projects via
-        <code>greenlight</code> (detekt, compose-rules, ktlint, Android lint, and greenlight rules).
-        Works in Android Studio, IntelliJ IDEA Community, and IntelliJ IDEA Ultimate.
+        <p>Fast, zero-JVM static analysis and auto-fixes for Kotlin and Android projects via
+        <a href="https://github.com/aglose/greenlight"><code>greenlight</code></a> — uniting
+        <code>detekt</code>, <code>compose-rules</code>, <code>ktlint</code>, Android <code>lint</code>,
+        and opt-in greenlight rules in one native binary.</p>
+        <p>Works in Android Studio, IntelliJ IDEA Community, and IntelliJ IDEA Ultimate without
+        requiring Ultimate's LSP API. Requires the <code>greenlight</code> binary on <code>PATH</code>
+        (or <code>GREENLIGHT_BIN</code>).</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

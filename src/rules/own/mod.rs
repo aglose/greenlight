@@ -112,6 +112,9 @@ pub const HEURISTIC_SEVERITY: Severity = Severity::Info;
 pub mod algorithms {
     pub mod count_for_existence;
     pub mod duplicate_map_probe;
+    pub mod filter_then_any_none;
+    pub mod filter_then_count;
+    pub mod filter_then_first;
     pub mod first_successful_projection;
     pub mod flat_projection_fusion;
     pub mod map_key_iteration_lookup;
@@ -127,6 +130,7 @@ pub mod collections {
     pub mod builder_snapshot_for_length;
     pub mod discarded_eager_map;
     pub mod distinct_count_without_list;
+    pub mod distinct_then_to_set;
     pub mod enum_values_allocation;
     pub mod mapped_to_set;
     pub mod redundant_collection_copy;
@@ -183,6 +187,9 @@ own_rules! {
     algorithms {
         count_for_existence,
         duplicate_map_probe,
+        filter_then_any_none,
+        filter_then_count,
+        filter_then_first,
         first_successful_projection,
         flat_projection_fusion,
         map_key_iteration_lookup,
@@ -198,6 +205,7 @@ own_rules! {
         builder_snapshot_for_length,
         discarded_eager_map,
         distinct_count_without_list,
+        distinct_then_to_set,
         enum_values_allocation,
         mapped_to_set,
         redundant_collection_copy,

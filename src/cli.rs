@@ -1697,8 +1697,6 @@ fn rule_json(r: &RuleInfo, out: &mut String) {
     let own = crate::rules::own::remedy(m);
     out.push_str(&format!(",\"implemented\":{},\"default_active\":{},\"severity\":", r.implemented, m.default_active && own.is_none()));
     json_str(report::sev(m.severity), out);
-    out.push_str(",\"maturity\":");
-    json_str(r.maturity(), out);
     out.push_str(",\"requires_types\":");
     out.push_str(match r.typed {
         Some(true) => "true",
@@ -1709,6 +1707,8 @@ fn rule_json(r: &RuleInfo, out: &mut String) {
     json_str_list(m.aliases, out);
     out.push_str(",\"default_excludes\":");
     json_str_list(m.default_excludes, out);
+    out.push_str(",\"maturity\":");
+    json_str(r.maturity(), out);
     if let Some(remedy) = own {
         own_rule_json(m, remedy, out);
     }

@@ -356,3 +356,33 @@ fn ktlint_fix_does_not_copy_output_that_does_not_parse() {
         assert_eq!(res.output, src, "changed:\n{}", res.output);
     }
 }
+
+/// `wrapping` must converge across nested lambdas before `argument-list-wrapping` runs so short
+/// calls inside a wrapped lambda (e.g. `getString(it)`) are not over-wrapped on a stale >max line.
+#[test]
+fn ktlint_fix_wrapping_converges_before_argument_list_wrapping() {
+    let dir = std::env::temp_dir().join(format!("greenlight-ktlint-wrap-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".editorconfig"), "root = true\n\n[*.{kt,kts}]\nktlint_code_style = ktlint_official\nmax_line_length = 120\n").unwrap();
+    let kt = dir.join("Dates.kt");
+    let src = concat!(
+        "package p\n\n",
+        "fun test() {\n",
+        "    val dates = FinanceDates(FinanceFormat.MONTHS.map { getString(it) }, getString(Res.string.finance_date_month_year), getString(Res.string.finance_date_month_short_year))\n",
+        "}\n",
+    );
+    let props = EditorConfigs::default().props_for(&kt);
+    let res = fix_source("Dates.kt", src, &props, &[]);
+    assert!(
+        res.output.contains("getString(it)\n"),
+        "inner short call should stay unwrapped after outer wrapping converges:\n{}",
+        res.output
+    );
+    assert!(
+        !res.output.contains("getString(\n"),
+        "inner short call must not be split across lines:\n{}",
+        res.output
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

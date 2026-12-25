@@ -50,10 +50,12 @@ and `max_line_length = 120`:
 | `greenlight fix` -> `ktlint 1.8.0 -F` | 1,301 | **0** | **0.00%** |
 | converged `ktlint 1.8.0 -F` -> `greenlight fix` | 1,301 | **0** | **0.00%** |
 
-When formatting raw unformatted source in one shot, `48/1,301` files land on a different valid
-`ktlint_official` fixed point (e.g. `ktlint -F` stops at `MAX_FORMAT_RUNS = 3` before converging on
-deeply nested named arguments), but **both outputs are 100% `ktlint 1.8.0`-clean and neither formatter
-ever rewrites the other's output (`0.00%` churn in both directions)**.
+When formatting raw unformatted source in one shot, `greenlight fix` leaves **0** auto-correctable
+`ktlint 1.8.0` violations (vs. 3 left behind by `ktlint 1.8.0 -F` itself at its `MAX_FORMAT_RUNS = 3`
+cap on `multiline-expression-wrapping`) and **10 fewer** non-autocorrectable wrapping/line-length
+violations than `ktlint 1.8.0 -F`, while achieving **`0.00%` churn (`0/1,301` files modified)** on a
+follow-up `ktlint 1.8.0 -F` pass. Adding `standard:wrapping` to `MULTI_STEP` eliminated 14 of 17
+cases where greenlight previously over-wrapped short inner calls inside long outer calls.
 
 ## Piggybacked Model & Gradle Isolated Projects Benchmark
 

@@ -82,6 +82,9 @@ pub enum Fix {
     /// In a Kotlin file, replace a platform widget superclass with its AppCompat delegate
     /// (`AppCompatCustomViewDetector`'s `autoFix()`).
     KotlinAppCompatCustomView,
+    /// In a Kotlin file, delete a warning-only redundant `@Nullable`/`@NonNull` annotation
+    /// (`KotlinNullnessAnnotationDetector`'s `autoFix()`).
+    KotlinDeleteRedundantNullness,
 }
 
 /// The issues whose findings greenlight fixes, with the fix each one's detector reports with
@@ -137,6 +140,8 @@ pub static FIXES: &[(&str, Fix)] = &[
     ("GradleDeprecatedConfiguration", Fix::KotlinGradleDeprecatedConfig),
     // AppCompatCustomViewDetector: `fix().replace().all().with(delegate).autoFix()`.
     ("AppCompatCustomView", Fix::KotlinAppCompatCustomView),
+    // KotlinNullnessAnnotationDetector: delete redundant (warning-only) nullness annotations.
+    ("KotlinNullnessAnnotation", Fix::KotlinDeleteRedundantNullness),
 ];
 
 /// The fix lint applies to a finding of this issue, if greenlight has it.
@@ -339,7 +344,8 @@ fn fix_xml_file(path: &str, mut buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> 
             | Fix::KotlinAnnotateJvmField
             | Fix::KotlinGradleDeprecated
             | Fix::KotlinGradleDeprecatedConfig
-            | Fix::KotlinAppCompatCustomView => {}
+            | Fix::KotlinAppCompatCustomView
+            | Fix::KotlinDeleteRedundantNullness => {}
         }
     }
     if edits.is_empty() {
@@ -577,6 +583,42 @@ fn fix_kotlin_file(path: &str, buf: Vec<u8>, at: &[(u32, u32, &str, &Fix)]) -> O
                             end: skip + te as usize,
                             text: delegate.to_string(),
                         });
+                    }
+                }
+            }
+            Fix::KotlinDeleteRedundantNullness => {
+                if !msg.contains("is already implied by the Kotlin type") {
+                    continue;
+                }
+                let ann = (0..ws.tree.kind.len()).find(|&i| ws.tree.kind[i] == K::AnnotationEntry && kf.span(i as u32).0 == off);
+                if let Some(ai) = ann {
+                    let (as_, ae) = kf.span(ai as u32);
+                    let (as_, ae) = (as_ as usize, ae as usize);
+                    let mut line_start = as_;
+                    while line_start > 0 && norm[line_start - 1] != b'\n' {
+                        line_start -= 1;
+                    }
+                    let mut line_end = ae;
+                    while line_end < norm.len() && norm[line_end] != b'\n' && norm[line_end] != b'\r' {
+                        line_end += 1;
+                    }
+                    let alone_before = norm[line_start..as_].iter().all(|&b| b == b' ' || b == b'\t');
+                    let alone_after = norm[ae..line_end].iter().all(|&b| b == b' ' || b == b'\t');
+                    if alone_before && alone_after && line_end < norm.len() {
+                        let mut del_end = line_end;
+                        if norm.get(del_end) == Some(&b'\r') {
+                            del_end += 1;
+                        }
+                        if norm.get(del_end) == Some(&b'\n') {
+                            del_end += 1;
+                        }
+                        edits.push(Edit { start: skip + line_start, end: skip + del_end, text: String::new() });
+                    } else {
+                        let mut del_end = ae;
+                        while del_end < norm.len() && matches!(norm[del_end], b' ' | b'\t') {
+                            del_end += 1;
+                        }
+                        edits.push(Edit { start: skip + as_, end: skip + del_end, text: String::new() });
                     }
                 }
             }

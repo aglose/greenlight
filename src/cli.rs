@@ -294,7 +294,7 @@ DisableBaselineAlignment, UnsupportedChromeOsHardware, UnsupportedTvHardware, El
 WearBackNavigation, RtlHardcoded (redundant), GridLayout, WrongCommentType, UnnecessaryArrayInit,
 AppLinkWarning, UnusedQuantity, RelativeClassResolution, InvalidVectorPath, InnerclassSeparator,
 TrimLambda, ShiftFlags, UseRequiresApi, ParcelCreator, GradleDeprecated,
-GradleDeprecatedConfiguration, and AppCompatCustomView. Only the findings `greenlight check` would report are fixed
+GradleDeprecatedConfiguration, AppCompatCustomView, and KotlinNullnessAnnotation. Only the findings `greenlight check` would report are fixed
 (not those suppressed, turned off by lint.xml, `[lint]` or the Gradle `lint { }` options, or held
 by the baseline); --config, --baseline, --no-baseline and --lint-config apply as they do to `check`.
 

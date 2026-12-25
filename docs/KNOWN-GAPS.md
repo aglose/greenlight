@@ -1620,15 +1620,15 @@ Measured on three corpora (Element X, 4,769 files; 761 files of detekt rule repo
 
 ## lint `fix` (`greenlight fix --lint`, against `lint --apply-suggestions`, lint 9.6)
 
-`lintfix::FIXES` currently ports safe byte-exact auto-fixes for 21 Android lint issues across 19
+`lintfix::FIXES` currently ports safe byte-exact auto-fixes for 22 Android lint issues across 20
 of lint 9.6's 27 `autoFix()` detectors (`DisableBaselineAlignment`, `UnsupportedChromeOsHardware`,
 `UnsupportedTvHardware`, `EllipsizeMaxLines`, `WearBackNavigation`, `RtlHardcoded` redundant attrs,
 `GridLayout`, `WrongCommentType`, `UnnecessaryArrayInit`, `AppLinkWarning`, `UnusedQuantity`,
 `RelativeClassResolution`, `InvalidVectorPath`, `InnerclassSeparator`, `TrimLambda`, `ShiftFlags`,
-`UseRequiresApi`, `ParcelCreator`, `GradleDeprecated`, `GradleDeprecatedConfiguration`, and
-`AppCompatCustomView`). Lint's remaining detectors (`WearRecentsDetector` alternatives, Java-only
-`JavaPerformanceDetector`, `SyntheticAccessorDetector`, `UseKtxDetector`, `KeepRuleDetector`,
-`KotlinNullnessAnnotationDetector` warning-only redundant annotations, and internal lint checks)
+`UseRequiresApi`, `ParcelCreator`, `GradleDeprecated`, `GradleDeprecatedConfiguration`,
+`AppCompatCustomView`, and `KotlinNullnessAnnotation` warning-only redundant annotations). Lint's
+remaining 7 detectors (`WearRecentsDetector` alternatives, Java-only `JavaPerformanceDetector`,
+`SyntheticAccessorDetector`, `UseKtxDetector`, `KeepRuleDetector`, and internal lint checks)
 are left unchanged. Within `DisableBaselineAlignment`, files lint edits and greenlight leaves alone:
 
 - **Not UTF-8.** lint reads a file in its declared encoding and writes it back as UTF-8 without

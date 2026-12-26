@@ -128,3 +128,15 @@ Run `python3 -m unittest discover -s bench/synth` to test the generator and gate
 Exit status: 0 pass, 1 regression or failed guard, 2 setup error. The markdown goes to the job
 summary; the JSON (raw runs and per-scenario medians, absolute and relative) is uploaded as an
 artifact for 90 days, which is where the nightly's trend lives.
+
+## Local agent latency
+
+With the default 400-module project and release binary from the steps above, run
+`python3 bench/synth/agent.py --binary target/release/greenlight --project /tmp/synth-400`.
+Use a disposable generated project. The script sets its model key, then creates temporary
+Kotlin files and a configuration copy. It times one fresh process per file, alternating the
+project configuration and the same configuration with Android lint disabled. Both use
+`--no-types --ktlint --format agent`. Each must report the injected empty function.
+
+See the [method and results](../../website/pages/benchmarks.md) for the scope of the
+200 ms target. This experiment is separate from the relative regression gate in `run.py`.

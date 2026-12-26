@@ -6,7 +6,7 @@ title: CI, Model & Baselines
 
 # CI, Model & Baselines
 
-<p class="lead">Drop greenlight into GitHub Actions or GitLab CI in minutes — from a sub-15-second zero-JVM PR gate to piggybacked Gradle model export (Isolated Projects compatible) and safe two-tier lint handoff sharing one baseline.</p>
+<p class="lead">Give Android developers feedback while the build runs. Start local syntax checks on checkout, reuse library types from the compile job, and bring deeper lint findings into the same baseline.</p>
 
 <div class="pills">
 <span class="pill">aglose/greenlight@v0</span>
@@ -17,11 +17,21 @@ title: CI, Model & Baselines
 
 </div>
 
+## Roll out across a large Android app
+
+1. Start in parallel with existing checks. Compare reports with [greenlight parity](benchmarks.md)
+   on representative modules and review differences before making a check required.
+2. Import existing baselines so teams can fix new problems without first clearing years of findings.
+3. Move verified checks into the fast job. Keep checks with coverage gaps in the upstream job
+   and import its report. Use `--keep ID,...` with `--lint-handoff` to retain specific lint checks.
+4. Track time to first finding, total runner minutes and missed findings separately. A faster
+   lint step only shortens the overall build when other jobs aren’t still holding up the merge.
+
 ## GitHub Action (`aglose/greenlight@v0`)
 
 The official [GitHub Marketplace action](https://github.com/marketplace?type=actions&query=greenlight) downloads the runner's native binary (Linux x64/arm64, macOS arm64/x64, Windows x64/native Arm64), verifies `checksums.txt`, puts `greenlight` on `PATH`, and emits PR diff annotations automatically.
 
-### Fast PR Gate (Zero-JVM, <15 s)
+### Run syntax checks as soon as the checkout is ready
 
 ```yaml
 name: Static Analysis (greenlight)
@@ -80,7 +90,7 @@ Outputs: `binary-path`, `version`, `findings-count`, `sarif-file`.
 
 ## Piggybacked `.greenlight/model` (Zero Extra Gradle Pass)
 
-Instead of paying for a second Gradle configuration pass, piggyback model export onto a compile job your CI already runs. Compatible with **Gradle 9.x Isolated Projects** (`gradle.lifecycle.beforeProject`/`afterProject`, 0 IP violations) and ingests in ~40 ms:
+Export library types during a compile job your CI already runs. The [22-module benchmark](benchmarks.md) measures the first export, warm builds and ingestion separately. The example uses Gradle 9.x Isolated Projects.
 
 ```yaml
       - uses: aglose/greenlight@v0

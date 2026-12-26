@@ -1,9 +1,8 @@
 # Using `greenlight` with AI Coding Agents & CI Recipes
 
-`greenlight` is a single zero-dependency native binary (~145 ms cold on a 1,300-file Android app;
-<70 ms on a single changed file). Because it starts with zero JVM or Gradle overhead, AI coding
-agents can run it on **every edit** and CI can run it as a fast gate alongside (or piggybacked onto)
-your existing Gradle builds.
+Run greenlight locally after an edit, then check the branch with the same project configuration
+in CI. The analyzer uses deterministic rules without LLM calls. An agent can consume the results
+over stdio or the CLI. Your agent’s own inference time and costs are separate.
 
 This guide gives copy-pasteable setups for:
 
@@ -83,6 +82,20 @@ or tokens are required.
 
 ## 2. CLI Agent Loop (`--format agent`) & `AGENTS.md` Snippet
 
+For Kotlin feedback after each edit, keep the project's detekt settings in a separate
+`greenlight-agent.toml` and disable Android lint with `enabled = false` under `[lint]` in
+that copy. Set `FILE` to the edited Kotlin path and run from the repository root.
+
+```bash
+greenlight check "$FILE" --config greenlight-agent.toml --no-types --ktlint --format agent
+```
+
+This [focused setup](../website/pages/agents-and-editors.md) measured 24.4 ms p95 for
+50 single-file checks in a [synthetic 400-module app](../website/pages/benchmarks.md).
+With project-wide Android lint enabled, p95 was 501.8 ms. These are CLI times on a
+12-core M4 Pro, excluding inference. Keep the original configuration for XML and CI,
+including typed checks for leaks and performance. Use `--stats` to see the analysis scope.
+
 When an agent invokes `greenlight` from the shell instead of MCP, pass `--format agent`. It groups
 findings by file, deduplicates repeats, prints the trimmed source line, marks autofixable issues
 (`autofix:ktlint`, `autofix:lint`, `autofix:greenlight`), includes 1-line remediation for
@@ -101,7 +114,7 @@ SUMMARY: 2 findings (2 errors, 0 warnings, 1 autofixable) across 1 files
 
 Paste this into any Kotlin or Android repository's `AGENTS.md` or `CLAUDE.md`:
 
-```markdown
+````markdown
 ## Static analysis & formatting (`greenlight`)
 
 After editing `.kt`, `.kts`, or Android XML files, run `greenlight` before finishing:
@@ -120,13 +133,13 @@ After editing `.kt`, `.kts`, or Android XML files, run `greenlight` before finis
    greenlight explain <RuleId>
    ```
 4. If MCP is configured, prefer calling `greenlight_fix` and `greenlight_check` directly.
-```
+````
 
 ---
 
 ## 3. Claude Code `PostToolUse` Hook
 
-Run sub-100 ms diagnostics automatically every time Claude Code edits a Kotlin or XML file by
+Request syntax diagnostics every time Claude Code edits a Kotlin or XML file by
 adding this to `.claude/settings.json`:
 
 ```json
@@ -147,7 +160,8 @@ adding this to `.claude/settings.json`:
 }
 ```
 
-Swap `--no-types` out if your repository keeps a warm `.greenlight/model` locally.
+Removing `--no-types` enables deeper checks when a model is available. Measure the extra time
+before enabling them on every edit. Project-wide rules can still read other files in either mode.
 
 ---
 
@@ -178,7 +192,7 @@ code actions over LSP 3.17 stdio:
 
 ## 5. CI Recipes
 
-### Recipe A: Fast PR Gate (Zero-JVM, <15 s)
+### Recipe A: Fast PR Gate (Zero-JVM)
 
 Replaces slow `ktlintCheck` + untyped `detekt` + syntactic Android `lint` on pull requests with
 GitHub diff annotations and formatting verification:
@@ -207,7 +221,7 @@ jobs:
 
 Instead of running a separate `greenlight model` Gradle invocation, piggyback model export onto the
 Gradle compilation job your CI already runs. Works with **Gradle Isolated Projects** enabled
-(`gradle.lifecycle.beforeProject`/`afterProject`, 0 IP violations) and ingests in ~40 ms:
+(`gradle.lifecycle.beforeProject`/`afterProject`, 0 IP violations) with [separate timings for export and ingestion](SCORECARD.md):
 
 ```yaml
 name: Build & Typed greenlight
@@ -239,7 +253,7 @@ jobs:
             -Dgreenlight.outDir="$RUNNER_TEMP/gl-model" \
             -Dgreenlight.piggyback=true
 
-      # Ingest the exported records into .greenlight/model (~40 ms, no JVM)
+      # Ingest the exported records into .greenlight/model (no JVM)
       - name: Ingest model & run typed greenlight check
         run: |
           greenlight model --ingest "$RUNNER_TEMP/gl-model"

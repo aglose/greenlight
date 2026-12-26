@@ -1,6 +1,21 @@
 # greenlight
 
-detekt's rules, Android lint's checks, compose-rules, ktlint, and greenlight's own performance/leak rules as one fast check, with one baseline.
+**One local static analyzer for enterprise Android teams.** Catch lint issues, code smells, leaks, and
+performance problems in large Kotlin apps before CI starts. greenlight brings Android lint,
+detekt, compose-rules, ktlint, and 49 opt-in checks into one Rust binary. Its built-in rules run
+on your machine or CI runner without an LLM, a cloud service, or per-check API fees.
+
+- **In an agent loop**, all 50 [focused one-file checks](https://greenlight-lint.web.app/agents-and-editors/#after-edit)
+  finished **under 200 ms** on a synthetic 400-module Android app. The 95th percentile was
+  24.4 ms with Android lint off and 501.8 ms with it on. Both timings exclude type checks and inference.
+- **In CI**, run native checks while Gradle builds. Import deeper reports into one baseline
+  so teams see only new issues. On HomeSafe, detekt and ktlint checks together took **160–200 ms**
+  across 1,301 Kotlin files. Both benchmarks used a 12-core Apple M4 Pro.
+
+[Explore greenlight](https://greenlight-lint.web.app/) ·
+[See the measurements](https://greenlight-lint.web.app/benchmarks/) ·
+[Plan a CI rollout](https://greenlight-lint.web.app/ci-and-model/) ·
+[Roadmap](https://greenlight-lint.web.app/roadmap/)
 
 ## Quickstart
 
@@ -63,20 +78,19 @@ status, JSON, `--format agent`), [AI Agents & Editors](#ai-agents-and-editors),
 
 ## What it is
 
-greenlight is a single Rust crate with no dependencies: its own Kotlin lexer and parser (a flat tree
-shaped like the Kotlin compiler's PSI), its own XML parser, and every rule running in one pass over
-each file on every core. There is no daemon, no source cache and no build step: a whole Android project
-is checked in tens of milliseconds, cold. (One thing is kept between runs, and only when the rules that
-need types have a classpath: what was read from the libraries. See `[types]` below.)
+Use the same configuration from an Android Studio edit to a pull request. Import existing
+baselines so a new team can start by fixing only new findings. Add project-specific checks in
+[shared rule packs](docs/CUSTOM-RULES.md) and preview safe changes with `greenlight fix --all --dry-run`.
 
-Fidelity is the point. A greenlight rule reports exactly what the original rule of the same id
-reports: the same file, line, column and message. Each port is checked against the original tool's
-own output, on real projects and on fixtures made from the original's tests (`tests/fixtures/`,
-each with the real tool's `expected.xml`).
+The zero-dependency Rust engine parses Kotlin and XML locally and distributes files across
+cores. Syntax checks need no Gradle build, JVM, daemon, or source cache. Checks that need
+library types can reuse a model exported by an existing Gradle job. Their cost depends on
+the project, the active checks, and whether the library index is warm.
 
-Checks that need the compiler (resolved types, the classpath) are not guessed at. They keep running
-in the original tools, where they can afford to (nightly, on the main branch), and greenlight imports
-their reports, so every finding meets one baseline and one gate.
+Ported rules are tested against upstream reports for the same file, line, column, and message.
+When a type can’t be resolved, greenlight stays silent. Before retiring a CI task, compare
+[coverage on your app](docs/SCORECARD.md) and keep the original tools running for gaps.
+Import their reports into the same baseline.
 
 That deep tier can be its own CI job next to the fast `greenlight check`: `greenlight rules
 --lint-handoff` writes a Gradle init script that makes lint skip the checks greenlight runs (only
@@ -291,8 +305,8 @@ greenlight fix --staged                                  # format the staged Kot
   are reported; of the other files, only what those findings may depend on is worked out (their
   declarations, the rules that need types, and lint's project checks' facts). When no such rule is
   on at all (detekt's and ktlint's per-file rules, lint's per-file checks; `--no-types` and no
-  project check), only the targeted files are read: a few milliseconds instead of the whole
-  project. `--stats` says which it did, and where the time went: the setup (configuration, plugins and rule
+  project check), only the targeted source files are read. Directory discovery and configuration still
+  take time on large projects. `--stats` says which it did, and where the time went: the setup (configuration, plugins and rule
   packs, the model read, the engine, the classpath), the first pass, the second (the rules that
   need types), the conclusion, the project checks, each `[[detekt.sets]]` run, and the 15 rules
   that took most of it.
@@ -852,6 +866,7 @@ them and prints why. Tests that need an Android SDK or a Gradle cache skip the s
 
 ## Docs
 
+- [Roadmap](website/pages/roadmap.md) for proposed features, new rules, and performance criteria
 - [docs/AGENTS-AND-CI.md](docs/AGENTS-AND-CI.md): setting up `greenlight` with AI coding agents (MCP configs for Claude Code, Cursor, Codex, T3 Code; `AGENTS.md` snippet; Claude Code `PostToolUse` hook; LSP) and copy-pasteable CI recipes (fast PR gate, piggybacked Gradle model, safe two-tier lint handoff, agent autofix bot, shadow parity, GitLab CI)
 - [docs/STABILITY.md](docs/STABILITY.md): per-rule maturity tiers (`stable` vs. `beta`) and the `v1.0` stability contract for the proven core
 - [docs/SCORECARD.md](docs/SCORECARD.md): reproducible OSS parity, speed, peak-RSS, formatter-churn, and Isolated Projects benchmark scorecard (`tools/ci/scorecard.sh`)

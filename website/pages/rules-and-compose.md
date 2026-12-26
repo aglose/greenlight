@@ -6,14 +6,14 @@ title: detekt, Lint, compose-rules & ktlint
 
 # Rules & Coverage
 
-<p class="lead">greenlight implements <strong>1,169 rules</strong> across five rule families in one Rust pass — including <strong>43 / 43</strong> detekt rules of <a href="https://github.com/mrmans0n/compose-rules"><code>mrmans0n/compose-rules</code></a>, <strong>0 unported</strong> detekt or ktlint rules, and <strong>637</strong> Android lint checks.</p>
+<p class="lead">greenlight implements <strong>1,172 rules</strong> across five rule families in one Rust pass — including <strong>43 / 43</strong> detekt rules of <a href="https://github.com/mrmans0n/compose-rules"><code>mrmans0n/compose-rules</code></a>, <strong>0 unported</strong> detekt or ktlint rules, and <strong>637</strong> Android lint checks.</p>
 
 <div class="pills">
-<span class="pill">1,169 implemented</span>
+<span class="pill">1,172 implemented</span>
 <span class="pill">43 / 43 compose-rules</span>
 <span class="pill">637 Android lint</span>
 <span class="pill">102 / 102 ktlint 1.8.0</span>
-<span class="pill">49 own rules</span>
+<span class="pill">52 own rules</span>
 </div>
 
 </div>
@@ -26,7 +26,7 @@ title: detekt, Lint, compose-rules & ktlint
 | **detekt** (`1.23` / `2.0.0-alpha.5` / `alpha.7`) | **338** *(237 core + 101 ktlint wrapper)* | **0** | 240 `stable`, 98 `beta` | via `fix` (`ktlint` rules) |
 | **compose-rules** (`0.6.0–0.6.10`, detekt) | **43** *(34 syntactic + 9 typed)* | **0** | 34 `stable`, 9 `beta` | — |
 | **ktlint** (`1.8.0`) | **102** | **0** | 102 `stable` | `fix` (**82 / 101** standard rules, 0.00% churn) |
-| **greenlight own rules** | **49** *(4 sets)* | — | 35 `stable`, 14 `beta` | `fix --greenlight` (**18** safe fixes) |
+| **greenlight own rules** | **52** *(4 sets)* | — | 38 `stable`, 14 `beta` | `fix --greenlight` (**18** safe fixes) |
 
 Inspect the live catalog at any time with:
 

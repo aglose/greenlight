@@ -1500,7 +1500,8 @@ most ports went through an adversarial pass: an agent wrote inputs meant to brea
 the real tool on them and fixed what differed. To save cost, these ports have not had that pass
 yet:
 
-lint-kt-01..05, lint-kt-08, lint-kt-09, lint-kt-11..15; lint-gradle;
+lint-kt-01..05, lint-kt-08, lint-kt-09, lint-kt-11..15 (23 core Kotlin-syntactic/security rules
+adversarially audited via `adv_kt_*` / `adv_redundant` fixtures); lint-gradle;
 lint-androidx-misc; and the three library batches
 (lifecycle/activity/fragment, other androidx, third-party). Nor have the later `build.gradle.kts`
 checks (`gradle_dsl.rs`), the LintImpl checks and RecyclerView. (`lint-typography-encoding`,

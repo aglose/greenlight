@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;adv_kt_misc&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="adv_kt_misc"/>
+    </issue>
+
+    <issue
+        id="CutPasteId"
+        severity="Warning"
+        message="The id `R.id.title` has already been looked up in this method; possible cut &amp; paste error?"
+        category="Correctness"
+        priority="6"
+        summary="Likely cut &amp; paste mistakes"
+        explanation="This lint check looks for cases where you have cut &amp; pasted calls to `findViewById` but have forgotten to update the R.id field. It&apos;s possible that your code is simply (redundantly) looking up the field repeatedly, but lint cannot distinguish that from a case where you for example want to initialize fields `prev` and `next` and you cut &amp; pasted `findViewById(R.id.prev)` and forgot to update the second initialization to `R.id.next`."
+        errorLine1="        val b: View = findViewById(R.id.title)"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/AdvMisc.kt"
+            line="36"
+            column="23"/>
+        <location
+            file="src/test/pkg/AdvMisc.kt"
+            line="35"
+            column="23"
+            message="First usage here"/>
+    </issue>
+
+    <issue
+        id="NotificationId0"
+        severity="Error"
+        message="The notification id **cannot** be 0"
+        category="Correctness"
+        priority="6"
+        summary="Notification Id is 0"
+        explanation="The notification id **cannot** be 0; using 0 here can make the service not run in the foreground."
+        errorLine1="        startForeground(0, n)"
+        errorLine2="                        ~">
+        <location
+            file="src/test/pkg/AdvMisc.kt"
+            line="46"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="NotificationId0"
+        severity="Error"
+        message="The notification id **cannot** be 0"
+        category="Correctness"
+        priority="6"
+        summary="Notification Id is 0"
+        explanation="The notification id **cannot** be 0; using 0 here can make the service not run in the foreground."
+        errorLine1="        this.startForeground(1 - 1, n)"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/test/pkg/AdvMisc.kt"
+            line="47"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="IgnoreWithoutReason"
+        severity="Warning"
+        message="Test is ignored without giving any explanation"
+        category="Testing"
+        priority="2"
+        summary="@Ignore without Reason"
+        explanation="Ignoring a test without a reason makes it difficult to figure out the problem later. Please define an explicit reason why it is ignored, and when it can be resolved."
+        errorLine1="    @Ignore"
+        errorLine2="    ~~~~~~~">
+        <location
+            file="src/test/pkg/AdvMisc.kt"
+            line="19"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="IgnoreWithoutReason"
+        severity="Warning"
+        message="Test is ignored without giving any explanation"
+        category="Testing"
+        priority="2"
+        summary="@Ignore without Reason"
+        explanation="Ignoring a test without a reason makes it difficult to figure out the problem later. Please define an explicit reason why it is ignored, and when it can be resolved."
+        errorLine1="    @Ignore(&quot;TODO&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/pkg/AdvMisc.kt"
+            line="22"
+            column="5"/>
+    </issue>
+
+</issues>

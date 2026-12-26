@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;adv_kt_security&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="adv_kt_security"/>
+    </issue>
+
+    <issue
+        id="SecureRandom"
+        severity="Warning"
+        message="Do not call `setSeed()` on a `SecureRandom` with a fixed seed: it is not secure. Use `getSeed()`."
+        category="Security"
+        priority="9"
+        summary="Using a fixed seed with `SecureRandom`"
+        explanation="Specifying a fixed seed will cause the instance to return a predictable sequence of numbers. This may be useful for testing but it is not appropriate for secure use."
+        url="https://goo.gle/SecureRandom"
+        urls="https://goo.gle/SecureRandom,https://developer.android.com/reference/java/security/SecureRandom.html"
+        errorLine1="    sr.setSeed(12345L)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="43"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="SecureRandom"
+        severity="Warning"
+        message="It is dangerous to seed `SecureRandom` with the current time because that value is more predictable to an attacker than the default seed"
+        category="Security"
+        priority="9"
+        summary="Using a fixed seed with `SecureRandom`"
+        explanation="Specifying a fixed seed will cause the instance to return a predictable sequence of numbers. This may be useful for testing but it is not appropriate for secure use."
+        url="https://goo.gle/SecureRandom"
+        urls="https://goo.gle/SecureRandom,https://developer.android.com/reference/java/security/SecureRandom.html"
+        errorLine1="    sr.setSeed(System.currentTimeMillis())"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="44"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="BadHostnameVerifier"
+        severity="Warning"
+        message="`verify` always returns `true`, which could cause insecure network traffic due to trusting TLS/SSL server certificates for wrong hostnames"
+        category="Security"
+        priority="6"
+        summary="Insecure HostnameVerifier"
+        explanation="This check looks for implementations of `HostnameVerifier` whose `verify` method always returns true (thus trusting any hostname) which could result in insecure network traffic caused by trusting arbitrary hostnames in TLS/SSL certificates presented by peers."
+        url="https://goo.gle/BadHostnameVerifier"
+        urls="https://goo.gle/BadHostnameVerifier"
+        errorLine1="    override fun verify(hostname: String, session: SSLSession): Boolean = true"
+        errorLine2="                 ~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="18"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="HardwareIds"
+        severity="Warning"
+        message="Using `SERIAL` to get device identifiers is not recommended"
+        category="Security"
+        priority="6"
+        summary="Hardware Id Usage"
+        explanation="Using these device identifiers is not recommended other than for high value fraud prevention and advanced telephony use-cases. For advertising use-cases, use `AdvertisingIdClient$Info#getId` and for analytics, use `InstanceId#getId`."
+        url="https://developer.android.com/training/articles/user-data-ids.html"
+        urls="https://developer.android.com/training/articles/user-data-ids.html"
+        errorLine1="    val serial = Build.SERIAL"
+        errorLine2="                       ~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="52"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="HardwareIds"
+        severity="Warning"
+        message="Using `getString` to get device identifiers is not recommended"
+        category="Security"
+        priority="6"
+        summary="Hardware Id Usage"
+        explanation="Using these device identifiers is not recommended other than for high value fraud prevention and advanced telephony use-cases. For advertising use-cases, use `AdvertisingIdClient$Info#getId` and for analytics, use `InstanceId#getId`."
+        url="https://developer.android.com/training/articles/user-data-ids.html"
+        urls="https://developer.android.com/training/articles/user-data-ids.html"
+        errorLine1="    val aid = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID)"
+        errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="53"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="HardwareIds"
+        severity="Warning"
+        message="Using `getDeviceId` to get device identifiers is not recommended"
+        category="Security"
+        priority="6"
+        summary="Hardware Id Usage"
+        explanation="Using these device identifiers is not recommended other than for high value fraud prevention and advanced telephony use-cases. For advertising use-cases, use `AdvertisingIdClient$Info#getId` and for analytics, use `InstanceId#getId`."
+        url="https://developer.android.com/training/articles/user-data-ids.html"
+        urls="https://developer.android.com/training/articles/user-data-ids.html"
+        errorLine1="    val did = tm.deviceId"
+        errorLine2="              ~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="54"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="SSLCertificateSocketFactoryCreateSocket"
+        severity="Warning"
+        message="Use of `SSLCertificateSocketFactory.createSocket()` with an InetAddress parameter can cause insecure network traffic due to trusting arbitrary hostnames in TLS/SSL certificates presented by peers"
+        category="Security"
+        priority="6"
+        summary="Insecure call to `SSLCertificateSocketFactory.createSocket()`"
+        explanation="When `SSLCertificateSocketFactory.createSocket()` is called with an `InetAddress` as the first parameter, TLS/SSL hostname verification is not performed, which could result in insecure network traffic caused by trusting arbitrary hostnames in TLS/SSL certificates presented by peers. In this case, developers must ensure that the `InetAddress` is explicitly verified against the certificate through other means, such as by calling `SSLCertificateSocketFactory.getDefaultHostnameVerifier() to get a `HostnameVerifier` and calling `HostnameVerifier.verify()`."
+        url="https://goo.gle/SSLCertificateSocketFactoryCreateSocket"
+        urls="https://goo.gle/SSLCertificateSocketFactoryCreateSocket"
+        errorLine1="    factory.createSocket(addr, 443)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="59"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="SSLCertificateSocketFactoryGetInsecure"
+        severity="Warning"
+        message="Use of `SSLCertificateSocketFactory.getInsecure()` can cause insecure network traffic due to trusting arbitrary TLS/SSL certificates presented by peers"
+        category="Security"
+        priority="6"
+        summary="Call to `SSLCertificateSocketFactory.getInsecure()`"
+        explanation="The `SSLCertificateSocketFactory.getInsecure()` method returns an SSLSocketFactory with all TLS/SSL security checks disabled, which could result in insecure network traffic caused by trusting arbitrary TLS/SSL certificates presented by peers. This method should be avoided unless needed for a special circumstance such as debugging. Instead, `SSLCertificateSocketFactory.getDefault()` should be used."
+        url="https://goo.gle/SSLCertificateSocketFactoryGetInsecure"
+        urls="https://goo.gle/SSLCertificateSocketFactoryGetInsecure"
+        errorLine1="    SSLCertificateSocketFactory.getInsecure(1000, null)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="58"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="SetJavaScriptEnabled"
+        severity="Warning"
+        message="Using `setJavaScriptEnabled` can introduce XSS vulnerabilities into your application, review carefully"
+        category="Security"
+        priority="6"
+        summary="Using `setJavaScriptEnabled`"
+        explanation="Your code should not invoke `setJavaScriptEnabled` if you are not sure that your app really requires JavaScript support."
+        url="https://goo.gle/SetJavaScriptEnabled"
+        urls="https://goo.gle/SetJavaScriptEnabled,https://developer.android.com/training/articles/security-tips"
+        errorLine1="    ws.setJavaScriptEnabled(true)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="47"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="SetJavaScriptEnabled"
+        severity="Warning"
+        message="Using `setJavaScriptEnabled` can introduce XSS vulnerabilities into your application, review carefully"
+        category="Security"
+        priority="6"
+        summary="Using `setJavaScriptEnabled`"
+        explanation="Your code should not invoke `setJavaScriptEnabled` if you are not sure that your app really requires JavaScript support."
+        url="https://goo.gle/SetJavaScriptEnabled"
+        urls="https://goo.gle/SetJavaScriptEnabled,https://developer.android.com/training/articles/security-tips"
+        errorLine1="    ws.javaScriptEnabled = true"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="48"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="TrustAllX509TrustManager"
+        severity="Warning"
+        message="`checkClientTrusted` is empty, which could cause insecure network traffic due to trusting arbitrary TLS/SSL certificates presented by peers"
+        category="Security"
+        priority="6"
+        summary="Insecure TLS/SSL trust manager"
+        explanation="This check looks for X509TrustManager implementations whose `checkServerTrusted` or `checkClientTrusted` methods do nothing (thus trusting any certificate chain) which could result in insecure network traffic caused by trusting arbitrary TLS/SSL certificates presented by peers."
+        url="https://goo.gle/TrustAllX509TrustManager"
+        urls="https://goo.gle/TrustAllX509TrustManager"
+        errorLine1="    override fun checkClientTrusted(chain: Array&lt;out X509Certificate>?, authType: String?) {}"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="28"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="TrustAllX509TrustManager"
+        severity="Warning"
+        message="`checkServerTrusted` is empty, which could cause insecure network traffic due to trusting arbitrary TLS/SSL certificates presented by peers"
+        category="Security"
+        priority="6"
+        summary="Insecure TLS/SSL trust manager"
+        explanation="This check looks for X509TrustManager implementations whose `checkServerTrusted` or `checkClientTrusted` methods do nothing (thus trusting any certificate chain) which could result in insecure network traffic caused by trusting arbitrary TLS/SSL certificates presented by peers."
+        url="https://goo.gle/TrustAllX509TrustManager"
+        urls="https://goo.gle/TrustAllX509TrustManager"
+        errorLine1="    override fun checkServerTrusted(chain: Array&lt;out X509Certificate>?, authType: String?) {}"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="29"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="CustomX509TrustManager"
+        severity="Warning"
+        message="Implementing a custom `X509TrustManager` is error-prone and likely to be insecure. It is likely to disable certificate validation altogether, and is non-trivial to implement correctly without calling Android&apos;s default implementation."
+        category="Security"
+        priority="5"
+        summary="Implements custom TLS trust manager"
+        explanation="This check looks for custom `X509TrustManager` implementations."
+        url="https://goo.gle/CustomX509TrustManager"
+        urls="https://goo.gle/CustomX509TrustManager"
+        errorLine1="class BadTrustManager : X509TrustManager {"
+        errorLine2="      ~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="27"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="WorldReadableFiles"
+        severity="Warning"
+        message="Using `MODE_WORLD_READABLE` when creating files can be risky, review carefully"
+        category="Security"
+        priority="4"
+        summary="`openFileOutput()` with `MODE_WORLD_READABLE`"
+        explanation="There are cases where it is appropriate for an application to write world readable files, but these should be reviewed carefully to ensure that they contain no private data that is leaked to other applications."
+        url="https://goo.gle/WorldReadableFiles"
+        urls="https://goo.gle/WorldReadableFiles"
+        errorLine1="    ctx.openFileOutput(&quot;a&quot;, Context.MODE_WORLD_READABLE)"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="62"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="WorldWriteableFiles"
+        severity="Warning"
+        message="Using `MODE_WORLD_WRITEABLE` when creating files can be risky, review carefully"
+        category="Security"
+        priority="4"
+        summary="`openFileOutput()` with `MODE_WORLD_WRITEABLE`"
+        explanation="There are cases where it is appropriate for an application to write world writeable files, but these should be reviewed carefully to ensure that they contain no private data, and that if the file is modified by a malicious application it does not trick or compromise your application."
+        url="https://goo.gle/WorldWriteableFiles"
+        urls="https://goo.gle/WorldWriteableFiles"
+        errorLine1="    ctx.openFileOutput(&quot;b&quot;, Context.MODE_WORLD_WRITEABLE)"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/AdvSec.kt"
+            line="63"
+            column="37"/>
+    </issue>
+
+</issues>

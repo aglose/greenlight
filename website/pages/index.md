@@ -6,7 +6,7 @@ version: '@VERSION@'
 
 <div class="stats wrap">
   <a href="#workflow"><svg aria-hidden="true"><use href="./site-assets/icons.svg#bolt"></use></svg><span><strong>24.4 ms p95</strong>Focused Kotlin check</span></a>
-  <a href="./rules-and-compose/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#stack"></use></svg><span><strong>1,169 rules</strong>Five rule families</span></a>
+  <a href="./rules-and-compose/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#stack"></use></svg><span><strong>1,172 rules</strong>Five rule families</span></a>
   <a href="./agents-and-editors/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#chip"></use></svg><span><strong>Runs locally</strong>No LLM calls</span></a>
   <a href="./ci-and-model/"><svg aria-hidden="true"><use href="./site-assets/icons.svg#shield"></use></svg><span><strong>One baseline</strong>For the whole team</span></a>
 </div>
@@ -14,7 +14,7 @@ version: '@VERSION@'
 <section tabindex="-1" class="wrap split" id="features">
   <div>
     <h2>Five rule families.<br>One fast check.</h2>
-    <p>Run <a href="./rules-and-compose/">Android lint, detekt, compose-rules, and ktlint</a> in a single Rust binary. Reuse library types from your build to enable <a href="./own-rules/">49 additional checks</a> for leaks, wasted allocations, and unnecessary Compose recompositions.</p>
+    <p>Run <a href="./rules-and-compose/">Android lint, detekt, compose-rules, and ktlint</a> in a single Rust binary. Reuse library types from your build to enable <a href="./own-rules/">52 additional checks</a> for leaks, wasted allocations, and unnecessary Compose recompositions.</p>
     <p>This check spots an extra allocation in Kotlin. Preview the fix here or run <code>greenlight fix --all --dry-run</code> in your repo.</p>
     <a class="more" href="./cli-reference/">Explore the CLI <svg class="icon"><use href="./site-assets/icons.svg#arrow"></use></svg></a>
   </div>

@@ -12,6 +12,7 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 | Rule | Set | State | Fix | What it finds |
 |---|---|---|---|---|
 | `CountForExistence` | algorithms | on with its set | suggested | `count { … } > 0` / `== 0` scans every element instead of `any` / `none` |
+| `DistinctBeforeSort` | algorithms | on with its set | none | `distinct().sorted()` and related eager sorts copy a set into an intermediate list |
 | `DuplicateMapProbe` | algorithms | heuristic | none | `if (m.containsKey(k)) … m[k]` hashes the same key twice on non-null value maps |
 | `FilterThenAnyNone` | algorithms | on with its set | safe | `filter { … }.isNotEmpty()` / `.isEmpty()` allocates a list instead of `any { … }` / `none { … }` |
 | `FilterThenCount` | algorithms | on with its set | safe | `filter { … }.size` / `.count()` allocates a list instead of `count { … }` |
@@ -26,6 +27,7 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 | `RepeatedListAppend` | algorithms | heuristic | none | a `List` or `String` rebuilt from itself plus one piece on every iteration |
 | `SortedCardinality` | algorithms | on with its set | safe | `sorted().size` / `.count()` / `.isEmpty()` sorts only to check cardinality |
 | `SortedEndpointSelection` | algorithms | on with its set | safe | sorting to take one element: `minBy`/`maxBy`/`min`/`max` |
+| `SplitForOnePart` | algorithms | on with its set | none | `split(':').first()` or `.last()` builds a list to get one part of a string |
 | `BuilderSnapshotForLength` | collections | on with its set | safe | `StringBuilder.toString().length` / `.isEmpty()` allocates a throwaway `String` |
 | `DiscardedEagerMap` | collections | on with its set | safe | a `map` whose result is never used: `forEach` |
 | `DistinctCountWithoutList` | collections | on with its set | safe | `distinct().size`: `toSet().size` |
@@ -60,11 +62,39 @@ The four sets (Rust modules under `src/rules/own/`: `leaks`, `collections`, `alg
 | `RegisteredNeverUnregistered` | leaks | heuristic | none | a component that registers a system callback and never unregisters it |
 | `TryFinallyCloseToUse` | leaks | on with its set | safe | `try { … } finally { x.close() }` can lose the primary exception instead of `x.use { … }` |
 | `UnclosedFilesStream` | leaks | on with its set | none | `Files.list`/`lines`/`walk`/`find` stream consumed without `.use { … }` |
+| `UnclosedOwnedRead` | leaks | on with its set | none | a newly opened stream or reader discarded after `readBytes()` or `readText()` without closing it |
 
 All of them need resolved types: without a classpath or `.greenlight/model` they say nothing.
 
 `greenlight rules` lists them (last column `on with its set` or `heuristic`), `greenlight explain
 RULE` says what each finds, why it matters, how to fix it, with an example before and after.
+
+## Checks for direct call chains
+
+These three warnings leave edits to the caller. They require the original calls and the suggested
+replacements to resolve to the expected libraries.
+
+### Extracting and sorting without temporary lists
+
+- `SplitForOnePart` suggests `substringBefore` for `first()` and `substringAfterLast` for `last()`.
+  It requires a `String`, default split options and one `Char` literal or one plain ASCII character
+  in a string literal. Longer delimiters can overlap. For example, `"aaa".split("aa").last()`
+  returns `"a"`, while `"aaa".substringAfterLast("aa")` returns `""`.
+- `DistinctBeforeSort` suggests `toMutableSet()` before `sorted`, `sortedDescending`, `sortedBy`
+  or `sortedByDescending` on an eager `Iterable`. Keep the same sort so unequal elements tied
+  on a key stay in their original order. A sorted set can discard one of them. Chains that
+  only check size, emptiness or an endpoint are left to `SortedCardinality` and `SortedEndpointSelection`.
+
+### Closing resources after a read
+
+`UnclosedOwnedRead` checks a direct chain from `File.inputStream()`, `Resources.openRawResource(…)`
+or `AssetManager.open(…)` to `readBytes()`. It also checks `readText()` after `reader()` or
+`bufferedReader()` on a file or one of those streams. Wrap the read in `use` on the resource
+that was opened, as in `resources.openRawResource(id).use { it.readBytes() }`.
+
+The check skips borrowed streams, intervening helpers and `File.readBytes()` or `File.readText()`,
+which handle closing internally. It excludes `ContentResolver` streams and direct `FileInputStream`
+constructors to avoid overlap with Android lint's `Recycle` and detekt's optional `MissingUseCall`.
 
 ## Configuration
 
@@ -254,7 +284,8 @@ check does; they come from the rule's own table.
 Every answer is `Option<…>` (or `Stability::Unknown`): `None` / `Unknown` is "not known", and a
 rule reports only on a certain yes.
 
-- **`rules::own::pure`** provides deterministic effect-freedom helpers: `stable_target` (resolves a
+- **`rules::own::pure`** includes `dot_call` and `chained_call` for direct calls without safe
+  navigation or explicit type arguments. Its effect-freedom helpers include `stable_target` (resolves a
   variable/property/literal to a stable reference), `no_effect_before` (proves no side-effecting
   call, assignment, or control-flow step runs before a read in evaluation order),
   `is_effect_free_expr`, and `is_fresh_collection`.
@@ -268,6 +299,7 @@ fn callees<X: PartialEq>(cx: &mut Typed, call: u32, ask: impl FnMut(&mut Typed, 
     // what every declaration the call can mean answers; None if one is unknown or they differ
 fn is_fun_in(c: &Callee, name: &str, packages: &[&str]) -> bool      // top-level/extension fun of those packages
 fn calls_fun_in(cx: &mut Typed, call: u32, name: &str, packages: &[&str]) -> Option<bool>
+fn calls_library_extension(cx: &mut Typed, call: u32, package: &str, name: &str, receiver: &str) -> Option<bool>
 fn constructs(cx: &mut Typed, call: u32, fq: &str) -> Option<bool>   // a constructor of class fq
 fn receiver_class(c: &Callee) -> Option<&str>                         // kotlin.collections.Iterable for Iterable<T>.map
 fn type_of(cx: &mut Typed, e: u32) -> Option<Ty>

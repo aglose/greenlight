@@ -12,7 +12,7 @@ Evidence basis: independent three-model evaluation (Astra, Neon, Opus 5.6) plus 
 
 ## 1. Where `greenlight` Stands Today
 
-`greenlight` ports **1,169 rules** (637 Android `lint`, 338 `detekt` incl. 101 ktlint wrappers, 43/43 `compose-rules`, 102 `ktlint`, and 49 opt-in `Origin::Greenlight` rules, including 18 with `Autofix::Safe` across all four sets).
+`greenlight` ports **1,172 rules** (637 Android `lint`, 338 `detekt` incl. 101 ktlint wrappers, 43/43 `compose-rules`, 102 `ktlint`, and 52 opt-in `Origin::Greenlight` rules, including 18 with `Autofix::Safe` across all four sets).
 
 | Area | Current State | Verdict |
 |---|---|---|

@@ -4,7 +4,7 @@
 //! type parameter). A rule reports only on a certain yes, so unknown is silent.
 //!
 //! - Calls: `callees` (what every declaration a call can mean agrees on), `calls_fun_in`,
-//!   `constructs`, `receiver_class`.
+//!   `calls_library_extension`, `constructs`, `receiver_class`.
 //! - Types: `type_of`, `is_subtype`, `expr_is_subtype`, `supertypes`.
 //! - Compose: `in_composition`.
 //! - Arguments: `argument`, `argument_for` (by parameter name).
@@ -36,6 +36,13 @@ pub fn is_fun_in(c: &Callee, name: &str, packages: &[&str]) -> bool {
 /// (`calls_fun_in(cx, call, "map", STDLIB_COLLECTIONS)`); `Some(false)`: none is.
 pub fn calls_fun_in(cx: &mut Typed, call: u32, name: &str, packages: &[&str]) -> Option<bool> {
     callees(cx, call, |_, c| Some(is_fun_in(c, name, packages)))
+}
+
+/// Whether every candidate is a library extension on the specified declared receiver.
+pub fn calls_library_extension(cx: &mut Typed, call: u32, package: &str, name: &str, receiver: &str) -> Option<bool> {
+    callees(cx, call, |_, c| {
+        Some(c.sig.decl.is_none() && is_fun_in(c, name, &[package]) && receiver_class(c) == Some(receiver))
+    })
 }
 
 /// Whether every declaration a call can mean is a constructor of class `fq` (`Regex("x")`).

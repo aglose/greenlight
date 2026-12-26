@@ -1,6 +1,8 @@
 # Plan: Closing Parity Gaps and Exceeding Upstream (`ktlint` / `detekt` / Android `lint`)
 
-Status: **All actionable plan items shipped; only long-horizon ecosystem milestones remain open** (updated 2026-12-25 after Waves 1–5 completion). Part 1 (`P1.1`–`P1.5`) shipped in PR #272 (`92a0df3c`); Part 2 (`E2.1`–`E2.6`) shipped in PR #273 (`7bdebe4e`) + Windows/macOS fixes in PR #274 (`a5f45c5b`) + agent/CI docs in PR #275 (`d3fcbd79`); audit closeout landed in PR #276 (`7702cb44`); Waves 1–5 closed native Windows ARM64, IntelliJ CI wrapper, `compileJava`/Isolated Projects piggyback (PR #277), 21/19-detector lint auto-fixers (PR #278), `ktlint` one-shot wrapping convergence (PR #279), `rulesrc` 59.7% corpus acceptance (PR #280), docs site (PR #281), and release-binary Android `lintDebug` scorecard + adversarial audits.
+Updated 2026-12-26. The implementation, release scorecard and audit pass are complete.
+The first JetBrains Marketplace submission and the v1.0.0 release remain open.
+See [known gaps](KNOWN-GAPS.md) for measured parity differences.
 
 This document consolidates the highest-leverage work needed to move `greenlight` from *"the fastest local/PR pre-filter for Kotlin"* to the **clear primary static analyzer for Kotlin and Android projects** — closing the remaining parity/adoption blockers first, then shipping capabilities upstream JVM tools cannot easily match.
 
@@ -39,12 +41,13 @@ Evidence basis: independent three-model evaluation (Astra, Neon, Opus 5.6) plus 
 - [x] **Real 22-module Android Gradle build overhead measured** — `:androidApp:compileDebugKotlin` on HomeSafe (`6f32fc3b`, Gradle 9.9.3 + Isolated Projects): `8.26 s` first piggyback (`+7.11 s` overhead, meeting `<10 s` target), `0.73 s` warm (Configuration Cache hit, `~0 s` overhead), `81.5 ms` ingest across 17 modules / 16 Android / 87 compile classpaths / 282 libraries, `0` IP violations.
 - [x] **Per-module / per-variant classpaths, default `src/release` lint exclusion, and KMP `expect`/`actual` resolution** — `ModuleScope` + `ArchiveMask`, default debug-variant lint scoping, `--variant` / `--build-type` warning without a model, KMP `commonMain`+platform `expect`/`actual` resolution, and unit/integration tests for both KMP and multi-variant scoping.
 
-### P1.3 Make Android `lint` recall verifiable and `--lint-handoff` safe by default — **SUBSTANTIALLY COMPLETE (ongoing audits)**
+### P1.3 Make Android `lint` recall verifiable and `--lint-handoff` safe by default — **COMPLETE**
 
 - [x] **Fail-closed parity scorecard runner & pinned release-binary scorecard** — `tools/ci/scorecard.sh` + [`docs/SCORECARD.md`](SCORECARD.md) + `website/pages/benchmarks.md`, with release-binary `lintDebug` parity on pinned HomeSafe (`6f32fc3b`: `163/169`, `96.45%` recall, `0` extra, `478 ms`) and Element X (`79b83b25`: `68/68` & `10/10`, `100%` recall, `0` extra, `3.07–3.15 s`).
 - [x] **Safe-by-default `--lint-handoff`** — keeps typed checks with Gradle lint by default (`--include-typed` opt-in).
 - [x] **Adversarial audits initiated** — `lint-typography-encoding` and `lint-layout-perf` adversarially audited against real Android SDK `lint 9.6.0-alpha08` (42/42 exact, 3 committed `adv_*` fixtures).
-- [ ] **Ongoing:** Continuing adversarial audits on the remaining ~18 early lint batches listed in `docs/KNOWN-GAPS.md` and adding additional JDK 21 OSS repos to `docs/SCORECARD.md` on future releases.
+- [x] **Adversarial audit pass and release automation.** The [audit log](KNOWN-GAPS.md#adversarial-lint-audits) records the 132 common positive controls, six suppression differences, targeted Gradle and library cases, and five refreshed legacy reports. The [release scorecard](SCORECARD.md) runs three pinned JDK 21 builds and compares all three upstream tools.
+- [x] **HomeSafe source check.** The [benchmark](../bench/homesafe/README.md) requires at least 20% less wall time against HomeSafe's pinned v0.5.1 for each PR and verifies diagnostic parity.
 
 ### P1.4 Reach drop-in `ktlint` formatter parity and restore Windows releases — **COMPLETE**
 
@@ -66,12 +69,13 @@ Evidence basis: independent three-model evaluation (Astra, Neon, Opus 5.6) plus 
 
 - [x] **`greenlight lsp [ROOT]` (`src/lsp.rs`)** — single-file in-memory diagnostics (skipping cross-file project checks so `UnusedResources` never false-positives), honors `greenlight.toml` baseline and `[ktlint] enabled`, UTF-8 and Windows `file:///C:/` URI decoding, `textDocument/hover`, per-diagnostic `quickfix` actions, and unified `source.fixAll.greenlight` (lint + greenlight + ktlint).
 - [x] **Community & Android Studio-compatible plugin (`editors/intellij/`) with Gradle 8.11.1 wrapper & CI build** — `intellijIdeaCommunity("2024.3")` + `ExternalAnnotator`, quick-fix intention calling `greenlight fix --all`, and `.github/workflows/intellij-plugin.yml` (`buildPlugin` + `verifyPluginConfiguration` green in PR #277).
-- [ ] **Remaining:** Publishing the signed plugin artifact to JetBrains Marketplace (requires Marketplace token/listing).
+- [x] The [plugin workflow](../.github/workflows/intellij-plugin.yml) versions the plugin with the CLI and verifies signed archives before publication.
+- [ ] The publisher must create the first JetBrains Marketplace listing, accept the agreement, and configure signing and publication credentials.
 
 ### E2.2 Unified sub-second auto-fixer (`greenlight fix`) — **COMPLETE (all feasible lint 9.6 detectors)**
 
 - [x] **Single-command unified `greenlight fix --all`** (and combinable `--lint --greenlight`) running Android lint fixes, greenlight own-rule fixes, and ktlint formatting in one pass.
-- [x] **21 Android lint auto-fixable issues across 19 of lint 9.6's 27 `autoFix()` detectors** (PR #278), verified byte-for-byte against `lint 9.6.0-alpha08 --apply-suggestions` (`18 cases, 22 files edited, 0 differ` in `tests/lint_fix.rs` plus `build.gradle.kts` end-to-end tests). Remaining 8 detectors require project-wide symbol resolution, AGP version-catalog/SDK lookups, Java bytecode/type edits, or multi-choice prompts that are unsafe without interactive confirmation.
+- [x] **22 Android lint issues across 20 of lint 9.6's 27 `autoFix()` detectors**, including redundant Kotlin nullness annotations. The [remaining seven](KNOWN-GAPS.md#lint-fix-greenlight-fix---lint-against-lint---apply-suggestions-lint-96) involve interactive choices, Java-only changes or unsupported analysis.
 
 ### E2.3 Expand `Origin::Greenlight` rules with safe autofixes — **COMPLETE**
 
@@ -83,11 +87,11 @@ Evidence basis: independent three-model evaluation (Astra, Neon, Opus 5.6) plus 
 - [x] Zero-dependency built-in MCP server (`greenlight mcp`) exposing `greenlight_check`, `greenlight_fix` (including `all: true`), `greenlight_explain`, and `greenlight_rules` with full stderr error capture.
 - [x] Drop-in agent & CI setup recipes published in [`docs/AGENTS-AND-CI.md`](AGENTS-AND-CI.md) and the docs site (`website/pages/agents-and-editors.md`).
 
-### E2.5 Zero-JVM custom rules that are fast and easy to write — **SUBSTANTIALLY COMPLETE**
+### E2.5 Zero-JVM custom rules that are fast and easy to write — **COMPLETE**
 
 - [x] **Typed declarative YAML rules** (`subtype-of`, `type-is`, `resolves-to`, `receiver-subtype`, `extends`, `annotated-with`, `in-composable`) in `src/custom/mod.rs` and `greenlight test-rules`.
 - [x] **Fast PSI dispatch & expanded `rulesrc` corpus acceptance (59.7%, 94.6% of language ceiling)** — `src/rulesrc/psi/visit.rs` fast dispatch plus expanded PSI/`psiUtil`, `ASTNode`, `VirtualFile`, `AnnotationUseSiteTarget`, `CallableId`/`ClassId`, and detekt 1.x `config(default) { transform }` support (PR #280), raising corpus acceptance from **170/325 (52.3%) → 194/325 (59.7%)** and cutting `unknown-member` refusals from 68 to 12.
-- [ ] **Long-horizon:** Compiling `src/rulesrc/` Kotlin AST rules to a dedicated bytecode IR if interpreter latency ever becomes a bottleneck on large custom-rule packs.
+- [x] **Compiled Kotlin custom rules.** [Module bytecode](RULESRC.md#module-bytecode) is shared across files and workers. Native operations retain their typed operands and use the same execution budgets.
 
 ### E2.6 Explicit per-rule maturity tiers & `v1.0` contract — **READY FOR `v1.0` CUT**
 

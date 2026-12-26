@@ -1,0 +1,52 @@
+name: OSS release scorecard
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# Each pinned Gradle build runs on a fresh runner without repository credentials.
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [commons, files, element]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+          cache-disabled: true
+      - name: Install the published binary
+        if: github.event_name == 'release'
+        env:
+          GREENLIGHT_VERSION: ${{ github.event.release.tag_name }}
+          GREENLIGHT_INSTALL_DIR: ${{ runner.temp }}/bin
+        run: sh scripts/install.sh
+      - name: Build the selected ref for a manual run
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          cargo build --release --locked
+          install -D target/release/greenlight "$RUNNER_TEMP/bin/greenlight"
+      - name: Generate upstream reports and measure parity
+        run: |
+          python3 tools/ci/oss_scorecard.py "${{ matrix.project }}" --bin "$RUNNER_TEMP/bin/greenlight" --out results
+          cat results/*.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scorecard-${{ matrix.project }}
+          path: results/
+          if-no-files-found: error
+          retention-days: 90

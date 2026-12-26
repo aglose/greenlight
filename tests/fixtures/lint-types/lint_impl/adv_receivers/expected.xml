@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="KotlincFE10"
+        severity="Warning"
+        message="org.jetbrains.kotlin.descriptors.ClassDescriptor appears to be part of the old K1 Kotlin compiler. Avoid using it if possible; K1 will be going away soon."
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using old K1 Kotlin compiler APIs"
+        explanation="K2, the new version of Kotlin compiler, which encompasses the new frontend, is coming. Try to avoid using internal APIs from the old frontend if possible."
+        errorLine1="fun wrong(a: ClassDescriptor, b: KotlinUCallExpression) = a.toString() + b.toString()"
+        errorLine2="             ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/Probe.kt"
+            line="6"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="KotlincFE10"
+        severity="Warning"
+        message="org.jetbrains.kotlin.descriptors.ClassDescriptor appears to be part of the old K1 Kotlin compiler. Avoid using it if possible; K1 will be going away soon."
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using old K1 Kotlin compiler APIs"
+        explanation="K2, the new version of Kotlin compiler, which encompasses the new frontend, is coming. Try to avoid using internal APIs from the old frontend if possible."
+        errorLine1="    fun references(x: Any, parameter: ClassDescriptor) {"
+        errorLine2="                                      ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/Probe.kt"
+            line="10"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="KotlincFE10"
+        severity="Warning"
+        message="org.jetbrains.kotlin.descriptors.ClassDescriptor appears to be part of the old K1 Kotlin compiler. Avoid using it if possible; K1 will be going away soon."
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using old K1 Kotlin compiler APIs"
+        explanation="K2, the new version of Kotlin compiler, which encompasses the new frontend, is coming. Try to avoid using internal APIs from the old frontend if possible."
+        errorLine1="        val fe10 = ClassDescriptor::class"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/Probe.kt"
+            line="11"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="UastImplementation"
+        severity="Warning"
+        message="org.jetbrains.uast.kotlin.KotlinUCallExpression is UAST implementation. Consider using one of its corresponding UAST interfaces."
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UAST implementation"
+        explanation="Use UAST interface whenever possible, and do not rely on UAST implementation, which is subject to change. If language-specific information is needed, the next option is to use PSI directly (though these APIs are less stable and can depend on compiler internals, especially in the case of Kotlin)."
+        errorLine1="import org.jetbrains.uast.kotlin.KotlinUCallExpression"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/Probe.kt"
+            line="4"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="UastImplementation"
+        severity="Warning"
+        message="org.jetbrains.uast.kotlin.KotlinUCallExpression is UAST implementation. Consider using one of its corresponding UAST interfaces."
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UAST implementation"
+        explanation="Use UAST interface whenever possible, and do not rely on UAST implementation, which is subject to change. If language-specific information is needed, the next option is to use PSI directly (though these APIs are less stable and can depend on compiler internals, especially in the case of Kotlin)."
+        errorLine1="        val impl = x is KotlinUCallExpression"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/Probe.kt"
+            line="12"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="UastImplementation"
+        severity="Warning"
+        message="org.jetbrains.uast.kotlin.KotlinUCallExpression is UAST implementation. Consider using one of its corresponding UAST interfaces."
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Avoid using UAST implementation"
+        explanation="Use UAST interface whenever possible, and do not rely on UAST implementation, which is subject to change. If language-specific information is needed, the next option is to use PSI directly (though these APIs are less stable and can depend on compiler internals, especially in the case of Kotlin)."
+        errorLine1="        val k1 = KotlinUCallExpression::class"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/test/pkg/Probe.kt"
+            line="13"
+            column="18"/>
+    </issue>
+
+</issues>

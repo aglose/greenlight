@@ -240,7 +240,18 @@ fn lint_fixtures_match_lint() {
             ran += 1;
             // lint was run with the case's `lint.xml`: an issue it sets to `ignore` is off, so the
             // detector's `isEnabled` branches for that subset are what expected.xml shows.
+            // Cross-detector adversarial cases record the oracle's --check list.
+            // The parent directory alone would exercise just the first detector.
             let mut only = only.clone();
+            let ids = case.join("ISSUES");
+            if ids.exists() {
+                let text = std::fs::read_to_string(&ids).unwrap();
+                for id in text.split([',', '\n']).map(str::trim).filter(|id| !id.is_empty()) {
+                    if !only.iter().any(|other| other == id) {
+                        only.push(id.to_string());
+                    }
+                }
+            }
             let lint_xml = case.join("lint.xml");
             if lint_xml.is_file() {
                 let mut c = Config::new(case.clone());

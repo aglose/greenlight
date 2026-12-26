@@ -157,8 +157,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"inflate")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"inflate") {
+        if callee_name(f, n) != self.call_name() {
             return;
         }
         // The first argument that is a layout, and a `null` right after it: the view root.

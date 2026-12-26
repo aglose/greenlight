@@ -29,6 +29,7 @@ pub struct Loaded {
 #[derive(Debug, Default)]
 pub struct LoadedModule {
     pub lowered: Lowered,
+    pub(super) code: std::sync::Arc<super::bytecode::Code>,
     /// By rule set, as the inventory module's `rule_sets`.
     pub sets: Vec<SetLoad>,
 }
@@ -105,7 +106,8 @@ fn load_module(m: &SourceModule, idx: Option<&ModuleIndex>, rows: &dyn Rows, for
         None => Lowered::default(),
     };
     let sets = m.rule_sets.iter().map(|s| load_set(&lowered, idx, s, rows)).collect();
-    LoadedModule { lowered, sets }
+    let code = std::sync::Arc::new(super::bytecode::Code::compile(&lowered.program));
+    LoadedModule { lowered, sets, code }
 }
 
 /// The index class a spec names: by simple name in the file of its location.

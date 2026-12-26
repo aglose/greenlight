@@ -136,15 +136,11 @@ tools, run off the pull request path) still catches.
   matched; the fixtures that differed and could run under lint 9.6's command line were
   re-recorded with it and the checks fixed (DiffUtilEquals, NullSafeMutableLiveData,
   WrongStartDestinationType, UnsafeOptInUsageError, WrongThreadInterprocedural) or their new
-  misses recorded below. Not re-checked against 9.6, so still measured against 8.9 only:
-  - **AppCompatMethod** (`appcompat_method/*`): lint 9.6's (and 9.4's) command line reports
-    nothing on these fixtures, with appcompat's classes on the classpath; lint 8.9 reported 16.
-    Whether Gradle-run lint 9.6 still reports them is unmeasured.
-  - **NioDesugaring** (`api/nio_desugaring`), **LintDocExample / LintImplDollarEscapes /
-    LintImplPsiEquals / LintImplUseUast** (`lint_detector/basic`) and **KotlincFE10 /
-    UastImplementation** (`lint_impl/basic`): the fixtures hold a `build.gradle.kts`, which lint
-    9.6's command line refuses ("is a Gradle project") on a directory; they can be re-recorded
-    with `tools/lint/oracle-jdk.sh` (a project descriptor, as `u_element_as_psi`'s were).
+  misses recorded below. The five remaining reports have now been re-recorded with
+  9.6.0-alpha08. `tools/lint/gradle-typed.sh` reproduced 16 AppCompatMethod and 15
+  NioDesugaring findings. AGP supplies the Android model the standalone CLI lacks.
+  `tools/lint/oracle-jdk.sh` reproduced 40 more findings in `lint_detector/basic` and
+  `lint_impl/basic` using JVM project descriptors.
 
 ## Dependency declarations handed to rules (`check_dsl_property_assignment`, #192)
 
@@ -1493,21 +1489,44 @@ run that includes the rule, which for alpha.7 means one with type resolution. Fo
 alpha's defaults is [issue #2](https://github.com/aglose/greenlight/issues/2); as decided there, it
 covers only the rules greenlight implements, so it does not bring these back.
 
-## Reviews not done
+## Adversarial lint audits
 
-Every port is exact on its fixtures and on the HomeSafe and Element X oracles. On top of that,
-most ports went through an adversarial pass: an agent wrote inputs meant to break the rule, ran
-the real tool on them and fixed what differed. To save cost, these ports have not had that pass
-yet:
+The Kotlin, security and XML cases under `tests/fixtures/lint/*/adv_*` include
+cross-detector reports. The fixture runner reads every ID in the case's `ISSUES` list.
+The `adv_dispatch` case checks lookalike receivers, same-name factories, chained calls
+and suppression. The Gradle and Kotlin DSL case `gradle/adv_dependency_calls` contrasts
+fixed and dynamic dependencies, direct and indirect calls, processor configurations,
+paths and SDK settings. Generate its report with `tools/lint/gradle-fixture.sh`.
 
-lint-kt-01..05, lint-kt-08, lint-kt-09, lint-kt-11..15 (23 core Kotlin-syntactic/security rules
-adversarially audited via `adv_kt_*` / `adv_redundant` fixtures); lint-gradle;
-lint-androidx-misc; and the three library batches
-(lifecycle/activity/fragment, other androidx, third-party). Nor have the later `build.gradle.kts`
-checks (`gradle_dsl.rs`), the LintImpl checks and RecyclerView. (`lint-typography-encoding`,
-`lint-layout-perf`, `lint-layout-a11y-text`, `lint-layout-structure`, `lint-drawables-misc`, and
-`lint-xml-1..4` were adversarially audited against Android SDK `lint 9.6.0-alpha08` with
-committed `adv_*` fixtures.)
+The typed `adv_receivers` fixtures cover aliases and shadowing in AndroidX fragments,
+lifecycle and WorkManager, Coil extension lambdas, RecyclerView branch exits and
+LintImpl compiler and UAST type references. The eight new fixtures have 22 matching
+findings in lint 9.6.0-alpha08. These probes supplement the original Kotlin, resource,
+typography, layout, accessibility and drawable audits. They do not prove every input.
+
+For the broader Kotlin sweep, set up the environment for `tools/lint/oracle.sh`,
+run `tools/ci/lint-classpath.sh` and build a release binary. Run
+`python3 tools/lint/audit-suppressions.py`. It selects one recorded Kotlin example
+per issue and creates a control and a copy with `@file:Suppress`. In the SDK 35
+audit 132 of 168 sampled issues fired in both controls. Of these, 126 agreed on
+the suppressed count. The other 36 samples lacked a shared positive control.
+
+The following suppressed probes still produce findings in lint that Greenlight misses.
+The audit script records the counts and rejects changed results.
+
+| Issue | Lint | Greenlight |
+|---|---:|---:|
+| BadHostnameVerifier | 5 | 0 |
+| EnsureInitializerMetadata | 3 | 0 |
+| EnsureInitializerNoArgConstr | 2 | 0 |
+| ParcelCreator | 1 | 0 |
+| RecyclerView | 6 | 0 |
+| TrustAllX509TrustManager | 2 | 0 |
+
+The [release scorecard](SCORECARD.md) also records differences against projects using
+AGP 9.4.1. Commons has extra findings from AppBundleLocaleChanges,
+ClickableViewAccessibility and PrivateResource (two). File Manager has an extra
+EllipsizeMaxLines. Keep the project's upstream lint report authoritative for these cases.
 
 Fixtures named `gap-*` record inputs where greenlight is known to miss findings (never to add
 them); the fixture test allows misses there and nothing else.

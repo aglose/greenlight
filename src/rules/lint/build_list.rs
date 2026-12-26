@@ -72,8 +72,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"buildList")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"buildList") || !is_stdlib_build_list(f, n) {
+        if callee_name(f, n) != self.call_name() || !is_stdlib_build_list(f, n) {
             return;
         }
         let Some(lambda) = only_lambda_argument(f, n) else { return };

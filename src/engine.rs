@@ -334,6 +334,8 @@ pub struct Engine {
     /// For each Kotlin node kind, who wants it: a detekt rule (its index) or a lint check (the
     /// number of detekt rules plus its index).
     dispatch: DispatchTable,
+    // A named bucket includes the unrestricted visitors, in registration order.
+    named_calls: crate::sem::fx::FxMap<&'static [u8], Vec<u16>>,
     /// The same for Gradle scripts (lint checks only; stored as check indices).
     gradle_dispatch: DispatchTable,
     /// Active detekt rules.
@@ -1322,12 +1324,24 @@ impl Engine {
         let any_tok_rule = tok_dispatch.iter().any(|d| !d.is_empty()) || !gap_rules.is_empty();
         let check_own: Vec<bool> = registry.checks.iter().map(|c| !c.issues().is_empty() && c.issues().iter().all(|m| m.origin == Origin::Greenlight)).collect();
         let skipped = crate::skipped::Skipped::new(&cfg.root);
+        // Split only the simple-name checks out of the general call bucket.
+        // Keeping a merged list per name preserves visitor and fact ordering.
+        let calls = &mut dispatch[K::Call as usize];
+        let name_of = |slot: u16| (slot as usize).checked_sub(kt_count).and_then(|i| registry.checks[i].call_name());
+        let mut named_calls = crate::sem::fx::FxMap::default();
+        for name in calls.iter().copied().filter_map(name_of) {
+            named_calls.entry(name).or_insert_with(|| {
+                calls.iter().copied().filter(|&slot| name_of(slot).is_none_or(|n| n == name)).collect()
+            });
+        }
+        calls.retain(|&slot| name_of(slot).is_none());
         let mut engine = Engine {
             cfg,
             registry,
             metas,
             states,
             dispatch: DispatchTable::from_vecs(dispatch),
+            named_calls,
             gradle_dispatch: DispatchTable::from_vecs(gradle_dispatch),
             kt_active,
             sem_active,
@@ -1956,7 +1970,10 @@ impl Engine {
                 } && in_target;
                 if take {
                     batch.push((next_id.fetch_add(1, Ordering::Relaxed), SourceFile { rel, kind }));
-                    if batch.len() == BATCH {
+                    // A single package can contain most of a module's Kotlin.
+                    // Share that work early, without making the many tiny resource
+                    // entries acquire the queue lock as often.
+                    if batch.len() == BATCH || (kind == FileKind::Kotlin && batch.len() >= 4) {
                         found.push(Task::Files(std::mem::take(&mut batch)));
                     }
                 }
@@ -3398,7 +3415,12 @@ impl<'e> Worker<'e> {
                     }
                 }
                 for (n, &kind) in kinds.iter().enumerate() {
-                    let wanted = e.dispatch.get(kind as usize);
+                    let mut wanted = e.dispatch.get(kind as usize);
+                    if kind == K::Call && lint_kt && !e.named_calls.is_empty() {
+                        if let Some(bucket) = crate::rules::psi::callee_name(&kf, n as u32).and_then(|name| e.named_calls.get(name)) {
+                            wanted = bucket;
+                        }
+                    }
                     for &slot in wanted {
                         let slot = slot as usize;
                         if slot < kt_count {
@@ -4261,6 +4283,30 @@ pub(crate) fn fact_suppressed(ignore: &[u8], meta: &RuleMeta) -> bool {
 mod tests {
     use super::*;
     use crate::rules::Severity;
+
+    #[test]
+    fn named_call_buckets_preserve_the_general_visitors_and_registration_order() {
+        let mut cfg = Config::new(std::path::PathBuf::from("."));
+        cfg.only = ["GetInstance", "DeletedProvider", "ShowToast"].map(String::from).to_vec();
+        let engine = Engine::new(cfg);
+        let generic = engine.dispatch.get(K::Call as usize);
+        let bucket = &engine.named_calls[b"getInstance".as_slice()];
+        let mut names = Vec::new();
+        let mut unrestricted = Vec::new();
+        for &slot in bucket {
+            let name = (slot as usize).checked_sub(engine.registry.kt.len())
+                .and_then(|i| engine.registry.checks[i].call_name());
+            if let Some(name) = name {
+                names.push(name);
+            } else {
+                unrestricted.push(slot);
+            }
+        }
+        assert_eq!(names, [b"getInstance", b"getInstance"]);
+        assert!(!generic.is_empty());
+        assert_eq!(unrestricted, generic);
+        assert!(bucket.windows(2).all(|slots| slots[0] < slots[1]));
+    }
 
     /// What `@Suppress` names turn off an own rule: its id, `greenlight:Id`, its set, `set:Id`,
     /// `all`; nothing loose (`detekt:Id`, another case, a prefix).

@@ -3,16 +3,23 @@ name: IntelliJ Plugin
 on:
   pull_request:
     paths:
+      - 'Cargo.toml'
       - 'editors/intellij/**'
       - '.github/workflows/intellij-plugin.yml'
   push:
     branches: [main]
     paths:
+      - 'Cargo.toml'
       - 'editors/intellij/**'
       - '.github/workflows/intellij-plugin.yml'
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the signed archive to an existing Marketplace listing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,7 +53,7 @@ jobs:
           retention-days: 14
 
   publish-plugin:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: build-plugin
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -60,12 +67,41 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Publish to JetBrains Marketplace
+      - name: Sign and verify the distribution
+        id: sign
         env:
-          JETBRAINS_MARKETPLACE_TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
+          PUBLISH: ${{ inputs.publish || false }}
+          JETBRAINS_CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
+          JETBRAINS_PRIVATE_KEY: ${{ secrets.JETBRAINS_PRIVATE_KEY }}
+          JETBRAINS_PRIVATE_KEY_PASSWORD: ${{ secrets.JETBRAINS_PRIVATE_KEY_PASSWORD }}
         run: |
-          if [ -z "$JETBRAINS_MARKETPLACE_TOKEN" ]; then
-            echo "JETBRAINS_MARKETPLACE_TOKEN is not set; skipping Marketplace upload. Download the greenlight-intellij-plugin artifact for initial manual upload at https://plugins.jetbrains.com/plugin/add."
+          set -euo pipefail
+          if [[ -z "$JETBRAINS_CERTIFICATE_CHAIN" || -z "$JETBRAINS_PRIVATE_KEY" ]]; then
+            echo "::warning::JetBrains signing is not configured. No Marketplace upload."
+            if [[ "$PUBLISH" == true ]]; then exit 1; fi
             exit 0
           fi
-          ./gradlew publishPlugin --stacktrace
+          ./distribute.sh verifyPluginSignature
+          test -s build/distributions/*-signed.zip
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.sign.outputs.signed == 'true'
+        with:
+          name: greenlight-intellij-signed
+          path: editors/intellij/build/distributions/*-signed.zip
+          if-no-files-found: error
+      - name: Publish to JetBrains Marketplace
+        if: steps.sign.outputs.signed == 'true' && (github.event_name == 'release' || inputs.publish)
+        env:
+          JETBRAINS_CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
+          JETBRAINS_PRIVATE_KEY: ${{ secrets.JETBRAINS_PRIVATE_KEY }}
+          JETBRAINS_PRIVATE_KEY_PASSWORD: ${{ secrets.JETBRAINS_PRIVATE_KEY_PASSWORD }}
+          JETBRAINS_MARKETPLACE_TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
+          PUBLISH: ${{ inputs.publish || false }}
+        run: |
+          if [ -z "$JETBRAINS_MARKETPLACE_TOKEN" ]; then
+            echo "::warning::Set JETBRAINS_MARKETPLACE_TOKEN after the initial manual upload at https://plugins.jetbrains.com/plugin/add."
+            if [[ "$PUBLISH" == true ]]; then exit 1; fi
+            exit 0
+          fi
+          ./distribute.sh publishPlugin

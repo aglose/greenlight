@@ -16,7 +16,8 @@ rule-sources-off = []                    # rule ids greenlight leaves to detekt
 
 greenlight reads each module's `.kt` sources (v0.2.4: `discover`, `index`), finds its providers and
 rules for both API generations (2.x `dev.detekt.api`, 1.x `io.gitlab.arturbosch.detekt.api`),
-lowers them to an IR, admits or refuses each rule whole, and runs every admitted, configured-on
+lowers them to an IR, admits or refuses each rule whole, compiles the module to bytecode,
+and runs every admitted, configured-on
 rule in-process over a view of greenlight's tree that is exact with the Kotlin compiler's PSI.
 Each finding carries detekt's line, column, message and baseline signature.
 
@@ -57,7 +58,7 @@ JVM.
 | `ir.rs` | P-lower | arena IR, complete for the language subset; changes by section 11 only |
 | `lower.rs`, `admit.rs`, `load.rs` | P-lower | lowering, admission (`LANGUAGE` rows), per-run loading |
 | `allow.rs` | P-eval | the one builtin `Table`, `Row`, `Args`, `BuiltinFn`, `Host`, `BuiltinClass`, `HostClass`, `LangRow`, `tables()` |
-| `value.rs`, `eval.rs` | P-eval | values (`KStr`, collections, closures, `Unwind`), `Interp`, `RuleVisitor` |
+| `bytecode.rs`, `value.rs`, `eval.rs` | P-eval | values (`KStr`, collections, closures, `Unwind`), `Interp`, `RuleVisitor` |
 | `stdlib/**` | P-stdlib | Kotlin stdlib / JDK rows (`stdlib::register`) |
 | `psi/**` | P-psi | `PsiView`, `Utf16Map`, classes, tokens, members, walker, `dump --psi-members`; `gen.rs` generated |
 | `detekt/**`, `run.rs` | P-detekt | detekt API shim (both generations), engine integration |
@@ -82,7 +83,7 @@ Every rulesrc submodule may carry `#![allow(dead_code)]` while its package is in
                                               rule's merged config -> cfg.rule_source_configs
   engine worker, per file                     SourceRule::file(f, sink)  (.kt and .kts)
     psi::view_for(f, gen)                     PsiView, cached per thread; skip if has_errors()
-    eval::Interp::new(program, gen, Some(FileCx))
+    eval::Interp::compiled(program, gen, Some(FileCx), module.code.clone())
     Interp::instantiate(entry, config)        fresh instance per file (detekt's semantics)
     detekt::run_rule(interp, rule)            preVisit / visit (psi::visit::accept) / postVisit
     Interp::shared_check()                    a global/object/enum changed: stop; read one that could
@@ -131,6 +132,22 @@ lambdas, callable references, `If`, `When` (subject, guards), `For`, `While` / `
 elvis, `!!`, `is`, `as` / `as?`, index. `Body::Refused(RefusalId)` marks what lowering refused.
 `RuleEntry { class, factory, visits: [(VisitMethod, FunId)], hooks: [(FileHook, FunId)] }` is what
 admission hands to P-detekt. `try` / `catch` has no node: it is refused (`try-catch`).
+
+### Module bytecode
+
+After admission, `load.rs` builds one immutable instruction stream and an entry offset for
+each expression in `bytecode.rs`. All workers share the code. Each rule still gets fresh
+state for each Kotlin file. Literals, variables, operators, branches, returns and throws use
+accumulator instructions. Short-circuit and Elvis branches skip unused operands. Blocks
+and tail branches jump to an existing entry, so nested expressions sharing a child do not
+duplicate its instructions. Native instructions retain the immutable operands of calls,
+property access, loops and other complex operations in the lowered program. Their nested
+expressions run through the same evaluator.
+
+The evaluator charges one step per source expression and preserves the source position of
+a stop. Refused constructs remain unreachable when their branch is skipped. Bytecode is
+private to the running process. There is no generated JVM class, persistent format or new
+permission to run code outside the builtin table.
 
 ### 4.4 Values (`value.rs`)
 
@@ -220,7 +237,7 @@ another issue id is a stop.
 
 ### 4.10 Loading (`load.rs`, `lower.rs`, `admit.rs`)
 
-`load(root, dirs) -> Loaded { inventory, modules: [LoadedModule { lowered, sets: [SetLoad {
+`load(root, dirs) -> Loaded { inventory, modules: [LoadedModule { lowered, code, sets: [SetLoad {
 provider, rules: [RuleLoad { admission, entry }] }] }] }`, indexed like the inventory
 (`Loaded::rule(m, s, r)`). `lower(gen, &ModuleIndex) -> Lowered { program, class_ids }`.
 `admit_rule(p, table, class, gen) -> (Admission, Option<RuleEntry>)`, `admit_provider`,

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;adv_receivers&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="adv_receivers"/>
+    </issue>
+
+    <issue
+        id="LifecycleCurrentStateInComposition"
+        severity="Error"
+        message="Lifecycle.currentState should not be called within composition"
+        category="Correctness"
+        priority="3"
+        summary="Lifecycle.currentState should not be called within composition"
+        explanation="Calling Lifecycle.currentState within composition will not observe changes to the Lifecycle, so changes might not be reflected within the composition. Instead you should use lifecycle.currentStateAsState() to observe changes to the Lifecycle, and recompose when it changes."
+        errorLine1="    println(life.currentState)"
+        errorLine2="                 ~~~~~~~~~~~~">
+        <location
+            file="src/test/Probe.kt"
+            line="7"
+            column="18"/>
+    </issue>
+
+</issues>

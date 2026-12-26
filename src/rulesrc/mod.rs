@@ -35,6 +35,7 @@
 
 pub mod admit;
 pub mod allow;
+mod bytecode;
 pub mod detekt;
 pub mod discover;
 pub mod eval;

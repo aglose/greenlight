@@ -1,0 +1,50 @@
+name: HomeSafe source checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homesafe-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  homesafe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check benchmark and scorecard guards
+        run: |
+          python3 -m unittest discover -s bench/homesafe
+          python3 -m unittest discover -s tools/ci -p 'test_scorecard.py'
+      - name: Build candidate
+        run: cargo build --locked --release
+      - name: Install HomeSafe's pinned baseline
+        env:
+          GREENLIGHT_VERSION: v0.5.1
+          GREENLIGHT_INSTALL_DIR: ${{ runner.temp }}/base
+        run: sh scripts/install.sh
+      - uses: actions/checkout@v7
+        with:
+          repository: codeAbode87/HomeSafe
+          ref: 2412bc57bea5c43778374ce0bf86f9de798adc23
+          fetch-depth: 7
+          path: homesafe
+          persist-credentials: false
+      - name: Require 20% less time on each PR with identical diagnostics
+        shell: bash
+        run: |
+          python3 bench/homesafe/check.py --repo homesafe --base "$RUNNER_TEMP/base/greenlight" \
+            --candidate target/release/greenlight --json timings.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: homesafe-timings
+          path: timings.json
+          if-no-files-found: warn

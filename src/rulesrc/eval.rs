@@ -60,10 +60,12 @@
 #![allow(dead_code)]
 
 use super::admit;
+use super::bytecode::{Code, Op};
+use std::sync::Arc;
 use super::allow::{Args, BuiltinClass, Host, HostClass, MemberKind, Owner, Row, RowId, RowStatus, Table};
 use super::detekt::analysis::{KaParamSymbolVal, KaSymbolVal};
 use super::ir::{
-    Arg, AugMode, BinOp, Binding, Body, Callee, ClassId, ClassKind, ClassRef, Expr, ExprId, Factory, FunId, FunKind, GlobalId, InitStep, LValue, Lit, LoopRef, Param, Pos, Program, Recv, RecvSlot, RefTarget, ReturnTarget, RuleEntry, SuperRef, Sym, TemplatePart, ThisRef, Ty, UnOp, When, WhenCond,
+    Arg, AugMode, BinOp, Binding, Body, Callee, ClassId, ClassKind, ClassRef, Expr, ExprId, Factory, FunId, FunKind, GlobalId, InitStep, LValue, Lit, LoopRef, Param, Pos, Program, Recv, RecvSlot, RefTarget, RuleEntry, SuperRef, Sym, TemplatePart, ThisRef, Ty, UnOp, When, WhenCond,
 };
 use super::psi::{visit, FileCx, PsiId, VisitMethod, VisitorHost};
 use super::shared::{self, Root, Snapshot};
@@ -127,6 +129,7 @@ enum Place {
 /// The evaluator of one rule instance on one file (or on no file, for the inventory).
 pub struct Interp<'a> {
     pub program: &'a Program,
+    code: Arc<Code>,
     pub table: &'static Table,
     gen: ApiGen,
     file: Option<FileCx<'a>>,
@@ -186,9 +189,14 @@ pub struct SharedCheck {
 
 impl<'a> Interp<'a> {
     pub fn new(program: &'a Program, gen: ApiGen, file: Option<FileCx<'a>>) -> Interp<'a> {
+        Self::compiled(program, gen, file, Arc::new(Code::compile(program)))
+    }
+
+    pub(super) fn compiled(program: &'a Program, gen: ApiGen, file: Option<FileCx<'a>>, code: Arc<Code>) -> Interp<'a> {
         let (g, c) = (program.globals.len(), program.classes.len());
         Interp {
             program,
+            code,
             table: Table::global(),
             gen,
             file,
@@ -1569,40 +1577,114 @@ impl<'a> Interp<'a> {
     // Expressions
     // -----------------------------------------------------------------------------------------
 
-    fn eval(&mut self, env: &Env, e: ExprId) -> Res<Value> {
-        self.steps += 1;
-        let p = self.program;
-        let Some(node) = p.exprs.get(e as usize) else { return Err(self.stop(Stop::unsupported("no such expression"))) };
-        self.pos = node.pos;
-        if self.steps > self.budgets.steps {
-            return Err(self.stop(Stop::new(StopKind::Budget(Budget::Steps), "")));
-        }
-        if let Some(c) = admit::construct_of(p, &node.expr) {
-            if !admit::construct_verified(c) {
-                return Err(self.stop(Stop::unsupported(format!("{c:?} is not a verified language construct"))));
+    fn eval(&mut self, env: &Env, mut e: ExprId) -> Res<Value> {
+        // Charge per source expression, including tail jumps, never per instruction.
+        // Position changes only at the points where Kotlin would evaluate a new operand.
+        'entry: loop {
+            self.steps += 1;
+            let Some(&start) = self.code.entries.get(e as usize) else {
+                return Err(self.stop(Stop::unsupported("no such expression")));
+            };
+            let at = self.program.pos(e);
+            self.pos = at;
+            if self.steps > self.budgets.steps {
+                return Err(self.stop(Stop::new(StopKind::Budget(Budget::Steps), "")));
+            }
+            let mut pc = start;
+            let mut acc = None;
+            loop {
+                let op = self.code.ops[pc];
+                pc += 1;
+                match op {
+                    Op::Eval(child) => {
+                        // Drop the previous statement's temporaries before continuing.
+                        drop(acc.take());
+                        acc = Some(self.eval(env, child)?);
+                    }
+                    Op::Jump(next) => {
+                        e = next;
+                        continue 'entry;
+                    }
+                    Op::Branch(_, _) | Op::ShortCircuit(_) | Op::Boolean => {
+                        let Some(Value::Bool(b)) = acc else {
+                            return Err(self.stop(Stop::unsupported("a condition that is not a Boolean")));
+                        };
+                        match op {
+                            Op::Branch(then, els) => {
+                                let Some(next) = (if b { Some(then) } else { els }) else { return Ok(Value::Unit) };
+                                e = next;
+                                continue 'entry;
+                            }
+                            Op::ShortCircuit(and) if b == and => continue,
+                            _ => return Ok(Value::Bool(b)),
+                        }
+                    }
+                    Op::Coalesce(rhs) => {
+                        let v = acc.unwrap();
+                        if !v.is_null() { return Ok(v); }
+                        e = rhs;
+                        continue 'entry;
+                    }
+                    Op::Const(lit) => return Ok(match lit {
+                        Lit::Int(i) => Value::Int(i),
+                        Lit::Long(l) => Value::Long(l),
+                        Lit::Double(d) => Value::Double(d),
+                        Lit::Bool(b) => Value::Bool(b),
+                        Lit::Char(c) => Value::Char(c),
+                        Lit::Str(s) => Value::Str(self.kstr(s)),
+                        Lit::Null => Value::Null,
+                        Lit::Unit => Value::Unit,
+                    }),
+                    Op::Load(v) => return self.read_local(env, v.depth, v.slot),
+                    Op::This(t) => return self.this_val(env, t),
+                    Op::Closure(f) => return Ok(self.closure(env, f)),
+                    Op::Declare(slot) => {
+                        self.declare(env, slot, acc.unwrap_or(UNINIT))?;
+                        return Ok(Value::Unit);
+                    }
+                    Op::Binary(op, right) => {
+                        let b = self.eval(env, right)?;
+                        self.pos = at;
+                        return self.binop(op, acc.unwrap(), b);
+                    }
+                    Op::Unary(op) => {
+                        self.pos = at;
+                        return self.unop(op, acc.unwrap());
+                    }
+                    Op::NotNull => {
+                        let v = acc.unwrap();
+                        if !v.is_null() { return Ok(v); }
+                        self.pos = at;
+                        return Err(self.stop(Stop::exception("NullPointerException", "!! on null")));
+                    }
+                    Op::Is(ty, negated) => {
+                        self.pos = at;
+                        return Ok(Value::Bool(self.is_check(&acc.unwrap(), &ty)? != negated));
+                    }
+                    Op::Cast(ty, safe) => {
+                        self.pos = at;
+                        return self.eval_as(acc.unwrap(), &ty, safe);
+                    }
+                    Op::Return(f) => {
+                        self.pos = at;
+                        let frame = self.fun_frame(env, f)?;
+                        return Err(Unwind::Return { frame, value: acc.unwrap_or(Value::Unit) });
+                    }
+                    Op::Throw => {
+                        self.pos = at;
+                        return Err(self.throw_stop(&acc.unwrap()));
+                    }
+                    Op::Refuse(c) => return Err(self.stop(Stop::unsupported(format!("{c:?} is not a verified language construct")))),
+                    Op::Native => return self.native(env, e),
+                }
             }
         }
+    }
+
+    fn native(&mut self, env: &Env, e: ExprId) -> Res<Value> {
+        let node = &self.program.exprs[e as usize];
         match &node.expr {
-            Expr::Lit(l) => Ok(match l {
-                Lit::Int(i) => Value::Int(*i),
-                Lit::Long(l) => Value::Long(*l),
-                Lit::Double(d) => Value::Double(*d),
-                Lit::Bool(b) => Value::Bool(*b),
-                Lit::Char(c) => Value::Char(*c),
-                Lit::Str(s) => Value::Str(self.kstr(*s)),
-                Lit::Null => Value::Null,
-                Lit::Unit => Value::Unit,
-            }),
             Expr::Template(parts) => self.eval_template(env, parts),
-            Expr::Local(v) => self.read_local(env, v.depth, v.slot),
-            Expr::Let { slot, init, delegated: _ } => {
-                let v = match init {
-                    Some(i) => self.eval(env, *i)?,
-                    None => UNINIT,
-                };
-                self.declare(env, *slot, v)?;
-                Ok(Value::Unit)
-            }
             Expr::DelegatedLocal(v) => {
                 let d = self.read_local(env, v.depth, v.slot)?;
                 self.delegate_get(&d, Value::Null, "")
@@ -1626,7 +1708,6 @@ impl<'a> Interp<'a> {
             }
             Expr::AugAssign { target, op, value, mode } => self.eval_aug(env, node.pos, target, *op, *value, *mode),
             Expr::IncDec { target, delta, prefix } => self.eval_incdec(env, node.pos, target, *delta, *prefix),
-            Expr::This(t) => self.this_val(env, *t),
             Expr::Field { this, field } => {
                 let o = self.this_obj(env, *this)?;
                 self.read_field(&o, *field)
@@ -1643,24 +1724,7 @@ impl<'a> Interp<'a> {
             }
             Expr::Constant(row) => self.call_row(*row, None, Vec::new(), &[]),
             Expr::Call { callee, recv, safe, args, type_args } => self.eval_call(env, node.pos, callee, recv, *safe, args, type_args),
-            Expr::Lambda(f) => Ok(self.closure(env, *f)),
             Expr::CallableRef(t) => self.callable_ref(env, t),
-            Expr::Block(items) => {
-                let mut v = Value::Unit;
-                for x in items.iter() {
-                    v = self.eval(env, *x)?;
-                }
-                Ok(v)
-            }
-            Expr::If { cond, then, els } => {
-                if self.eval_bool(env, *cond)? {
-                    self.eval(env, *then)
-                } else if let Some(x) = els {
-                    self.eval(env, *x)
-                } else {
-                    Ok(Value::Unit)
-                }
-            }
             Expr::When(w) => self.eval_when(env, w),
             Expr::For { binding, iter, body, id } => self.eval_for(env, binding, *iter, *body, *id),
             Expr::While { cond, body, do_while, id } => self.eval_while(env, *cond, *body, *do_while, *id),
@@ -1672,65 +1736,6 @@ impl<'a> Interp<'a> {
                 let frame = self.loop_frame(env, *l)?;
                 Err(Unwind::Continue { frame, id: l.id })
             }
-            Expr::Return { target, value } => {
-                let v = match value {
-                    Some(x) => self.eval(env, *x)?,
-                    None => Value::Unit,
-                };
-                let (ReturnTarget::Fun(f) | ReturnTarget::Lambda(f)) = *target;
-                self.pos = node.pos;
-                let frame = self.fun_frame(env, f)?;
-                Err(Unwind::Return { frame, value: v })
-            }
-            Expr::Throw(x) => {
-                let v = self.eval(env, *x)?;
-                self.pos = node.pos;
-                Err(self.throw_stop(&v))
-            }
-            Expr::Binary { op, l, r } => {
-                let a = self.eval(env, *l)?;
-                let b = self.eval(env, *r)?;
-                self.pos = node.pos;
-                self.binop(*op, a, b)
-            }
-            Expr::Logic { and, l, r } => {
-                let a = self.eval_bool(env, *l)?;
-                if a != *and {
-                    return Ok(Value::Bool(a));
-                }
-                Ok(Value::Bool(self.eval_bool(env, *r)?))
-            }
-            Expr::Unary { op, e } => {
-                let v = self.eval(env, *e)?;
-                self.pos = node.pos;
-                self.unop(*op, v)
-            }
-            Expr::Elvis { l, r } => {
-                let v = self.eval(env, *l)?;
-                if v.is_null() {
-                    self.eval(env, *r)
-                } else {
-                    Ok(v)
-                }
-            }
-            Expr::NotNull(x) => {
-                let v = self.eval(env, *x)?;
-                if v.is_null() {
-                    self.pos = node.pos;
-                    return Err(self.stop(Stop::exception("NullPointerException", "!! on null")));
-                }
-                Ok(v)
-            }
-            Expr::Is { e, ty, negated } => {
-                let v = self.eval(env, *e)?;
-                self.pos = node.pos;
-                Ok(Value::Bool(self.is_check(&v, ty)? != *negated))
-            }
-            Expr::As { e, ty, safe } => {
-                let v = self.eval(env, *e)?;
-                self.pos = node.pos;
-                self.eval_as(v, ty, *safe)
-            }
             Expr::Index { recv, index } => {
                 let r = self.eval(env, *recv)?;
                 let mut idx = Vec::with_capacity(index.len());
@@ -1740,6 +1745,7 @@ impl<'a> Interp<'a> {
                 self.pos = node.pos;
                 self.index_get(r, idx)
             }
+            _ => unreachable!("the bytecode compiler emits native operations only for runtime helpers"),
         }
     }
 

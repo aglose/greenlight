@@ -128,8 +128,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"TODO")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"TODO") {
+        if callee_name(f, n) != self.call_name() {
             return;
         }
         if let Some(at) = todo_call(f, n) {

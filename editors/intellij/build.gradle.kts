@@ -4,7 +4,9 @@ plugins {
 }
 
 group = "dev.greenlight"
-version = "0.6.3"
+// The plugin is released with the CLI. A release must never republish an old plugin version.
+version = providers.fileContents(layout.projectDirectory.file("../../Cargo.toml")).asText.get()
+    .lineSequence().first { it.startsWith("version = ") }.substringAfter('"').substringBefore('"')
 
 repositories {
     mavenCentral()
@@ -33,13 +35,28 @@ intellijPlatform {
         }
         changeNotes = """
             <ul>
-                <li>0.6.3: Initial JetBrains Marketplace-ready release for Android Studio, IntelliJ IDEA Community, and IntelliJ IDEA Ultimate.</li>
+                <li>Greenlight ${project.version} for Android Studio, IntelliJ IDEA Community, and IntelliJ IDEA Ultimate.</li>
                 <li>Runs <code>greenlight check</code> on active Kotlin and XML files with unified <code>greenlight fix --all</code> quick fixes.</li>
             </ul>
         """.trimIndent()
     }
 
+    signing {
+        certificateChainFile = layout.file(providers.environmentVariable("JETBRAINS_CERTIFICATE_FILE").map { file(it) })
+        privateKeyFile = layout.file(providers.environmentVariable("JETBRAINS_KEY_FILE").map { file(it) })
+        password = providers.environmentVariable("JETBRAINS_PRIVATE_KEY_PASSWORD")
+    }
+
     publishing {
         token = providers.environmentVariable("JETBRAINS_MARKETPLACE_TOKEN")
     }
+}
+
+// The platform plugin passes a file path without a producer dependency.
+// On a clean build Gradle can otherwise skip verification before signing.
+tasks.named("verifyPluginSignature") {
+    dependsOn("signPlugin")
+}
+tasks.named("publishPlugin") {
+    dependsOn("verifyPluginSignature")
 }

@@ -92,8 +92,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"getSystemService")
+    }
+
     fn node(&self, f: &KtFile, call: u32, out: &mut Sink) {
-        if callee_name(f, call) != Some(b"getSystemService") {
+        if callee_name(f, call) != self.call_name() {
             return;
         }
         let args = call_args(f, call);

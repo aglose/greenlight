@@ -95,8 +95,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"getInstance")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"getInstance") {
+        if callee_name(f, n) != self.call_name() {
             return;
         }
         let Some(q) = f.tree.parent_of(n) else { return };

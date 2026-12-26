@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 (./gradlew lint)">
+
+    <issue
+        id="HighAppVersionCode"
+        severity="Error"
+        message="The &apos;versionCode&apos; is very high and close to the max allowed value"
+        category="Correctness"
+        priority="8"
+        summary="VersionCode too high"
+        explanation="The declared `versionCode` is an Integer. Ensure that the version number is not close to the limit. It is recommended to monotonically increase this number each minor or major release of the app. Note that updating an app with a versionCode over `Integer.MAX_VALUE` is not possible."
+        url="https://developer.android.com/studio/publish/versioning.html"
+        urls="https://developer.android.com/studio/publish/versioning.html"
+        errorLine1="        versionCode = 2000000000"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="8"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="OldTargetApi"
+        severity="Warning"
+        message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details."
+        category="Correctness"
+        priority="6"
+        summary="Target SDK attribute is not targeting latest version"
+        explanation="When your application or sdk runs on a version of Android that is more recent than your `targetSdk` specifies that it has been tested with, various compatibility modes kick in. This ensures that your application continues to work, but it may look out of place. For example, if the `targetSdk` is less than 14, your app may get an option button in the UI.&#xA;&#xA;To fix this issue, set the `targetSdk` to the highest available value. Then test your app to make sure everything works correctly. You may want to consult the compatibility notes to see what changes apply to each version you are adding support for: https://developer.android.com/reference/android/os/Build.VERSION_CODES.html as well as following this guide:&#xA;https://developer.android.com/distribute/best-practices/develop/target-sdk.html"
+        url="https://developer.android.com/distribute/best-practices/develop/target-sdk.html"
+        urls="https://developer.android.com/distribute/best-practices/develop/target-sdk.html,https://developer.android.com/reference/android/os/Build.VERSION_CODES.html"
+        errorLine1="        targetSdk = 35"
+        errorLine2="        ~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="7"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="GradleDynamicVersion"
+        severity="Warning"
+        message="Avoid using + in version numbers; can lead to unpredictable and unrepeatable builds (com.example:floating:1.+)"
+        category="Correctness"
+        priority="4"
+        summary="Gradle Dynamic Version"
+        explanation="Using `+` in dependencies lets you automatically pick up the latest available version rather than a specific, named version. However, this is not recommended; your builds are not repeatable; you may have tested with a slightly different version than what the build server used. (Using a dynamic version as the major version number is more problematic than using it in the minor version position.)"
+        errorLine1="    probeImplementation(&quot;com.example:floating:1.+&quot;)"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="20"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="GradlePath"
+        severity="Warning"
+        message="Avoid using absolute paths in .gradle files"
+        category="Correctness"
+        priority="4"
+        summary="Gradle Path Issues"
+        explanation="Gradle build scripts are meant to be cross platform, so file paths use Unix-style path separators (a forward slash) rather than Windows path separators (a backslash). Similarly, to keep projects portable and repeatable, avoid using absolute paths on the system; keep files within the project instead. To share code between projects, consider creating an android-library and an AAR dependency"
+        errorLine1="    probeImplementation(files(&quot;/absolute.jar&quot;))"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="23"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="AnnotationProcessorOnCompilePath"
+        severity="Warning"
+        message="Add annotation processor to processor path using `probeAnnotationProcessor` instead of `probeImplementation`"
+        category="Performance"
+        priority="8"
+        summary="Annotation Processor on Compile Classpath"
+        explanation="This dependency is identified as an annotation processor. Consider adding it to the processor path using `annotationProcessor` instead of including it to the compile path."
+        errorLine1="    probeImplementation(&quot;com.google.dagger:dagger-compiler:2.0&quot;)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="app/build.gradle.kts"
+            line="25"
+            column="5"/>
+    </issue>
+
+
+</issues>

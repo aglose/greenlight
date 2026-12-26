@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;adv_receivers&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="adv_receivers"/>
+    </issue>
+
+    <issue
+        id="IdleBatteryChargingConstraints"
+        severity="Warning"
+        message="Constraints may not be met for some devices"
+        category="Correctness"
+        priority="5"
+        summary="Constraints may not be met for some devices"
+        explanation="Some devices are never considered charging and idle at the same time.&#xA;Consider removing one of these constraints."
+        errorLine1="    Real().setRequiresDeviceIdle(true).setRequiresCharging(true).build()"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/test/Probe.kt"
+            line="9"
+            column="5"/>
+    </issue>
+
+</issues>

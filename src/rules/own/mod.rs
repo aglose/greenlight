@@ -111,6 +111,7 @@ pub const HEURISTIC_SEVERITY: Severity = Severity::Info;
 // incremental build recompile all of them.
 pub mod algorithms {
     pub mod count_for_existence;
+    pub mod distinct_before_sort;
     pub mod duplicate_map_probe;
     pub mod filter_then_any_none;
     pub mod filter_then_count;
@@ -125,6 +126,7 @@ pub mod algorithms {
     pub mod repeated_list_append;
     pub mod sorted_cardinality;
     pub mod sorted_endpoint_selection;
+    pub mod split_for_one_part;
 }
 pub mod collections {
     pub mod builder_snapshot_for_length;
@@ -165,6 +167,7 @@ pub mod leaks {
     pub mod registered_never_unregistered;
     pub mod try_finally_close_to_use;
     pub mod unclosed_files_stream;
+    pub mod unclosed_owned_read;
 }
 
 // The list of rules: `set { rule_module, ... }`. Adding a rule is its file under `own/<set>/`, its
@@ -189,6 +192,7 @@ macro_rules! own_rules {
 own_rules! {
     algorithms {
         count_for_existence,
+        distinct_before_sort,
         duplicate_map_probe,
         filter_then_any_none,
         filter_then_count,
@@ -203,6 +207,7 @@ own_rules! {
         repeated_list_append,
         sorted_cardinality,
         sorted_endpoint_selection,
+        split_for_one_part,
     }
     collections {
         builder_snapshot_for_length,
@@ -243,6 +248,7 @@ own_rules! {
         registered_never_unregistered,
         try_finally_close_to_use,
         unclosed_files_stream,
+        unclosed_owned_read,
     }
 }
 

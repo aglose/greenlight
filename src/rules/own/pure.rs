@@ -1,5 +1,5 @@
 //! Shared deterministic analysis helpers for own rules:
-//! - syntax helpers (`unparen`, `arg_count`, `single_arg`, `is_plain_string`)
+//! - syntax helpers (`unparen`, `dot_call`, `chained_call`, `arg_count`, `single_arg`, `is_plain_string`)
 //! - stable value references (`StableTarget`, `stable_target`, `is_assigned_in`)
 //! - evaluation-order effect checks (`no_effect_before`, `is_effect_free_expr`)
 //! - collection allocation & mutation checks (`is_fresh_collection`, `has_no_map_mutation`)
@@ -20,6 +20,23 @@ pub fn unparen(f: &KtFile, mut n: u32) -> u32 {
         }
     }
     n
+}
+
+/// The receiver and call of `receiver.call(…)`, excluding safe calls and explicit type arguments.
+pub fn dot_call(f: &KtFile, expr: u32) -> Option<(u32, u32)> {
+    if f.tree.k(expr) != K::DotQualified {
+        return None;
+    }
+    let (recv, call) = qualified_parts(f, expr)?;
+    (f.tree.k(call) == K::Call && f.tree.child(call, K::TypeArgumentList).is_none()).then_some((recv, call))
+}
+
+/// Given `first` in `receiver.first(…).second(…)`, return `receiver` and the `second` call.
+pub fn chained_call(f: &KtFile, first: u32) -> Option<(u32, u32)> {
+    let inner = f.tree.parent_of(first)?;
+    let (recv, call) = dot_call(f, inner)?;
+    let (left, second) = dot_call(f, f.tree.parent_of(inner)?)?;
+    (call == first && left == inner).then_some((recv, second))
 }
 
 /// How many arguments a call passes (value arguments plus trailing lambda).

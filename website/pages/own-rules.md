@@ -6,10 +6,10 @@ title: greenlight's Own Rules
 
 # greenlight's Own Rules
 
-<p class="lead">49 high-signal rules no upstream tool ships — targeting memory &amp; resource leaks, unnecessary collection allocations, algorithmic traps, and Jetpack Compose recomposition bugs — with <strong>18 safe autofixes</strong> and a native <strong>12-phase Compose stability inference</strong> engine.</p>
+<p class="lead">52 high-signal rules no upstream tool ships — targeting memory &amp; resource leaks, unnecessary collection allocations, algorithmic traps, and Jetpack Compose recomposition bugs — with <strong>18 safe autofixes</strong> and a native <strong>12-phase Compose stability inference</strong> engine.</p>
 
 <div class="pills">
-<span class="pill">49 rules across 4 sets</span>
+<span class="pill">52 rules across 4 sets</span>
 <span class="pill">18 safe autofixes</span>
 <span class="pill">Opt-in by default</span>
 <span class="pill">12-phase Compose stability</span>
@@ -87,11 +87,12 @@ Backed by `rules::own::stability`, greenlight's native port of Jetpack Compose's
 
 ---
 
-## `algorithms` (15 rules)
+## `algorithms` (17 rules)
 
 | Rule | State | Fix | What it finds |
 |---|---|---|---|
 | `CountForExistence` | on with set | suggested | `count { … } > 0` / `== 0` scans every element instead of `any` / `none` |
+| `DistinctBeforeSort` | on with set | none | Sort the insertion-ordered result of `toMutableSet()` directly to skip the list made by `distinct()` |
 | `DuplicateMapProbe` | heuristic | none | `if (m.containsKey(k)) … m[k]` hashes the same key twice on non-null value maps |
 | `FilterThenAnyNone` | on with set | **safe** | `filter { … }.isNotEmpty()` / `.isEmpty()` allocates a list instead of `any` / `none` |
 | `FilterThenCount` | on with set | **safe** | `filter { … }.size` / `.count()` allocates a list instead of `count { … }` |
@@ -106,6 +107,7 @@ Backed by `rules::own::stability`, greenlight's native port of Jetpack Compose's
 | `RepeatedListAppend` | heuristic | none | `List` or `String` rebuilt from itself plus one element in a loop |
 | `SortedCardinality` | on with set | **safe** | `sorted().size` / `.count()` / `.isEmpty()` sorts only to check cardinality |
 | `SortedEndpointSelection` | on with set | **safe** | Sorting to take one element → `minBy`/`maxBy`/`min`/`max` |
+| `SplitForOnePart` | on with set | none | Use `substringBefore` or `substringAfterLast` when splitting on one literal character to take the first or last part |
 
 ---
 
@@ -126,7 +128,7 @@ Backed by `rules::own::stability`, greenlight's native port of Jetpack Compose's
 
 ---
 
-## `leaks` (9 rules)
+## `leaks` (10 rules)
 
 | Rule | State | Fix | What it finds |
 |---|---|---|---|
@@ -139,3 +141,4 @@ Backed by `rules::own::stability`, greenlight's native port of Jetpack Compose's
 | `RegisteredNeverUnregistered` | heuristic | none | Component registers a system callback and never unregisters it |
 | `TryFinallyCloseToUse` | on with set | **safe** | `try { … } finally { x.close() }` can suppress the primary exception → `x.use { … }` |
 | `UnclosedFilesStream` | on with set | none | `Files.list`/`lines`/`walk`/`find` stream consumed without `.use { … }` |
+| `UnclosedOwnedRead` | on with set | none | A file, Android resource or asset stream opened and discarded after `readBytes()` or `readText()` without closing it |

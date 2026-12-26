@@ -133,7 +133,7 @@ pub struct Ty {
     pub nullable: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Lit {
     Int(i32),
     Long(i64),

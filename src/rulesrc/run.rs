@@ -435,9 +435,9 @@ impl SourceRule {
     fn run_file(&self, f: &KtFile, view: &PsiView, rule: u16, types: Option<&mut dyn Types>) -> Result<Vec<Raw>, Stop> {
         let Some(l) = self.loaded.rule(self.module, self.set, self.rule) else { return Ok(Vec::new()) };
         let Some(entry) = l.entry.as_ref().filter(|_| l.admitted()) else { return Ok(Vec::new()) };
-        let program = &self.loaded.modules[self.module].lowered.program;
+        let module = &self.loaded.modules[self.module];
         let cx = FileCx { f, view };
-        let mut interp = Interp::new(program, self.gen, Some(cx));
+        let mut interp = Interp::compiled(&module.lowered.program, self.gen, Some(cx), module.code.clone());
         if let Some(t) = types {
             interp = interp.with_types(t);
         }

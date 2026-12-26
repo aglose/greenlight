@@ -1105,6 +1105,31 @@ fn for_over_a_lazy_sequence_pulls_one_element_at_a_time() {
 // ---------------------------------------------------------------------------------------------
 
 #[test]
+fn compiled_branches_share_operands_and_charge_only_the_taken_path() {
+    let mut b = B::new();
+    let yes = b.bool(true);
+    let mut root = b.int(7);
+    for _ in 0..10_000 {
+        root = b.if_(yes, root, Some(root));
+    }
+    let code = Arc::new(Code::compile(&b.p));
+    assert_eq!(code.entries.len(), 10_002);
+    assert_eq!(code.ops.len(), 20_002);
+    for steps in [20_000, 20_001] {
+        let mut vm = Interp::compiled(&b.p, ApiGen::V2, None, code.clone())
+            .with_budgets(Budgets { steps, ..BUDGETS });
+        let result = vm.eval_in_new_frame(root, 0).map_err(Interp::into_stop);
+        if steps == 20_000 {
+            let stop = result.unwrap_err();
+            assert_eq!(stop.kind, StopKind::Budget(Budget::Steps));
+            assert_eq!(stop.at.unwrap().line, b.p.pos(1).line);
+        } else {
+            assert!(matches!(result, Ok(Value::Int(7))));
+        }
+    }
+}
+
+#[test]
 fn an_endless_loop_spends_the_step_budget() {
     let mut b = B::new();
     let main = b.reserve();

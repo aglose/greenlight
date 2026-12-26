@@ -95,8 +95,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"Intent")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"Intent") || !is_intent_ctor(f, n) || !in_method(f, n) {
+        if callee_name(f, n) != self.call_name() || !is_intent_ctor(f, n) || !in_method(f, n) {
             return;
         }
         let Some(seen_in_ctor) = seen_in_constructor(f, n) else { return };

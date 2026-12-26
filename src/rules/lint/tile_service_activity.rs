@@ -98,8 +98,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"startActivityAndCollapse")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"startActivityAndCollapse") {
+        if callee_name(f, n) != self.call_name() {
             return;
         }
         let Some(arg) = value_args(f, n).next().and_then(|a| arg_expression(f, a)) else { return };

@@ -255,6 +255,12 @@ pub trait LintCheck: Send + Sync {
     fn kinds(&self) -> &'static [K] {
         &[]
     }
+    /// For a syntax check that accepts just one simple callee name. This only
+    /// filters K::Call, using psi::callee_name verbatim. Leave unrestricted for
+    /// checks that resolve aliases or inspect arbitrary receivers.
+    fn call_name(&self) -> Option<&'static [u8]> {
+        None
+    }
     fn node(&self, _f: &KtFile, _n: u32, _out: &mut Sink) {}
     /// Whether `kt_file` should be called, once per `.kt` file before its nodes.
     fn wants_kt_file(&self) -> bool {

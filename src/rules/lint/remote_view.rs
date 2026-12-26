@@ -63,8 +63,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"RemoteViews")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"RemoteViews") || !is_class_call(f, n, b"RemoteViews", "android.widget.RemoteViews", b"android.widget") {
+        if callee_name(f, n) != self.call_name() || !is_class_call(f, n, b"RemoteViews", "android.widget.RemoteViews", b"android.widget") {
             return;
         }
         let Some(second) = nth_argument(f, n, 1, 2) else { return };

@@ -62,8 +62,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"GenerativeModel")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"GenerativeModel") || !is_model(f, n) {
+        if callee_name(f, n) != self.call_name() || !is_model(f, n) {
             return;
         }
         let args: Vec<u32> = value_args(f, n).collect();

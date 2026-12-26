@@ -53,8 +53,12 @@ impl LintCheck for Check {
         &[K::Call]
     }
 
+    fn call_name(&self) -> Option<&'static [u8]> {
+        Some(b"performAccessibilityAction")
+    }
+
     fn node(&self, f: &KtFile, n: u32, out: &mut Sink) {
-        if callee_name(f, n) != Some(b"performAccessibilityAction") {
+        if callee_name(f, n) != self.call_name() {
             return;
         }
         let Some(recv) = receiver(f, n) else { return };

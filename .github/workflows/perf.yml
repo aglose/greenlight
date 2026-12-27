@@ -61,6 +61,9 @@ jobs:
         with:
           # Tags (the nightly's BASE) and the history merge-base needs.
           fetch-depth: 0
+          # Fetch the commit graph without every historical fixture blob.
+          # Keep full checkouts for both worktrees, including older releases.
+          filter: blob:none
 
       - name: Test benchmark guards
         run: python3 -m unittest discover -s bench/synth
@@ -177,11 +180,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.6'
+      # ci.yml owns this cache. An arbitrary benchmark ref must not populate it.
       - name: Library jars
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: target/ci-libs
-          key: ci-libs-${{ hashFiles('tools/ci/classpath.sha256', 'tools/ci/lint-classpath.sha256') }}
+          key: ci-libs-${{ runner.arch }}-temurin-21.0.6-${{ hashFiles('tools/ci/classpath.sha256', 'tools/ci/lint-classpath.sha256') }}
       - name: Android SDK platform 35
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"

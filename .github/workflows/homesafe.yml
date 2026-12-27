@@ -19,12 +19,32 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          sparse-checkout: |
+            src
+            examples
+            .cargo
+            bench/homesafe
+            tools/ci
+            scripts
       - name: Check benchmark and scorecard guards
         run: |
           python3 -m unittest discover -s bench/homesafe
           python3 -m unittest discover -s tools/ci -p 'test_scorecard.py'
       - name: Build candidate
-        run: cargo build --locked --release
+        shell: bash
+        run: |
+          # Keep the full release build on manual runs. PRs use local LTO
+          # within the crate, without the serial whole-program optimization.
+          profile="release"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2
+            export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=64
+            profile="PR (opt-level 2, local thin LTO)"
+          fi
+          cargo build --locked --release --bin greenlight
+          echo "Candidate build took ${SECONDS}s with the $profile profile." >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo "BUILD_SECONDS=$SECONDS" >> "$GITHUB_ENV"
       - name: Install HomeSafe's pinned baseline
         env:
           GREENLIGHT_VERSION: v0.5.1
@@ -40,8 +60,14 @@ jobs:
       - name: Require 20% less time on each PR with identical diagnostics
         shell: bash
         run: |
+          options=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            options+=(--stop-when-decided)
+          fi
           python3 bench/homesafe/check.py --repo homesafe --base "$RUNNER_TEMP/base/greenlight" \
-            --candidate target/release/greenlight --json timings.json | tee -a "$GITHUB_STEP_SUMMARY"
+            --candidate target/release/greenlight --json timings.json "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo "Build and benchmark took $((BUILD_SECONDS + SECONDS))s combined, excluding setup and queue time." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

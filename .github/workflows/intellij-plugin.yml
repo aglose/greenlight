@@ -36,12 +36,18 @@ jobs:
       run:
         working-directory: editors/intellij
     steps:
-      - uses: actions/checkout@v7
+      - &plugin-checkout
+        uses: actions/checkout@v7
+        with:
+          # Cone mode keeps root files, including the CLI version in Cargo.toml.
+          sparse-checkout: editors/intellij
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name != 'push' }}
       - name: Verify and build IntelliJ / Android Studio plugin
         run: ./gradlew verifyPluginConfiguration buildPlugin --stacktrace
       - name: Upload plugin archive
@@ -61,26 +67,39 @@ jobs:
       run:
         working-directory: editors/intellij
     steps:
-      - uses: actions/checkout@v7
+      - *plugin-checkout
+      # Avoid restoring the IDE and Gradle on a runner that cannot sign.
+      # Only the sign and publish steps receive the credentials themselves.
+      - name: Check signing configuration
+        id: config
+        env:
+          CONFIGURED: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN != '' && secrets.JETBRAINS_PRIVATE_KEY != '' }}
+          PUBLISH: ${{ inputs.publish || false }}
+        run: |
+          if [[ "$CONFIGURED" != true ]]; then
+            echo "::warning::JetBrains signing is not configured. No Marketplace upload."
+            if [[ "$PUBLISH" == true ]]; then exit 1; fi
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v6
+        if: steps.config.outputs.configured == 'true'
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.config.outputs.configured == 'true'
+        with:
+          cache-read-only: true
       - name: Sign and verify the distribution
         id: sign
+        if: steps.config.outputs.configured == 'true'
         env:
-          PUBLISH: ${{ inputs.publish || false }}
           JETBRAINS_CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
           JETBRAINS_PRIVATE_KEY: ${{ secrets.JETBRAINS_PRIVATE_KEY }}
           JETBRAINS_PRIVATE_KEY_PASSWORD: ${{ secrets.JETBRAINS_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ -z "$JETBRAINS_CERTIFICATE_CHAIN" || -z "$JETBRAINS_PRIVATE_KEY" ]]; then
-            echo "::warning::JetBrains signing is not configured. No Marketplace upload."
-            if [[ "$PUBLISH" == true ]]; then exit 1; fi
-            exit 0
-          fi
           ./distribute.sh verifyPluginSignature
           test -s build/distributions/*-signed.zip
           echo "signed=true" >> "$GITHUB_OUTPUT"

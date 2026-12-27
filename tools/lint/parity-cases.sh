@@ -328,14 +328,21 @@ while IFS= read -r manifest; do
         errors=$((errors + 1))
         continue
     fi
-    missing=$(echo "$ids" | LC_ALL=C comm -23 - "$ported" | tr '\n' ' ' | sed 's/ $//')
+    missing=$(printf '%s\n' "$ids" | LC_ALL=C comm -23 - "$ported")
     if [ -n "$missing" ]; then
+        missing=$(printf '%s' "$missing" | tr '\n' ' ')
         echo "NOT-PORTED   $name: the port has no rule for: $missing"
         notported=$((notported + 1))
         continue
     fi
-    only=$(echo "$ids" | tr '\n' ',' | sed 's/,$//')
-    nids=$(echo "$ids" | wc -l | tr -d ' ')
+    only="" separator="" nids=0
+    while IFS= read -r id; do
+        only=$only$separator$id
+        separator=,
+        nids=$((nids + 1))
+    done <<EOF
+$ids
+EOF
     # The count of findings the manifest says for these ids.
     want=$(echo "$expected_counts" | awk -v ids="$only" 'BEGIN { n = split(ids, a, ","); for (i = 1; i <= n; i++) w[a[i]] = 1 } ($1 in w) { s += $2 } END { print s + 0 }')
 
@@ -391,7 +398,7 @@ while IFS= read -r manifest; do
     fi
     # Each id the manifest has findings for was compared, implemented, exact, with all of them.
     rows=$(sed -En 's/^ *\{"rule":"([^"]+)","implemented":(true|false),"exact":(true|false),"status":"[a-z_]+","both":([0-9]+),"missed":([0-9]+),"extra":([0-9]+),.*/\1 \2 \3 \4/p' "$out")
-    for id in $(echo "$ids" | tr '\n' ' '); do
+    while IFS= read -r id; do
         [ -z "$why" ] || break
         n=$(echo "$expected_counts" | awk -v id="$id" '$1 == id { print $2 }')
         [ -n "$n" ] || continue
@@ -401,7 +408,9 @@ while IFS= read -r manifest; do
             "") why="$why; $id: not in parity's table" ;;
             *) why="$why; $id: parity says '${row#"$id "}', the manifest has $n findings" ;;
         esac
-    done
+    done <<EOF
+$ids
+EOF
     if [ -z "$why" ]; then
         echo "PASS         $name ($status)"
         passed=$((passed + 1))

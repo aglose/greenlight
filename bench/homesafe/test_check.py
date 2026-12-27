@@ -1,3 +1,4 @@
+import itertools
 import subprocess
 import unittest
 from pathlib import Path
@@ -7,6 +8,44 @@ import check
 
 
 class GateTest(unittest.TestCase):
+    def test_any_unmeasured_suffix_gives_the_same_gate(self):
+        # Include ties, and split votes where averaging the two middle
+        # ratios could still send the gate either way.
+        for times in itertools.product((60, 80, 90), repeat=8):
+            pairs = [(100, x) for x in times]
+            if check.decided(pairs[:6], 8):
+                self.assertEqual(check.summarize(pairs[:6])["passed"], check.summarize(pairs)["passed"])
+        for value in (80, 81):
+            self.assertFalse(check.decided([(100, value)] * 16, 32))
+            self.assertTrue(check.decided([(100, value)] * 17, 32))
+
+    @patch("check.snapshot")
+    @patch("check.verify", return_value=(b"clean", 1, "digest"))
+    @patch("check.check")
+    def test_only_decided_snapshots_stop_and_order_stays_balanced(self, invoke, verify, snapshot):
+        times = {"1": [80] * 32, "2": [81] * 32, "3": [70, 92] * 16, "4": [95] * 4 + [74] * 28}
+
+        def measure(binary, path):
+            return (100 if binary == "base" else times[path.name].pop(0)), b"clean"
+
+        invoke.side_effect = measure
+        with patch("builtins.print"):
+            results = check.run(Path("repo"), ["base", "candidate"], 32, Path("out"),
+                                {i: str(i) for i in range(1, 5)}, stop_when_decided=True)
+        for pr, count, passed in [(1, 18, True), (2, 18, False), (3, 32, False), (4, 22, True)]:
+            self.assertEqual(len(results[pr]["pairs_ns"]), count)
+            self.assertEqual(results[pr]["passed"], passed)
+            calls = [c.args[0] for c in invoke.call_args_list if c.args[1].name == str(pr)]
+            self.assertEqual(calls[::2], (["base", "candidate"] if pr % 2 else ["candidate", "base"]) * (count // 2))
+
+    @patch("check.snapshot")
+    @patch("check.verify", return_value=(b"clean", 1, "digest"))
+    @patch("check.check")
+    def test_even_last_output_in_deciding_block_is_checked(self, invoke, verify, snapshot):
+        invoke.side_effect = [(10, b"clean")] * 35 + [(10, b"drift")]
+        with self.assertRaisesRegex(ValueError, "output changed"):
+            check.run(Path("repo"), ["base", "candidate"], 32, Path("out"), {1: "a"}, stop_when_decided=True)
+
     def test_inclusive_limit_and_no_rounding(self):
         self.assertTrue(check.summarize([(100, 80)])["passed"])
         self.assertFalse(check.summarize([(100000, 80001)])["passed"])

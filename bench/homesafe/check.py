@@ -64,13 +64,21 @@ def summarize(pairs):
                 saved_pct=100 * (1 - ratio), passed=ratio <= LIMIT)
 
 
-def run(repo, binaries, rounds, root, snapshots):
+def decided(pairs, rounds):
+    # With 32 observations the median averages ranks 16 and 17. Once 17
+    # ratios lie on the same side of the gate, both middle ranks must be
+    # there even if every remaining observation goes the other way.
+    passed = sum(after / before <= LIMIT for before, after in pairs)
+    return max(passed, len(pairs) - passed) > rounds // 2
+
+
+def run(repo, binaries, rounds, root, snapshots, *, stop_when_decided=False):
     expected, results = {}, {}
     for pr, sha in snapshots.items():
         directory = root / str(pr)
         snapshot(repo, sha, directory)
         expected[pr], total, digest = verify(directory, binaries)
-        results[pr] = dict(commit=sha, findings=total, sha256=digest, pairs_ns=[])
+        results[pr] = dict(commit=sha, findings=total, sha256=digest, rounds=rounds, pairs_ns=[])
     prs = list(enumerate(results))
     for r in range(rounds):
         for position, pr in prs:
@@ -82,14 +90,20 @@ def run(repo, binaries, rounds, root, snapshots):
                     raise ValueError(f"#{pr}: output changed during measurement")
                 pair[index] = elapsed
             results[pr]["pairs_ns"].append(pair)
+        # Stop only after complete AB/BA blocks. Keep each original position
+        # attached to its PR so retiring another PR never changes its order.
+        if stop_when_decided and r % 2:
+            prs = [(i, pr) for i, pr in prs if not decided(results[pr]["pairs_ns"], rounds)]
+            if not prs:
+                break
         # Rotate project order independently of which binary goes first.
         prs = prs[2:] + prs[:2]
-    print("| HomeSafe PR | Findings | Base | Candidate | Time saved | Gate |")
-    print("|---|---:|---:|---:|---:|---|")
+    print("| HomeSafe PR | Findings | Pairs | Base | Candidate | Time saved | Gate |")
+    print("|---|---:|---:|---:|---:|---:|---|")
     for pr, row in results.items():
         row.update(summarize(row["pairs_ns"]))
         status = "pass" if row["passed"] else "FAIL"
-        print(f"| #{pr} | {row['findings']} | {row['base_ms']:.1f} ms | "
+        print(f"| #{pr} | {row['findings']} | {len(row['pairs_ns'])}/{rounds} | {row['base_ms']:.1f} ms | "
               f"{row['candidate_ms']:.1f} ms | {row['saved_pct']:.2f}% | {status} |")
     return results
 
@@ -101,6 +115,8 @@ def main():
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--current-pr", type=int, help="measure this HomeSafe PR at the checkout's HEAD instead of the pinned panel")
     parser.add_argument("--rounds", type=int, default=32)
+    parser.add_argument("--stop-when-decided", action="store_true",
+                        help="stop each PR after a balanced block if no remaining ratio can change its gate")
     parser.add_argument("--json", type=Path, required=True)
     args = parser.parse_args()
     if args.rounds < 8 or args.rounds % 2:
@@ -118,7 +134,8 @@ def main():
     os.environ["GITHUB_ACTIONS"] = "true"
     with tempfile.TemporaryDirectory() as temp:
         os.environ["GREENLIGHT_CACHE_DIR"] = str(Path(temp) / "cache")
-        results = run(args.repo, binaries, args.rounds, Path(temp), snapshots)
+        results = run(args.repo, binaries, args.rounds, Path(temp), snapshots,
+                      stop_when_decided=args.stop_when_decided)
     args.json.write_text(json.dumps(dict(versions=versions, snapshots=results), indent=2) + "\n")
     return 0 if all(row["passed"] for row in results.values()) else 1
 

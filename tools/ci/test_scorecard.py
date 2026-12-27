@@ -3,12 +3,49 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 
+import oss_scorecard
 import scorecard
 
 
 class ScorecardTest(unittest.TestCase):
+    @patch("oss_scorecard.fetch")
+    @patch("oss_scorecard.subprocess.check_output", return_value="detekt.jar")
+    def test_parallel_reports_are_isolated_and_fail_closed(self, jar, fetch):
+        def unpack(work, name):
+            root = work / name
+            source = root / "libraries/designsystem/src/main"
+            source.mkdir(parents=True)
+            (source / "File.kt").write_text("class Original")
+            return root
+
+        def source_reports(source, work, detekt):
+            started.set()
+            self.assertTrue(changed.wait(5))
+            self.assertEqual((source / "File.kt").read_text(), "class Original")
+            if failure == "source":
+                raise ValueError("source")
+
+        def android_report(root, module, variant, work, binary):
+            self.assertTrue(started.wait(5))
+            (root / module / "src/main/File.kt").write_text("class Generated")
+            changed.set()
+            if failure == "android":
+                raise ValueError("android")
+
+        with patch.multiple(oss_scorecard, unpack=unpack, source_reports=source_reports, android_report=android_report):
+            for failure in ("source", "android", None):
+                started, changed = threading.Event(), threading.Event()
+                with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temp:
+                    if failure:
+                        with self.assertRaisesRegex(ValueError, failure):
+                            oss_scorecard.generate("element", Path(temp), "binary")
+                    else:
+                        self.assertEqual(oss_scorecard.generate("element", Path(temp), "binary"), Path(temp) / "source")
+
     def run_tool(self, summary, status=0):
         text = json.dumps({"summary": summary})
         code = f"import sys; print({text!r}); sys.exit({status})"

@@ -92,23 +92,24 @@ done
 [ -n "$GL_CMD" ] || usage
 # gl SUBCOMMAND ARGS...: GREENLIGHT SUBCOMMAND ARGS... OPTION...
 gl() {
-    gl_args=""
-    for gl_a in "$@"; do gl_args="$gl_args$(q "$gl_a")"; done
-    eval "$GL_CMD$gl_args$GL_OPTS"
+    # Expand positional parameters inside the quoted command. Manifest
+    # paths stay data, and each argument saves a shell and a sed process.
+    eval "$GL_CMD" '"$@"' "$GL_OPTS"
 }
 
 # A top-level value of a manifest: the adapter writes one key per line. In the shell itself, since
-# several are read of every case.
+# several are read of every case. Return via $value to avoid a subshell per field.
 field() { value_between "$1" "  \"$2\": \"" '",'; }
 line() { value_between "$1" "  \"$2\": " ','; }
 # value_between FILE BEFORE AFTER: of the first line that starts with BEFORE and ends with AFTER,
 # what is between them.
 value_between() {
+    value=
     while IFS= read -r vb_l || [ -n "$vb_l" ]; do
         case $vb_l in
             "$2"*"$3")
                 vb_l=${vb_l#"$2"}
-                printf '%s\n' "${vb_l%"$3"}"
+                value=${vb_l%"$3"}
                 return
                 ;;
         esac
@@ -181,8 +182,8 @@ tr '{}' '\n\n' < "$out" | grep '^"id":"[^"][^"]*","origin":"[a-z][a-z]*","set":"
 
 find "$export_dir" -name case.json -type f | LC_ALL=C sort > "$list"
 while IFS= read -r manifest; do
-    dir=$(dirname "$manifest")
-    name=$(field "$manifest" case)
+    dir=${manifest%/*}
+    field "$manifest" case; name=$value
     if [ -z "$name" ]; then
         echo "ERROR        $manifest: no case name"
         errors=$((errors + 1))
@@ -190,13 +191,14 @@ while IFS= read -r manifest; do
     fi
     # shellcheck disable=SC2254 # GLOB is a pattern
     case $name in $pattern) ;; *) continue ;; esac
-    if [ -n "$issue" ] && ! line "$manifest" issues | grep -qF "\"$issue\""; then
-        continue
+    line "$manifest" issues; issues_json=$value
+    if [ -n "$issue" ]; then
+        case $issues_json in *"\"$issue\""*) ;; *) continue ;; esac
     fi
     selected=$((selected + 1))
-    format=$(line "$manifest" format)
-    status=$(field "$manifest" status)
-    test=$(field "$manifest" test)
+    line "$manifest" format; format=$value
+    field "$manifest" status; status=$value
+    field "$manifest" test; test=$value
     if [ "$format" != 1 ]; then
         echo "ERROR        $name: manifest format $format, this script reads format 1"
         errors=$((errors + 1))
@@ -210,10 +212,11 @@ while IFS= read -r manifest; do
     case $status in
         findings|clean) ;;
         unsupported)
-            echo "UNSUPPORTED  $name: $(line "$manifest" reasons)"
-            removable=$(line "$manifest" removableOptions)
-            retained=$(line "$manifest" retainedOptions)
-            eligible=$(line "$manifest" eligibleAfterOptionRemoval)
+            line "$manifest" reasons
+            echo "UNSUPPORTED  $name: $value"
+            line "$manifest" removableOptions; removable=$value
+            line "$manifest" retainedOptions; retained=$value
+            line "$manifest" eligibleAfterOptionRemoval; eligible=$value
             if [ -n "$removable" ] || [ -n "$retained" ]; then
                 echo "    migration: removable=${removable:-[]} retained=${retained:-[]} eligible=${eligible:-false}"
                 if [ "$eligible" = "true" ]; then
@@ -234,11 +237,10 @@ while IFS= read -r manifest; do
 
     # ---- The case must be whole, and lint's report must be the manifest's ------------------
     problem=""
-    root_rel=$(field "$manifest" root)
-    report_rel=$(field "$manifest" report)
-    issues_json=$(line "$manifest" issues)
-    findings_json=$(line "$manifest" findings)
-    files_json=$(sed -n 's/^  "files": \(.*\)$/\1/p' "$manifest" | sed 1q)
+    field "$manifest" root; root_rel=$value
+    field "$manifest" report; report_rel=$value
+    line "$manifest" findings; findings_json=$value
+    value_between "$manifest" '  "files": ' ''; files_json=$value
     if [ -z "$root_rel" ] || [ -z "$report_rel" ]; then
         problem="the manifest names no root or no report (root '$root_rel', report '$report_rel')"
     fi
@@ -326,14 +328,21 @@ while IFS= read -r manifest; do
         errors=$((errors + 1))
         continue
     fi
-    missing=$(echo "$ids" | LC_ALL=C comm -23 - "$ported" | tr '\n' ' ' | sed 's/ $//')
+    missing=$(printf '%s\n' "$ids" | LC_ALL=C comm -23 - "$ported")
     if [ -n "$missing" ]; then
+        missing=$(printf '%s' "$missing" | tr '\n' ' ')
         echo "NOT-PORTED   $name: the port has no rule for: $missing"
         notported=$((notported + 1))
         continue
     fi
-    only=$(echo "$ids" | tr '\n' ',' | sed 's/,$//')
-    nids=$(echo "$ids" | wc -l | tr -d ' ')
+    only="" separator="" nids=0
+    while IFS= read -r id; do
+        only=$only$separator$id
+        separator=,
+        nids=$((nids + 1))
+    done <<EOF
+$ids
+EOF
     # The count of findings the manifest says for these ids.
     want=$(echo "$expected_counts" | awk -v ids="$only" 'BEGIN { n = split(ids, a, ","); for (i = 1; i <= n; i++) w[a[i]] = 1 } ($1 in w) { s += $2 } END { print s + 0 }')
 
@@ -389,7 +398,7 @@ while IFS= read -r manifest; do
     fi
     # Each id the manifest has findings for was compared, implemented, exact, with all of them.
     rows=$(sed -En 's/^ *\{"rule":"([^"]+)","implemented":(true|false),"exact":(true|false),"status":"[a-z_]+","both":([0-9]+),"missed":([0-9]+),"extra":([0-9]+),.*/\1 \2 \3 \4/p' "$out")
-    for id in $(echo "$ids" | tr '\n' ' '); do
+    while IFS= read -r id; do
         [ -z "$why" ] || break
         n=$(echo "$expected_counts" | awk -v id="$id" '$1 == id { print $2 }')
         [ -n "$n" ] || continue
@@ -399,7 +408,9 @@ while IFS= read -r manifest; do
             "") why="$why; $id: not in parity's table" ;;
             *) why="$why; $id: parity says '${row#"$id "}', the manifest has $n findings" ;;
         esac
-    done
+    done <<EOF
+$ids
+EOF
     if [ -z "$why" ]; then
         echo "PASS         $name ($status)"
         passed=$((passed + 1))

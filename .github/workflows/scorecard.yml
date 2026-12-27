@@ -21,6 +21,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tools/ci
+            tools/rulesrc
+            src
+            examples
+            .cargo
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

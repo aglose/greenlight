@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure one pinned public Android module in an isolated JDK 21 runner."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -32,12 +33,17 @@ def fetch(url, path, sha):
         raise ValueError(f"SHA-256 mismatch for {url}")
 
 
+def unpack(work, name):
+    root = work / name
+    root.mkdir()
+    subprocess.run(["tar", "-xzf", work / "source.tgz", "--strip-components=1", "-C", root], check=True)
+    return root
+
+
 def generate(key, work, binary):
     repo, revision, sha, module, variant = PROJECTS[key]
-    root = work / "source"
-    root.mkdir()
     fetch(f"https://codeload.github.com/{repo}/tar.gz/{revision}", work / "source.tgz", sha)
-    subprocess.run(["tar", "-xzf", work / "source.tgz", "--strip-components=1", "-C", root], check=True)
+    root = unpack(work, "source")
     source = root / module / "src/main"
     if not any(source.rglob("*.kt")):
         raise ValueError(f"no Kotlin source in {source}")
@@ -54,6 +60,17 @@ def generate(key, work, binary):
 
     fetch(KTLINT, work / "ktlint.jar", KTLINT_SHA)
     detekt = subprocess.check_output([HERE.parent / "rulesrc/fetch.sh", "2.0.0-alpha.7"], text=True).strip()
+    # Keep the source-only tools on the original tree, including parent
+    # .editorconfig files. Gradle can create or change sources as it runs.
+    pristine = unpack(work, "pristine")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        reports = pool.submit(source_reports, pristine / module / "src/main", work, detekt)
+        android_report(root, module, variant, work, binary)
+        reports.result()
+    return root
+
+
+def source_reports(source, work, detekt):
     java = ["java", "-XX:ActiveProcessorCount=3", "-Xmx1500m", "-jar"]
     subprocess.run([*java, detekt, "--input", source, "--excludes", "**/build/**,**/*.kts", "--all-rules",
                     "--base-path", source, "--report", f"checkstyle:{work}/detekt.xml",
@@ -68,6 +85,8 @@ def generate(key, work, binary):
                                           (tool != "ktlint" or ktlint.returncode != 0)):
             raise ValueError(f"{tool} did not produce a valid report")
 
+
+def android_report(root, module, variant, work, binary):
     init = work / "init.gradle"
     init.write_bytes(subprocess.check_output([binary, "model", "--print-init-script"]))
     path = ":" + module.replace("/", ":")
@@ -79,7 +98,6 @@ def generate(key, work, binary):
                     f"-Dgreenlight.variants={variant}", "-Dgreenlight.noTests=true",
                     f"-Dgreenlight.outDir={work}/model", "--console=plain"], cwd=root, check=True)
     subprocess.run([binary, "model", "--ingest", work / "model"], cwd=root, check=True)
-    return root
 
 
 def evaluate(key, binary, root, work):
@@ -97,7 +115,7 @@ def evaluate(key, binary, root, work):
         if tool == "lint":
             cmd += [root / module, "--root", root, "--require-model", "--lint-report", lint]
         else:
-            source = root / module / "src/main"
+            source = work / "pristine" / module / "src/main"
             cmd += [source, "--root", source, f"--{tool}-report", work / f"{tool}.xml"]
             if tool == "detekt":
                 cmd += ["--all-rules", "--detekt-type-resolution", "off"]

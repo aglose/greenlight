@@ -42,9 +42,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            website
+            scripts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: website/requirements.txt
       - name: Install Zensical & build site
         run: |
           python3 -m venv work/site-venv

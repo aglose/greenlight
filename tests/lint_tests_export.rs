@@ -176,6 +176,18 @@ fn windows() -> bool {
 }
 
 #[test]
+fn export_paths_are_literal_arguments_to_check_and_parity() {
+    if windows() {
+        return;
+    }
+    let Some(good) = example("ported_greenlight") else { return };
+    let export = Damaged::new("spaces ' and $HOME [glob]");
+    let (status, out) = driver(&export.0, &["--case", &format!("{SUITE}.{MATERIAL}")], &good);
+    assert_eq!(status, 0, "{out}");
+    assert_verdict(&out, MATERIAL, "PASS");
+}
+
+#[test]
 fn the_good_port_passes_every_compared_case_and_no_unsupported_case_counts() {
     let Some(good) = example("ported_greenlight") else { return };
     if windows() {

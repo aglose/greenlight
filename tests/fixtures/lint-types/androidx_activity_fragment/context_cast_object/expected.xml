@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08">
+
+    <issue
+        id="ContextCastToActivity"
+        severity="Error"
+        message="LocalContext should not be cast to Activity, use LocalActivity instead"
+        category="Correctness"
+        priority="3"
+        summary="LocalContext should not be cast to Activity, use LocalActivity instead"
+        explanation="Casting Context to Activity is an error as Contexts are not always Activities. Use LocalActivity instead"
+        errorLine1="    val a = LocalContext.current as Activity"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Test.kt"
+            line="6"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ContextCastToActivity"
+        severity="Error"
+        message="LocalContext should not be cast to Activity, use LocalActivity instead"
+        category="Correctness"
+        priority="3"
+        summary="LocalContext should not be cast to Activity, use LocalActivity instead"
+        explanation="Casting Context to Activity is an error as Contexts are not always Activities. Use LocalActivity instead"
+        errorLine1="    val b = LocalContext.read() as? Activity"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Test.kt"
+            line="7"
+            column="13"/>
+    </issue>
+
+</issues>

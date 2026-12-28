@@ -50,7 +50,7 @@ pub static META: RuleMeta = RuleMeta {
     id: "ModifierShouldBeForwardedToEveryBranch",
     origin: Origin::Detekt,
     set: "Compose",
-    default_active: true,
+    default_active: false,
     severity: Severity::Error,
     default_excludes: &[],
     aliases: &[],

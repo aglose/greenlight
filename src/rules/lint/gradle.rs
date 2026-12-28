@@ -48,7 +48,7 @@
 //!
 //! Ported: the checks of `dsl.rs` (one walk of each module's `build.gradle.kts`, see there), and
 //! `UseTomlInstead` for the build scripts of Android modules (`build.gradle.kts` that applies an
-//! Android plugin or has `android { }`; Groovy scripts are not parsed, and lint does not visit
+//! Android plugin or has `android { }`; Groovy has a separate opt-in scanner, and lint does not visit
 //! other `*.gradle.kts` scripts), as lint's
 //! `UastGradleVisitor` feeds `checkDslPropertyAssignment`: a call with one unnamed, non-lambda
 //! argument that is a statement of a `dependencies { }` block (or `implementation(…)` one block
@@ -78,6 +78,12 @@ use std::borrow::Cow;
 
 #[path = "gradle_dsl.rs"]
 pub(super) mod dsl;
+#[path = "agp_updates.rs"]
+mod agp_updates;
+#[path = "sdk_index.rs"]
+mod sdk_index;
+
+const COORDINATE: u16 = 12;
 pub(crate) use dsl::{call_names, property as dsl_property, Property};
 #[path = "gradle_java_level.rs"]
 pub mod java_level;
@@ -137,6 +143,17 @@ pub static SIMILAR_GRADLE_DEPENDENCY: RuleMeta = RuleMeta {
 };
 
 pub static ISSUES: &[&RuleMeta] = &[
+    &agp_updates::ISSUE,
+    &dsl::REMOTE,
+    &dsl::KTX,
+    &dsl::DEPENDENCY,
+    &dsl::OUTDATED,
+    &dsl::RISKY,
+    &dsl::VULNERABILITY,
+    &dsl::POLICY,
+    &dsl::GENERIC,
+    &dsl::SDK_DEPRECATED,
+    &dsl::PLUGIN_VERSION,
     &USE_TOML_INSTEAD,
     &SIMILAR_GRADLE_DEPENDENCY,
     &KAPT_USAGE_INSTEAD_OF_KSP,
@@ -165,38 +182,7 @@ pub static ISSUES: &[&RuleMeta] = &[
 ];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[
-    ("AccidentalOctal", "not ported: a Kotlin script cannot write an octal literal; Groovy scripts are not parsed"),
-    (
-        "AndroidGradlePluginVersion",
-        "its message names the newest Android Gradle Plugin (and Gradle) there is when lint runs: for the same script lint 9.6 says 9.5.3 online and, from the data it ships, 8.13.0 offline",
-    ),
-    ("GradleDependency", "needs the latest versions of the dependencies (network, Maven metadata)"),
-    ("OutdatedLibrary", "needs the Google Play SDK Index"),
-    ("DevModeObsolete", "lint reports it only outside a Gradle run (in the IDE): `./gradlew lint` never does"),
-    ("EditedTargetSdkVersion", "needs lint's record of the previous targetSdkVersion"),
-    ("GradleGetter", "Groovy scripts only (not parsed by greenlight)"),
-    (
-        "GradlePluginVersion",
-        "its message (for a version before 7.3.0) names the newest stable Android Gradle Plugin there is when lint runs: for the same script lint 9.6 says 9.5.3 online and its own 9.4.1 offline",
-    ),
-    ("GradleIdeError", "needs the IDE's Gradle sync model"),
-    (
-        "KtxExtensionAvailable",
-        "needs Google's Maven index: lint reports the libraries whose `-ktx` artifact it finds there when it runs (36 in the case measured online, 5 of them with `gradle lint --offline`)",
-    ),
-    ("NotInterpolated", "Groovy scripts only (single-quoted strings)"),
-    ("PlaySdkIndexDeprecated", "needs the Google Play SDK Index"),
-    ("PlaySdkIndexGenericIssues", "needs the Google Play SDK Index"),
-    ("PlaySdkIndexNonCompliant", "needs the Google Play SDK Index"),
-    ("PlaySdkIndexVulnerability", "needs the Google Play SDK Index"),
-    ("NewerVersionAvailable", "needs the latest versions of the dependencies (network)"),
-    (
-        "R8GradualApi",
-        "lint never reports it in a Gradle run: it asks the build model for `highlightGradualR8Api`, which the Android Gradle Plugin (9.4.1 to 9.7.0-alpha01) always writes as false; without the flag the plugin itself fails an application's build, and lint is silent in a library's",
-    ),
-    ("RiskyLibrary", "needs the Google Play SDK Index"),
-];
+pub static UNPORTED: &[(&str, &str)] = &[];
 
 /// A dependency lint would move to the version catalog, at its value.
 const DEPENDENCY: u16 = 1;
@@ -206,7 +192,7 @@ const SCRIPT_TARGET: u16 = 2;
 /// The same, at a manifest's `android:targetSdkVersion`.
 const MANIFEST_TARGET: u16 = 3;
 /// A manifest names the feature `android.hardware.type.watch`: `n` = how (`target_sdk::watch_feature`).
-const WATCH: u16 = 4;
+pub(super) const WATCH: u16 = 4;
 /// A build script that itself applies an Android plugin or configures `android { }`.
 const ANDROID_SCRIPT: u16 = 5;
 /// A declared dependency statement in `dependencies { }`: `a` = configuration (`kapt`, `implementation`, …),
@@ -241,11 +227,12 @@ const LATEST_DESUGAR_JDK_LIBS: &str = "2.1.5";
 pub struct Check {
     /// Today, as a day number (days since 1970-01-01), for the target SDK requirements.
     today: i64,
+    historical_groovy: bool,
 }
 
 impl Default for Check {
     fn default() -> Check {
-        Check { today: super::network_security_config::today() }
+        Check { today: super::network_security_config::today(), historical_groovy: false }
     }
 }
 
@@ -255,7 +242,9 @@ impl LintCheck for Check {
     }
 
     fn configure(&mut self, cfg: &RuleConfig) {
-        self.today = cfg.today.unwrap_or(self.today);
+        let historical = super::gradle_context::before_deadline(cfg);
+        self.historical_groovy = historical && cfg.is_enabled(&dsl::EXPIRING_TARGET_SDK_VERSION);
+        self.today = if historical { 19_539 } else { cfg.today.unwrap_or(self.today) };
     }
 
     fn gradle_kinds(&self) -> &'static [K] {
@@ -371,6 +360,8 @@ impl LintCheck for Check {
     }
 
     fn finish(&self, p: &Project, out: &mut ProjectSink) {
+        agp_updates::check(p, out, p.own(COORDINATE));
+        sdk_index::check(p, out, p.own(COORDINATE));
         // Not the root's script or a JVM module's, which lint does not analyse. The engine drops
         // those when some module names an Android plugin; with convention plugins only, none does.
         let android_scripts: Vec<u32> = p.own(ANDROID_SCRIPT).iter().map(|f| f.file).collect();
@@ -430,6 +421,9 @@ impl LintCheck for Check {
             }
         }
         java_level::check(p, out, runs_lint);
+        if self.historical_groovy {
+            super::gradle_context::historical_groovy(p, out);
+        }
         target_sdk::check(p, out, self.today, runs_lint);
         check_kapt_usage(p, out, &is_android_script);
         check_model_dependencies(p, out, &is_android_script);
@@ -1903,4 +1897,21 @@ dependencies {
             assert_eq!(n, 12);
         });
     }
+}
+
+pub(super) fn report_catalog_location(lines: &[&str], out: &mut ProjectSink, issue: &'static RuleMeta, file: u32, at: crate::catalog::Pos, msg: &str) {
+    let Some(i) = (at.line as usize).checked_sub(1) else { return };
+    if i > 0 && lines.get(i - 1).is_some_and(|line| {
+        line.trim_start().starts_with('#') && line.split_once("noinspection ").is_some_and(|(_, ids)| {
+            ids.split([',', ' ', '\t']).any(|id| id == issue.id || id.eq_ignore_ascii_case("all"))
+        })
+    }) {
+        return;
+    }
+    // TomlContext starts at a literal's opening quote or immediately after a table's opening brace.
+    let Some(line) = lines.get(i) else { return };
+    let mut chars = line.chars();
+    let prefix: usize = chars.by_ref().take(at.col.saturating_sub(1) as usize).map(char::len_utf16).sum();
+    let col = prefix as u32 + 1 + u32::from(chars.next() == Some('{'));
+    out.report_at(issue, file, at.line, col, msg);
 }

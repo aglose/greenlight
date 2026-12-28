@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08">
+
+    <issue
+        id="ContextCastToActivity"
+        severity="Error"
+        message="LocalContext should not be cast to Activity, use LocalActivity instead"
+        category="Correctness"
+        priority="3"
+        summary="LocalContext should not be cast to Activity, use LocalActivity instead"
+        explanation="Casting Context to Activity is an error as Contexts are not always Activities. Use LocalActivity instead"
+        errorLine1="    val a = LocalContext.current as Activity"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Test.kt"
+            line="8"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ContextCastToActivity"
+        severity="Error"
+        message="LocalContext should not be cast to Activity, use LocalActivity instead"
+        category="Correctness"
+        priority="3"
+        summary="LocalContext should not be cast to Activity, use LocalActivity instead"
+        explanation="Casting Context to Activity is an error as Contexts are not always Activities. Use LocalActivity instead"
+        errorLine1="    val b = LocalContext.current as? MyActivity"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Test.kt"
+            line="9"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ContextCastToActivity"
+        severity="Error"
+        message="LocalContext should not be cast to Activity, use LocalActivity instead"
+        category="Correctness"
+        priority="3"
+        summary="LocalContext should not be cast to Activity, use LocalActivity instead"
+        explanation="Casting Context to Activity is an error as Contexts are not always Activities. Use LocalActivity instead"
+        errorLine1="    val c = androidx.compose.ui.platform.LocalContext.current as Activity"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Test.kt"
+            line="10"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ContextCastToActivity"
+        severity="Error"
+        message="LocalContext should not be cast to Activity, use LocalActivity instead"
+        category="Correctness"
+        priority="3"
+        summary="LocalContext should not be cast to Activity, use LocalActivity instead"
+        explanation="Casting Context to Activity is an error as Contexts are not always Activities. Use LocalActivity instead"
+        errorLine1="    val d = Alias.current as Activity"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Test.kt"
+            line="11"
+            column="13"/>
+    </issue>
+
+</issues>

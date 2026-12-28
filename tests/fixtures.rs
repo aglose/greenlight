@@ -243,6 +243,18 @@ fn lint_fixtures_match_lint() {
             // Cross-detector adversarial cases record the oracle's --check list.
             // The parent directory alone would exercise just the first detector.
             let mut only = only.clone();
+            // --only forces issues on, even when the Gradle oracle's checkOnly
+            // omitted them. Use the union of the fixture modules' explicit lists.
+            if module == "gradle" {
+                let mut cfg = Config::new(case.clone());
+                greenlight::lintopts::scan(&mut cfg);
+                let selected: Vec<_> = cfg.lint_found.scopes.iter().flat_map(|s| &s.opts.check_only).map(String::as_str).collect();
+                if !selected.is_empty() {
+                    let expected = oracle::read_lint(&case.join("expected.xml"), &case, Some("")).unwrap();
+                    assert!(expected.iter().all(|e| selected.contains(&e.rule.as_str())), "incomplete checkOnly in {}", case.display());
+                    only.retain(|id| selected.contains(&id.as_str()));
+                }
+            }
             let ids = case.join("ISSUES");
             if ids.exists() {
                 let text = std::fs::read_to_string(&ids).unwrap();

@@ -10,8 +10,8 @@ tools, run off the pull request path) still catches.
 
 ## Over-report risks
 
-- **Java sources.** greenlight does not parse `.java` source files, so findings inside Java files are
-  missed (not over-reported). Project checks whose answer can live in Java
+- **Java sources.** Only the six [explicitly enabled checks](../README.md#optional-lint-inputs)
+  inspect Java tokens. Other checks may miss findings in Java sources. Project checks whose answer can live in Java
   (`DefaultUncaughtExceptionDelegation`, `CredentialManagerMisuse`, `MissingClass`,
   `ScheduleExactAlarm`, `SetAndClearCommunicationDevice`, `ReportShortcutUsage`,
   `BadConfigurationProvider`, `FirebaseMessaging`) already record `.java` file facts (`p.has_java()`
@@ -1042,7 +1042,7 @@ the first three):
   (`.greenlight/model`), last set in a form it does not read (a variable, a call, a catalog
   version other than a plain `[versions]` string read by `libs.versions.x.get().toInt()`, another
   receiver), or a preview (`compileSdkPreview`, `preview(…)`).
-- **Groovy build scripts**, which greenlight does not parse.
+- **Groovy build scripts** outside the optional Gradle checks.
 
 The version lint suggests is the newest stable 2.x of `desugar_jdk_libs` it finds in Google's Maven
 repository (online, or its cached index; lint is silent when it has neither). greenlight writes
@@ -1077,9 +1077,11 @@ the build model (`.greenlight/model`), whose AAR directories they read. What the
 - **Dynamic features, Groovy build scripts, a module whose dependencies the model does not have**, and
   a model of another machine (`greenlight model --bundle` has the AARs' manifests only).
 
-## `InvalidPackage`, `TrulyRandom` (not ported)
+## `InvalidPackage`, `TrulyRandom` (local binary inputs)
 
-Both read compiled classes, so lint's command line on sources reports neither. Measured with
+Greenlight checks local `libs/*.jar` files against the installed SDK and looks for compiled
+classes under `bin/classes`, `build/classes` and `build/tmp/kotlin-classes`. Missing class
+files, a different variant or unavailable runtime dependencies can change the result. Measured with
 `./gradlew lint` (lint 9.6):
 
 - **`InvalidPackage`** (off by default) is reported at a jar, without a line. One of a repository, and
@@ -2103,4 +2105,4 @@ Measured against `./gradlew lintDebug` (AGP 9.6.0-alpha02); fixtures in `tests/f
 - A finding a check reports with its own severity (`Incident.overrideSeverity`) and no option
   naming the issue keeps it; whether lint lets `lint.xml` override it was not measured.
 - `<option>` elements under `<issue>` in `lint.xml` are parsed and resolved across the `lint.xml` / `lintConfig` inheritance chain (`#120`, `src/lintopts.rs` and `src/config.rs`); individual lint checks read options via `LintOptions`/`Effective::option` on demand.
-- **Wave 5–6 deferrals (`#120`, `#121`, `#123`–`#125`):** `InvalidPackage` and `TrulyRandom` remain in `src/rules/inventory.rs` `NOT_PORTED` so greenlight never over-reports (`UnsafeCast` was ported in Batch 3, and Layer-7 `Deprecation` later as its certain subset: see its section above). All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.
+- All 42 newly ported `#41`–`#44` detekt type rules matched `detekt 2.0.0-alpha.7` with `0` extra and `0` missed findings across their 42 new fixtures and config-variant tests.

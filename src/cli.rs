@@ -27,6 +27,8 @@ macro_rules! run_options {
   --only-set SET         Run only the rules of one rule set (e.g. Compose, style)
   --min-sdk N            minSdkVersion, for the lint checks that need it (default: the manifest's)
   --target-sdk N         targetSdkVersion, likewise
+  --compile-sdk N        Android SDK platform for InvalidPackage
+  --sdk-home DIR         Android SDK location for InvalidPackage
   --lint-config FILE     A lint.xml to read issues' severities and ignored paths from
   --app-modules MOD,...  Scope lint findings to these app modules and their transitive project
                          dependencies (`*` = all app modules; greenlight.toml: [lint] app-modules)
@@ -529,6 +531,8 @@ struct Args {
     only_sets: Vec<String>,
     min_sdk: Option<u32>,
     target_sdk: Option<u32>,
+    compile_sdk: Option<u32>,
+    sdk_home: Option<PathBuf>,
     lint_config: Option<PathBuf>,
     rule_packs: Vec<PathBuf>,
     plugins: Vec<PathBuf>,
@@ -643,6 +647,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         only_sets: Vec::new(),
         min_sdk: None,
         target_sdk: None,
+        compile_sdk: None,
+        sdk_home: None,
         lint_config: None,
         rule_packs: Vec::new(),
         plugins: Vec::new(),
@@ -727,6 +733,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--only-set" => a.only_sets.extend(value()?.split(',').map(|s| s.trim().to_string())),
             "--min-sdk" => a.min_sdk = Some(value()?.parse().map_err(|_| "--min-sdk needs a number".to_string())?),
             "--target-sdk" => a.target_sdk = Some(value()?.parse().map_err(|_| "--target-sdk needs a number".to_string())?),
+            "--compile-sdk" => a.compile_sdk = Some(value()?.parse().map_err(|_| "--compile-sdk needs a number".to_string())?),
+            "--sdk-home" => a.sdk_home = Some(PathBuf::from(value()?)),
             "--lint-config" => a.lint_config = Some(PathBuf::from(value()?)),
             "--app-modules" => a.app_modules.extend(value()?.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty())),
             "--rules" => a.rule_packs.push(PathBuf::from(value()?)),
@@ -914,6 +922,8 @@ fn build_config(a: &Args, root: &Path) -> Result<Config, String> {
     if let Some(t) = a.target_sdk {
         cfg.target_sdk = Some(t);
     }
+    if let Some(c) = a.compile_sdk { cfg.compile_sdk = Some(c); }
+    if let Some(s) = &a.sdk_home { cfg.sdk_home = Some(s.clone()); }
     if !a.app_modules.is_empty() {
         cfg.lint_app_modules = a.app_modules.clone();
     }
@@ -1698,6 +1708,37 @@ fn rule_infos(a: &Args) -> Result<Vec<RuleInfo>, String> {
 /// Syntactic Android lint checks that have known `gap-*` fixtures or unreviewed `LintImpl*`
 /// heuristics, so they report `maturity: "beta"` rather than `stable` until gaps are closed.
 const LINT_KNOWN_GAP_IDS: &[&str] = &[
+    // Optional source parsers, snapshots and partial binary or project inputs.
+    "AccidentalOctal",
+    "AndroidGradlePluginVersion",
+    "AppLinksAutoVerify",
+    "BadPeriodicWorkRequestEnqueue",
+    "ContextCastToActivity",
+    "DevModeObsolete",
+    "EditedTargetSdkVersion",
+    "FindViewByIdCast",
+    "GradleDependency",
+    "GradleGetter",
+    "GradleIdeError",
+    "GradlePluginVersion",
+    "InvalidPackage",
+    "KotlinPropertyAccess",
+    "KtxExtensionAvailable",
+    "LambdaLast",
+    "LintImplUseKotlin",
+    "NewerVersionAvailable",
+    "NoHardKeywords",
+    "NotInterpolated",
+    "NotificationTrampoline",
+    "OutdatedLibrary",
+    "PlaySdkIndexDeprecated",
+    "PlaySdkIndexGenericIssues",
+    "PlaySdkIndexNonCompliant",
+    "PlaySdkIndexVulnerability",
+    "R8GradualApi",
+    "RiskyLibrary",
+    "TrulyRandom",
+    // Existing gap fixtures.
     "BomWithoutPlatform",
     "CoreLibDesugaringV1",
     "DefaultLocale",

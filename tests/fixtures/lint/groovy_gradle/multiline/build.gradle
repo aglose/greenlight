@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' version '9.6.0-alpha08' }
+def getVersionName = 'text'
+def getVersionCode = 1
+android {
+    namespace 'demo.app'
+    compileSdk 35
+    defaultConfig {
+        minSdk 024
+        versionCode 00
+        versionCode 000
+        versionCode(
+            013
+        )
+        versionName = 'getVersionName'
+        versionName 0.1.toString()
+        versionCode 1
+    }
+    lint {
+        checkOnly += ['GradleGetter','AccidentalOctal','NotInterpolated']
+        abortOnError false
+        absolutePaths false
+    }
+}
+configurations { probe }
+dependencies {
+    /* probe 'g:n:$ignore' */
+    probe(
+        'g:n:$foo'
+    )
+    probe 'g:n:1.$foo'
+    probe 'g:n:$foo+'
+    probe('g:n:$foo') { transitive = false }
+    probe "g:n:1"
+    def x = '''probe 'g:n:$foo' ignored'''
+}

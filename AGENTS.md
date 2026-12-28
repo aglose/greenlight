@@ -20,7 +20,8 @@
 - Code and tests compile without warnings, because CI builds with `RUSTFLAGS="-D warnings"`, also on the `rust-version` in `Cargo.toml`.
 - A ported rule reports what the original tool reports: same file, line, column and message, quirks included. Where greenlight can't be sure, it stays silent. A miss is still caught by the real tool, but an extra finding fails someone's build for nothing.
 - `expected.xml` under `tests/fixtures/` is the real tool's own report. Regenerate it with that tool and never edit it to make a test pass, or the test proves nothing.
-- Don't add parsing of project `.java` files or Groovy build scripts (`build.gradle`). They are out of scope and left to Android lint: scope the work to Kotlin and the Kotlin DSL, and record the gap in `docs/KNOWN-GAPS.md`. Library `.class` and `.jmod` files are read through the classpath resolver.
+- Parse Java sources and Groovy build scripts only for explicitly selected checks or configured editor snapshots. Blanket settings must leave these parsers off. Use offline inputs for network-dependent checks.
+- Keep the nine typed Compose checks and `Deprecation` opt-in. Run `cargo test --test optional_detekt` when changing activation.
 
 ## Working in this repository
 

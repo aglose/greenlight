@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;lambda_last&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="lambda_last"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;r&quot;, in example.pkg.Lambdas.runFirst) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void runFirst(Runnable r, int delay) {}"
+        errorLine2="                                     ~~~~~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="46"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 2, &quot;cb&quot;, in example.pkg.Lambdas.middleSam) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void middleSam(int a, MySam cb, String b) {}"
+        errorLine2="                                           ~~~~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="49"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 2, &quot;c&quot;, in example.pkg.Lambdas.twoSamsBeforeInt) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void twoSamsBeforeInt(Runnable r, Callable&lt;String> c, int x) {}"
+        errorLine2="                                                                 ~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="52"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;r&quot;, in example.pkg.Lambdas.runnableAndExecutor) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void runnableAndExecutor(Runnable r, Executor e, int x) {}"
+        errorLine2="                                                            ~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="64"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;cb&quot;, in example.pkg.Lambdas.customDefault) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void customDefault(SamWithDefaultAndStatic cb, int x) {}"
+        errorLine2="                                                          ~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="67"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;cb&quot;, in example.pkg.Lambdas.customWithObject) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void customWithObject(SamWithObjectMethod cb, int x) {}"
+        errorLine2="                                                         ~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="68"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;cmp&quot;, in example.pkg.Lambdas.comparatorFirst) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void comparatorFirst(Comparator&lt;String> cmp, String s) {}"
+        errorLine2="                                                        ~~~~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="71"
+            column="57"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;c&quot;, in example.pkg.Lambdas.consumerFirst) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void consumerFirst(Consumer&lt;String> c, int x) {}"
+        errorLine2="                                                  ~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="72"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;l&quot;, in example.pkg.Lambdas.clickListenerFirst) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void clickListenerFirst(View.OnClickListener l, int id) {}"
+        errorLine2="                                                           ~~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="73"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;cb&quot;, in example.pkg.Lambdas.subExtra) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void subExtra(SubSamExtra cb, int x) {}"
+        errorLine2="                                         ~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="79"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;r&quot;, in example.pkg.Lambdas.Lambdas) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public Lambdas(Runnable r, int x) {}"
+        errorLine2="                               ~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="85"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;r&quot;, in example.pkg.Lambdas.protectedSam) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    protected void protectedSam(Runnable r, final int count) {}"
+        errorLine2="                                            ~~~~~~~~~~~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="88"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;r&quot;, in example.pkg.Lambdas.annotatedLast) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void annotatedLast(Runnable r, @Deprecated final String label) {}"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="95"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;r&quot;, in example.pkg.Lambdas.Nested.nestedSam) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="        public void nestedSam(Runnable r, int x) {}"
+        errorLine2="                                          ~~~~~">
+        <location
+            file="src/example/pkg/Lambdas.java"
+            line="102"
+            column="43"/>
+    </issue>
+
+</issues>

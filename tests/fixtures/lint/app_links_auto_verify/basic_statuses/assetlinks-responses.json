@@ -1,0 +1,71 @@
+{
+  "http://127.0.0.1:54113/.well-known/assetlinks.json": {
+    "body": "[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"android_app\",\"package_name\":\"com.example.app\"}}]",
+    "status": 200
+  },
+  "http://127.0.0.1:54114/.well-known/assetlinks.json": {
+    "body": "[{\"target\":{\"namespace\":\"web\",\"site\":\"https://example.com\"}},{\"target\":{\"namespace\":\"android_app\",\"package_name\":\"com.example.app\"}}]",
+    "status": 200
+  },
+  "http://127.0.0.1:54115/.well-known/assetlinks.json": {
+    "body": "[{\"target\":{\"namespace\":\"android_app\",\"package_name\":\"com.other.app\"}}]",
+    "status": 200
+  },
+  "http://127.0.0.1:54116/.well-known/assetlinks.json": {
+    "body": "",
+    "status": 200
+  },
+  "http://127.0.0.1:54117/.well-known/assetlinks.json": {
+    "body": "{\"target\":{\"namespace\":\"android_app\",\"package_name\":\"com.example.app\"}}",
+    "status": 200
+  },
+  "http://127.0.0.1:54118/.well-known/assetlinks.json": {
+    "body": "[{\"target\":{\"namespace\":\"web\",\"package_name\":\"com.example.app\"}}]",
+    "status": 200
+  },
+  "http://127.0.0.1:54119/.well-known/assetlinks.json": {
+    "body": "{{{invalid",
+    "status": 200
+  },
+  "http://127.0.0.1:54120/.well-known/assetlinks.json": {
+    "body": "[{\"target\":{\"namespace\":\"android_app\",\"package_name\":\"com.example.app\"}}] trailing",
+    "status": 200
+  },
+  "http://127.0.0.1:54121/.well-known/assetlinks.json": {
+    "status": 404
+  },
+  "http://127.0.0.1:54122/.well-known/assetlinks.json": {
+    "status": 410
+  },
+  "http://127.0.0.1:54123/.well-known/assetlinks.json": {
+    "status": 500
+  },
+  "http://127.0.0.1:54124/.well-known/assetlinks.json": {
+    "status": 403
+  },
+  "http://127.0.0.1:54125/.well-known/assetlinks.json": {
+    "body": "[]",
+    "status": 201
+  },
+  "http://127.0.0.1:54126/.well-known/assetlinks.json": {
+    "body": "",
+    "status": 204
+  },
+  "http://127.0.0.1:54127/.well-known/assetlinks.json": {
+    "body": "",
+    "status": 303
+  },
+  "http://127.0.0.1:54128/.well-known/assetlinks.json": {
+    "body": "",
+    "status": 307
+  },
+  "http://127.0.0.1:54129/.well-known/assetlinks.json": {
+    "error": "connect_fail"
+  },
+  "http://127.0.0.1:abc/.well-known/assetlinks.json": {
+    "error": "malformed_url"
+  },
+  "http://nonexistent.invalid/.well-known/assetlinks.json": {
+    "error": "unknown_host"
+  }
+}

@@ -3,7 +3,7 @@
 //! Source: lint-checks `com/android/tools/lint/checks/NotificationTrampolineDetector.kt`.
 //! Issues:
 //! - LaunchActivityFromNotification: Notification Launches Services or BroadcastReceivers (kotlin-semantic)
-//! - NotificationTrampoline (UNPORTED): only for a receiver or service written in Java, see there.
+//! - NotificationTrampoline is handled by the opt-in Java check in java_android.rs.
 //!
 //! Reports `androidx.core.app.NotificationCompat.Builder.{setContentIntent, setFullScreenIntent}`
 //! (not `addAction`) when passed a `PendingIntent.getBroadcast` or `PendingIntent.getService`,
@@ -39,10 +39,7 @@ pub static LAUNCH_ACTIVITY_FROM_NOTIFICATION: RuleMeta = RuleMeta {
 pub static ISSUES: &[&RuleMeta] = &[&LAUNCH_ACTIVITY_FROM_NOTIFICATION];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[(
-    "NotificationTrampoline",
-    "needs the receiver or service in Java source, which greenlight does not parse: findClassFromLiteral drops a class whose containingFile is a PsiBinaryFile, which a Kotlin class's light class has too (measured with lint 9.6: a Kotlin receiver that starts an activity is a LaunchActivityFromNotification)",
-)];
+pub static UNPORTED: &[(&str, &str)] = &[];
 
 const BUILDER: &str = "androidx.core.app.NotificationCompat.Builder";
 const PENDING_INTENT: &str = "android.app.PendingIntent";

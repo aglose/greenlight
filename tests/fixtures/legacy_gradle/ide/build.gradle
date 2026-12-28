@@ -1,0 +1,16 @@
+apply plugin: 'com.android.application'
+android {
+    defaultConfig {
+        packageName "org.example"
+        applicationId "org.example"
+        packageName someVariable
+        packageName = "com.assign"
+        packageName("com.parens")
+    }
+    buildTypes {
+        debug {
+            packageNameSuffix ".debug"
+            applicationIdSuffix ".debug"
+        }
+    }
+}

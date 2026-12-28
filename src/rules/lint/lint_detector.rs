@@ -52,7 +52,6 @@ pub static ISSUES: &[&RuleMeta] = &[
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
 pub static UNPORTED: &[(&str, &str)] = &[
-    ("LintImplUseKotlin", "reports Java classes (Java sources are not parsed)"),
 ];
 
 /// A main-source finding that waits to learn its module: `a` the message, `n` the issue (an index

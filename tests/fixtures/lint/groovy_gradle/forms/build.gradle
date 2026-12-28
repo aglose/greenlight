@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' version '9.6.0-alpha08' }
+def getVersionName = "ok"
+def getVersionCode = 42
+def ver = "1"
+android {
+    namespace 'demo.app'
+    compileSdk 043
+    defaultConfig {
+        minSdkVersion 025
+        targetSdk 034
+        versionName getVersionName
+        versionCode getVersionCode
+        versionName = getVersionName
+        versionCode = getVersionCode
+        versionName(getVersionName)
+        versionCode(getVersionCode)
+        //noinspection GradleGetter
+        versionName getVersionName
+        //noinspection AccidentalOctal
+        versionCode 012
+        versionCode 010 + 1
+        minSdk getVersionCode
+        targetSdk getVersionCode
+        versionCode 5
+    }
+    lint {
+        checkOnly += ['GradleGetter','AccidentalOctal','NotInterpolated']
+        abortOnError false
+        absolutePaths false
+    }
+}
+configurations { probe }
+dependencies {
+    probe "g:n:$ver"
+    //noinspection NotInterpolated
+    probe 'g:n:$ver'
+    probe 'g:n:$ver' ; probe 'g:n:$ver'
+    probe('g:n:$ver') { transitive = false }
+    probe 'g:n:$ver@aar'
+    probe 'g:n:1.0-$ver:classifier@aar'
+    probe 'g:n:$ver:classifier@aar'
+    probe 'g:n:${ver}-rc'
+    probe('g:n:$ver', 'g:n:$ver')
+}

@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08">
+
+    <issue
+        id="NotInterpolated"
+        severity="Error"
+        message="It looks like you are trying to substitute a version variable, but using single quotes (&apos;). For Groovy string interpolation you must use double quotes (&quot;)."
+        category="Correctness"
+        priority="8"
+        summary="Incorrect Interpolation"
+        explanation="To insert the value of a variable, you can use `${variable}` inside a string literal, but **only** if you are using double quotes!"
+        url="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        urls="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        errorLine1="    probe("
+        errorLine2="    ^">
+        <location
+            file="build.gradle"
+            line="27"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="NotInterpolated"
+        severity="Error"
+        message="It looks like you are trying to substitute a version variable, but using single quotes (&apos;). For Groovy string interpolation you must use double quotes (&quot;)."
+        category="Correctness"
+        priority="8"
+        summary="Incorrect Interpolation"
+        explanation="To insert the value of a variable, you can use `${variable}` inside a string literal, but **only** if you are using double quotes!"
+        url="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        urls="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        errorLine1="    probe &apos;g:n:1.$foo&apos;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="30"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="NotInterpolated"
+        severity="Error"
+        message="It looks like you are trying to substitute a version variable, but using single quotes (&apos;). For Groovy string interpolation you must use double quotes (&quot;)."
+        category="Correctness"
+        priority="8"
+        summary="Incorrect Interpolation"
+        explanation="To insert the value of a variable, you can use `${variable}` inside a string literal, but **only** if you are using double quotes!"
+        url="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        urls="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        errorLine1="    probe &apos;g:n:$foo+&apos;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="31"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="NotInterpolated"
+        severity="Error"
+        message="It looks like you are trying to substitute a version variable, but using single quotes (&apos;). For Groovy string interpolation you must use double quotes (&quot;)."
+        category="Correctness"
+        priority="8"
+        summary="Incorrect Interpolation"
+        explanation="To insert the value of a variable, you can use `${variable}` inside a string literal, but **only** if you are using double quotes!"
+        url="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        urls="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        errorLine1="    def x = &apos;&apos;&apos;probe &apos;g:n:$foo&apos; ignored&apos;&apos;&apos;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="34"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="AccidentalOctal"
+        severity="Error"
+        message="The leading 0 turns this number into octal which is probably not what was intended (interpreted as 20)"
+        category="Correctness"
+        priority="2"
+        summary="Accidental Octal"
+        explanation="In Groovy, an integer literal that starts with a leading 0 will be interpreted as an octal number. That is usually (always?) an accident and can lead to subtle bugs, for example when used in the `versionCode` of an app."
+        errorLine1="        minSdk 024"
+        errorLine2="               ~~~">
+        <location
+            file="build.gradle"
+            line="8"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="AccidentalOctal"
+        severity="Error"
+        message="The leading 0 turns this number into octal which is probably not what was intended (interpreted as 0)"
+        category="Correctness"
+        priority="2"
+        summary="Accidental Octal"
+        explanation="In Groovy, an integer literal that starts with a leading 0 will be interpreted as an octal number. That is usually (always?) an accident and can lead to subtle bugs, for example when used in the `versionCode` of an app."
+        errorLine1="        versionCode 000"
+        errorLine2="                    ~~~">
+        <location
+            file="build.gradle"
+            line="10"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="AccidentalOctal"
+        severity="Error"
+        message="The leading 0 turns this number into octal which is probably not what was intended (interpreted as 11)"
+        category="Correctness"
+        priority="2"
+        summary="Accidental Octal"
+        explanation="In Groovy, an integer literal that starts with a leading 0 will be interpreted as an octal number. That is usually (always?) an accident and can lead to subtle bugs, for example when used in the `versionCode` of an app."
+        errorLine1="            013"
+        errorLine2="            ~~~">
+        <location
+            file="build.gradle"
+            line="12"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="AccidentalOctal"
+        severity="Error"
+        message="The leading 0 turns this number into octal which is probably not what was intended (and it is not a valid octal number)"
+        category="Correctness"
+        priority="2"
+        summary="Accidental Octal"
+        explanation="In Groovy, an integer literal that starts with a leading 0 will be interpreted as an octal number. That is usually (always?) an accident and can lead to subtle bugs, for example when used in the `versionCode` of an app."
+        errorLine1="        versionName 0.1.toString()"
+        errorLine2="                    ~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="15"
+            column="21"/>
+    </issue>
+
+</issues>

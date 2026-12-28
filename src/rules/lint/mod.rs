@@ -134,6 +134,15 @@ pub mod gesture_back_nav;
 pub mod get_content_description_override;
 pub mod glance_wear;
 pub mod glance_wear_xml;
+mod java_source;
+pub mod gradle_context;
+pub mod groovy_gradle;
+pub mod invalid_package;
+pub mod java_android;
+pub mod java_interop;
+pub mod java_lint_impl;
+pub mod periodic_work;
+pub mod truly_random;
 pub mod gradle;
 pub mod grid_layout;
 pub mod guarded_by;
@@ -512,6 +521,14 @@ checks! {
     get_content_description_override,
     glance_wear,
     glance_wear_xml,
+    gradle_context,
+    groovy_gradle,
+    invalid_package,
+    java_android,
+    java_interop,
+    java_lint_impl,
+    periodic_work,
+    truly_random,
     gradle,
     grid_layout,
     guarded_by,

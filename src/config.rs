@@ -204,6 +204,10 @@ pub struct Config {
     pub min_sdk_known: bool,
     /// lint's targetSdkVersion as stated (configuration, `--target-sdk`, the manifest), if it is.
     pub target_sdk: Option<u32>,
+    /// lint's compileSdkVersion as stated (configuration, `--compile-sdk`), if it is.
+    pub compile_sdk: Option<u32>,
+    /// Android SDK root directory (`[lint] sdk-home`, `--sdk-home`), if explicitly configured.
+    pub sdk_home: Option<PathBuf>,
     pub threads: usize,
     /// The libraries the code is compiled against (jars, AARs, `.jmod`s), for the rules that
     /// need types: `[types] classpath`, a file listing them, or `--classpath`.
@@ -326,6 +330,8 @@ impl Config {
             min_sdk: 1,
             min_sdk_known: false,
             target_sdk: None,
+            compile_sdk: None,
+            sdk_home: None,
             threads: 0,
             classpath: Vec::new(),
             lib_cache: None,
@@ -535,6 +541,8 @@ impl Config {
                     }
                 }
                 ("lint", "target-sdk") => cfg.target_sdk = value.parse().ok(),
+                ("lint", "compile-sdk") => cfg.compile_sdk = value.parse().ok(),
+                ("lint", "sdk-home") => cfg.sdk_home = Some(cfg.root.join(toml_str(value))),
                 ("lint", "check-test-sources") => cfg.lint_check_tests = value == "true",
                 ("lint", "gradle") => cfg.lint_gradle = value != "false",
                 ("lint", "app-modules") => cfg.lint_app_modules = toml_list(value),
@@ -661,8 +669,6 @@ impl Config {
         self.detekt = merged;
     }
 
-    /// Read a `lint.xml`: per issue, its severity (`ignore` turns it off; anything else turns it
-    /// on) and the paths it is not reported in.
     /// Read a classpath file: archive paths, one per line or `:`-separated. A file that is not
     /// there adds nothing (the type rules then know no library).
     pub fn read_classpath_file(&mut self, path: &Path) {
@@ -688,7 +694,7 @@ impl Config {
     /// `<issue id="all">` supplies what the issue's own entries do not. For one module's chain
     /// of `lint.xml` files see `lintopts::Resolver::option`.
     pub fn lint_option(&self, id: &str, name: &str) -> Option<&str> {
-        [id, "all"].into_iter().find_map(|want| self.lint_issues.iter().rev().filter(|i| i.id == want).find_map(|i| i.option(name)))
+        lint_issue_option(&self.lint_issues, id, name)
     }
 
     /// One of the `[lint]` keys that are lint's Gradle options; false for any other key.
@@ -955,6 +961,18 @@ impl Config {
                     st.active = false;
                     return st;
                 }
+                // Full-analysis Compose and deprecation checks require a named
+                // opt-in, even for configurations that enable all other rules.
+                if self.only.is_empty() && matches!(meta.id,
+                    "ConditionHoist" | "InvalidReadOnlyComposable" | "MissingNonRestartableComposable"
+                    | "MissingReadOnlyComposable" | "ModifierShouldBeForwardedToEveryBranch"
+                    | "StaleRememberUpdatedStateInRemember" | "UnnecessaryComposable"
+                    | "UnnecessaryLaunchedEffect" | "VarsWithoutStateBacking" | "Deprecation")
+                    && rule.and_then(|r| r.get("active")).and_then(|a| a.as_bool()) != Some(true)
+                {
+                    st.active = false;
+                    return st;
+                }
                 let defaults = self.detekt_defaults_in_effect();
                 if !defaults {
                     // detekt instantiates the rules its configuration names (`subConfigKeys`); a
@@ -1128,6 +1146,15 @@ impl Config {
                     }
                 }
                 if self.only.is_empty() {
+                    if matches!(meta.id, "AccidentalOctal" | "GradleGetter" | "NotInterpolated" | "GradleIdeError" | "PlaySdkIndexGenericIssues" | "FindViewByIdCast" | "NotificationTrampoline" | "KotlinPropertyAccess"
+                        | "LambdaLast" | "NoHardKeywords" | "LintImplUseKotlin")
+                        && !self.lint_enable.iter().any(|id| id == meta.id)
+                        && !self.lint_issues.iter().any(|issue| issue.id == meta.id && matches!(issue.severity, Some(Some(_))))
+                        && !crate::lintopts::explicitly_enabled(self, meta.id)
+                    {
+                        st.active = false;
+                        return st;
+                    }
                     if self.lint_enable.iter().any(|i| i == meta.id) {
                         st.active = true;
                     }
@@ -1170,6 +1197,7 @@ impl Config {
             Origin::Greenlight => (self.own.rule(meta.id).map(|r| &r.options), None, None),
         };
         RuleConfig {
+            lint_issues: &self.lint_issues,
             node,
             set_node,
             defaults,
@@ -1208,6 +1236,10 @@ fn default_ignore_annotated(id: &str) -> &'static [&'static str] {
         "ImplicitUnitReturnType" => &["Test"],
         _ => &[],
     }
+}
+
+fn lint_issue_option<'a>(issues: &'a [LintIssue], id: &str, name: &str) -> Option<&'a str> {
+    [id, "all"].into_iter().find_map(|want| issues.iter().rev().filter(|i| i.id == want).find_map(|i| i.option(name)))
 }
 
 /// Read a `lint.xml`: per issue, its severity (`ignore` turns it off; anything else turns it
@@ -1422,6 +1454,7 @@ pub struct RuleState {
 }
 
 pub struct RuleConfig<'a> {
+    lint_issues: &'a [LintIssue],
     node: Option<&'a Yaml>,
     set_node: Option<&'a Yaml>,
     /// The default options of the configuration's detekt release where they differ from the
@@ -1462,6 +1495,7 @@ impl<'a> RuleConfig<'a> {
 
     pub fn empty() -> RuleConfig<'static> {
         RuleConfig {
+            lint_issues: &[],
             node: None,
             set_node: None,
             defaults: None,
@@ -1480,6 +1514,11 @@ impl<'a> RuleConfig<'a> {
             all_enabled: &[],
             errors: std::cell::RefCell::new(Vec::new()),
         }
+    }
+
+    /// A global lint.xml option, with issue-specific values taking precedence over "all".
+    pub fn lint_option(&self, id: &str, name: &str) -> Option<&str> {
+        lint_issue_option(self.lint_issues, id, name)
     }
 
     /// The same configuration, telling a lint check which of its issues are on.

@@ -1,6 +1,6 @@
 //! The part of lint's `GradleDetector` that reads a module's build script by itself: what lint's
 //! `UastGradleVisitor` feeds `checkDslPropertyAssignment` and `checkMethodCall`, for
-//! `build.gradle.kts` (Groovy scripts are not parsed).
+//! `build.gradle.kts` (see groovy_gradle.rs for the optional Groovy scanner).
 //!
 //! The visitor is followed to the letter, since the checks depend on its quirks: a "parent" is the
 //! name of the call whose lambda a statement is directly in (or the qualifier it is written with),
@@ -27,6 +27,16 @@ const fn issue(id: &'static str, set: &'static str, severity: Severity, default_
     RuleMeta { id, origin: Origin::Lint, set, default_active, severity, default_excludes: &[], aliases: &[] }
 }
 
+pub static REMOTE: RuleMeta = issue("NewerVersionAvailable", "Correctness", Severity::Warning, true);
+pub static KTX: RuleMeta = issue("KtxExtensionAvailable", "Productivity", Severity::Info, true);
+pub static DEPENDENCY: RuleMeta = issue("GradleDependency", "Correctness", Severity::Warning, true);
+pub static OUTDATED: RuleMeta = issue("OutdatedLibrary", "Compliance", Severity::Warning, true);
+pub static RISKY: RuleMeta = issue("RiskyLibrary", "Security", Severity::Warning, true);
+pub static VULNERABILITY: RuleMeta = issue("PlaySdkIndexVulnerability", "Compliance", Severity::Error, true);
+pub static GENERIC: RuleMeta = issue("PlaySdkIndexGenericIssues", "Compliance", Severity::Error, false);
+pub static POLICY: RuleMeta = issue("PlaySdkIndexNonCompliant", "Compliance", Severity::Error, true);
+pub static SDK_DEPRECATED: RuleMeta = issue("PlaySdkIndexDeprecated", "Security", Severity::Error, true);
+pub static PLUGIN_VERSION: RuleMeta = issue("GradlePluginVersion", "Correctness", Severity::Error, true);
 pub static ANNOTATION_PROCESSOR_ON_COMPILE_PATH: RuleMeta = issue("AnnotationProcessorOnCompilePath", "Performance", Severity::Warning, true);
 pub static BOM_WITHOUT_PLATFORM: RuleMeta = issue("BomWithoutPlatform", "Correctness", Severity::Warning, true);
 pub static BUNDLED_GMS: RuleMeta = issue("UseOfBundledGooglePlayServices", "Performance", Severity::Warning, true);
@@ -152,6 +162,8 @@ pub fn is_bom(coordinate: &str) -> bool {
 /// the detector).
 #[derive(Default)]
 struct State {
+    buildscript_repo: bool,
+    google_repo: bool,
     kotlin_android: bool,
     kotlin_kapt: bool,
     /// An `alias(…)` in a `plugins { }` block: which plugin it is only the catalog says.
@@ -191,6 +203,7 @@ enum TargetSdk {
 }
 
 enum Out {
+    Coordinate(u32, Vec<u8>, Vec<u8>, Vec<u8>),
     Report(&'static RuleMeta, u32, String),
     /// A target SDK level, at its statement: what it is depends on the module and the date.
     Target(u32, TargetSdk),
@@ -313,6 +326,21 @@ pub fn script(f: &KtFile, out: &mut Sink) -> bool {
     for (node, found) in v.found {
         match found {
             Out::Bom(..) | Out::DeprecatedConfiguration(..) | Out::Lifecycle(..) if no_lint_task => {}
+            Out::Coordinate(at, group, artifact, version) => {
+                if group != b"com.android.tools.build" || !v.state.buildscript_repo || v.state.google_repo {
+                    // Bit zero records the Kotlin plugin. The legacy Index
+                    // check points inside a literal coordinate, excluding quotes.
+                    let mut flags = u64::from(v.state.kotlin_android);
+                    if out.is_enabled(&GENERIC) {
+                        let text = f.text(at);
+                        if text.starts_with(b"\"") && text.contains(&b':') {
+                            let quotes = if text.starts_with(b"\"\"\"") { 3 } else { 1 };
+                            flags |= quotes << 1;
+                        }
+                    }
+                    out.fact(super::COORDINATE, node, f.span(at).0, &group, &artifact, &version, flags);
+                }
+            }
             Out::Report(issue, at, msg) => out.report(issue, node, f.span(at).0, msg),
             Out::Target(at, sdk) => {
                 let at = f.span(at).0;
@@ -520,6 +548,10 @@ impl Visit<'_, '_> {
         let Some(CallNames { name, parent, parent_parent }) = self.call_names(call) else { return };
         let name = &name[..];
 
+        if parent.as_deref() == Some(b"repositories") && parent_parent.as_deref() == Some(b"buildscript") {
+            self.state.buildscript_repo = true;
+            self.state.google_repo |= name == b"google";
+        }
         // What makes this a module lint analyses.
         if self.says_android(call, name, parent.as_deref()) {
             self.state.linted = true;
@@ -556,7 +588,28 @@ impl Visit<'_, '_> {
         Some(Property { names: CallNames { name: at(0)?, parent: at(1), parent_parent: at(2) }, value, property_at: left })
     }
 
+    // SdkConstants from the lint 9.6.0-alpha08 oracle. Leave ranges and templates undecided.
+    fn check_plugin_version(&mut self, version: &[u8], statement: u32) {
+        if major_minor(version).is_some_and(|v| v < (7, 3)) {
+            self.report(&PLUGIN_VERSION, statement, statement,
+                "You must use a newer version of the Android Gradle plugin. The minimum supported version is 7.3.0 and the recommended version is 9.5.3");
+        }
+    }
+
     fn binary(&mut self, n: u32) {
+        let f = self.f;
+        // Kotlin DSL spells plugin versions as infix expressions.
+        if f.tree.child(n, K::OperationRef).is_some_and(|op| f.text(op) == b"version")
+            && self.surrounding_call(n).and_then(|c| callee_name(f, c)) == Some(b"plugins")
+        {
+            let Some(id) = f.tree.first_child(n).filter(|&c| callee_name(f, c) == Some(b"id")) else { return };
+            let Some(plugin) = value_args(f, id).next().and_then(|a| arg_expression(f, a)).and_then(|v| literal(f, v)) else { return };
+            let Some(version) = f.tree.last_child(n).and_then(|v| literal(f, v)) else { return };
+            if android_plugin(&plugin) {
+                self.check_plugin_version(&version, n);
+            }
+            return;
+        }
         let Some(Property { names, value, property_at }) = self.assignment(n) else { return };
         self.property(&names.name, value, names.parent.as_deref().unwrap_or(b""), names.parent_parent.as_deref(), property_at, n);
     }
@@ -795,6 +848,12 @@ impl Visit<'_, '_> {
     /// `checkDependency`, for the Google Play services issues and `CoreLibDesugaringV1`. `at` is the
     /// version (or the whole coordinate), `statement` the declaration.
     fn dependency(&mut self, group: &[u8], artifact: &[u8], version: &[u8], at: u32, statement: u32) {
+        if !version.is_empty() {
+            self.found.push((statement, Out::Coordinate(at, group.to_vec(), artifact.to_vec(), version.to_vec())));
+        }
+        if android_plugin(group) && (artifact == b"gradle" || artifact.strip_suffix(b".gradle.plugin") == Some(group)) {
+            self.check_plugin_version(version, statement);
+        }
         if group == b"com.android.tools" && artifact == b"desugar_jdk_libs" {
             if let Some(lower) = desugar_v1(version) {
                 self.found.push((at, Out::Desugar(at, lower)));
@@ -890,7 +949,14 @@ impl Visit<'_, '_> {
             b"targetSdkVersion" | b"targetSdk" => {
                 self.target(version, statement);
             }
-            b"compileSdkVersion" | b"compileSdk" => self.state.compile_sdk = Some(CompileSdk::Level(version)),
+            b"compileSdkVersion" | b"compileSdk" => {
+                self.state.compile_sdk = Some(CompileSdk::Level(version));
+                const HIGHEST_KNOWN_API: i32 = 37;
+                if (1..HIGHEST_KNOWN_API).contains(&version) {
+                    let property = String::from_utf8_lossy(property);
+                    self.report(&DEPENDENCY, statement, statement, format!("A newer version of `{property}` than {version} is available: {HIGHEST_KNOWN_API}"));
+                }
+            }
             _ => {}
         }
     }
@@ -1169,7 +1235,7 @@ fn is_digits(token: &[u8]) -> bool {
 }
 
 /// `java.lang.Long.decode`.
-fn decode(token: &[u8]) -> Option<i64> {
+pub(in crate::rules::lint) fn decode(token: &[u8]) -> Option<i64> {
     let t = std::str::from_utf8(token).ok()?;
     if let Some(t) = t.strip_prefix('-') {
         return decode(t.as_bytes()).filter(|_| !t.starts_with(['-', '+'])).map(|n| -n);
@@ -1218,4 +1284,32 @@ mod tests {
         assert_eq!(message("apk", None), replaced("apk", "runtimeOnly"));
         assert_eq!(message("compileOnly", Some(true)), None);
     }
+}
+
+fn android_plugin(id: &[u8]) -> bool {
+    matches!(id, b"com.android.base" | b"com.android.application" | b"com.android.library" | b"com.android.test"
+        | b"com.android.instant-app" | b"com.android.feature" | b"com.android.dynamic-feature" | b"com.android.settings"
+        | b"com.android.asset-pack" | b"com.android.asset-pack-bundle" | b"com.android.ai-pack" | b"com.android.lint"
+        | b"com.android.fused-library" | b"com.android.kotlin.multiplatform.library" | b"com.android.tools.build")
+}
+
+fn major_minor(version: &[u8]) -> Option<(u32, u32)> {
+    let v = std::str::from_utf8(version).ok()?;
+    if !v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-')) {
+        return None;
+    }
+    let mut parts = v.split('.');
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+
+
+pub(in crate::rules::lint) fn context_properties(f: &KtFile, mut visit: impl FnMut(&[u8], &[u8], u32, u32, u32)) -> bool {
+    if !says_android(f) { return false; }
+    for n in 0..f.tree.len() {
+        if let Some(p) = property(f, n) {
+            visit(p.names.parent.as_deref().unwrap_or_default(), &p.names.name, p.value, p.property_at, n);
+        }
+    }
+    true
 }

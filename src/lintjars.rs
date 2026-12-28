@@ -49,6 +49,7 @@ pub const LIBRARY_CHECKS: &[&str] = &[
     "androidx_uiautomator",
     "androidx_webkit",
     "androidx_work",
+    "periodic_work",
     "coil",
     "compose_animation",
     "compose_foundation",
@@ -448,7 +449,8 @@ mod tests {
     fn coverage_groups_ids() {
         let cov = lint_coverage();
         assert_eq!(cov.get("HardcodedText"), Some(&Coverage::Ported));
-        assert_eq!(cov.get("ContextCastToActivity"), Some(&Coverage::NotPorted));
+        assert_eq!(cov.get("ContextCastToActivity"), Some(&Coverage::Ported));
+        assert_eq!(cov.get("WearWidgetEmptyBackground"), Some(&Coverage::NotPorted));
         let lines = coverage_lines(&["HardcodedText".into(), "NoSuchIssueAnywhere".into()], &cov);
         assert_eq!(lines, vec!["ported 1: HardcodedText".to_string(), "not ported 1: NoSuchIssueAnywhere".to_string()]);
     }

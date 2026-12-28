@@ -216,6 +216,16 @@ pub static FRAGMENT_GRADLE_CONFIGURATION: RuleMeta = RuleMeta {
     aliases: &[],
 };
 
+pub static CONTEXT_CAST_TO_ACTIVITY: RuleMeta = RuleMeta {
+    id: "ContextCastToActivity",
+    origin: Origin::Lint,
+    set: "Correctness",
+    default_active: true,
+    severity: Severity::Error,
+    default_excludes: &[],
+    aliases: &[],
+};
+
 pub static LAUNCH_DURING_COMPOSITION: RuleMeta = RuleMeta {
     id: "LaunchDuringComposition",
     origin: Origin::Lint,
@@ -240,13 +250,12 @@ pub static ISSUES: &[&RuleMeta] = &[
     &DETACH_AND_ATTACH_SAME_FRAGMENT,
     &INVALID_FRAGMENT_VERSION_FOR_ACTIVITY_RESULT,
     &FRAGMENT_GRADLE_CONFIGURATION,
+    &CONTEXT_CAST_TO_ACTIVITY,
     &LAUNCH_DURING_COMPOSITION,
 ];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[
-    ("ContextCastToActivity", "silent in lint 9.6 with activity-compose 1.13.0, 1.13.1 and 1.14.0-alpha03 (the newest release), measured on the command line and in a Gradle build: their detector wants the receiver of `.current` to resolve to a declaration named `LocalContext`, and lint 9.6 resolves the compiled property to its getter, `getLocalContext` (the same detector does report a `@JvmField LocalContext`). androidx-main accepts the getter's name too: a release that has that will report, and the issue id alone does not tell it from the ones before"),
-];
+pub static UNPORTED: &[(&str, &str)] = &[];
 
 const DIALOG_FRAGMENT: &[u8] = b"DialogFragment";
 const PREDICTIVE_BACK_HANDLER: &str = "androidx.activity.compose.PredictiveBackHandler";
@@ -393,12 +402,13 @@ impl LintCheck for Check {
     }
 
     fn sem_kinds(&self) -> &'static [K] {
-        &[K::Call, K::NameRef]
+        &[K::Call, K::NameRef, K::BinaryWithType]
     }
 
     fn sem_node(&self, cx: &mut Typed, n: u32, out: &mut Sink) {
         let is_test = cx.is_test_source();
         match cx.f.tree.k(n) {
+            K::BinaryWithType if out.is_enabled(&CONTEXT_CAST_TO_ACTIVITY) => check_context_cast(cx, n, out),
             K::Call => {
                 if out.is_enabled(&LAUNCH_DURING_COMPOSITION) {
                     check_launch_during_composition(cx, n, out);
@@ -2249,4 +2259,73 @@ fn check_launch_during_composition(cx: &mut Typed, call: u32, out: &mut Sink) {
         call_name_offset(f, call),
         "Calls to `launch` should happen inside of a SideEffect and not during composition",
     );
+}
+
+// LocalContextCastIssueDetector in activity-compose through 1.14.0-alpha03
+// compares the resolved PSI name. A regular Kotlin property resolves to
+// getLocalContext, even though the source spells it LocalContext.
+fn is_local_context(cx: &mut Typed, recv: u32) -> bool {
+    use crate::sem::infer::Qual;
+    use crate::sem::stub::flag;
+    const PACKAGE: &str = "androidx.compose.ui.platform";
+    let f = cx.f;
+    if let Qual::Class(fq) = cx.sem.qualifier(recv) {
+        if let Some(id) = cx.sem.w.classifier(&fq) {
+            return &*cx.sem.w.decl(id).name == "LocalContext" && &*cx.sem.w.files[id.0 as usize].package == PACKAGE;
+        }
+        return &*fq == "androidx.compose.ui.platform.LocalContext";
+    }
+    let sig = match f.tree.k(recv) {
+        K::NameRef => match cx.sem.resolve_value(recv, f.text(recv)) {
+            Val::Top(mut sigs) if sigs.len() == 1 => sigs.pop().unwrap(),
+            Val::Member(m) => m.sig,
+            _ => return false,
+        },
+        K::DotQualified | K::SafeQualified => {
+            let Some((owner, name)) = qualified_parts(f, recv) else { return false };
+            if unquote(f.text(name)) != b"LocalContext" {
+                return false;
+            }
+            if let Qual::Package(pkg) = cx.sem.qualifier(owner) {
+                let [id] = cx.sem.w.top_level(&pkg, "LocalContext") else { return false };
+                cx.sem.proj_sig(*id)
+            } else {
+                let ty = cx.sem.type_of(owner);
+                let (mut members, _) = cx.sem.members(&ty, "LocalContext");
+                if members.len() != 1 { return false }
+                members.pop().unwrap().sig
+            }
+        }
+        _ => return false,
+    };
+    if sig.kind != SigKind::Prop || &*sig.name != "LocalContext" || sig_package(cx, &sig) != PACKAGE {
+        return false;
+    }
+    if let Some(id) = sig.decl {
+        return sig.flags & (flag::PRIVATE | flag::GETTER | flag::DELEGATED) == flag::PRIVATE
+            || cx.written_annotations(id).iter().any(|a| matches!(&**a, "JvmField" | "kotlin.jvm.JvmField"));
+    }
+    if sig.member && cx.sem.w.cp.class(&sig.owner).is_some_and(|cls| {
+        cls.members.iter().any(|m| m.kind == crate::classpath::CallableKind::JavaField && &*m.name == "LocalContext")
+    }) {
+        return true;
+    }
+    cx.own_method_anns(&sig).is_some_and(|anns| anns.iter().any(|a| &*a.fq == "kotlin.jvm.JvmField"))
+}
+
+fn check_context_cast(cx: &mut Typed, n: u32, out: &mut Sink) {
+    let f = cx.f;
+    let Some(lhs) = f.tree.first_child(n) else { return };
+    if !matches!(f.tree.k(lhs), K::DotQualified | K::SafeQualified) {
+        return;
+    }
+    let Some(recv) = f.tree.first_child(lhs) else { return };
+    let Some(rhs) = f.tree.child(n, K::TypeReference) else { return };
+    if ty::fq_of(&cx.sem.type_of_ref(rhs)).is_some_and(|fq| cx.is_subclass_of(fq, "android.app.Activity"))
+        && ty::fq_of(&cx.sem.type_of(lhs)).is_some_and(|fq| cx.is_subclass_of(fq, "android.content.Context"))
+        && is_local_context(cx, recv)
+    {
+        out.report(&CONTEXT_CAST_TO_ACTIVITY, n, f.span(n).0,
+            "LocalContext should not be cast to Activity, use LocalActivity instead");
+    }
 }

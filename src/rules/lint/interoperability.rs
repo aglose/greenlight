@@ -37,9 +37,6 @@ pub static ISSUES: &[&RuleMeta] = &[&UNKNOWN_NULLNESS];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
 pub static UNPORTED: &[(&str, &str)] = &[
-    ("KotlinPropertyAccess", "reports only on Java sources (lint's Kotlin visitor does not check it), which greenlight does not parse"),
-    ("LambdaLast", "reports only on Java sources (lint's Kotlin visitor does not check it), which greenlight does not parse"),
-    ("NoHardKeywords", "reports only on Java sources (lint's Kotlin visitor does not check it), which greenlight does not parse"),
 ];
 
 const MSG: &str = "Should explicitly declare type here since implicit type does not specify nullness";

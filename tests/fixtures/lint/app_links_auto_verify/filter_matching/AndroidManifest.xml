@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="com.example.app">
+    <application>
+        <activity android:name=".TriggerActivity">
+            <!-- autoVerify="true" here triggers verification of all VIEW+BROWSABLE http(s) filters -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="myapp" android:host="127.0.0.1:54121" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".OtherActivity">
+            <!-- Missing autoVerify="true", still verified because TriggerActivity has it -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="127.0.0.1:54115" />
+                <data android:host="${myHost}" />
+                <data android:host="127.0.0.1:54121" />
+                <data android:host="127.0.0.1:54123" tools:ignore="AppLinksAutoVerifyWarning" />
+                <data android:host="127.0.0.1:54119" tools:ignore="AppLinksAutoVerify" />
+            </intent-filter>
+            <!-- Duplicate host: last attribute wins and suppresses via alias -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="127.0.0.1:54121" tools:ignore="AppLinksAutoVerifyError" />
+                <data android:host="127.0.0.1:54115" />
+            </intent-filter>
+            <!-- Missing BROWSABLE: ignored -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <data android:scheme="http" android:host="127.0.0.1:54122" />
+            </intent-filter>
+            <!-- Missing VIEW: ignored -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="127.0.0.1:54122" />
+            </intent-filter>
+            <!-- Case-insensitive intent-filter tag match -->
+            <INTENT-FILTER>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="127.0.0.1:54125" />
+            </INTENT-FILTER>
+        </activity>
+    </application>
+</manifest>

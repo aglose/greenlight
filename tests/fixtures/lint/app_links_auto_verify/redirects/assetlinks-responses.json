@@ -1,0 +1,32 @@
+{
+  "http://127.0.0.1:54113/.well-known/assetlinks.json": {
+    "body": "[{\"target\":{\"namespace\":\"android_app\",\"package_name\":\"com.example.app\"}}]",
+    "status": 200
+  },
+  "http://127.0.0.1:54115/.well-known/assetlinks.json": {
+    "body": "[{\"target\":{\"namespace\":\"android_app\",\"package_name\":\"com.other.app\"}}]",
+    "status": 200
+  },
+  "http://127.0.0.1:54121/.well-known/assetlinks.json": {
+    "status": 404
+  },
+  "http://127.0.0.1:54130/.well-known/assetlinks.json": {
+    "location": "http://127.0.0.1:54113/.well-known/assetlinks.json",
+    "status": 301
+  },
+  "http://127.0.0.1:54131/.well-known/assetlinks.json": {
+    "location": "http://127.0.0.1:54115/.well-known/assetlinks.json",
+    "status": 302
+  },
+  "http://127.0.0.1:54132/.well-known/assetlinks.json": {
+    "location": "http://127.0.0.1:54121/.well-known/assetlinks.json",
+    "status": 301
+  },
+  "http://127.0.0.1:54133/.well-known/assetlinks.json": {
+    "status": 302
+  },
+  "http://127.0.0.1:54134/.well-known/assetlinks.json": {
+    "location": "http://127.0.0.1:54130/.well-known/assetlinks.json",
+    "status": 301
+  }
+}

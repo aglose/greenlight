@@ -1,0 +1,19 @@
+<!-- lint-tests 32.6.0-alpha02, TestMode.DEFAULT, TestLintClient("studio").
+     Run the same file twice (target 31 then 32), GradleDetector.calendar
+     July 1 2023. As in GradleDetectorTest, mock getBuildModule() with
+     highlightGradualR8Api=true. checkXmlReport paths relative to app/. -->
+<lint>
+    <issue id="DevModeObsolete">
+        <option name="client" value="studio"/>
+    </issue>
+    <issue id="EditedTargetSdkVersion">
+        <option name="file" value="build.gradle.kts"/>
+        <option name="previousTargetSdkVersion" value="31"/>
+    </issue>
+    <issue id="ExpiringTargetSdkVersion">
+        <option name="beforeDeadline" value="true"/>
+    </issue>
+    <issue id="R8GradualApi">
+        <option name="highlightGradualR8Api" value="true"/>
+    </issue>
+</lint>

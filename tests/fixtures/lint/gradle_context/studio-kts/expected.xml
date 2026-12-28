@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint unittest">
+
+    <issue
+        id="R8GradualApi"
+        severity="Warning"
+        message="Cannot use optimization.packageScope without setting android.r8.gradual.support=true flag."
+        category="Correctness"
+        priority="4"
+        summary="R8 Gradual API can be used only with experimental flag"
+        explanation="R8 Gradual API can be used only when experimental flag android.r8.gradual.support is set to true"
+        url="https://developer.android.com/ndk/guides/abis"
+        urls="https://developer.android.com/ndk/guides/abis"
+        errorLine1="                packageScope = setOf(&quot;androidx.**&quot;)"
+        errorLine2="                ~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="17"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="EditedTargetSdkVersion"
+        severity="Error"
+        message="It looks like you just edited the `targetSdk` from 31 to 32 in the editor. Be sure to consult the documentation on the behaviors that change as result of this. The Android SDK Upgrade Assistant can help with safely migrating."
+        category="Correctness"
+        priority="2"
+        summary="Manually Edited TargetSdkVersion"
+        explanation="Updating the `targetSdk` of an app is seemingly easy: just increment the `targetSdk` number in the build script!&#xA;&#xA;But that&apos;s not actually safe. The `targetSdk` controls a wide range of behaviors that change from release to release, and to update, you should carefully consult the documentation to see what has changed, how your app may need to adjust, and then of course, carefully test everything.&#xA;&#xA;In new versions of Android Studio, there is a special migration assistant, available from the tools menu (and as a quickfix from this lint warning) which analyzes your specific app and filters the set of applicable migration steps to those needed for your app.&#xA;&#xA;This lint check does something very simple: it just detects whether it looks like you&apos;ve manually edited the targetSdk field in a build script. Obviously, as part of doing the above careful steps, you may end up editing the value, which would trigger the check -- and it&apos;s safe to ignore it; this lint check *only* runs in the IDE, not from the command line; it&apos;s sole purpose to bring *awareness* to the (many) developers who haven&apos;t been aware of this issue and have just bumped the targetSdk, recompiled, and uploaded their updated app to the Google Play Store, sometimes leading to crashes or other problems on newer devices."
+        errorLine1="        targetSdk = 32"
+        errorLine2="        ~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="12"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="ExpiringTargetSdkVersion"
+        severity="Warning"
+        message="Google Play will soon require that apps target API level 33 or higher. This will be required for new apps and updates starting on August 31, 2023."
+        category="Compliance"
+        priority="8"
+        summary="TargetSdkVersion Soon Expiring"
+        explanation="Configuring your app or sdk to target a recent API level ensures that users benefit from significant security and performance improvements, while still allowing your app or sdk to run on older Android versions (down to the `minSdkVersion`).&#xA;&#xA;To update your `targetSdk`, follow the steps from &quot;Meeting Google Play requirements for target API level&quot;, https://developer.android.com/distribute/best-practices/develop/target-sdk.html"
+        url="https://support.google.com/googleplay/android-developer/answer/113469#targetsdk"
+        urls="https://support.google.com/googleplay/android-developer/answer/113469#targetsdk,https://developer.android.com/distribute/best-practices/develop/target-sdk.html"
+        errorLine1="        targetSdk = 32"
+        errorLine2="        ~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="12"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="DevModeObsolete"
+        severity="Warning"
+        message="You no longer need a `dev` mode to enable multi-dexing during development, and this can break API version checks"
+        category="Performance"
+        priority="2"
+        summary="Dev Mode Obsolete"
+        explanation="In the past, our documentation recommended creating a `dev` product flavor with has a minSdkVersion of 21, in order to enable multidexing to speed up builds significantly during development.&#xA;&#xA;That workaround is no longer necessary, and it has some serious downsides, such as breaking API access checking (since the true `minSdkVersion` is no longer known).&#xA;&#xA;In recent versions of the IDE and the Gradle plugin, the IDE automatically passes the API level of the connected device used for deployment, and if that device is at least API 21, then multidexing is automatically turned on, meaning that you get the same speed benefits as the `dev` product flavor but without the downsides."
+        errorLine1="            minSdkVersion(21)"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="5"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="DevModeObsolete"
+        severity="Warning"
+        message="You no longer need a `dev` mode to enable multi-dexing during development, and this can break API version checks"
+        category="Performance"
+        priority="2"
+        summary="Dev Mode Obsolete"
+        explanation="In the past, our documentation recommended creating a `dev` product flavor with has a minSdkVersion of 21, in order to enable multidexing to speed up builds significantly during development.&#xA;&#xA;That workaround is no longer necessary, and it has some serious downsides, such as breaking API access checking (since the true `minSdkVersion` is no longer known).&#xA;&#xA;In recent versions of the IDE and the Gradle plugin, the IDE automatically passes the API level of the connected device used for deployment, and if that device is at least API 21, then multidexing is automatically turned on, meaning that you get the same speed benefits as the `dev` product flavor but without the downsides."
+        errorLine1="            minSdk = 21"
+        errorLine2="            ~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="6"
+            column="13"/>
+    </issue>
+
+</issues>
+

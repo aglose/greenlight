@@ -1,0 +1,20 @@
+apply plugin: 'com.android.application'
+
+android {
+    productFlavors {
+        dev {
+            minSdkVersion 21
+            minSdk = 21
+        }
+    }
+    defaultConfig {
+        targetSdkVersion 32
+    }
+    buildTypes {
+        release {
+            optimization {
+                packageScope = setOf("androidx.**")
+            }
+        }
+    }
+}

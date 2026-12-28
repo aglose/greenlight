@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="FindViewByIdCast"
+        severity="Warning"
+        message="Add explicit cast here; won&apos;t compile with Java language level 1.8 without it"
+        category="Correctness"
+        priority="9"
+        summary="Add Explicit Cast"
+        explanation="In Android O, the `findViewById` signature switched to using generics, which means that most of the time you can leave out explicit casts and just assign the result of the `findViewById` call to variables of specific view classes.&#xA;&#xA;However, due to language changes between Java 7 and 8, this change may cause code to not compile without explicit casts. This lint check looks for these scenarios and suggests casts to be added now such that the code will continue to compile if the language level is updated to 1.8."
+        errorLine1="        bind(findViewById(android.R.id.title)).setEnabled(true);"
+        errorLine2="             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Example.java"
+            line="41"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="FindViewByIdCast"
+        severity="Warning"
+        message="Add explicit cast here; won&apos;t compile with Java language level 1.8 without it"
+        category="Correctness"
+        priority="9"
+        summary="Add Explicit Cast"
+        explanation="In Android O, the `findViewById` signature switched to using generics, which means that most of the time you can leave out explicit casts and just assign the result of the `findViewById` call to variables of specific view classes.&#xA;&#xA;However, due to language changes between Java 7 and 8, this change may cause code to not compile without explicit casts. This lint check looks for these scenarios and suggests casts to be added now such that the code will continue to compile if the language level is updated to 1.8."
+        errorLine1="        this.bind(findViewById(2)).setEnabled(true);"
+        errorLine2="                  ~~~~~~~~~~~~~~~">
+        <location
+            file="src/Example.java"
+            line="42"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="FindViewByIdCast"
+        severity="Warning"
+        message="Add explicit cast here; won&apos;t compile with Java language level 1.8 without it"
+        category="Correctness"
+        priority="9"
+        summary="Add Explicit Cast"
+        explanation="In Android O, the `findViewById` signature switched to using generics, which means that most of the time you can leave out explicit casts and just assign the result of the `findViewById` call to variables of specific view classes.&#xA;&#xA;However, due to language changes between Java 7 and 8, this change may cause code to not compile without explicit casts. This lint check looks for these scenarios and suggests casts to be added now such that the code will continue to compile if the language level is updated to 1.8."
+        errorLine1="        attach(0, requireViewById(4)).toString();"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Example.java"
+            line="44"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="NotificationTrampoline"
+        severity="Error"
+        message="This intent launches a `BroadcastReceiver` (`Forward`) which launches activities; this indirection is bad for performance, and activities should be launched directly from the notification"
+        category="Performance"
+        priority="6"
+        summary="Notification Trampolines"
+        explanation="Activities should not be launched indirectly from a notification via an intermediate `BroadcastReceiver` or `Service`. This can lead to significant lags in some scenarios, and is forbidden if `targetSdkVersion` is set to the API level for Android 12 or higher.&#xA;&#xA;To fix this, launch the `Activity` directly from the notification."
+        errorLine1="        builder.setContentIntent(pending);"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Example.java"
+            line="14"
+            column="17"/>
+        <location
+            file="src/Forward.java"
+            line="9"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NotificationTrampoline"
+        severity="Error"
+        message="This intent launches a `BroadcastReceiver` (`Forward`) which launches activities; this indirection is bad for performance, and activities should be launched directly from the notification"
+        category="Performance"
+        priority="6"
+        summary="Notification Trampolines"
+        explanation="Activities should not be launched indirectly from a notification via an intermediate `BroadcastReceiver` or `Service`. This can lead to significant lags in some scenarios, and is forbidden if `targetSdkVersion` is set to the API level for Android 12 or higher.&#xA;&#xA;To fix this, launch the `Activity` directly from the notification."
+        errorLine1="        builder.addAction(0, &quot;Launch&quot;, pending);"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Example.java"
+            line="15"
+            column="17"/>
+        <location
+            file="src/Forward.java"
+            line="9"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NotificationTrampoline"
+        severity="Error"
+        message="This intent launches a `Service` (`Relay`) which launches activities; this indirection is bad for performance, and activities should be launched directly from the notification"
+        category="Performance"
+        priority="6"
+        summary="Notification Trampolines"
+        explanation="Activities should not be launched indirectly from a notification via an intermediate `BroadcastReceiver` or `Service`. This can lead to significant lags in some scenarios, and is forbidden if `targetSdkVersion` is set to the API level for Android 12 or higher.&#xA;&#xA;To fix this, launch the `Activity` directly from the notification."
+        errorLine1="        new NotificationCompat.Builder(context, &quot;channel&quot;).setContentIntent("
+        errorLine2="                                                           ^">
+        <location
+            file="src/Example.java"
+            line="17"
+            column="60"/>
+        <location
+            file="src/Forward.java"
+            line="15"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NotificationTrampoline"
+        severity="Error"
+        message="This intent launches a `BroadcastReceiver` (`Forward`) which launches activities; this indirection is bad for performance, and activities should be launched directly from the notification"
+        category="Performance"
+        priority="6"
+        summary="Notification Trampolines"
+        explanation="Activities should not be launched indirectly from a notification via an intermediate `BroadcastReceiver` or `Service`. This can lead to significant lags in some scenarios, and is forbidden if `targetSdkVersion` is set to the API level for Android 12 or higher.&#xA;&#xA;To fix this, launch the `Activity` directly from the notification."
+        errorLine1="        builder.setFullScreenIntent(PendingIntent.getBroadcast(context, 1, intent, 0), true);"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/Example.java"
+            line="19"
+            column="17"/>
+        <location
+            file="src/Forward.java"
+            line="9"
+            column="9"/>
+    </issue>
+
+</issues>

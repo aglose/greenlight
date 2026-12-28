@@ -5,7 +5,7 @@
 //! compiled carries `@kotlin.Metadata`, and what it declares is read from that
 //! (`kotlin_metadata`); for any other class it is read here from the fields and methods, with
 //! their generic signatures, nullability annotations and parameter names where the file has them.
-//! Method bodies are never looked at.
+//! Only bytecode checks request method bodies (see `references`).
 
 use super::annotations::{Ann, AnnSource, AnnValue, Const};
 use super::java_sig::{count_params, JavaNames, Sig};
@@ -96,6 +96,31 @@ impl<'a> Cur<'a> {
     fn u4(&mut self) -> Res<u32> {
         let b = self.take(4)?;
         Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    /// JVMS 6.5. Switch padding is relative to the start of the Code array.
+    fn skip_operands(&mut self, op: u8) -> Res<()> {
+        let n = match op {
+            0x10 | 0x15..=0x19 | 0x36..=0x3a | 0xa9 | 0xbc => 1,
+            0x11 | 0x14 | 0x84 | 0x99..=0xa8 | 0xbb | 0xbd | 0xc0 | 0xc1 | 0xc6 | 0xc7 => 2,
+            0xc5 => 3,
+            0xba | 0xc8 | 0xc9 => 4,
+            0xc4 => if self.u1()? == 0x84 { 4 } else { 2 }, // wide iinc or load/store/ret
+            0xaa | 0xab => {
+                self.take((4 - self.p % 4) % 4 + 4)?; // padding and default
+                let words = if op == 0xaa {
+                    let low = i64::from(self.u4()? as i32);
+                    i64::from(self.u4()? as i32) - low + 1
+                } else {
+                    i64::from(self.u4()? as i32) * 2
+                };
+                usize::try_from(words * 4).map_err(|_| "class file: invalid switch")?
+            }
+            0xca.. => return Err("class file: invalid instruction"),
+            _ => 0,
+        };
+        self.take(n)?;
+        Ok(())
     }
 
     /// The attributes that start here (a count, then for each a name, a length and that many
@@ -273,6 +298,61 @@ impl<'a> ClassFile<'a> {
     /// The class's internal name: `java/util/Map$Entry`.
     pub(crate) fn name(&self) -> Res<&'a [u8]> {
         self.class_name(self.this_class)
+    }
+
+    /// Owners of field/method instructions and class literals, plus object return types.
+    /// Keep this separate from declaration resolution so ordinary classpath reads skip Code.
+    pub(crate) fn references(&self, mut visit: impl FnMut(&'a [u8])) -> Res<()> {
+        let mut c = Cur { d: self.data, p: self.members };
+        for _ in 0..c.u2()? {
+            c.take(6)?;
+            c.attributes(|_, _| Ok(()))?;
+        }
+        let this = self.name()?;
+        for _ in 0..c.u2()? {
+            c.take(4)?;
+            let desc = self.utf8(c.u2()?)?;
+            if let Some(end) = desc.iter().position(|&b| b == b')') {
+                if let Some(owner) = desc[end + 1..].strip_prefix(b"L").and_then(|s| s.strip_suffix(b";")) {
+                    visit(owner);
+                }
+            }
+            c.attributes(|name, bytes| {
+                if self.utf8(name)? != b"Code" {
+                    return Ok(());
+                }
+                let mut attr = Cur { d: bytes, p: 4 }; // max_stack and max_locals
+                let len = attr.u4()? as usize;
+                let mut code = Cur { d: attr.take(len)?, p: 0 };
+                while code.p < len {
+                    let op = code.u1()?;
+                    match op {
+                        0x12 | 0x13 => {
+                            let index = if op == 0x12 { u16::from(code.u1()?) } else { code.u2()? };
+                            if let Ok(owner) = self.class_name(index) {
+                                visit(owner);
+                            }
+                        }
+                        0xb2..=0xb9 => {
+                            let index = code.u2()?;
+                            let mut member = if op <= 0xb5 { self.constant(index, 9)? } else { self.constant(index, 10).or_else(|_| self.constant(index, 11))? };
+                            let owner = self.class_name(member.u2()?)?;
+                            if op == 0xb6 && owner == this && self.super_class != 0 {
+                                visit(self.class_name(self.super_class)?);
+                            } else {
+                                visit(owner);
+                            }
+                            if op == 0xb9 {
+                                code.take(2)?;
+                            }
+                        }
+                        _ => code.skip_operands(op)?,
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 
     /// Passes over an annotation's element-value pairs, or with `meta` reads them as those of

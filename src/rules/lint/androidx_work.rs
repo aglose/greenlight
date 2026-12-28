@@ -11,11 +11,8 @@
 //! - SpecifyJobSchedulerIdRange (kotlin-semantic)
 //! - UseRxSetProgress2 (kotlin-semantic)
 //!
-//! `BadPeriodicWorkRequestEnqueue` remains in `UNPORTED`: `work-runtime 2.12.0`'s
-//! `PeriodicEnqueueIssueDetector` locates its finding at the method called and not at the call
-//! (`context.getLocation(method)`), so lint 9.6 reports each one, without a line, on
-//! `WorkManager.class` in the library's `classes.jar` (from a Gradle build, in its cache of
-//! transformed artifacts), a file outside the project.
+//! See `periodic_work.rs` for BadPeriodicWorkRequestEnqueue, which reports at the
+//! WorkManager declaration when a project-local location is available.
 //!
 //! WorkerHasAPublicModifier: every class or object extending `androidx.work.ListenableWorker`
 //! (`applicableSuperClasses`), not abstract and not an interface, that is not public on the JVM
@@ -147,10 +144,7 @@ pub static ISSUES: &[&RuleMeta] = &[
 ];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[(
-    "BadPeriodicWorkRequestEnqueue",
-    "reported on no file of the project: work-runtime 2.12.0's detector (and androidx-main's) calls context.getLocation(method) and not getLocation(node), so lint 9.6 puts every finding, without a line, on work-runtime's classes.jar!/androidx/work/WorkManager.class (measured on the command line and in a Gradle build, where the path is in the Gradle home's transforms cache)",
-)];
+pub static UNPORTED: &[(&str, &str)] = &[];
 
 /// The work library's own `ListenableWorker` and its subclasses that users extend.
 const WORKERS: &[&str] = &[

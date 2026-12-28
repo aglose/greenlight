@@ -94,7 +94,7 @@ impl Check {
     }
 
     fn catalogs(&self, p: &Project, out: &mut ProjectSink) {
-        if !self.previous.as_ref().is_some_and(|(path, _)| path.ends_with(".versions.toml")) {
+        if !self.historical && !self.previous.as_ref().is_some_and(|(path, _)| path.ends_with(".versions.toml")) {
             return;
         }
         for catalog in p.version_catalogs() {
@@ -195,12 +195,13 @@ impl LintCheck for Check {
     }
 }
 
-pub(super) fn historical_groovy(p: &Project, out: &mut ProjectSink) {
-    Check {
-        historical: true,
-        ..Check::default()
+pub(super) fn historical_inputs(p: &Project, out: &mut ProjectSink, standalone_catalog: bool) {
+    let snapshot = Check { historical: true, ..Check::default() };
+    // Studio can lint a standalone catalog even without an Android Gradle module.
+    if standalone_catalog && p.own(super::gradle::WATCH).is_empty() {
+        snapshot.catalogs(p, out);
     }
-    .groovy(p, out);
+    snapshot.groovy(p, out);
 }
 
 impl Check {

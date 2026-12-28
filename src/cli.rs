@@ -1125,7 +1125,11 @@ fn print_stats(run: &Run, engine: &Engine, setup: std::time::Duration, total: st
             }
         }
     }
-    if s.java_files > 0 {
+    let java_active = |issues: &[&crate::rules::RuleMeta]| {
+        engine.metas.iter().zip(&engine.states).any(|(m, st)| st.active && issues.iter().any(|issue| std::ptr::eq(*m, *issue)))
+    };
+    if s.java_files > 0 && ![crate::rules::lint::java_android::ISSUES, crate::rules::lint::java_interop::ISSUES,
+        crate::rules::lint::java_lint_impl::ISSUES].into_iter().any(java_active) {
         eprintln!(
             "greenlight: skipped {} .java {} (Java sources are not parsed)",
             s.java_files,
@@ -1708,36 +1712,6 @@ fn rule_infos(a: &Args) -> Result<Vec<RuleInfo>, String> {
 /// Syntactic Android lint checks that have known `gap-*` fixtures or unreviewed `LintImpl*`
 /// heuristics, so they report `maturity: "beta"` rather than `stable` until gaps are closed.
 const LINT_KNOWN_GAP_IDS: &[&str] = &[
-    // Optional source parsers, snapshots and partial binary or project inputs.
-    "AccidentalOctal",
-    "AndroidGradlePluginVersion",
-    "AppLinksAutoVerify",
-    "BadPeriodicWorkRequestEnqueue",
-    "ContextCastToActivity",
-    "DevModeObsolete",
-    "EditedTargetSdkVersion",
-    "FindViewByIdCast",
-    "GradleDependency",
-    "GradleGetter",
-    "GradleIdeError",
-    "GradlePluginVersion",
-    "InvalidPackage",
-    "KotlinPropertyAccess",
-    "KtxExtensionAvailable",
-    "LambdaLast",
-    "LintImplUseKotlin",
-    "NewerVersionAvailable",
-    "NoHardKeywords",
-    "NotInterpolated",
-    "NotificationTrampoline",
-    "OutdatedLibrary",
-    "PlaySdkIndexDeprecated",
-    "PlaySdkIndexGenericIssues",
-    "PlaySdkIndexNonCompliant",
-    "PlaySdkIndexVulnerability",
-    "R8GradualApi",
-    "RiskyLibrary",
-    "TrulyRandom",
     // Existing gap fixtures.
     "BomWithoutPlatform",
     "CoreLibDesugaringV1",
@@ -1793,7 +1767,7 @@ impl RuleInfo {
             return "beta";
         }
         if self.meta.origin == Origin::Lint
-            && (LINT_KNOWN_GAP_IDS.contains(&self.meta.id) || self.meta.id.starts_with("LintImpl"))
+            && (LINT_KNOWN_GAP_IDS.contains(&self.meta.id) || crate::lint_handoff::PARTIAL_INPUTS.contains(&self.meta.id) || self.meta.id.starts_with("LintImpl"))
         {
             return "beta";
         }

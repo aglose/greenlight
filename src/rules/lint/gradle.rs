@@ -227,12 +227,12 @@ const LATEST_DESUGAR_JDK_LIBS: &str = "2.1.5";
 pub struct Check {
     /// Today, as a day number (days since 1970-01-01), for the target SDK requirements.
     today: i64,
-    historical_groovy: bool,
+    historical_inputs: bool,
 }
 
 impl Default for Check {
     fn default() -> Check {
-        Check { today: super::network_security_config::today(), historical_groovy: false }
+        Check { today: super::network_security_config::today(), historical_inputs: false }
     }
 }
 
@@ -243,7 +243,7 @@ impl LintCheck for Check {
 
     fn configure(&mut self, cfg: &RuleConfig) {
         let historical = super::gradle_context::before_deadline(cfg);
-        self.historical_groovy = historical && cfg.is_enabled(&dsl::EXPIRING_TARGET_SDK_VERSION);
+        self.historical_inputs = historical && cfg.is_enabled(&dsl::EXPIRING_TARGET_SDK_VERSION);
         self.today = if historical { 19_539 } else { cfg.today.unwrap_or(self.today) };
     }
 
@@ -421,8 +421,8 @@ impl LintCheck for Check {
             }
         }
         java_level::check(p, out, runs_lint);
-        if self.historical_groovy {
-            super::gradle_context::historical_groovy(p, out);
+        if self.historical_inputs {
+            super::gradle_context::historical_inputs(p, out, catalogs_reader(p).is_none());
         }
         target_sdk::check(p, out, self.today, runs_lint);
         check_kapt_usage(p, out, &is_android_script);

@@ -125,6 +125,40 @@ pub const TARGET: LintVersion = LintVersion { major: 9, minor: 6 };
 /// project's own lint options is the project's to see.
 const NEVER: &[&str] = &["UnknownIssueId"];
 
+/// Optional source scanners, offline snapshots and partial binary or project
+/// inputs cannot replace the Gradle run, even when type resolution is on.
+pub const PARTIAL_INPUTS: &[&str] = &[
+    "AccidentalOctal",
+    "AndroidGradlePluginVersion",
+    "AppLinksAutoVerify",
+    "BadPeriodicWorkRequestEnqueue",
+    "ContextCastToActivity",
+    "DevModeObsolete",
+    "EditedTargetSdkVersion",
+    "FindViewByIdCast",
+    "GradleDependency",
+    "GradleGetter",
+    "GradleIdeError",
+    "GradlePluginVersion",
+    "InvalidPackage",
+    "KotlinPropertyAccess",
+    "KtxExtensionAvailable",
+    "LambdaLast",
+    "LintImplUseKotlin",
+    "NewerVersionAvailable",
+    "NoHardKeywords",
+    "NotInterpolated",
+    "NotificationTrampoline",
+    "OutdatedLibrary",
+    "PlaySdkIndexDeprecated",
+    "PlaySdkIndexGenericIssues",
+    "PlaySdkIndexNonCompliant",
+    "PlaySdkIndexVulnerability",
+    "R8GradualApi",
+    "RiskyLibrary",
+    "TrulyRandom",
+];
+
 /// Checks of the libraries' own files (`lint::dependency_detector`): greenlight reports a library the
 /// project's files name, and leaves to lint each one that only another library brings in.
 const OF_LIBRARIES: &[&str] = &["Aligned16KB", "GlobalOptionInConsumerRules"];
@@ -297,6 +331,8 @@ pub fn plan(engine: &Engine, opts: &Options) -> Handoff {
             // there is no classpath to drop; it is no less typed.
         } else if opts.keep.iter().any(|k| k == m.id) {
             kept.push(m.id);
+        } else if PARTIAL_INPUTS.contains(&m.id) {
+            continue;
         } else if gradle_callback.get(i).copied().unwrap_or(false) {
             kept_gradle.push(m.id);
         } else if OF_LIBRARIES.contains(&m.id) {

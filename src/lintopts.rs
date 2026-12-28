@@ -1030,11 +1030,14 @@ pub fn in_play(cfg: &Config) -> bool {
 
 /// Whether a lint issue that is not on by default may be on somewhere (so its check must run).
 pub fn may_be_enabled(cfg: &Config, id: &str) -> bool {
+    cfg.lint_found.check_all || cfg.lint_opts.check_all_warnings == Some(true) || explicitly_enabled(cfg, id)
+}
+
+/// Names are significant for optional source analysis. A blanket checkAllWarnings
+/// should not start a Java pass in a project which did not request one.
+pub(crate) fn explicitly_enabled(cfg: &Config, id: &str) -> bool {
     let g = &cfg.lint_opts;
-    let f = &cfg.lint_found;
-    f.check_all
-        || g.check_all_warnings == Some(true)
-        || f.forced_on.contains(id)
+    cfg.lint_found.forced_on.contains(id)
         || [&g.enable, &g.check_only, &g.informational, &g.warning, &g.error, &g.fatal].iter().any(|l| l.iter().any(|x| x == id))
 }
 

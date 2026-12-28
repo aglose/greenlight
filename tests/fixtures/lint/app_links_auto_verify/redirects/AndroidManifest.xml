@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.app">
+    <application>
+        <activity android:name=".MainActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:host="127.0.0.1:54130" />
+                <data android:host="127.0.0.1:54131" />
+                <data android:host="127.0.0.1:54132" />
+                <data android:host="127.0.0.1:54133" />
+                <data android:host="127.0.0.1:54134" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

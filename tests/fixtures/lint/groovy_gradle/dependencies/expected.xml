@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08">
+
+    <issue
+        id="NotInterpolated"
+        severity="Error"
+        message="It looks like you are trying to substitute a version variable, but using single quotes (&apos;). For Groovy string interpolation you must use double quotes (&quot;)."
+        category="Correctness"
+        priority="8"
+        summary="Incorrect Interpolation"
+        explanation="To insert the value of a variable, you can use `${variable}` inside a string literal, but **only** if you are using double quotes!"
+        url="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        urls="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        errorLine1="    probe &apos;abc:def:$version&apos;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="21"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="NotInterpolated"
+        severity="Error"
+        message="It looks like you are trying to substitute a version variable, but using single quotes (&apos;). For Groovy string interpolation you must use double quotes (&quot;)."
+        category="Correctness"
+        priority="8"
+        summary="Incorrect Interpolation"
+        explanation="To insert the value of a variable, you can use `${variable}` inside a string literal, but **only** if you are using double quotes!"
+        url="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        urls="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        errorLine1="    probe &apos;abc:def:$version:foo&apos;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="22"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="NotInterpolated"
+        severity="Error"
+        message="It looks like you are trying to substitute a version variable, but using single quotes (&apos;). For Groovy string interpolation you must use double quotes (&quot;)."
+        category="Correctness"
+        priority="8"
+        summary="Incorrect Interpolation"
+        explanation="To insert the value of a variable, you can use `${variable}` inside a string literal, but **only** if you are using double quotes!"
+        url="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        urls="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        errorLine1="    probe &apos;abc:def:${a.b}&apos;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="24"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="NotInterpolated"
+        severity="Error"
+        message="It looks like you are trying to substitute a version variable, but using single quotes (&apos;). For Groovy string interpolation you must use double quotes (&quot;)."
+        category="Correctness"
+        priority="8"
+        summary="Incorrect Interpolation"
+        explanation="To insert the value of a variable, you can use `${variable}` inside a string literal, but **only** if you are using double quotes!"
+        url="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        urls="https://www.groovy-lang.org/syntax.html#_string_interpolation"
+        errorLine1="    /* text */ probe &apos;abc:def:$ver&apos;"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="32"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="GradleGetter"
+        severity="Error"
+        message="Bad method name: pick a unique method name which does not conflict with the implicit getters for the defaultConfig properties. For example, try using the prefix compute- instead of get-."
+        category="Correctness"
+        priority="6"
+        summary="Gradle Implicit Getter Call"
+        explanation="Gradle will let you replace specific constants in your build scripts with method calls, so you can for example dynamically compute a version string based on your current version control revision number, rather than hardcoding a number.&#xA;&#xA;When computing a version name, it&apos;s tempting to for example call the method to do that `getVersionName`. However, when you put that method call inside the `defaultConfig` block, you will actually be calling the Groovy getter for the `versionName` property instead. Therefore, you need to name your method something which does not conflict with the existing implicit getters. Consider using `compute` as a prefix instead of `get`."
+        errorLine1="        versionName getVersionName"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="10"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="AccidentalOctal"
+        severity="Error"
+        message="The leading 0 turns this number into octal which is probably not what was intended (and it is not a valid octal number)"
+        category="Correctness"
+        priority="2"
+        summary="Accidental Octal"
+        explanation="In Groovy, an integer literal that starts with a leading 0 will be interpreted as an octal number. That is usually (always?) an accident and can lead to subtle bugs, for example when used in the `versionCode` of an app."
+        errorLine1="        versionCode 0b101"
+        errorLine2="                    ~~~~~">
+        <location
+            file="build.gradle"
+            line="9"
+            column="21"/>
+    </issue>
+
+</issues>

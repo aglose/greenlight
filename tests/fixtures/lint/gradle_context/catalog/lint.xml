@@ -1,0 +1,12 @@
+<!-- lint-tests 32.6.0-alpha02, TestMode.DEFAULT, TestLintClient("studio").
+     Run twice with gradleToml (targetSdk 31 then 32), GradleDetector.calendar
+     July 1 2023. checkXmlReport paths relative to the project root. -->
+<lint>
+    <issue id="EditedTargetSdkVersion">
+        <option name="file" value="gradle/libs.versions.toml"/>
+        <option name="previousTargetSdkVersion" value="31"/>
+    </issue>
+    <issue id="ExpiringTargetSdkVersion">
+        <option name="beforeDeadline" value="true"/>
+    </issue>
+</lint>

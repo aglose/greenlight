@@ -5,11 +5,7 @@
 //! Issues:
 //! - WrongViewCast: Mismatched view type (kotlin-semantic)
 //!
-//! Not ported:
-//! - FindViewByIdCast: `ViewTypeDetector.checkMissingCast` requires `Lint.getLanguageLevel(...)`
-//!   to be at least `JDK_1_8`. For Kotlin files (`KtFile`), `UFile.javaPsi` is not a
-//!   `PsiJavaFile`, so `Lint.getLanguageLevel` always returns `LanguageLevel.JDK_1_7` and
-//!   `FindViewByIdCast` never fires on Kotlin code; greenlight does not parse Java sources.
+//! The optional Java check lives in `java_android.rs`.
 
 use super::types::Typed;
 use crate::classpath::Classpath;
@@ -36,10 +32,7 @@ pub static WRONG_VIEW_CAST: RuleMeta = RuleMeta {
 pub static ISSUES: &[&RuleMeta] = &[&WRONG_VIEW_CAST];
 
 /// Issues of this detector that greenlight does not report, with the reason for each.
-pub static UNPORTED: &[(&str, &str)] = &[(
-    "FindViewByIdCast",
-    "Java-only: Lint.getLanguageLevel returns JDK_1_7 for Kotlin files (< JDK_1_8), so FindViewByIdCast never fires on Kotlin and greenlight does not parse Java",
-)];
+pub static UNPORTED: &[(&str, &str)] = &[];
 
 /// Layout id -> view tag from `<Tag android:id="@+id/x" />` (files defining `@+id/x`).
 const ID_TAG: u16 = 1;

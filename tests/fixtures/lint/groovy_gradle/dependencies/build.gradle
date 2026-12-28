@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' version '9.6.0-alpha08' }
+def getVersionName = 'ok'
+android {
+    namespace 'demo.app'
+    compileSdk 35
+    defaultConfig {
+        versionCode 0
+        versionCode 01
+        versionCode 0b101
+        versionName getVersionName
+        versionCode 1
+    }
+    lint {
+        checkOnly += ['GradleGetter','AccidentalOctal','NotInterpolated']
+        abortOnError false
+        absolutePaths false
+    }
+}
+configurations { probe }
+dependencies {
+    probe 'abc:def:$version'
+    probe 'abc:def:$version:foo'
+    probe 'abc:def:1.0@foo$bar'
+    probe 'abc:def:${a.b}'
+    probe 'abc:def:2.0'
+    probe group:'abc', name:'def', version:'$v'
+    probe('abc:def:$ver') {
+        transitive = false
+    }
+    constraints { probe 'abc:def:$version' }
+    probe 'abc:def:' + '3.0'
+    /* text */ probe 'abc:def:$ver'
+    /* 🚦 */ probe 'abc:def:$ver'
+}

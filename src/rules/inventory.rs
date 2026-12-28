@@ -5,13 +5,7 @@
 use crate::rules::Origin;
 
 /// (origin, rule set or category, id, on by default, why greenlight does not run it).
-pub static NOT_PORTED: &[(Origin, &str, &str, bool, &str)] = &[
-    // One finding per package, at the first jar on the runtime classpath whose classes use it: a path in
-    // the Gradle cache, or a jar of the project's own with the machine's path of it in the message.
-    (Origin::Lint, "Correctness", "InvalidPackage", false, "reported at a jar, not at a source file: in the Gradle cache, or a local jar whose message names its absolute path"),
-    // See docs/KNOWN-GAPS.md for what lint was measured to report.
-    (Origin::Lint, "Security", "TrulyRandom", true, "one finding per module with a minSdk of 18 or less, at the first call in the order of its compiled classes, generated and Java ones included"),
-];
+pub static NOT_PORTED: &[(Origin, &str, &str, bool, &str)] = &[];
 
 #[cfg(test)]
 mod tests {
@@ -113,7 +107,8 @@ mod tests {
         assert!(readme.contains(&expected_own), "README.md own-rules count drifted; expected `{expected_own}`");
 
         let plan = std::fs::read_to_string(root.join("docs/PLAN.md")).unwrap();
-        let expected_unported = format!("`greenlight rules --unported`, {unported_total} entries");
+        let noun = if unported_total == 1 { "entry" } else { "entries" };
+        let expected_unported = format!("`greenlight rules --unported`, {unported_total} {noun}");
         assert!(plan.contains(&expected_unported), "docs/PLAN.md unported count drifted; expected `{expected_unported}`");
         let fmt_num = |n: usize| {
             let s = n.to_string();

@@ -126,6 +126,8 @@ pub struct Project<'a> {
     /// The directories of the modules whose part of the model is out of date (`Config::stale_modules`).
     pub stale_modules: Vec<String>,
     /// The run's library classpath, when available.
+    pub sdk_home: Option<std::path::PathBuf>,
+    pub compile_sdk: Option<u32>,
     pub classpath: Vec<std::path::PathBuf>,
     /// Why the run did not read every file of the project (`Config::narrows_walk`), if it did not:
     /// what the project declares may then be more than the facts say.
@@ -242,6 +244,8 @@ impl<'a> Project<'a> {
             lint_covers: Vec::new(),
             model: None,
             stale_modules: Vec::new(),
+            sdk_home: None,
+            compile_sdk: None,
             classpath: Vec::new(),
             narrowed: None,
             lint_options: None,

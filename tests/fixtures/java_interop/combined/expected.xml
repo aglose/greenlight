@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08 [17093898] ">
+
+    <issue
+        id="LintError"
+        severity="Error"
+        message="No `.class` files were found in project &quot;combined&quot;, so none of the classfile based checks could be run. Does the project need to be built first?"
+        category="Lint"
+        priority="10"
+        summary="Lint Failure"
+        explanation="This issue type represents a problem running lint itself. Examples include failure to find bytecode for source files (which means certain detectors could not be run), parsing errors in lint configuration files, etc.&#xA;&#xA;These errors are not errors in your own code, but they are shown to make it clear that some checks were not completed.">
+        <location
+            file="combined"/>
+    </issue>
+
+    <issue
+        id="KotlinPropertyAccess"
+        severity="Warning"
+        message="This method should be called `getFoo` such that `foo` can be accessed as a property from Kotlin; see https://android.github.io/kotlin-guides/interop.html#property-prefixes"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Kotlin Property Access"
+        explanation="For a method to be represented as a property in Kotlin, strict “bean”-style prefixing must be used.&#xA;&#xA;Accessor methods require a `get` prefix or for boolean-returning methods an `is` prefix can be used."
+        url="https://android.github.io/kotlin-guides/interop.html#property-prefixes"
+        urls="https://android.github.io/kotlin-guides/interop.html#property-prefixes"
+        errorLine1="    public boolean hasFoo() { return false; }"
+        errorLine2="                   ~~~~~~">
+        <location
+            file="src/example/pkg/Combined.java"
+            line="21"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="KotlinPropertyAccess"
+        severity="Warning"
+        message="This getter should be public such that `suppressOnSetter` can be accessed as a property from Kotlin; see https://android.github.io/kotlin-guides/interop.html#property-prefixes"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Kotlin Property Access"
+        explanation="For a method to be represented as a property in Kotlin, strict “bean”-style prefixing must be used.&#xA;&#xA;Accessor methods require a `get` prefix or for boolean-returning methods an `is` prefix can be used."
+        url="https://android.github.io/kotlin-guides/interop.html#property-prefixes"
+        urls="https://android.github.io/kotlin-guides/interop.html#property-prefixes"
+        errorLine1="    int getSuppressOnSetter() { return 0; }"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/example/pkg/Combined.java"
+            line="26"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="LambdaLast"
+        severity="Warning"
+        message="Functional interface parameters (such as parameter 1, &quot;cb&quot;, in example.pkg.Combined.runWithVarargs) should be last to improve Kotlin interoperability; see https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Lambda Parameters Last"
+        explanation="To improve calling this code from Kotlin, parameter types eligible for SAM conversion should be last."
+        url="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        urls="https://android.github.io/kotlin-guides/interop.html#lambda-parameters-last"
+        errorLine1="    public void runWithVarargs(ExternalSam cb, int... ids) {}"
+        errorLine2="                                               ~~~~~~~~~~">
+        <location
+            file="src/example/pkg/Combined.java"
+            line="14"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="NoHardKeywords"
+        severity="Warning"
+        message="Avoid method names that are Kotlin hard keywords (&quot;when&quot;); see https://android.github.io/kotlin-guides/interop.html#no-hard-keywords"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="No Hard Kotlin Keywords"
+        explanation="Do not use Kotlin’s hard keywords as the name of methods or fields. These require the use of backticks to escape when calling from Kotlin. Soft keywords, modifier keywords, and special identifiers are allowed.&#xA;&#xA;For example, ActionEvent&apos;s `getWhen()` method requires backticks when used from Kotlin:&#xA;```kotlin&#xA;val timestamp = event.`when`&#xA;```"
+        url="https://android.github.io/kotlin-guides/interop.html#no-hard-keywords"
+        urls="https://android.github.io/kotlin-guides/interop.html#no-hard-keywords"
+        errorLine1="    public void when() {}"
+        errorLine2="                ~~~~">
+        <location
+            file="src/example/pkg/Combined.java"
+            line="31"
+            column="17"/>
+    </issue>
+
+</issues>

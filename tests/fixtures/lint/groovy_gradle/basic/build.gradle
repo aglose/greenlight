@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' version '9.6.0-alpha08' }
+android {
+    namespace 'demo.app'
+    compileSdk 35
+    defaultConfig {
+        minSdk 024
+        versionCode 010
+        versionCode = 011
+        versionCode(012)
+        versionCode 07
+        versionCode 0x10
+        versionName getVersionName()
+        versionCode getVersionCode()
+        versionName = getVersionName()
+        versionCode = getVersionCode()
+        versionCode 1
+        versionName 'ok'
+    }
+    lint {
+        checkOnly += ['GradleGetter','AccidentalOctal','NotInterpolated']
+        abortOnError false
+        absolutePaths false
+    }
+}
+configurations { probe }
+dependencies {
+    probe 'org.example:thing:$ver'
+    probe('org.example:thing:${ver}')
+    probe 'org.example:thing:1'
+    probe 'org.example:thing:1:$classifier'
+    probe 'org.example:$artifact:1'
+    probe platform('org.example:thing:$ver')
+    probe 'org.example:thing:$ver' // comment
+}

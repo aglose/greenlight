@@ -105,7 +105,7 @@ the same baseline. The recipe, with the YAML for both jobs, is "Two jobs, one ba
 
 | Family | Rules | Autofix | Notes |
 |---|---:|---|---|
-| **Android lint** (`9.6`) | 637 | `fix --lint` (21 issues / 19 detectors) | Kotlin, XML, Gradle, and library `lint.jar` checks (Compose, AndroidX, Timber, …); 350 `stable`, 287 `beta` |
+| **Android lint** (`9.6`) | 666 | `fix --lint` (21 issues / 19 detectors) | Kotlin, XML, Gradle, and library `lint.jar` checks (Compose, AndroidX, Timber, …); 350 `stable`, 316 `beta` |
 | **detekt** (`1.23` / `2.0.0-alpha.5` / `alpha.7`) | 338 | — | 237 core rules (0 unported, including typed rules) + 101 `ktlint` wrapper rules |
 | **compose-rules** (`0.6.0–0.6.10`) | 43 / 43 | — | All 34 syntactic + all 9 typed (`RequiresAnalysisApi`) rules of [mrmans0n/compose-rules](https://github.com/mrmans0n/compose-rules) (detekt flavour) |
 | **ktlint** (`1.8.0`) | 102 / 102 | `fix` (82 / 101 standard rules) | All 102 `stable`; 0.00% inter-formatter churn against `ktlint 1.8.0 -F` |
@@ -401,7 +401,7 @@ releases **0.6.0–0.6.10**, default `0.6.10`) with no plugin jar required:
   `ModifierShouldBeForwardedToEveryBranch`, `StaleRememberUpdatedStateInRemember`,
   `UnnecessaryComposable`, `UnnecessaryLaunchedEffect`, `VarsWithoutStateBacking`) backed by
   greenlight's type resolver (`greenlight model` or `--classpath`).
-- **Activation & options:** runs automatically whenever your detekt YAML has a `Compose:` section
+- **Activation & options:** the 34 syntax rules run automatically whenever your detekt YAML has a `Compose:` section
   (or via `--only-set Compose` / `--only <RuleId>`), honoring all upstream rule options
   (`contentEmitters`, `contentEmittersDenylist`, `allowedComposableFunctionNames`,
   `allowedFromM2`, etc.).
@@ -411,6 +411,43 @@ releases **0.6.0–0.6.10**, default `0.6.10`) with no plugin jar required:
   `ktlint_compose_*` in `.editorconfig` are not ported). `@Suppress("ktlint:compose:...")` is
   accepted without false positives, and external ktlint reports can be imported via `[import] ktlint`.
 - **Beyond compose-rules:** greenlight also ports AndroidX Compose `lint.jar` runtime/UI/Foundation/Material/Animation checks natively (scoped per module by the model's `lint.jar`s) and adds 15 opt-in `compose-performance` rules with 12-phase Compose stability inference ([docs/OWN-RULES.md](docs/OWN-RULES.md)).
+
+### Optional detekt checks
+
+Ten full-analysis checks require explicit opt-in. Enabling the whole rule set
+or all rules leaves them off. Try one with
+`greenlight check . --only UnnecessaryComposable` or enable individual rules
+in your detekt YAML. Keep just the entries you want.
+
+```yaml
+Compose:
+  ConditionHoist:
+    active: true
+  InvalidReadOnlyComposable:
+    active: true
+  MissingNonRestartableComposable:
+    active: true
+  MissingReadOnlyComposable:
+    active: true
+  ModifierShouldBeForwardedToEveryBranch:
+    active: true
+  StaleRememberUpdatedStateInRemember:
+    active: true
+  UnnecessaryComposable:
+    active: true
+  UnnecessaryLaunchedEffect:
+    active: true
+  VarsWithoutStateBacking:
+    active: true
+potential-bugs:
+  Deprecation:
+    active: true
+```
+
+Provide the project's classpath or model to resolve dependencies. With
+`[detekt] type-resolution = "auto"` these checks require one of those inputs.
+`--no-types` and `type-resolution = "off"` disable them. See
+[known gaps](docs/KNOWN-GAPS.md) for cases the resolver skips.
 
 ### greenlight's own rules
 
@@ -544,6 +581,49 @@ some Android modules' minSdk is known from nowhere, the checks that compare with
 there, and `check` says so once (`note: minSdk is not known for 3 Android modules ...`).
 `check-only` and `check-dependencies` are read from the build scripts per module; under `[lint]` the
 latter has no effect.
+
+### Optional lint inputs
+
+Java lint checks run only when named. To enable all six, add these IDs to the
+existing `[lint]` section of `greenlight.toml`. Use `--only NoHardKeywords` to try one.
+A blanket `check-all-warnings` leaves Java analysis off.
+
+```toml
+[lint]
+enable = ["FindViewByIdCast", "KotlinPropertyAccess", "LambdaLast", "LintImplUseKotlin", "NoHardKeywords", "NotificationTrampoline"]
+```
+
+Groovy checks also require explicit selection. Add `AccidentalOctal`, `GradleGetter`,
+`NotInterpolated` or the legacy `GradleIdeError` to the same list.
+`InvalidPackage` reads local library jars and Android SDK data. Set `sdk-home`
+and `compile-sdk` to select the platform. `TrulyRandom` requires compiled classes.
+
+For checks that need external state, set `config = "lint.xml"` under `[lint]`
+and supply issue options in that file. For example, to check app links offline,
+also add `AppLinksAutoVerify` to `enable` and provide a [response snapshot](tests/fixtures/lint/app_links_auto_verify/basic_statuses/assetlinks-responses.json).
+Keys are origins or full assetlinks URLs. Omitted hosts produce no findings.
+
+```xml
+<lint>
+    <issue id="AppLinksAutoVerify">
+        <option name="responses" value="assetlinks-responses.json"/>
+    </issue>
+</lint>
+```
+
+The [Gradle example](tests/fixtures/lint/gradle_context/studio-kts/lint.xml) shows four independent inputs.
+
+| Check | Options |
+|---|---|
+| `DevModeObsolete` | Set `client` to `studio` or `cli`. |
+| `EditedTargetSdkVersion` | Set `file` to the project-relative script path and `previousTargetSdkVersion` to its prior value. |
+| `R8GradualApi` | Set `highlightGradualR8Api` to `true` when the model flag is on. Optionally restrict it to one `file`. |
+| `ExpiringTargetSdkVersion` | Set `beforeDeadline` to `true` only to reproduce the period before the August 2023 deadline. |
+
+Two historical IDs also require explicit selection. `GradleIdeError` checks
+Groovy package properties as AGP 0.12.0 did. `PlaySdkIndexGenericIssues` uses
+lint 8.2.2's combined advisory for blocking critical and outdated SDK versions
+against the bundled snapshot. Ordinary runs keep lint 9.6's individual advisories.
 
 ### Library types
 

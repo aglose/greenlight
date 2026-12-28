@@ -35,15 +35,14 @@ pub enum FileKind {
     /// A resource folder (`res/values-fr`), empty or not, as lint's resource-folder scanners see
     /// it; listed only when a project check runs. Findings about it have no line.
     Dir,
-    /// A Java source file. greenlight does not check Java, but lint does, and a project check must
-    /// not conclude something Java code may contradict: Java files are listed (when a project
-    /// check runs) with their package, as `core::JAVA_FILE` facts.
+    /// Project checks use package/name facts even with Java analysis off.
+    /// Only explicitly enabled Java lint checks tokenize these files.
     Java,
-    /// A text file lint reads whole: the build's `.properties` files and possible ProGuard files
+    /// A text file lint reads whole: Groovy build scripts, the build's `.properties` files and possible ProGuard files
     /// (`*.pro`, `*.txt`, `*.cfg`). Listed only when a project check runs; the checks read the
     /// ones lint analyses in `finish`.
     Text,
-    /// A file in a resource or asset folder that lint's whole-file scanners read as bytes
+    /// A compiled class, library jar, virtual jar entry, or file in a resource or asset folder
     /// (`blob_folder`): a direct child of `assets`, and a `.pem` or `.key` file anywhere in an
     /// `assets` or `res` folder that is not a resource by its place. Listed only when a project
     /// check runs.
@@ -1637,10 +1636,68 @@ impl Engine {
         let mut rel = String::new();
         let want_assets = !self.project_checks.is_empty();
         self.walk(&self.cfg.root, &mut rel, &mut d, want_assets);
+        d.files.extend(self.binary_inputs(&d.modules));
         d.files.sort_by(|a, b| a.rel.cmp(&b.rel));
         d.modules.sort();
         d.has_version_catalog = self.cfg.root.join("gradle/libs.versions.toml").is_file();
         d
+    }
+
+    /// Attach binary-only inputs after ordinary discovery. Both walks keep
+    /// generated source trees excluded, including the rest of each build/.
+    fn binary_inputs(&self, modules: &[String]) -> Vec<SourceFile> {
+        let active = |id: &str| self.metas.iter().zip(&self.states).any(|(m, s)| m.id == id && s.active);
+        let classes = self.cfg.min_sdk < 19 && active("TrulyRandom");
+        let jars = active("InvalidPackage");
+        let mut files = Vec::new();
+        let mut add = |path: &Path, suffix: &str| {
+            let Ok(relative) = path.strip_prefix(&self.cfg.root) else { return };
+            let Some(name) = relative.to_str() else { return };
+            let rel = format!("{}{suffix}", name.replace('\\', "/"));
+            if self.wanted_aux(&rel) {
+                files.push(SourceFile { rel, kind: FileKind::Blob });
+            }
+        };
+        if active("BadPeriodicWorkRequestEnqueue") {
+            let local: Vec<_> = self.cfg.classpath.iter().filter(|path| path.starts_with(&self.cfg.root)).cloned().collect();
+            if let Some(jar) = crate::rules::lint::periodic_work::declaration(&local) {
+                add(&jar, "!/androidx/work/WorkManager.class");
+            }
+        }
+        if classes || jars {
+            let mut roots: Vec<&str> = modules.iter().map(String::as_str).collect();
+            roots.push("");
+            roots.sort_unstable();
+            roots.dedup();
+            for root in roots {
+                let base = self.cfg.root.join(root);
+                let mut dirs = Vec::new();
+                if classes {
+                    for dir in ["bin/classes", "build/classes", "build/tmp/kotlin-classes"] {
+                        if !Path::new(dir).ancestors().skip(1).any(|p| base.join(p).is_symlink()) {
+                            dirs.push((base.join(dir), "class"));
+                        }
+                    }
+                }
+                if jars {
+                    dirs.push((base.join("libs"), "jar"));
+                }
+                while let Some((dir, ext)) = dirs.pop() {
+                    if dir.is_symlink() { continue }
+                    let Ok(entries) = dir.read_dir() else { continue };
+                    for entry in entries.flatten() {
+                        let Ok(kind) = entry.file_type() else { continue };
+                        let path = entry.path();
+                        if kind.is_dir() && ext == "class" {
+                            dirs.push((path, ext));
+                        } else if kind.is_file() && path.extension().is_some_and(|v| v == ext) {
+                            add(&path, "");
+                        }
+                    }
+                }
+            }
+        }
+        files
     }
 
     fn walk(&self, dir: &Path, rel: &mut String, d: &mut Discovery, want_assets: bool) {
@@ -1847,6 +1904,8 @@ impl Engine {
         if !self.narrow {
             self.lint_types.set_java_packages_from_files(&self.cfg.root, pkg_infos);
         }
+        slots.extend(self.binary_inputs(&modules).into_iter().map(Some));
+        let count = slots.len();
         let mut order: Vec<u32> = (0..count as u32).filter(|&i| slots[i as usize].is_some()).collect();
         order.sort_unstable_by(|&a, &b| slots[a as usize].as_ref().unwrap().rel.cmp(&slots[b as usize].as_ref().unwrap().rel));
         let mut rank = vec![u32::MAX; count];
@@ -2394,6 +2453,8 @@ impl Engine {
             project.target_sdk = self.cfg.target_sdk;
             project.model = self.cfg.model.clone();
             project.stale_modules = self.cfg.stale_modules.clone();
+            project.sdk_home = self.cfg.sdk_home.clone();
+            project.compile_sdk = self.cfg.compile_sdk;
             project.classpath = self.cfg.classpath.clone();
             project.narrowed = self.cfg.narrows_walk().or_else(|| self.narrow.then(|| "this targeted run reads only the files it checks".to_string()));
             project.lint_modules = self.cfg.lint_modules.clone();
@@ -2829,7 +2890,7 @@ fn classify(rel: &str, name: &str) -> Option<FileKind> {
     if name.ends_with(".java") {
         return Some(FileKind::Java);
     }
-    if is_text_file(rel, name) {
+    if name == "build.gradle" || is_text_file(rel, name) {
         return Some(FileKind::Text);
     }
     classify_res(rel, name).or_else(|| blob_folder(rel, name).map(|_| FileKind::Blob))

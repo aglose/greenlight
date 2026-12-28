@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.6.0-alpha08">
+
+    <issue
+        id="LintImplUseKotlin"
+        severity="Warning"
+        message="New lint checks should be implemented in Kotlin to take advantage of a lot of Kotlin-specific mechanisms in the Lint API"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Non-Kotlin Lint Detectors"
+        explanation="New lint checks should be written in Kotlin; the Lint API is written in Kotlin and uses a number of language features that makes it beneficial to also write the lint checks in Kotlin. Examples include many extension functions (as well as in UAST), default and named parameters (for the Issue registration methods for example where there are methods with 12+ parameters with only a couple of required ones), and so on."
+        errorLine1="class Example extends Detector {}"
+        errorLine2="      ~~~~~~~">
+        <location
+            file="src/main/java/example/Example.java"
+            line="5"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="LintImplUseKotlin"
+        severity="Warning"
+        message="New lint checks should be implemented in Kotlin to take advantage of a lot of Kotlin-specific mechanisms in the Lint API"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Non-Kotlin Lint Detectors"
+        explanation="New lint checks should be written in Kotlin; the Lint API is written in Kotlin and uses a number of language features that makes it beneficial to also write the lint checks in Kotlin. Examples include many extension functions (as well as in UAST), default and named parameters (for the Issue registration methods for example where there are methods with 12+ parameters with only a couple of required ones), and so on."
+        errorLine1="abstract class MyRegistry extends IssueRegistry {}"
+        errorLine2="               ~~~~~~~~~~">
+        <location
+            file="src/main/java/example/Example.java"
+            line="6"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="LintImplUseKotlin"
+        severity="Warning"
+        message="New lint checks should be implemented in Kotlin to take advantage of a lot of Kotlin-specific mechanisms in the Lint API"
+        category="Lint Implementation Issues"
+        priority="4"
+        summary="Non-Kotlin Lint Detectors"
+        explanation="New lint checks should be written in Kotlin; the Lint API is written in Kotlin and uses a number of language features that makes it beneficial to also write the lint checks in Kotlin. Examples include many extension functions (as well as in UAST), default and named parameters (for the Issue registration methods for example where there are methods with 12+ parameters with only a couple of required ones), and so on."
+        errorLine1="class Inherited extends Example {}"
+        errorLine2="      ~~~~~~~~~">
+        <location
+            file="src/main/java/example/Example.java"
+            line="8"
+            column="7"/>
+    </issue>
+
+</issues>

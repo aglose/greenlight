@@ -495,7 +495,7 @@ fn lint_handoff_lists_the_lint_issues_greenlight_runs() {
     let library = greenlight::lintjars::library_issue_ids();
     let model = greenlight::lint_handoff::model_issue_ids();
     // An issue off by default that the configuration turns on, and one on that it turns off.
-    let enabled = rules.iter().find(|r| !r.default_active && !r.typed && !library.contains(r.id.as_str()) && !model.contains(r.id.as_str())).expect("an issue off by default").id.clone();
+    let enabled = rules.iter().find(|r| !r.default_active && !r.typed && !greenlight::lint_handoff::PARTIAL_INPUTS.contains(&r.id.as_str()) && !library.contains(r.id.as_str()) && !model.contains(r.id.as_str())).expect("an issue off by default").id.clone();
     let dir = handoff_project("handoff-list", &format!("disable = [\"DefaultLocale\"]\nenable = [\"{enabled}\"]\n"));
     // Library checks stay with lint: no model says which modules have their lint.jars. So do the
     // checks that read the model, and those of the classes XML names (#186: only a model says all
@@ -505,6 +505,7 @@ fn lint_handoff_lists_the_lint_issues_greenlight_runs() {
             .iter()
             .filter(|r| (r.default_active || r.id == enabled) && r.id != "DefaultLocale")
             .filter(|r| !library.contains(r.id.as_str()) && !model.contains(r.id.as_str()) && (typed || !r.typed) && !keep.contains(&r.id.as_str()))
+            .filter(|r| !greenlight::lint_handoff::PARTIAL_INPUTS.contains(&r.id.as_str()))
             .filter(|r| !greenlight::lint_handoff::CLASS_LOOKUP.contains(&r.id.as_str()))
             .map(|r| r.id.clone())
             .collect();
@@ -517,6 +518,9 @@ fn lint_handoff_lists_the_lint_issues_greenlight_runs() {
     assert_eq!(handoff_ids(&dir, &["--keep-typed"]), expected(false, &[]));
     let all = handoff_ids(&dir, &["--include-typed"]);
     assert_eq!(all, expected(true, &[]));
+    for id in ["TrulyRandom", "GradleDependency", "InvalidPackage", "NotificationTrampoline"] {
+        assert!(handoff_ids(&dir, &["--include-typed", "--only", id]).is_empty(), "{id}");
+    }
     assert!(all.contains(&enabled) && !all.iter().any(|i| i == "DefaultLocale"));
     assert!(all.iter().any(|i| i == "CommitPrefEdits"), "a check that needs types is handed off with --include-typed and the libraries");
     assert_eq!(handoff_ids(&dir, &["--no-types"]), expected(false, &[]));

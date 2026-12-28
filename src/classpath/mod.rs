@@ -27,7 +27,7 @@
 
 mod annotations;
 mod apidb;
-mod classfile;
+pub(crate) mod classfile;
 mod display;
 pub(crate) mod inflate;
 mod java_sig;
